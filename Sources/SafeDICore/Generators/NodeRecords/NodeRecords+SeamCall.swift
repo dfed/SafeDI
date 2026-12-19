@@ -273,6 +273,9 @@ struct SeamCallRoutes: Sendable {
 			}
 			if readsByPath.count == 1 || !nestedCalls.contains(call) && reads.allSatisfy({ $0 == firstRead }) {
 				readsByCall[call] = firstRead
+			} else if Self.fillsPlaces(call.declaration, in: world), let readsByParent = Self.readsByParent(of: call.declaration, readsByPath: readsByPath, in: world) {
+				// A call that fills places is laid out once, whatever the paths that reach it (`FilledCallRecords`).
+				readsByParentByCall[call] = readsByParent
 			} else {
 				callsPlacedPerPath.insert(call.declaration)
 				for (sitePath, read) in readsByPath {
@@ -284,6 +287,18 @@ struct SeamCallRoutes: Sendable {
 		self.readsByCallPath = readsByCallPath
 		self.callsPlacedPerPath = callsPlacedPerPath
 		self.readsByParentByCall = readsByParentByCall
+	}
+
+	/// Whether the call `declaration` makes fills some place of the seam it calls.
+	private static func fillsPlaces(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.scope(of: declaration).holeArguments.contains { argument in
+			switch argument {
+			case .fill:
+				true
+			case .passUp:
+				false
+			}
+		}
 	}
 
 	/// The struct each parent of `declaration` hands the call along every route through its edge to it, where every parent
