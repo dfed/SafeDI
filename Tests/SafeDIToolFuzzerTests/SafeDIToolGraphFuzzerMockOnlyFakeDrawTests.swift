@@ -35,7 +35,8 @@ import Testing
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 /// - The fix's own graph, `generate_writesTheFixedCode…`, `generate_writesTheSameAppCode…` and its values against 2.4.5's:
-///   `SafeDIToolProductionMockOnlyFulfillerTests` pins the whole output, and 2.4.5 builds the fake in some of these graphs.
+///   `SafeDIToolProductionMockOnlyFulfillerTests` pins the whole output, and 2.4.5, like every release up to 2.4.6, builds the fake in some of
+///   these graphs, so its values are no reference: each graph states the type it expects.
 struct SafeDIToolGraphFuzzerMockOnlyFakeDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -156,7 +157,8 @@ struct SafeDIToolGraphFuzzerMockOnlyFakeDrawTests {
 	// MARK: The cells the draw leaves out
 
 	/// The shapes the draw's doc comment says this test covers, each with the fake's name before the other types' and after
-	/// them, under both integrations. With the fix reverted, 12 of the 24 graphs build the fake.
+	/// them, under both integrations. With the fix reverted, 12 of the 24 graphs build the fake. They are fixed graphs and
+	/// no rolls of the draw: each shape needs declarations of its own, and which name comes first is all that varies in it.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheCellsTheDrawLeavesOut() async throws {
