@@ -218,24 +218,23 @@ enum FillFindingFacts {
 
 	/// The forms of each of `labels` the tree beneath `fill` receives, each with whether it is received only if available,
 	/// in one walk of that tree, and whether a type of it receives the label of `ownBuilder`, the instantiator whose values
-	/// the fill builds, where no declaration of the tree on some route to the type provides the receive. The walk visits a
-	/// declaration once for each form in which the declaration nearest above it declares that label.
+	/// the fill builds, on a route on which no type of the tree declares that label. A receive that a nearer declaration of
+	/// the label in another form hides is an error of the graph's validation. The walk visits a declaration at most twice.
 	private static func receivedForms(beneath fill: DeclarationID, ofLabels labels: Set<String>, ownBuilder: Property? = nil, in world: TypeFactsGraph) -> (byLabel: [String: [(property: Property, isOnlyIfAvailable: Bool)]], receivesOwnBuilder: Bool) {
 		struct Visit: Hashable {
 			let declaration: DeclarationID
-			/// What declares the label of `ownBuilder` nearest above the declaration's own.
-			let nearestDeclared: Property?
+			/// Whether a type above the declaration, in the tree, declares the label of `ownBuilder`.
+			let isOwnBuilderHidden: Bool
 		}
 		var forms = [String: [(property: Property, isOnlyIfAvailable: Bool)]]()
 		var receivesOwnBuilder = false
-		var pending = [Visit(declaration: fill, nearestDeclared: nil)]
+		var pending = [Visit(declaration: fill, isOwnBuilderHidden: ownBuilder == nil)]
 		var visited = Set(pending)
 		while let visit = pending.popLast() {
 			let scope = world.scope(of: visit.declaration)
-			let declared = ownBuilder.flatMap { ownBuilder in
-				scope.propertiesToDeclare.filter { $0.label == ownBuilder.label }.min() ?? scope.instantiable.forwardedReceivableProperties.first { $0.label == ownBuilder.label }
-			}
-			let nearestDeclared = declared ?? visit.nearestDeclared
+			let isOwnBuilderHidden = visit.isOwnBuilderHidden
+				|| scope.propertiesToDeclare.contains { $0.label == ownBuilder?.label }
+				|| scope.instantiable.forwardedReceivableProperties.contains { $0.label == ownBuilder?.label }
 			for dependency in scope.instantiable.dependencies {
 				let received: Property
 				let isReceivedOnlyIfAvailable: Bool
@@ -252,12 +251,12 @@ enum FillFindingFacts {
 				if labels.contains(received.label) {
 					forms[received.label, default: []].append((received, isReceivedOnlyIfAvailable))
 				}
-				if received.label == ownBuilder?.label, nearestDeclared != received, nearestDeclared != received.asUnwrappedProperty {
+				if !isOwnBuilderHidden, received.label == ownBuilder?.label {
 					receivesOwnBuilder = true
 				}
 			}
 			for child in world.edges(from: visit.declaration) {
-				let childVisit = Visit(declaration: child, nearestDeclared: nearestDeclared)
+				let childVisit = Visit(declaration: child, isOwnBuilderHidden: isOwnBuilderHidden)
 				if visited.insert(childVisit).inserted {
 					pending.append(childVisit)
 				}
