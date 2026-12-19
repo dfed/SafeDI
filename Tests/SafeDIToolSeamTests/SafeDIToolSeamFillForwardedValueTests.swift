@@ -73,6 +73,14 @@ struct SafeDIToolSeamFillForwardedValueTests: ~Copyable {
 			}
 		}
 
+		/// What the app's remedy adds where a `@Sendable` function builds the place: the received builder is `Sendable` too.
+		var receivedBuilderForm: String {
+			switch self {
+			case .valueInSection, .builderInSection: ""
+			case .sendableBuilderInSection, .sendableBuilderInScreen: ", and make it a `SendableErasedInstantiator` or `SendableInstantiator` there and where it is instantiated"
+			}
+		}
+
 		/// The remedy that hands the place `user`, read as `receive`.
 		func remedy(receive: String) -> String {
 			switch self {
@@ -108,7 +116,7 @@ struct SafeDIToolSeamFillForwardedValueTests: ~Copyable {
 		let receive = Self.receive(onlyIfAvailable: onlyIfAvailable)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `user: User\(onlyIfAvailable ? "?" : "")`, which `Screen` forwards where `DefaultDetail` instantiates it again (`screenBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Screen`’s values, so it would read the first `user` every time. Declare `screenBuilder` on `DefaultDetail` as `@Received` in place of `@Instantiated`, so that the builder that opens the first `Screen` opens every one, or \(place.remedy(receive: receive)), or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `user: User\(onlyIfAvailable ? "?" : "")`, which `Screen` forwards where `DefaultDetail` instantiates it again (`screenBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Screen`’s values, so it would read the first `user` every time. Declare `screenBuilder` on `DefaultDetail` as `@Received` in place of `@Instantiated`\(place.receivedBuilderForm), so that the builder that opens the first `Screen` opens every one, or \(place.remedy(receive: receive)), or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Screen.swift"]):8:5: note: `Screen` forwards `user: User` here.
 			"""
 		}) {

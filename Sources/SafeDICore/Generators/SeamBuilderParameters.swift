@@ -2533,10 +2533,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				let seamBuiltAgain = "`\(reenteredPlace.seamType.asSource)`"
 				let receiveOnlyIfAvailable = "@\(Dependency.Source.receivedRawValue)(onlyIfAvailable: true)"
 				let forwardingClauses = clauses.filter(\.declaration.isForwardedByCalledSeam)
+				/// What a builder received in a `@Sendable` function, as the fill of a place such a function builds, has to be.
+				func sendableForm(of callProperty: Property) -> String {
+					guard places.contains(where: \.isBuiltBySendableBuilder), !callProperty.propertyType.isSendable else { return "" }
+					return ", and make it a `\(Dependency.sendableErasedInstantiatorType)` or `\(Dependency.sendableInstantiatorType)` there and where it is instantiated"
+				}
 				// Where every call forwards the value, the caller can also leave the call out: the builder that opens the first
 				// seam makes the fill inside its own call each time.
 				let remedies = if forwardingClauses.count == clauses.count {
-					alternatives(forwardingClauses.map { "declare `\($0.declaration.callProperty.label)` on `\($0.declaration.callingType.asSource)` as `@\(Dependency.Source.receivedRawValue)` in place of `@\(Dependency.Source.instantiatedRawValue)`, so that the builder that opens the first `\($0.declaration.calledSeam.asSource)` opens every one" } + forwardingClauses.flatMap { clause in places.map { forwardedValueRemedy(clause.declaration.property, of: clause.declaration.declaringType, to: $0, readAs: reader) } } + [fulfillRemedies]) + "."
+					alternatives(forwardingClauses.map { "declare `\($0.declaration.callProperty.label)` on `\($0.declaration.callingType.asSource)` as `@\(Dependency.Source.receivedRawValue)` in place of `@\(Dependency.Source.instantiatedRawValue)`\(sendableForm(of: $0.declaration.callProperty)), so that the builder that opens the first `\($0.declaration.calledSeam.asSource)` opens every one" } + forwardingClauses.flatMap { clause in places.map { forwardedValueRemedy(clause.declaration.property, of: clause.declaration.declaringType, to: $0, readAs: reader) } } + [fulfillRemedies]) + "."
 				} else if readsOnlyIfAvailable {
 					"Declare `\(receiveOnlyIfAvailable) let \(reader.property.asSource)` on \(seamBuiltAgain), so SafeDI hands it to the builder, or \(fulfillRemedies)."
 				} else {
