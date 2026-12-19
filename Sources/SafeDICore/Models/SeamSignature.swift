@@ -1908,6 +1908,16 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// Whether the case is a call's that hands its own level what the call's type binds: its member is called before the
+			/// function that makes the call and returns a function that forms the level.
+			public var handsDownValues: Bool {
+				if case .inner = kind {
+					!(values?.fields.isEmpty ?? true)
+				} else {
+					false
+				}
+			}
+
 			public let name: String
 			public internal(set) var kind: Kind
 			/// What the type the enum describes binds before the case's property; `nil` for a case of a `@Sendable` enum.

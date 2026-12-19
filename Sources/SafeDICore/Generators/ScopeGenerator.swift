@@ -737,7 +737,7 @@ actor ScopeGenerator: Sendable {
 		let builtType = TypeDescription.simple(name: builtTypeName, generics: [])
 		var members = [(name: String, type: String, isLetChild: Bool)]()
 		for enumCase in scopeEnum.cases {
-			let returnType = LevelsWithoutScope.memberReturnType(of: enumCase, inSendableEnum: isSendable, built: builtType).asSource
+			let returnType = (enumCase.handsDownValues ? "\(sendableAttribute)() -> " : "") + LevelsWithoutScope.memberReturnType(of: enumCase, inSendableEnum: isSendable, built: builtType).asSource
 			if carrierName != nil {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.

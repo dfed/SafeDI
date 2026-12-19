@@ -230,7 +230,7 @@ extension ScopeGenerator {
 				} else {
 					ignoredArguments = "_ in "
 				}
-				arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)\(value) }")
+				arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)\(enumCase.handsDownValues ? "{ \(value) }" : value) }")
 			}
 			return arguments
 		}

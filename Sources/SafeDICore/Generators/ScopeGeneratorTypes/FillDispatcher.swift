@@ -65,6 +65,8 @@ struct FillDispatcher: Sendable {
 		/// Whether the case's level is a carrier's `let` child (`SeamSignature.ScopeEnum.Case.isLetChildOfCarrier`), which the
 		/// caller's carrier is formed with, not a closure that forms it.
 		var isLetChild = false
+		/// Whether the case's member returns a function that forms the level (`SeamSignature.ScopeEnum.Case.handsDownValues`).
+		var handsDownValues = false
 		/// How a member of a seam's carrier takes the case's values (`SeamCarrierValues`): the struct of the run they end,
 		/// then each value after it; `nil` where the case's values travel positionally or as a payload struct.
 		var carrierUse: SeamCarrierValues.Use?
@@ -655,6 +657,7 @@ struct FillDispatcher: Sendable {
 				     let .fill(_, _, innerKey, _, _):
 					// The routes this dispatcher serves reach the places of the enum the case holds that are on them.
 					var dispatcherCase = Case(name: enumCase.name, hasForwardedValue: false, target: nil, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
+					dispatcherCase.handsDownValues = enumCase.handsDownValues
 					dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 					if case .fill = enumCase.kind {
 						dispatcherCase.isFillCase = true
@@ -671,6 +674,7 @@ struct FillDispatcher: Sendable {
 						carriedInnerKey: dispatcherCase.carriedInnerKey,
 						labelsBoundLater: dispatcherCase.labelsBoundLater,
 						isLetChild: dispatcherCase.isLetChild,
+						handsDownValues: dispatcherCase.handsDownValues,
 					)
 				}
 			}
@@ -831,6 +835,7 @@ struct FillDispatcher: Sendable {
 						var dispatcherCase = Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: false, target: target, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 						// The called seam's levels are bound by calls the caller's seam makes.
 						dispatcherCase.carriesDeferredFields = true
+						dispatcherCase.handsDownValues = enumCase.handsDownValues
 						dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: enumCase.values?.fields.count ?? 0)
 						// A place's site path ends at its property.
@@ -858,6 +863,7 @@ struct FillDispatcher: Sendable {
 				// The case hands on the memo of a deferred parameter its payload carries, as the case it replaces does: the seam the
 				// called seam calls bound it from what its call passed, which no declaration of the caller's is.
 				carriedCase.carriesDeferredFields = dispatchers[index].cases[caseIndex].carriesDeferredFields
+				carriedCase.handsDownValues = dispatchers[index].cases[caseIndex].handsDownValues
 				dispatchers[index].cases[caseIndex] = carriedCase
 			}
 			dispatchers += carriedDispatchers

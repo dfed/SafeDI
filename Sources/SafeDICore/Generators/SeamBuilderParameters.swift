@@ -572,7 +572,7 @@ extension DependencyTreeGenerator {
 		for call in calls {
 			for hole in call.passedUpHoles {
 				var hole = hole
-				if !call.isInSendableFunction, !hole.isSendable, !call.isPublicMockCall {
+				if !call.isPublicMockCall {
 					for dependency in forwarded where !hole.fields.contains(where: { $0.property.label == dependency.property.label }) && !hole.uncarriedDeclarations.contains(where: { $0.property.label == dependency.property.label }) && !call.pathDeclarations.contains(where: { $0.property.label == dependency.property.label }) {
 						hole.fields.append(SeamSignature.Hole.Field(property: dependency.property, access: .public, declaringType: seamType, declarationLocation: dependency.declarationLocation))
 					}

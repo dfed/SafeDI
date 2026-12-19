@@ -245,7 +245,7 @@ extension ScopeGenerator.FillDispatcher {
 					// A carrier's `let` child is formed with its parent, by the next level's function.
 					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(call)"]))
 				} else {
-					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(closureHead(of: dispatcherCase, payloadName: valuesName, readsPayload: readsValues)) \(call) }"]))
+					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(closureHead(of: dispatcherCase, payloadName: valuesName, readsPayload: readsValues)) \(dispatcherCase.handsDownValues ? "{ \(call) }" : call) }"]))
 				}
 			} else {
 				// A fill nested by type takes the case's payload, and each value it reads that the payload does not carry, under

@@ -100,7 +100,9 @@ enum PassedOnMember: Hashable, Sendable {
 	/// A carrier's `let` child: `<struct>.<case>`.
 	case carrierChild
 	/// A carrier's member, which takes no values: `<struct>.<case>()`.
-	case carrierMember(arguments: [String])
+	case carrierMember
+	/// What the member of a case that hands down values returned, bound before the function that makes the call: `<binding>()`.
+	case boundMember
 	/// A member handed its case's values, which hold nothing for the call's own case: `<struct>.<case>(<values>())`.
 	case member(valuesType: TypeDescription)
 	/// The struct itself, which a call that fulfills a fill is handed: the struct of the fill's own level
@@ -113,8 +115,10 @@ enum PassedOnMember: Hashable, Sendable {
 		switch self {
 		case .carrierChild:
 			.member(caseName, of: .read(structRead))
-		case let .carrierMember(arguments):
-			arguments.isEmpty ? .call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: nil) : .spliced([.value(.read(structRead)), .text(".\(caseName)(\(arguments.joined(separator: ", ")))")])
+		case .carrierMember:
+			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: nil)
+		case .boundMember:
+			.spliced([.value(.read(structRead)), .text("()")])
 		case let .member(valuesType):
 			.call(caseName, of: .read(structRead), arguments: [], argumentsWrapper: valuesType)
 		case .wholeStruct:
@@ -127,8 +131,10 @@ enum PassedOnMember: Hashable, Sendable {
 		switch self {
 		case .carrierChild:
 			"\(structName).\(caseName)"
-		case let .carrierMember(arguments):
-			"\(structName).\(caseName)(\(arguments.joined(separator: ", ")))"
+		case .carrierMember:
+			"\(structName).\(caseName)()"
+		case .boundMember:
+			"\(structName)()"
 		case let .member(valuesType):
 			"\(structName).\(caseName)(\(valuesType.asSource)())"
 		case .wholeStruct:

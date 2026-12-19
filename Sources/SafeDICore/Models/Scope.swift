@@ -1186,10 +1186,32 @@ struct SeamHoles: Sendable {
 			// A carrier's member for a call's own case takes no values: a `let` child is read, any other member called.
 			let member: PassedOnMember? = callRoute.handsFillLevelStruct ? nil : callRoute.memberValuesType.map { memberValuesType in
 				if case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember(arguments: scopeEnumByType[enumType]?.cases.first { $0.name == callRoute.caseName }?.values?.fields.map { $0.property.label.spelledAsIdentifier } ?? [])
+					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember
 				} else {
 					.member(valuesType: memberValuesType)
 				}
+			}
+			if member != nil, let memberValuesType = callRoute.memberValuesType, case let .nested(_, enumType, _) = memberValuesType,
+			   let enumCase = scopeEnumByType[enumType]?.cases.first(where: { $0.name == callRoute.caseName }), enumCase.handsDownValues,
+			   case let .inner(_, innerEnumType, _) = enumCase.kind
+			{
+				let parentName = parentStep?.innerScope?.name ?? parentMember?.bindingName ?? builderName
+				let bindingName = "\(parentName)_\(callRoute.caseName)_handedDown"
+				let built = switch builder.parameterType {
+				case let .simple(_, generics), let .nested(_, _, generics):
+					generics.last ?? .void(.tuple)
+				default:
+					TypeDescription.void(.tuple)
+				}
+				let boundType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: ReservedName.levelType(ofEnum: innerEnumType, built: built))
+				valuesBindingsByName[callRoute.sitePath, default: [:]][bindingName] = ValuesBinding(handingDown: enumCase, valuesType: memberValuesType, boundType: boundType, named: bindingName, parentName: parentName)
+				routeCaseIndexByCall[RouteCall(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey)] = routeCases.count
+				routeCases.append(RouteCase(
+					memberCall: "\(bindingName)()",
+					passedUpStruct: .init(name: bindingName, type: boundType, caseName: callRoute.caseName, member: .boundMember),
+					fillLevelStruct: nil,
+				))
+				continue
 			}
 			let memberCall = if callRoute.handsFillLevelStruct {
 				parentStep?.innerScope?.name ?? parentMember?.bindingName
@@ -1379,6 +1401,19 @@ struct SeamHoles: Sendable {
 			memberCall = (parentName, caseName)
 			isCalledInsideFunction = member.isCalledInsideFunction
 			self.isLetChild = isLetChild
+			carrierUse = nil
+			formsRunAfter = nil
+		}
+
+		/// What the member of `enumCase`, a call's case that hands down values, returns.
+		init(handingDown enumCase: SeamSignature.ScopeEnum.Case, valuesType: TypeDescription, boundType: TypeDescription, named bindingName: String, parentName: String) {
+			self.bindingName = bindingName
+			type = valuesType
+			self.boundType = boundType
+			fields = enumCase.values?.fields ?? []
+			memberCall = (parentName, enumCase.name)
+			isCalledInsideFunction = false
+			isLetChild = false
 			carrierUse = nil
 			formsRunAfter = nil
 		}
