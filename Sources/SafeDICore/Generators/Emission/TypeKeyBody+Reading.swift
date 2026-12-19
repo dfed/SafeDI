@@ -216,6 +216,9 @@ extension TypeKeyLayout {
 						// call's function, which the call names as its record does: a statement of the name's text.
 						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return tracedFalse() }
 						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
+						if tellsPlacementWhatTextCalls, let declaringBody = bodyDeclaring(functionNamed: closer.closedOnFunctionName, from: body) {
+							bodiesDeclaringFunctionsTextCalls[body, default: []].insert(declaringBody)
+						}
 					case nil:
 						// A fill's body laid out on its own that builds the call it fills again declares the call in its place
 						// (`reenteredCalls`), where no function declared around it builds the call. A cycle argument the closer hands
@@ -439,6 +442,15 @@ extension TypeKeyLayout {
 			}
 		}
 		return nil
+	}
+
+	func bodyDeclaring(functionNamed name: String, from body: Int) -> Int? {
+		var next = body
+		while true {
+			if declaredFunctionsByBody[next]?[name] != nil { return next }
+			guard next != 0 else { return nil }
+			next = bodies[next].parent
+		}
 	}
 
 	/// The labels the functions named `names` read outside them, which a place whose closers call them, made in `body`,

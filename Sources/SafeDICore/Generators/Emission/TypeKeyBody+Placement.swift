@@ -41,7 +41,12 @@ extension TypeKeyLayout {
 	/// Whether `owner` is the class of functions places written as text declare (`AliasPlaceRecord.function`), each
 	/// declared where its statement is, under its own name.
 	func isCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner)
+		owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner) || callsByTextFromReceivedFunction(owner))
+	}
+
+	/// Whether `owner` is a `_received` function that names, in text, a function a body below the root's declares.
+	func callsByTextFromReceivedFunction(_ owner: Int) -> Bool {
+		!bodiesDeclaringFunctionsTextCalls.isEmpty && bodies[membersByClass[owner][0]].callingFunction != nil && membersByClass[owner].contains { bodiesDeclaringFunctionsTextCalls[$0]?.contains { $0 != 0 } == true }
 	}
 
 	/// Whether `owner` is the class of a function a place written as text declares that reads nothing of the body its
@@ -49,7 +54,7 @@ extension TypeKeyLayout {
 	/// parameters, or one whose rebindings and returned call read only the mates it makes again. It is placed as every
 	/// other function is, where each function that calls it finds it, and its statement binds only its wrapper.
 	func isHoistedCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
+		owner != 0 && !callsByTextFromReceivedFunction(owner) && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
 	}
 
 	/// The classes of functions places written as text declare that read something of the body their statement is in, but
@@ -220,6 +225,14 @@ extension TypeKeyLayout {
 					let declaringClass = classByBody[bodies[membersByClass[callee][0]].parent]
 					if declaringClass != 0, !memberSet.contains(declaringClass) {
 						bodiesDeclaringCalledFunctions.insert(declaringClass)
+					}
+				}
+			}
+			for member in members {
+				for body in membersByClass[member] {
+					for declaringBody in bodiesDeclaringFunctionsTextCalls[body] ?? [] {
+						let declaringClass = classByBody[declaringBody]
+						if declaringClass != 0, !memberSet.contains(declaringClass) { bodiesDeclaringCalledFunctions.insert(declaringClass) }
 					}
 				}
 			}

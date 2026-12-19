@@ -432,6 +432,7 @@ struct TypeKeyLayout {
 	/// own whose tree closes on a place above it calls that place's function, declared around it, as its records closed on
 	/// it.
 	var functionsDeclaredOutside = Set<String>()
+	var bodiesDeclaringFunctionsTextCalls = [Int: Set<Int>]()
 	/// The seam calls a fill's body laid out on its own re-enters, by the name of the call's function: where the fill's tree
 	/// builds the call it fills again, its records close on the call above, whose function the fill cannot see, and the
 	/// body declares the call again in its place, as the tree does, naming the call's dispatchers, which the fill's

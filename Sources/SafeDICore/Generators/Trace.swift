@@ -7,3 +7,4 @@ func tracedFailure<T>(_ refusal: TypeKeyRefusal, file: StaticString = #fileID, l
 func tracedFalse(file: StaticString = #fileID, line: Int = #line) -> Bool { trace("false \(file):\(line)"); return false }
 let buildsAfreshInFills = ProcessInfo.processInfo.environment["SAFEDI_AFRESH"] != nil
 let namesOnlyWhatEveryRouteDeclares = ProcessInfo.processInfo.environment["SAFEDI_ROUTES"] != nil
+let tellsPlacementWhatTextCalls = ProcessInfo.processInfo.environment["SAFEDI_HOME"] != nil
