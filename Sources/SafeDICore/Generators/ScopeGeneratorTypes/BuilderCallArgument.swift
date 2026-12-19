@@ -31,5 +31,8 @@ enum BuilderCallArgument {
 		let type: TypeDescription
 		let caseName: String
 		let member: PassedOnMember
+		/// Whether the struct is `Sendable`: one of a builder's `@Sendable` family, but the struct of a fill’s own level, which
+		/// is of the called seam's.
+		let isSendable: Bool
 	}
 }

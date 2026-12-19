@@ -1002,7 +1002,7 @@ struct NodeRecords: Sendable {
 			} else {
 				memberCallPlaces = []
 			}
-			if path == nil, kinds[Int(declaration)] == .seamCall, seamCallRoutes.isReadByEachParent(declaration) {
+			if kinds[Int(declaration)] == .seamCall, seamCallRoutes.isReadByEachParent(declaration) {
 				passedUpWrittenByEachParent.insert(variant)
 			}
 			if !memberCallPlaces.isEmpty {
@@ -4040,7 +4040,7 @@ struct NodeRecords: Sendable {
 						children.append(.indented(place, by: indentation))
 					}
 				}
-				if passedUpWrittenByEachParent.contains(callee), placesOnPath[callee] == nil {
+				if passedUpWrittenByEachParent.contains(callee) {
 					for place in Self.passedUpPlacesOnEdge(to: world.declaration(of: callee), from: world.declaration(of: variant), in: world, routes: seamCallRoutes) {
 						children.append(.indented(place, by: indentation))
 					}
@@ -4503,6 +4503,8 @@ struct NodeRecords: Sendable {
 					// a loop of builders binds none at its place: its loop binds every member's before the first (`seamLoopPayloads`).
 					let payloadsBefore: (_ namesReadApart: [Property: String]) -> [GeneratedCode] = if bindsHolesPayloads, world.isMockWorld, kinds[Int(world.declaration(of: variant))] != .seamHole, !seamLoops.hoistedMembers.contains(variant), let seamHoles {
 						{ namesReadApart in Self.payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: sitePath, readingInstancesOf: instancePropertiesAbove, namesReadApart: namesReadApart) }
+					} else if kinds[Int(world.declaration(of: variant))] == .seamCall {
+						{ _ in Self.passedUpPlaces(to: world.declaration(of: variant), at: sitePath, in: world, routes: seamCallRoutes) }
 					} else {
 						{ _ in [] }
 					}

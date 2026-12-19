@@ -579,7 +579,7 @@ struct FilledCallRecords: Sendable {
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
-			} else if let property = world.property(of: call), let firstRead = seamCallRoutes?.readsByParent(passedUpBy: call, to: builder)?.min(by: { $0.key < $1.key })?.value {
+			} else if let property = world.property(of: call), let firstRead = seamCallRoutes?.firstReadBoundBeforeFilledCall(call, to: builder) {
 				// A builder whose member each parent binds a closure over before the call's place is what that closure returns, as
 				// an unfilled call's (`NodeRecords.seamCallRecord`).
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(firstRead.read)))

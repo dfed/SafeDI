@@ -1196,6 +1196,13 @@ struct SeamHoles: Sendable {
 					.member(valuesType: memberValuesType)
 				}
 			}
+			// The struct is `Sendable` where the enum that declares it is of the `@Sendable` family: a route of a `@Sendable` root
+			// leads through the plain enum of a type a `@Sendable` function builds, whose struct is plain.
+			let isStructSendable = if case let .nested(_, enumType, _)? = callRoute.memberValuesType, let scopeEnum = scopeEnumByType[enumType] {
+				scopeEnum.key.isSendable
+			} else {
+				callRoute.rootKey.isSendable
+			}
 			let memberCall = if callRoute.handsFillLevelStruct {
 				parentStep?.innerScope?.name ?? parentMember?.bindingName
 			} else {
@@ -1204,8 +1211,8 @@ struct SeamHoles: Sendable {
 			routeCaseIndexByCall[RouteCall(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey)] = routeCases.count
 			routeCases.append(RouteCase(
 				memberCall: memberCall,
-				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member) } },
-				fillLevelStruct: member.flatMap { member in parentStep?.innerScope.map { .init(name: $0.name, type: $0.enumType, caseName: callRoute.caseName, member: member) } },
+				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member, isSendable: isStructSendable) } },
+				fillLevelStruct: member.flatMap { member in parentStep?.innerScope.map { .init(name: $0.name, type: $0.enumType, caseName: callRoute.caseName, member: member, isSendable: false) } },
 			))
 		}
 		self.routeCases = routeCases
