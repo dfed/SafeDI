@@ -370,7 +370,7 @@ extension NodeRecords {
 		/// says which of the two a mate makes again (`SendableLoopStruct.entriesFromMock`): one name for each loop.
 		var entryFromMockByMember = [DeclarationID: String]()
 		/// The variants of loop members that a loop entered from the mock root's body reaches
-		/// (`mockLoopVariantsEnteredFromMock(in:)`), found where `entryFromMockByMember` holds a member: a variant that only
+		/// (`mockLoopVariantsEnteredFromMock(members:in:)`), found where `entryFromMockByMember` holds a member: a variant that only
 		/// other levels enter makes each such member again as its level's own.
 		var variantsEnteredFromMock = Set<VariantID>()
 		/// The name each home level's argument is passed under, `__safeDI_<LevelType>_loopConfiguration`, claimed apart
