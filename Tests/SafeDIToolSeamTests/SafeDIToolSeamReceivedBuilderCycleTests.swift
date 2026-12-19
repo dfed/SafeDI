@@ -1563,9 +1563,9 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		case underAnotherName
 	}
 
-	@Test(arguments: HolesInstantiatorReceivedBeneathFill.allCases)
+	@Test(arguments: HolesInstantiatorReceivedBeneathFill.allCases, [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReceivesInstantiatorBeingBuilt_whenTypeBeneathFillReceivesHolesOwnInstantiatorOnlyIfAvailable(_ receiver: HolesInstantiatorReceivedBeneathFill) async {
+	mutating func generate_throwsFillReceivesInstantiatorBeingBuilt_whenTypeBeneathFillReceivesHolesOwnInstantiatorOnlyIfAvailable(_ receiver: HolesInstantiatorReceivedBeneathFill, integration: MultiModuleIntegration) async {
 		// `DefaultDetail` fills `Screen`'s `detailBuilder`, and `Badge`, two levels beneath it, receives `detailBuilder` only
 		// if available. The graph holds no loop of required receives, so only the receive itself tells that `Badge` would be
 		// handed `nil` where the graph built in one module hands it an instantiator.
@@ -1580,9 +1580,17 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		let badge = seamFixtureType(named: "Badge", declarations: [receive])
 		let isInSeamsModule = receiver == .inSeamsModule
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures[isInSeamsModule ? "Feature" : "App"]!["Badge.swift"]):\(isInSeamsModule ? 7 : 9):5: error: `Badge` receives `\(property)`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `Badge` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Instantiate `detailBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Screen.swift"]):7:5: note: `Screen` instantiates `detailBuilder: ErasedInstantiator<(), any Detail>` here.
+			func path(of file: String, in module: String) -> String {
+				switch integration {
+				case .moduleInfo:
+					fixtures[module]![file]
+				case .swiftPackagePlugin:
+					NormalizedFilePath(fixtures[module]!.compilerPath(of: file)).path
+				}
+			}
+			return """
+			\(path(of: "Badge.swift", in: isInSeamsModule ? "Feature" : "App")):\(isInSeamsModule ? 7 : 9):5: error: `Badge` receives `\(property)`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `Badge` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Instantiate `detailBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(path(of: "Screen.swift", in: "Feature")):7:5: note: `Screen` instantiates `detailBuilder: ErasedInstantiator<(), any Detail>` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
@@ -1597,7 +1605,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 					] + (isInSeamsModule ? [] : [badge]),
 				),
-				integration: .moduleInfo,
+				integration: integration,
 				filesToDelete: &filesToDelete,
 			)
 		}
@@ -1694,6 +1702,103 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		])
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature + fulfillers), app: [root]), probes: [
 			DifferentialValueProbe("Root().screen.detailBuilder.instantiate()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsNearestInstantiator_whenFillOfPassedUpHoleBindsDeferredParameterAndHoldsFilledSeam() async throws {
+		// `DefaultDetail` instantiates a `detailBuilder` of its own, which `Badge` receives only if available. `Screen`
+		// defers its parameter `session`, `DefaultDetail` receives another value of `Root`'s lazily, and it holds `Panel`, a
+		// seam whose hole `App` fills: SafeDI cannot yet judge such a fill, and must not have to for `Badge`’s receive.
+		let feature = [
+			"public protocol Detail {}\npublic protocol Widget {}",
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Cache", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "Label", declarations: ["@Received public let session: Session"]),
+			seamFixtureType(named: "Screen", isSeam: true, declarations: [
+				"@Instantiated public let label: Label",
+				#"@Instantiated(fulfilledByType: "DefaultDetail") public let detailBuilder: ErasedInstantiator<(), any Detail>"#,
+			]),
+			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"]),
+		]
+		let outer = seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let session: Session", "@Instantiated public let screen: Screen"])
+		let fulfillers = [
+			seamFixtureType(named: "DefaultDetail", declarations: [
+				"@Received public let cache: SendableLazilyInstantiated<Cache>",
+				"@Instantiated public let panel: Panel",
+				#"@Instantiated(fulfilledByType: "PlainDetail") public let detailBuilder: ErasedInstantiator<(), any Detail>"#,
+				"@Instantiated public let badge: Badge",
+			], conformances: ", Detail"),
+			seamFixtureType(named: "PlainDetail", declarations: [], conformances: ", Detail"),
+			seamFixtureType(named: "Badge", declarations: ["@Received(onlyIfAvailable: true) public let detailBuilder: ErasedInstantiator<(), any Detail>?"]),
+			Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: []),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let cache: SendableLazilyInstantiated<Cache>", "@Instantiated let outer: Outer"])
+		func modules(feature: [String], app: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+				ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: ["import Feature\n\n" + outer], dependencies: ["Feature"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+			]
+		}
+		let split = modules(feature: feature, app: fulfillers + [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: split, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_widgetBuilder_Panel() -> Panel.__safeDI_WidgetCarrier<any Widget> {
+			            .init(widget: {
+			                let widget: any Widget = DefaultWidget()
+			                return widget
+			            })
+			        }
+			        @Sendable nonisolated func __safeDI_cache() -> Cache {
+			            Cache()
+			        }
+			        let cache = SendableLazilyInstantiated<Cache>(__safeDI_cache)
+			        func __safeDI_outer() -> Outer {
+			            _ = Outer.__safeDI_Outer_F8171748DF2D5095.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            func __safeDI_defaultDetail_DetailBuilder_Screen_detailBuilder() -> ErasedInstantiator<(), any Detail>.Builder {
+			                func __safeDI_detailBuilder() -> DefaultDetail {
+			                    func __safeDI_panel() -> Panel {
+			                        _ = Panel.__safeDI_Panel_709FDE1163DF7177.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                        return Panel(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Panel())
+			                    }
+			                    let panel: Panel = __safeDI_panel()
+			                    func __safeDI_detailBuilder() -> PlainDetail {
+			                        PlainDetail()
+			                    }
+			                    let detailBuilder = ErasedInstantiator<(), any Detail>(__safeDI_detailBuilder)
+			                    let badge = Badge(detailBuilder: detailBuilder)
+			                    return DefaultDetail(cache: cache, panel: panel, detailBuilder: detailBuilder, badge: badge)
+			                }
+			                return { _ in __safeDI_detailBuilder() }
+			            }
+			            func __safeDI_defaultDetail_DetailBuilder_Outer() -> Outer.__safeDI_DefaultDetail_DetailCarrier<any Detail> {
+			                .init(screen: __safeDI_defaultDetail_DetailBuilder_Screen())
+			            }
+			            func __safeDI_defaultDetail_DetailBuilder_Screen() -> Screen.__safeDI_DefaultDetail_DetailCarrier<any Detail> {
+			                .init(detailBuilder: { values_session, values_label in __safeDI_defaultDetail_DetailBuilder_Screen_detailBuilder() })
+			            }
+			            return Outer(__safeDI_defaultDetail_DetailBuilder: __safeDI_defaultDetail_DetailBuilder_Outer())
+			        }
+			        let outer: Outer = __safeDI_outer()
+			        self.init(cache: cache, outer: outer)
+			    }
+			}
+			""",
+		])
+		try await expectValuesEqualVisibleBuild(output, modules: split, visibleModules: modules(feature: inlineFixture(feature + fulfillers), app: [root]), probes: [
+			DifferentialValueProbe("Root().outer.screen.detailBuilder.instantiate()"),
 		])
 	}
 
