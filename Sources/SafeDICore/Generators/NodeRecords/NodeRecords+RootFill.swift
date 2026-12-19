@@ -770,12 +770,15 @@ struct FillFacts: Sendable {
 			}
 			// An edge back to `call` leads to every fill of it, `node` among them, whose own reads are counted where it is.
 			let otherFillsRead = otherFills.contains(where: readsLabel)
+			let callReceivesLabel = receivesItself(call, label: world.text(ofLabel: label), in: world)
 			var reaching = Set<DeclarationID>()
 			for declaration in beneath where readsLabel(declaration) {
 				let edges = world.edges(from: declaration)
 				let readThroughEdgeBack = edges.contains { $0 == call ? otherFillsRead : backTargets.contains($0) && readsLabel($0) }
 				let readThroughEdgeForward = edges.contains { !backTargets.contains($0) && readsLabel($0) }
-				if receivesItself(declaration, label: world.text(ofLabel: label), in: world) || (!readThroughEdgeBack && !readThroughEdgeForward) {
+				// A call made again is handed what the seam receives itself where it is made, whatever its fills read.
+				let makesCallReceivingLabel = callReceivesLabel && edges.contains(call)
+				if receivesItself(declaration, label: world.text(ofLabel: label), in: world) || makesCallReceivingLabel || (!readThroughEdgeBack && !readThroughEdgeForward) {
 					reaching.insert(declaration)
 				}
 			}
