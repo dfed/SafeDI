@@ -166,6 +166,7 @@ extension ScopeGenerator.FillDispatcher {
 			guard let use = dispatcherCase.carrierUse, let index = values.firstIndex(where: { $0.property == field.property }) else { return SeamHoles.argumentRead(of: field, inPayloadNamed: payloadName, bindingMemo: bindingMemo) }
 			return use.read(ofFieldAt: index, of: values, inPayloadNamed: payloadName, bindingMemo: bindingMemo)
 		}
+		var handedDownCaptures = [String]()
 		/// The argument `target`, the target of `dispatcherCase`, takes for `parameter`, reading the case's payload bound as
 		/// `payloadName`, and whether it reads the payload: the struct the caller's member of this level returns for the case,
 		/// for the struct of a level on a carried route; else the case's payload's field, or this function's own value.
@@ -177,6 +178,12 @@ extension ScopeGenerator.FillDispatcher {
 				// A carrier's member takes the case's values as arguments, which the closure binds under the payload's name.
 				let memberArguments = takesValuesAsArguments ? carrierParameterNames(of: dispatcherCase, payloadName: payloadName).joined(separator: ", ") : payloadName
 				let member = "\(carriedInnerScope.upName).\(dispatcherCase.name.spelledAsMemberReference)"
+				if dispatcherCase.handsDownValues {
+					// The caller's member is called with the values where the closure takes them, and what it returned beneath.
+					let boundName = "\(carriedInnerScope.upName)_\(dispatcherCase.name)"
+					handedDownCaptures.append("\(boundName) = \(member)(\(memberArguments))")
+					return ("\(argumentLabel.spelledAsArgumentLabel): \(boundName)()", true)
+				}
 				return ("\(argumentLabel.spelledAsArgumentLabel): \(dispatcherCase.isLetChild ? member : "\(member)(\(memberArguments))")", true)
 			} else if readsOwnPayload, (dispatcherCase.carriedLabels.contains(label) && dispatcherCase.handsOn(parameter)) || (parameter.bindsMemo && labelsHiddenByReenteringCalls.contains(label) && dispatcherCase.values?.contains { $0.property.label == label } == true), let field = dispatcherCase.values?.first(where: { $0.property.label == label }) {
 				// A target that binds a deferred parameter's memo is handed the memo, whose instance it reads where it reads the
@@ -223,6 +230,7 @@ extension ScopeGenerator.FillDispatcher {
 		for (dispatcherCase, target) in cases.compactMap({ dispatcherCase in dispatcherCase.target.map { (dispatcherCase, $0) } }) {
 			let targetParameters = parametersByKey[target.key] ?? []
 			let targetParameterNames = Self.parameterNames(of: targetParameters)
+			handedDownCaptures = []
 			if let inlinedFill = inlinedFills[target.key] {
 				// The fill's body, which declares no function: a fill that does is called by name, so no function is declared
 				// inside the closure the struct stores (`ScopeGenerator.declaresFunction(inFillBody:)`).
@@ -245,7 +253,7 @@ extension ScopeGenerator.FillDispatcher {
 					// A carrier's `let` child is formed with its parent, by the next level's function.
 					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(call)"]))
 				} else {
-					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(closureHead(of: dispatcherCase, payloadName: valuesName, readsPayload: readsValues)) \(dispatcherCase.handsDownValues ? "{ \(call) }" : call) }"]))
+					members.append((dispatcherCase.name, ["\(dispatcherCase.name.spelledAsArgumentLabel): \(closureHead(of: dispatcherCase, payloadName: valuesName, readsPayload: readsValues)) \(dispatcherCase.handsDownValues ? "{ \(handedDownCaptures.isEmpty ? "" : "[\(handedDownCaptures.joined(separator: ", "))] in ")\(call) }" : call) }"]))
 				}
 			} else {
 				// A fill nested by type takes the case's payload, and each value it reads that the payload does not carry, under
