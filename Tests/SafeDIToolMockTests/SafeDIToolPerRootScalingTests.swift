@@ -381,6 +381,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingPublicMockCallKey: Unit(of: .record, asserting: .flatInRoots),
 		.makingFilledCallPlaceRecord: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockLoopMembers: Unit(of: .world, asserting: .noInteraction),
+		.findingMockLoopMembersReadFromMock: Unit(of: .world, asserting: .noInteraction),
+		.findingMockLoopVariantsEnteredFromMock: Unit(of: .world, asserting: .noInteraction),
 		.findingMockLoopLevelsBeneathEveryPlace: Unit(of: .world, asserting: .noInteraction),
 		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
 		.askingWhichLabelsACallAnswersNil: Unit(of: .world, asserting: .noInteraction),

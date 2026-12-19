@@ -370,7 +370,7 @@ struct TypeKeyLayout {
 		/// The value `mock()` takes that the place's binding tries first (`BuiltPlaceRecord.wrapperValueTriedFirst`): a
 		/// public mock's root tries it where it builds a promoted child, and another parent of that one node builds its own,
 		/// so the two places are no view of one.
-		let wrapperValueTriedFirst: String?
+		let wrapperValueTriedFirst: ValueTriedFirst?
 	}
 
 	/// What a view's key holds of a declaration outside it. Nothing inside a view depends on which body declares a value it
