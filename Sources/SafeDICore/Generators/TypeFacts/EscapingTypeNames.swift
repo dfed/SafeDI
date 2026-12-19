@@ -57,52 +57,53 @@ struct EscapingTypeNames: Sendable {
 			namesByConcreteType = [:]
 			return
 		}
-		var declaredProperties = [DeclaredLabel: Set<Property>]()
+		var declaredProperties = [DeclaredLabel: Set<Int>]()
 		var aliases = [DeclaredLabel: Set<Alias>]()
-		var instantiatingTypes = [TypeDescription: Set<InstantiatingType>]()
+		var instantiatingTypes = [Int: Set<InstantiatingType>]()
 		var values = HandedValues()
 		for scope in scopes {
-			let type = scope.instantiable.concreteInstantiable
+			let type = values.types.number(of: scope.instantiable.concreteInstantiable)
 			for dependency in scope.instantiable.dependencies {
 				let declaredLabel = DeclaredLabel(type: type, label: dependency.property.label)
 				switch dependency.source {
 				case .instantiated, .forwarded:
-					declaredProperties[declaredLabel, default: []].insert(dependency.property)
+					declaredProperties[declaredLabel, default: []].insert(values.properties.number(of: dependency.property))
 				case .received:
 					values.receive(dependency.property.asUnwrappedProperty, in: type, ifNamedIn: declaredNames)
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential: true, _):
 					// The alias hands the value it receives to an initializer, which may take any type, and declares what that
 					// makes.
-					declaredProperties[declaredLabel, default: []].insert(dependency.property)
+					declaredProperties[declaredLabel, default: []].insert(values.properties.number(of: dependency.property))
 					values.receive(fulfillingProperty.asUnwrappedProperty, in: type, ifNamedIn: declaredNames)
 				case let .aliased(fulfillingProperty, erasedToConcreteExistential: false, _):
 					let fulfilling = fulfillingProperty.asUnwrappedProperty
-					aliases[declaredLabel, default: []].insert(Alias(declared: dependency.property.asUnwrappedProperty, fulfilling: fulfilling))
+					aliases[declaredLabel, default: []].insert(Alias(declared: values.properties.number(of: dependency.property.asUnwrappedProperty), fulfilling: values.properties.number(of: fulfilling)))
 					values.receive(fulfilling, in: type, ifNamedIn: declaredNames)
 				}
 			}
 			for child in scope.builtChildren {
-				instantiatingTypes[child.instantiable.concreteInstantiable, default: []].insert(InstantiatingType(type: type))
+				instantiatingTypes[values.types.number(of: child.instantiable.concreteInstantiable), default: []].insert(InstantiatingType(type: type))
 			}
 			guard scope.seamCall != nil || scope.publicMockCall != nil else { continue }
 			let passedProperties = Set(scope.instantiable.dependencies.map(\.property.asUnwrappedProperty))
 			GenerationWork.record(1 + passedProperties.count, by: .findingEscapingTypeNames)
 			for fill in scope.fills(walksSeamCallFills: true) {
 				GenerationWork.record(1 + fill.fieldForms.count, by: .findingEscapingTypeNames)
-				let propertiesTreeProvides = Set(fill.fieldForms.lazy.map(\.asUnwrappedProperty).filter { declaredNames.contains($0.typeDescription) && !passedProperties.contains($0) })
-				instantiatingTypes[fill.scope.instantiable.concreteInstantiable, default: []].insert(InstantiatingType(type: type, propertiesTreeProvides: propertiesTreeProvides))
+				let propertiesTreeProvides = Set(fill.fieldForms.lazy.map(\.asUnwrappedProperty).filter { declaredNames.contains($0.typeDescription) && !passedProperties.contains($0) }.map { values.properties.number(of: $0) })
+				instantiatingTypes[values.types.number(of: fill.scope.instantiable.concreteInstantiable), default: []].insert(InstantiatingType(type: type, propertiesTreeProvides: propertiesTreeProvides))
 			}
 		}
 		while let value = values.nextToHandOn() {
-			let property = values.handed[value].property
-			for instantiating in instantiatingTypes[values.handed[value].type, default: []] {
+			let property = values.handed.values[value].property
+			let label = values.properties.values[property].label
+			for instantiating in instantiatingTypes[values.handed.values[value].type, default: []] {
 				GenerationWork.record(1, by: .findingEscapingTypeNames)
 				let instantiatingType = instantiating.type
-				let declaredLabel = DeclaredLabel(type: instantiatingType, label: property.label)
+				let declaredLabel = DeclaredLabel(type: instantiatingType, label: label)
 				if instantiating.propertiesTreeProvides.contains(property) {
 					// The called tree hands its own value. A function of a loop above the call can still take the value the call's
 					// caller holds under the label, which is another one: it is met as one the call receives.
-					values.receive(property, in: instantiatingType, ifNamedIn: declaredNames)
+					values.receive(HandedValue(type: instantiatingType, property: property))
 				} else if let declared = declaredProperties[declaredLabel] {
 					// The type declares the label, so it hands its own value, where that is the one received.
 					guard declared.contains(property) else { continue }
@@ -119,8 +120,8 @@ struct EscapingTypeNames: Sendable {
 				}
 			}
 		}
-		for spelling in values.spellingsDeclaredEscaping(where: { names[$0.type, default: []].contains($0.name) }) {
-			names[spelling.type, default: []].insert(spelling.name)
+		for (type, name) in values.spellingsDeclaredEscaping(where: { type, name in names[type, default: []].contains(name) }) {
+			names[type, default: []].insert(name)
 		}
 		namesByConcreteType = names
 	}
@@ -133,57 +134,81 @@ struct EscapingTypeNames: Sendable {
 
 	/// A type that instantiates another, itself or through a call it stands for.
 	private struct InstantiatingType: Hashable {
-		let type: TypeDescription
+		let type: Int
 		/// The values a called tree itself hands the type that fills its place, which no caller hands on.
-		var propertiesTreeProvides = Set<Property>()
+		var propertiesTreeProvides = Set<Int>()
 	}
 
 	private let namesByConcreteType: [TypeDescription: Set<TypeDescription>]
 
-	/// A label one type declares.
+	/// A number for each value of one kind, in the order the walk meets them. The types and properties the walk compares are
+	/// told apart by their numbers, each found once, so that following a value hashes no type again.
+	private struct Numbers<Value: Hashable> {
+		private(set) var values = [Value]()
+		private var numberByValue = [Value: Int]()
+
+		mutating func number(of value: Value) -> Int {
+			let number = numberByValue[value, default: values.count]
+			if number == values.count {
+				numberByValue[value] = number
+				values.append(value)
+			}
+			return number
+		}
+	}
+
+	/// A label one type, by its number, declares.
 	private struct DeclaredLabel: Hashable {
-		let type: TypeDescription
+		let type: Int
 		let label: String
 	}
 
-	/// What one type declares for an alias, and what fulfills it there, each without the `?` of a receive only if available.
+	/// What one type declares for an alias, and what fulfills it there, each without the `?` of a receive only if available,
+	/// by their numbers.
 	private struct Alias: Hashable {
-		let declared: Property
-		let fulfilling: Property
+		let declared: Int
+		let fulfilling: Int
 	}
 
 	/// One value as one type receives it, hands it on or is forwarded it: its label and type there, without the `?` of a
-	/// receive only if available.
+	/// receive only if available, by their numbers.
 	private struct HandedValue: Hashable {
-		let type: TypeDescription
-		let property: Property
+		let type: Int
+		let property: Int
 	}
 
-	/// A name of a value's type, as the function that builds `type` spells it.
+	/// A name of a value's type, as the function that builds `type` spells it, by their numbers.
 	private struct Spelling: Hashable {
-		let type: TypeDescription
-		let name: TypeDescription
+		let type: Int
+		let name: Int
 	}
 
-	/// The values met so far, each by its position in `handed`, and which of them are one value handed from one type to
+	/// The values met so far, each by its number in `handed`, and which of them are one value handed from one type to
 	/// another.
 	private struct HandedValues {
-		/// The values, in the order they were met.
-		private(set) var handed = [HandedValue]()
+		private(set) var handed = Numbers<HandedValue>()
+		/// The types met, and the types values are spelled with.
+		var types = Numbers<TypeDescription>()
+		var properties = Numbers<Property>()
 
 		/// Meets `property`, which `type` receives, where its type is one of `names`.
-		mutating func receive(_ property: Property, in type: TypeDescription, ifNamedIn names: Set<TypeDescription>) {
+		mutating func receive(_ property: Property, in type: Int, ifNamedIn names: Set<TypeDescription>) {
 			guard names.contains(property.typeDescription) else { return }
-			_ = meet(HandedValue(type: type, property: property), isReceived: true)
+			receive(HandedValue(type: type, property: properties.number(of: property)))
+		}
+
+		/// Meets `value` as one its type receives.
+		mutating func receive(_ value: HandedValue) {
+			_ = meet(value, isReceived: true)
 		}
 
 		/// Records that `value` is handed on from `source`, whose type receives it from another where `isReceivedThere`, and
-		/// returns the position of `source`.
+		/// returns the number of `source`.
 		@discardableResult
 		mutating func hand(_ value: Int, from source: HandedValue, isReceivedThere: Bool) -> Int {
 			let source = meet(source, isReceived: isReceivedThere)
-			sameValues[value].append(source)
-			sameValues[source].append(value)
+			let (spelling, sourceSpelling) = (representative(ofSpelling: spellingByValue[value]), representative(ofSpelling: spellingByValue[source]))
+			representatives[max(spelling, sourceSpelling)] = min(spelling, sourceSpelling)
 			return source
 		}
 
@@ -194,55 +219,50 @@ struct EscapingTypeNames: Sendable {
 
 		/// Every spelling of a value's type that its function declares `@escaping`: where `isDeclared`, and where the function
 		/// hands a value to, or is handed one by, a function that does.
-		func spellingsDeclaredEscaping(where isDeclared: (Spelling) -> Bool) -> [Spelling] {
-			var pending = spellings.indices.filter { isDeclared(spellings[$0]) }
-			var isKnown = [Bool](repeating: false, count: spellings.count)
-			var known = [Spelling]()
-			while let spelling = pending.popLast() {
-				guard !isKnown[spelling] else { continue }
-				isKnown[spelling] = true
-				known.append(spellings[spelling])
-				for value in valuesBySpelling[spelling] {
-					pending.append(contentsOf: sameValues[value].lazy.map { spellingByValue[$0] })
-				}
+		mutating func spellingsDeclaredEscaping(where isDeclared: (_ type: TypeDescription, _ name: TypeDescription) -> Bool) -> [(type: TypeDescription, name: TypeDescription)] {
+			let named = spellings.values.map { (type: types.values[$0.type], name: types.values[$0.name]) }
+			var isAnyDeclared = [Bool](repeating: false, count: named.count)
+			for (spelling, (type, name)) in named.enumerated() where isDeclared(type, name) {
+				isAnyDeclared[representative(ofSpelling: spelling)] = true
 			}
-			return known
+			return named.indices.filter { isAnyDeclared[representative(ofSpelling: $0)] }.map { named[$0] }
 		}
 
 		private mutating func meet(_ value: HandedValue, isReceived: Bool) -> Int {
-			let position = positions[value, default: handed.count]
-			if position == handed.count {
-				positions[value] = position
-				handed.append(value)
-				sameValues.append([])
+			let number = handed.number(of: value)
+			if number == spellingByValue.count {
 				isAskedForSources.append(false)
-				let spelling = Spelling(type: value.type, name: value.property.typeDescription)
-				let spellingPosition = spellingPositions[spelling, default: spellings.count]
-				if spellingPosition == spellings.count {
-					spellingPositions[spelling] = spellingPosition
-					spellings.append(spelling)
-					valuesBySpelling.append([])
+				let spelling = spellings.number(of: Spelling(type: value.type, name: types.number(of: properties.values[value.property].typeDescription)))
+				if spelling == representatives.count {
+					representatives.append(spelling)
 				}
-				spellingByValue.append(spellingPosition)
-				valuesBySpelling[spellingPosition].append(position)
+				spellingByValue.append(spelling)
 			}
-			if isReceived, !isAskedForSources[position] {
-				isAskedForSources[position] = true
-				pending.append(position)
+			if isReceived, !isAskedForSources[number] {
+				isAskedForSources[number] = true
+				pending.append(number)
 			}
-			return position
+			return number
 		}
 
-		/// Whether the types that hand each value on are asked for. It is kept apart from `positions`, since a type met first as
+		/// The spelling that stands for every one joined with `spelling`; each look-up shortens the way to it for the next.
+		private mutating func representative(ofSpelling spelling: Int) -> Int {
+			var spelling = spelling
+			while representatives[spelling] != spelling {
+				representatives[spelling] = representatives[representatives[spelling]]
+				spelling = representatives[spelling]
+			}
+			return spelling
+		}
+
+		/// Whether the types that hand each value on are asked for. It is kept apart from `handed`, since a type met first as
 		/// the declarer of a value can be met again as a receiver of it, which must still ask.
 		private var isAskedForSources = [Bool]()
-		private var positions = [HandedValue: Int]()
 		private var pending = [Int]()
-		private var sameValues = [[Int]]()
-		/// The spellings met, each by its position, the values of each, and the spelling of each value.
-		private var spellings = [Spelling]()
-		private var spellingPositions = [Spelling: Int]()
-		private var valuesBySpelling = [[Int]]()
+		/// The spellings met, the spelling of each value, and for each spelling one it is joined with, or itself: two are
+		/// joined where a function that spells one hands a value to a function that spells the other.
+		private var spellings = Numbers<Spelling>()
 		private var spellingByValue = [Int]()
+		private var representatives = [Int]()
 	}
 }
