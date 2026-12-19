@@ -262,14 +262,6 @@ struct PublicMockEmission: Sendable {
 	let sendableConfigurationTypeNames: Set<String>
 }
 
-extension ScopeGenerator {
-	/// An expression that evaluates to the value the caller passed as `parameterName`, when it passed one, and
-	/// otherwise to `construction`.
-	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
-		"if let \(parameterName) { \(parameterName) } else { \(construction) }"
-	}
-}
-
 /// A parameter of a public mock's `mock()`, which every tier at or narrower than its access takes.
 struct PublicMockParameter: Sendable {
 	/// How a parameter defaults, which a call depends on and the guard hashes.
