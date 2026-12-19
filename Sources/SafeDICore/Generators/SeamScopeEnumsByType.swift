@@ -282,7 +282,10 @@ extension DependencyTreeGenerator {
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
 						// A call's case holds the inner enum alone, as in the `@Sendable` family: no generated fill reads what the type
 						// binds before the call (`boundByPassingUpSeam`), and the builder the called type holds would capture it.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
+						// THROWAWAY: the call's case hands down what the type is forwarded.
+						let forwarded = Set(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
+						let handedDown = fields.lastIndex { forwarded.contains($0.property) }.map { Array(fields[...$0]) }
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: handedDown, labelsBoundLater: handedDown == nil ? [] : labelsBoundLater))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}

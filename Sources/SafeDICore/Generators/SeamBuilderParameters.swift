@@ -220,7 +220,7 @@ extension DependencyTreeGenerator {
 		} else {
 			calls = []
 		}
-		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path))
+		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: placedSites.map(\.path), seam: seam)
 		let (passedUpNamingCandidates, namingCandidateByPassedUpHole) = Self.namingCandidates(amongPassedUpHoles: presented.passedUpHoles.map(\.hole))
 		let candidates = ownSites.map(\.builderLabelCandidate) + passedUpNamingCandidates.map { passedUpIndex in
 			Self.builderLabelCandidate(of: presented.passedUpHoles[passedUpIndex])
@@ -549,12 +549,21 @@ extension DependencyTreeGenerator {
 		seamType: TypeDescription,
 		seamModule: ModuleIdentity,
 		ownSitePaths: [[Property]],
+		seam: Instantiable? = nil,
 	) -> Presentations {
 		var passedUpHoles = [PassedUpHole]()
 		var takenSites = Set(ownSitePaths.map { SeamSignature.Hole.Site(seamType: seamType, path: $0) })
 		var additionsBySite = [SeamSignature.Hole.Site: SiteAdditions]()
+		// THROWAWAY: the seam's forwarded values, handed down through the call's case.
+		let forwarded = (seam?.dependencies ?? []).filter { $0.source == .forwarded }
 		for call in calls {
 			for hole in call.passedUpHoles {
+				var hole = hole
+				if !call.isInSendableFunction, !hole.isSendable, !call.isPublicMockCall {
+					for dependency in forwarded where !hole.fields.contains(where: { $0.property.label == dependency.property.label }) && !hole.uncarriedDeclarations.contains(where: { $0.property.label == dependency.property.label }) && !call.pathDeclarations.contains(where: { $0.property.label == dependency.property.label }) {
+						hole.fields.append(SeamSignature.Hole.Field(property: dependency.property, access: .public, declaringType: seamType, declarationLocation: dependency.declarationLocation))
+					}
+				}
 				if takenSites.insert(hole.site).inserted {
 					// The seam that declares the place labels it: its own root enum's builder for the place's hole type and family,
 					// which the called seam's signature carries, since a builder of the called seam reaches the place from it. That
