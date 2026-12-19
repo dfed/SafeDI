@@ -831,12 +831,12 @@ extension NodeRecords {
 			node: PlanNode(),
 		)
 		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
-		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`): a constant
+		// does (`mockConstructionRecord`), and as the walk passes it (`ValueTriedFirst.spelled(orBuilding:)`): a constant
 		// built in line in its construction, and one built in a function, like a wrapper, around the binding of its call,
 		// since the function's body does not read `mock()`'s parameters.
 		let promotesConstant = property.propertyType.isConstant
 		let promotedAlternatives = promotesConstant ? inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? [] : []
-		record.wrapperValueTriedFirst = inputs.promotedParameterName
+		record.wrapperValueTriedFirst = inputs.promotedParameterName.map { ValueTriedFirst(name: $0) }
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
 		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it
