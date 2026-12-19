@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite 443a4a672aaa; shared build 443a4a672aaaaf2a2f915e6b53deb206f2a9ecf0-release; load 4/3/2 on 18 cores
+running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite 443a4a672aaa; shared build 443a4a672aaaaf2a2f915e6b53deb206f2a9ecf0-release; load 2/2/2 on 18 cores
