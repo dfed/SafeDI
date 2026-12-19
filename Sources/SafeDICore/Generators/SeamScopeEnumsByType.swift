@@ -266,7 +266,7 @@ extension DependencyTreeGenerator {
 				}
 				// THROWAWAY: the call's case hands down what the type is forwarded.
 				let forwardedHere = Set(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
-				let boundBeforeCall = isCall ? Array(declarations[..<boundPosition()]) : []
+				let boundBeforeCall = Array(declarations[..<boundPosition()])
 				let handedDown = boundBeforeCall.lastIndex { forwardedHere.contains($0.property) }.map { Array(boundBeforeCall[...$0]) }
 				let boundLaterThanHandedDown = Set(declarations[(handedDown?.count ?? 0)...].map(\.property.label) + [property.label])
 				if plainProperties.contains(property) {
@@ -298,14 +298,14 @@ extension DependencyTreeGenerator {
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
 						sendableCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: handedDown, labelsBoundLater: handedDown == nil ? [] : boundLaterThanHandedDown))
 					} else if !isCall, let builtType = builtType(of: property) {
-						sendableCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: nil))
+						sendableCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: handedDown, labelsBoundLater: handedDown == nil ? [] : boundLaterThanHandedDown))
 					}
 				}
 				if sendableBeneathProperties.contains(property) {
 					if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: true) {
 						sendableCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: handedDown, labelsBoundLater: handedDown == nil ? [] : boundLaterThanHandedDown, isSendableBeneath: true))
 					} else if !isCall, let builtType = builtType(of: property) {
-						sendableCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: true), fields: nil, isSendableBeneath: true))
+						sendableCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: true), fields: handedDown, labelsBoundLater: handedDown == nil ? [] : boundLaterThanHandedDown, isSendableBeneath: true))
 					}
 				}
 				// A call's case for each builder it fills with a type whose tree leads to a place, after the call's own, in the

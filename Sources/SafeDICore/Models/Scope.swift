@@ -1147,7 +1147,18 @@ struct SeamHoles: Sendable {
 					innerScopesByCall[routeCall, default: []].append(innerScope)
 				}
 				if let member {
-					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
+					var binding = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
+					if case let .nested(_, enumType, _) = member.valuesType, let scopeEnum = scopeEnumByType[enumType], let enumCase = scopeEnum.cases.first(where: { $0.name == step.caseName }), enumCase.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) {
+						if member.isCalledInsideFunction {
+							let handedDownName = "\(member.bindingName)_handedDown"
+							let boundType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: member.levelType)
+							valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][handedDownName] = ValuesBinding(handingDown: enumCase, valuesType: member.valuesType, boundType: boundType, named: handedDownName, parentName: parentName)
+							binding.handedDownName = handedDownName
+						} else {
+							binding.formsLevelAtOnce = true
+						}
+					}
+					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = binding
 					parentName = member.bindingName
 					// A call's case for a builder it fills returns the called seam's struct, which the call's level functions are
 					// handed; inside the fill, the struct of the fill's own level, which the fill is handed, leads on.
@@ -1192,7 +1203,7 @@ struct SeamHoles: Sendable {
 				}
 			}
 			if member != nil, let memberValuesType = callRoute.memberValuesType, case let .nested(_, enumType, _) = memberValuesType,
-			   let enumCase = scopeEnumByType[enumType]?.cases.first(where: { $0.name == callRoute.caseName }), enumCase.handsDownValues,
+			   let enumCase = scopeEnumByType[enumType]?.cases.first(where: { $0.name == callRoute.caseName }), enumCase.handsDownValues(inSendableEnum: scopeEnumByType[enumType]?.key.isSendable ?? false),
 			   case let .inner(_, innerEnumType, _) = enumCase.kind
 			{
 				let parentName = parentStep?.innerScope?.name ?? parentMember?.bindingName ?? builderName
@@ -1432,6 +1443,11 @@ struct SeamHoles: Sendable {
 			formsRunAfter = .some(previousName)
 		}
 
+		/// What the member of a case that hands down values returned, bound before the function this binding is in.
+		var handedDownName: String?
+		/// Whether the member returns a function that forms the level, which this binding calls.
+		var formsLevelAtOnce = false
+
 		/// How the member takes its values, where its enum is a carrier's that hands them through run structs.
 		var carrierUse: SeamCarrierValues.Use?
 
@@ -1469,6 +1485,9 @@ struct SeamHoles: Sendable {
 		/// on, the run struct a carrier's member takes or the run before this one, and each field it reads of the scope.
 		func reads(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:]) -> [PlaceRead] {
 			var names = [String]()
+			if let handedDownName {
+				return [PlaceRead(argumentLabel: handedDownName, label: handedDownName, property: Property(label: handedDownName, typeDescription: .simple(name: handedDownName)), source: .binding(label: handedDownName))]
+			}
 			if let formsRunAfter {
 				names.append(contentsOf: formsRunAfter.map { [$0] } ?? [])
 			} else {
@@ -1518,6 +1537,9 @@ struct SeamHoles: Sendable {
 
 		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.
 		func expression(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
+			if let handedDownName {
+				return "\(handedDownName)()"
+			}
 			if let formsRunAfter {
 				// A run's struct, made of the run before it and the run's own values.
 				// The run before it is handed on with `consume`: the body forms each run once, after every member that reads the
@@ -1535,7 +1557,7 @@ struct SeamHoles: Sendable {
 				// A seam's carrier takes the level's values as its member's arguments: the struct of the run they end, then any
 				// after it, and holds a level handed none as a `let`.
 				guard !isLetChild else { return "\(memberCall.parentName).\(memberCall.caseName)" }
-				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
+				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))\(formsLevelAtOnce ? "()" : "")"
 			}
 			let payload = "\(type.asSource)(\(SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
 			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))"

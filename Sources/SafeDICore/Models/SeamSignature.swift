@@ -1910,10 +1910,13 @@ public struct SeamSignature: Sendable {
 
 			/// Whether the case is a call's that hands its own level what the call's type binds: its member is called before the
 			/// function that makes the call and returns a function that forms the level.
-			public var handsDownValues: Bool {
-				if case .inner = kind {
+			public func handsDownValues(inSendableEnum: Bool) -> Bool {
+				switch kind {
+				case .inner:
 					!(values?.fields.isEmpty ?? true)
-				} else {
+				case .nested:
+					inSendableEnum && !(values?.fields.isEmpty ?? true)
+				case .place, .fill:
 					false
 				}
 			}
