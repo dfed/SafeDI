@@ -515,6 +515,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
 					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
 				}
+				// A call that opens a fill an enclosing call of the same seam declares names that call's function, whose body reads
+				// what is declared around that call: what the call here sees reaches the fill only as its case's fields, which the
+				// enclosing call's fill answers the same.
+				if world.construction(of: world.declaration(of: callee)) == .fill, filledCallRecords != nil, fillsOfCallee.isEmpty, contextByVariant[Int(callee)] != nil {
+					continue
+				}
 				// What the fill takes around it and does not capture is a parameter of its function, which each fill's call passes
 				// from what its caller sees, so two fills of one node that see other declarations of it answer it each for itself.
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
