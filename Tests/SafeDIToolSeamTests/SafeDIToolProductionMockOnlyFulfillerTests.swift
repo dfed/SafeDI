@@ -40,7 +40,7 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 
 	// MARK: Tests – A production declaration beside a fake
 
-	@Test(arguments: NameOrder.allCases, PropertyForm.allCases)
+	@Test(arguments: NameOrder.allCases, [PropertyForm.value, .valueOfProductionType, .fulfilledByProductionType])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsProductionType_whenFakeFulfillsSameProtocol(names: NameOrder, form: PropertyForm) async throws {
 		let output = try await executeSafeDIToolTest(
@@ -54,7 +54,74 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
-		#expect(output.dependencyTreeFiles == names.expectedProductionFiles(form: form))
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let analytics\(form == .valueOfProductionType ? "" : ": any \(names.names.contract)") = \(names.names.production)()
+			        self.init(analytics: analytics)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        let analytics\(form == .valueOfProductionType ? "" : ": any \(names.names.contract)") = \(names.names.production)()
+			        self.init(analytics: analytics)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_CBF29CE484222325 {}
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: NameOrder.allCases, [PropertyForm.builder, .erasedBuilder])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsProductionTypeInBuilder_whenFakeFulfillsSameProtocol(names: NameOrder, form: PropertyForm) async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				names.protocolDeclaration,
+				names.productionDeclaration,
+				names.fakeDeclaration(.fulfillsProtocol),
+				names.owner("Screen", attribute: "generateDependencyTree: true", form: form),
+				names.owner("Root", attribute: "isRoot: true", form: form),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_analytics() -> \(names.names.production) {
+			            \(names.names.production)()
+			        }
+			        let analytics = \(form == .builder ? "Instantiator<\(names.names.production)>" : "ErasedInstantiator<(), any \(names.names.contract)>")(__safeDI_analytics)
+			        self.init(analytics: analytics)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        @inline(never) func __safeDI_analytics() -> \(names.names.production) {
+			            \(names.names.production)()
+			        }
+			        let analytics = \(form == .builder ? "Instantiator<\(names.names.production)>" : "ErasedInstantiator<(), any \(names.names.contract)>")(__safeDI_analytics)
+			        self.init(analytics: analytics)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_CBF29CE484222325 {}
+			}
+			""",
+		])
 	}
 
 	@Test(arguments: NameOrder.allCases, [Fake.subclassesProductionType, .subclassesProductionTypeAndFulfillsProtocol])
@@ -71,7 +138,29 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
-		#expect(output.dependencyTreeFiles == names.expectedProductionFiles(form: .value))
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let analytics: any \(names.names.contract) = \(names.names.production)()
+			        self.init(analytics: analytics)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        let analytics: any \(names.names.contract) = \(names.names.production)()
+			        self.init(analytics: analytics)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_CBF29CE484222325 {}
+			}
+			""",
+		])
 	}
 
 	@Test(arguments: NameOrder.allCases, ["Banner", "Widget"])
@@ -99,21 +188,16 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
-		func body(functionAttribute: String) -> String {
-			"""
-			        \(functionAttribute)func __safeDI_content() -> \(ownerName) {
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_content() -> \(ownerName) {
 			            let analytics: any \(names.names.contract) = \(names.names.production)()
 			            return \(ownerName)(analytics: analytics)
 			        }
 			        let content: \(ownerName) = __safeDI_content()
 			        self.init(content: content)
-			"""
-		}
-		#expect(output.dependencyTreeFiles == [
-			"Root+SafeDI.swift": generatedFileHeader + """
-			extension Root {
-			    public convenience init() {
-			\(body(functionAttribute: ""))
 			    }
 			}
 			""",
@@ -121,7 +205,12 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			\(body(functionAttribute: "@inline(never) "))
+			        @inline(never) func __safeDI_content() -> \(ownerName) {
+			            let analytics: any \(names.names.contract) = \(names.names.production)()
+			            return \(ownerName)(analytics: analytics)
+			        }
+			        let content: \(ownerName) = __safeDI_content()
+			        self.init(content: content)
 			    }
 			}
 
@@ -174,7 +263,21 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
-		#expect(output.dependencyTreeFiles == ["Screen+SafeDI.swift": names.expectedScreenFile(form: .value)])
+		#expect(output.dependencyTreeFiles == [
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        let analytics: any FirstAnalytics = SecondAnalytics()
+			        self.init(analytics: analytics)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_CBF29CE484222325 {}
+			}
+			""",
+		])
 		#expect(output.mockFiles["Preview+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Preview {
@@ -304,14 +407,24 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(arguments: [
+		NameOrder.protocolThenProductionThenFake.fakeDeclaration(.fulfillsProtocol),
+		"""
+		@Instantiable(fulfillingAdditionalTypes: [FirstAnalytics.self], mockOnly: true)
+		public final class ThirdAnalytics: FirstAnalytics {
+			public init(channel: String) { self.channel = channel }
+			public static func mock(channel: String) -> ThirdAnalytics { ThirdAnalytics(channel: channel) }
+			@Forwarded let channel: String
+		}
+		""",
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_takesBuilderForProtocol_whenOnlyFakeFulfillsIt() async throws {
+	mutating func generate_takesBuilderForProtocol_whenOnlyFakeFulfillsIt(fakeDeclaration: String) async throws {
 		let names = NameOrder.protocolThenProductionThenFake
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				names.protocolDeclaration,
-				names.fakeDeclaration(.fulfillsProtocol),
+				fakeDeclaration,
 				names.owner("Screen", attribute: "generateDependencyTree: true", form: .value),
 			],
 			buildSwiftOutputDirectory: true,
@@ -421,56 +534,10 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 			}
 			"""
 		}
-
-		func expectedProductionFiles(form: PropertyForm) -> [String: String] {
-			[
-				"Root+SafeDI.swift": generatedFileHeader + """
-				extension Root {
-				    public convenience init() {
-				\(expectedBinding(form: form, functionAttribute: ""))
-				        self.init(analytics: analytics)
-				    }
-				}
-				""",
-				"Screen+SafeDI.swift": expectedScreenFile(form: form),
-			]
-		}
-
-		func expectedScreenFile(form: PropertyForm) -> String {
-			generatedFileHeader + """
-			extension Screen {
-			    /// Code you write and code SafeDI generates can both call this initializer.
-			    public convenience init() {
-			\(expectedBinding(form: form, functionAttribute: "@inline(never) "))
-			        self.init(analytics: analytics)
-			    }
-			}
-
-			extension Screen {
-			    public enum __safeDI_Screen_CBF29CE484222325 {}
-			}
-			"""
-		}
-
-		private func expectedBinding(form: PropertyForm, functionAttribute: String) -> String {
-			switch form {
-			case .value, .fulfilledByProductionType:
-				"        let analytics: any \(names.contract) = \(names.production)()"
-			case .valueOfProductionType:
-				"        let analytics = \(names.production)()"
-			case .builder, .erasedBuilder:
-				"""
-				        \(functionAttribute)func __safeDI_analytics() -> \(names.production) {
-				            \(names.production)()
-				        }
-				        let analytics = \(form == .builder ? "Instantiator<\(names.production)>" : "ErasedInstantiator<(), any \(names.contract)>")(__safeDI_analytics)
-				"""
-			}
-		}
 	}
 
 	/// How an owner declares the property the production type fulfills.
-	enum PropertyForm: CaseIterable {
+	enum PropertyForm {
 		case value
 		case valueOfProductionType
 		case builder
