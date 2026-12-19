@@ -39,7 +39,7 @@ import Foundation
 /// instantiation path. Release 2.4.5 is no reference here: it builds the fake in some of these graphs, and builds what
 /// this draw reads once the fake is deleted from them.
 ///
-/// The axes of the shape matrix, each drawn or argued:
+/// The axes of the shape matrix the draw draws:
 /// - Name order: drawn, all six orders of the three names, and the name of the type that declares `item` before or after
 ///   them.
 /// - Declaration order: drawn (`fakeIsDeclaredFirst`), where the fake and the production type share a file. `item` is the
@@ -48,24 +48,27 @@ import Foundation
 ///   `.swiftPackagePlugin` in the rest.
 /// - Module boundary: drawn for the fake, for the type that declares `item` and for the seam.
 /// - The top: a root and a seam are drawn, in one module and in two.
+/// - A type reached under two parents: drawn. `Production`, and `Holder` where it is drawn, are built beneath `Root` and
+///   beneath `Screen`.
+/// - The wrapper of `item`: drawn, by value and in all six wrappers.
+/// - Spellings of the property's type: `any Contract`, `(any Contract)?` and `Production` are drawn, with
+///   `fulfilledByType:` naming either.
+/// - The fixed shape's neighbouring cases: the graphs whose `Screen` cannot see the fake, which were right without the
+///   fix, are drawn beside the rest (`isTheFixShape`), as are the name orders that were.
+///
+/// Cells not drawn:
 /// - A position inside a fill: the seam takes no builder, so no fill exists in the shape. Where only the fake fulfills
 ///   the type, the seam takes a builder, which
 ///   `SafeDIToolProductionMockOnlyFulfillerTests.generate_takesBuilderForProtocol_whenOnlyFakeFulfillsIt` pins, and a
 ///   root cannot fill it, which `…generate_reportsTypeWithoutProductionDeclaration_whenRootCallsScreenAndOnlyFakeFulfillsProtocol`
 ///   pins; a graph the tool rejects has no value to judge.
-/// - A type reached under two parents: drawn. `Production`, and `Holder` where it is drawn, are built beneath `Root` and
-///   beneath `Screen`.
 /// - The type's own property versus the tree's: no type receives `item`; the fix chooses the declaration an
 ///   `@Instantiated` property builds, never a provider.
-/// - The wrapper of `item`: drawn, by value and in all six wrappers.
-/// - Spellings of the property's type: `any Contract`, `(any Contract)?` and `Production` are drawn, with
-///   `fulfilledByType:` naming either. The tool finds a declaration by the type a property is built as, so another
-///   spelling of it (a typealias, a nested name) is another type, which nothing here fulfills.
+/// - Other spellings of the property's type: the tool finds a declaration by the type a property is built as, so
+///   another spelling of it (a typealias, a nested name) is another type, which nothing here fulfills.
 /// - Mocks: the shape declares no `generateMock`. A mock builds the fake, from a table of its own the fix does not touch,
 ///   which `…generate_buildsProductionTypeInTreeAndFakeInMock_whenOwnerGeneratesBoth` pins beside the same tree's
 ///   production code.
-/// - The fixed shape's neighbouring cases: the graphs whose `Screen` cannot see the fake, which were right without the
-///   fix, are drawn beside the rest (`isTheFixShape`), as are the name orders that were.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

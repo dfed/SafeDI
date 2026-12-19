@@ -24,6 +24,16 @@ import Testing
 
 /// The draw of a `mockOnly` declaration beside the production declaration of a type both fulfill
 /// (`GraphFuzzerMockOnlyFakeDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
+///
+/// The template's tests this suite does without:
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isTrue_forEachOfTheFloorsSeeds` asks more, that every seed is
+///   accepted.
+/// - `knownIssues_areAmongTheFloorsSeeds…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue, so
+///   `outcomes_pass_forEachOfTheFloorsSeeds` asks that every seed passes.
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has two probes.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerMockOnlyFakeDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
