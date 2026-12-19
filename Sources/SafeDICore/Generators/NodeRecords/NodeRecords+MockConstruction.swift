@@ -444,17 +444,24 @@ extension NodeRecords {
 				record = publicMockConstruction(of: record, readingDefaultsWhere: leftOutRead, fieldArguments: fieldArguments, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil)
 			}
 		}
-		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
-			let name = publicMock.promotedParameterNames[property] ?? record.property.label
+		if let property = world.property(of: declaration), let value = promotedValueTriedFirst(for: property, in: world), world.edges(from: world.rootDeclaration).contains(declaration) {
 			if record.property.propertyType.isConstant {
 				// Built in line, the constant reads the value as its first alternative; built in a function, its call
 				// reads it first (`BuiltPlaceRecord.wrapperValueTriedFirst`), so that nothing beneath it is built when it is passed.
-				record.alternatives.insert(publicMockPromotedAlternative(named: name, of: record.property.typeDescription), at: 0)
+				record.alternatives.insert(publicMockPromotedAlternative(named: value.name, of: record.property.typeDescription), at: 0)
 			}
 			// A wrapper's function builds the wrapped value, so the wrapper `mock()` takes is tried around the binding.
-			record.wrapperValueTriedFirst = name
+			record.wrapperValueTriedFirst = value
 		}
 		return record
+	}
+
+	/// The value a public mock's `mock()` takes for `property`, a child of its root, which the root's binding of the child
+	/// reads before it builds its own; `nil` where the root promotes no such property. Another parent's child of the same
+	/// property builds its own, so a caller asks for the root's child alone.
+	static func promotedValueTriedFirst(for property: Property, in world: some NodeRecordVariantFacts) -> ValueTriedFirst? {
+		guard let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(property) else { return nil }
+		return ValueTriedFirst(name: publicMock.promotedParameterNames[property] ?? property.label)
 	}
 
 	/// The default-valued arguments among `fieldArguments` that the construction of `declaration`, which has no

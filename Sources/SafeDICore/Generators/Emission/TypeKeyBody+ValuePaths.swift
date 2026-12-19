@@ -496,7 +496,7 @@ struct StructuralKeyParts {
 		/// built place that declares only its function (`BuiltPlaceRecord.declaresOnlyItsFunction`), its declaration, which
 		/// binds nothing; the value its binding reads first, if any (`BuiltPlaceRecord.wrapperValueTriedFirst`); and how it
 		/// uses the re-entries its body holds (`ReentryUse.structuralKey`).
-		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool, triedFirst: String?, reentryUse: String?)
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool, triedFirst: ValueTriedFirst?, reentryUse: String?)
 		/// A function a place written as text declares before its binding (`AliasPlaceRecord.function`): what its
 		/// declaration spells besides its statements and its call, which the body's own parts hold.
 		case callingFunction(name: String, isSendable: Bool, parameters: [String], typesDeclaredEscaping: [String], returnType: String)

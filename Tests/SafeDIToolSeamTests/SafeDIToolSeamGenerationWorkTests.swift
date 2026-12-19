@@ -219,6 +219,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLazyWrapperPassed,
 			.findingMockLoopLevelsBeneathEveryPlace,
 			.findingMockLoopMembers,
+			.findingMockLoopMembersReadFromMock,
 			.findingMockRootCycleErrorSites,
 			.findingMockRootPins,
 			.findingMockSendableCapture,
