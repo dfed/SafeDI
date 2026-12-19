@@ -1412,7 +1412,7 @@ struct NodeRecords: Sendable {
 					// that passes through no fill, or is a seam call itself, which the fill re-enters: the tree builds the fill on the
 					// seam's own path, where only the root's one function for such a cycle's member is in reach, so it builds any
 					// other place afresh, as 2.4.5 does.
-					let closesAboveSeamCall = isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)] || world.scope(of: calleeDeclaration).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: calleeDeclaration) == .publicMockCall
+					let closesAboveSeamCall = (!buildsAfreshInFills || !NodeRecords.fillsAPlace(world.declaration(of: stack[max(top.innermostSeamCall, 0)].variant), in: world)) && (isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(calleeDeclaration)]) || world.scope(of: calleeDeclaration).seamCall != nil || world.wholeWorld?.holdsFillCopies == true && world.construction(of: calleeDeclaration) == .publicMockCall
 					let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 						let declaration = world.declaration(of: stack[index].variant)
 						guard calleeIsFill ? index > 0 && Self.closesOnFill(declaration, ofCall: world.declaration(of: stack[index - 1].variant), as: calleeDeclaration, ofCall: world.declaration(of: top.variant), seamsCalledOutsideFills: seamsCalledOutsideFills, in: world) : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
@@ -4291,7 +4291,7 @@ struct NodeRecords: Sendable {
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
 		// The places the root's body builds, made once for the root, and only where a fill's call closes a cycle on a place
 		// above it: a set made per call would grow with the fills times the root's places.
-		if traceIsOn {
+		if tracesVariants {
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
 				trace("V\(variant) d\(declaration) \(world.property(of: declaration)?.asSource ?? "ROOT") -> \(world.scope(of: declaration).instantiable.concreteInstantiable.asSource) \(world.construction(of: declaration)) kind=\(kinds[Int(declaration)]) cycle=\(world.isOnCycle(declaration)) plan=\(cycleVariantIndex[Int(variant)].map(String.init) ?? "-") calls=\(world.calls(of: variant).map { $0 }) closedOn=\(variantsClosedOn[Int(variant)].sorted()) reads=\(world.reads(of: declaration).map { world.read($0).label < 0 ? "?" : world.text(ofLabel: world.read($0).label) }) parent=\(walkParent.isEmpty ? -9 : walkParent[Int(variant)]) entries=\(entries[Int(variant)].map { entry in switch entry { case let .place(placed): "P\(placed)"; default: "C" } })")

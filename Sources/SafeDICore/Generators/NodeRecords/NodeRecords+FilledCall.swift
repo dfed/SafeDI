@@ -766,6 +766,18 @@ struct EnclosingFilledCalls: Sendable {
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
 
+	func without(_ keys: Set<String>) -> EnclosingFilledCalls {
+		var kept = self
+		for key in keys {
+			if let name = kept.functionNameByKey.removeValue(forKey: key) { kept.namesNotReached.insert(name) }
+			kept.declaringCallOfPlainFunctionByKey[key] = nil
+			kept.carriedInnerScopesByKey[key] = nil
+			kept.keysDeclaredInPlace.remove(key)
+		}
+		return kept
+	}
+	private(set) var namesNotReached = Set<String>()
+
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
 		Set(functionNameByKey.values).sorted()
@@ -880,9 +892,53 @@ struct FilledCallRecordsMemo {
 			} else {
 				.success(EnclosingFilledCalls())
 			}
-			enclosingByVariant[variant] = enclosing
-			return enclosing
+			// Throwaway: only what every route to the call declares is in its reach.
+			var reachable = enclosing
+			if namesOnlyWhatEveryRouteDeclares, case let .success(first) = enclosing, !first.functionNameByKey.isEmpty {
+				routesInProgress.insert(variant)
+				if let keys = keysDeclaredOnEveryRoute(to: variant, in: world) {
+					let lost = Set(first.functionNameByKey.keys).subtracting(keys)
+					if !lost.isEmpty { trace("V\(variant) not declared on every route: \(lost.sorted())") }
+					reachable = .success(first.without(lost))
+				}
+				routesInProgress.remove(variant)
+			}
+			enclosingByVariant[variant] = reachable
+			return reachable
 		}
+	}
+
+	/// The keys of the functions the filled calls above `variant` declare on every route to it, or `nil` where every route
+	/// returns to a variant being asked.
+	private mutating func keysDeclaredOnEveryRoute(to variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Set<String>? {
+		if variant == world.rootVariant { return [] }
+		if callersOfVariant.isEmpty {
+			callersOfVariant = Array(repeating: [], count: world.variantCount)
+			for caller in 0..<VariantID(world.variantCount) {
+				let declaration = world.declaration(of: caller)
+				let isCall = NodeRecords.callsSeam(declaration, in: world)
+				for (index, callee) in world.calls(of: caller).enumerated() {
+					let isFill = isCall && world.construction(of: world.declaration(of: callee)) == .fill
+					// A fill a call passes by name is declared above it, so it is no route to the fill.
+					guard (world as? TypeFactsGraph)?.isReenteredFill(from: declaration, edgeIndex: index) != true else { continue }
+					callersOfVariant[Int(callee)].append((caller, isFill))
+				}
+			}
+		}
+		var keys: Set<String>?
+		for (caller, isFill) in callersOfVariant[Int(variant)] where !routesInProgress.contains(caller) {
+			routesInProgress.insert(caller)
+			var above = keysDeclaredOnEveryRoute(to: caller, in: world)
+			routesInProgress.remove(caller)
+			if isFill, above != nil {
+				if case let .success(records) = records(of: world.declaration(of: caller), variant: caller, in: world) {
+					above?.formUnion(records.fillNameByKey.keys)
+					above?.formUnion(records.dispatchers.map(\.key))
+				}
+			}
+			if let above { keys = keys?.intersection(above) ?? above }
+		}
+		return keys
 	}
 
 	/// The variant of the nearest seam call whose fills enclose `variant` on its route, or `nil` where none does: the
@@ -939,6 +995,8 @@ struct FilledCallRecordsMemo {
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
 	/// (`madeInParallel(in:seamTree:declaredTypeNames:)`).
 	private(set) var defersRecords = false
+	private var routesInProgress = Set<VariantID>()
+	private var callersOfVariant = [[(caller: VariantID, isFill: Bool)]]()
 	/// The routes of filled calls whose records the walk deferred, in the order it reached them.
 	private var deferredCalls = [DeferredFilledCall]()
 
