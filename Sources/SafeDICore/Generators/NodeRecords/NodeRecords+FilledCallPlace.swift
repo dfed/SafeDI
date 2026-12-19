@@ -149,7 +149,7 @@ extension NodeRecords {
 		// The call a fill builds again begins with every rebinding the call's function begins with (`reenteredCall`), where an
 		// enclosing call a fill builds again begins only with its own builder's (a deliberate gap, `reenteredCallsClosedOnBy`).
 		func reenteredCallsInside(_ fill: FilledCallRecords.Fill) throws(NodeRecordRefusal) -> [String: AliasPlaceRecord] {
-			try [construction.functionName: reenteredCall(reentered, of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn, loopRebindings: loopRebindings, declaredAround: fill.outerDeclarations)]
+			try [construction.functionName: reenteredCall(reentered, of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn, loopRebindings: loopRebindings, declaredAround: fill.takenDeclarations)]
 		}
 		// A loop of builders inside a fill is laid out from the per-type plan of the world's cycles, whose variants under the
 		// call are made before it (`NodeRecords.cycleVariants`): the fill's closing places call them by index.
@@ -201,7 +201,7 @@ extension NodeRecords {
 				let outsideInReach = outside.union(functionsAroundCallClosedOnBy(variant))
 				// A fill whose tree builds a call enclosing this one again declares that call in its place too, naming that call's
 				// dispatchers, declared around this call: the call's own record wins where the two share a function's name.
-				let enclosingCallsReentered = try reenteredCallsClosedOnBy(variant, fill.outerDeclarations).get()
+				let enclosingCallsReentered = try reenteredCallsClosedOnBy(variant, fill.takenDeclarations).get()
 				let fillReenteredCalls = try enclosingCallsReentered.merging(reenteredCallsInside(fill)) { _, own in own }
 				let variants = Self.variants(variants, readingOptionalWrappersOf: fill.outerDeclarations)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
@@ -361,7 +361,7 @@ extension NodeRecords {
 				unvisited.append(parent.parent)
 			}
 		}
-		let enclosing = records.fills.filter { ancestors.contains($0.facts.declaration) }.map(\.outerDeclarations)
+		let enclosing = records.fills.filter { ancestors.contains($0.facts.declaration) }.map(\.takenDeclarations)
 		return enclosing.first?.filter { declared in enclosing.allSatisfy { $0.contains(declared) } } ?? []
 	}
 }
@@ -410,7 +410,7 @@ extension FilledCallRecords.Fill {
 	}
 
 	/// What the fill binds of its case and takes as a function's parameters.
-	private var takenDeclarations: [Property] {
+	var takenDeclarations: [Property] {
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
 		return bound + (signature.fieldsTakenUnbound + signature.parameters).map(\.takenDeclaration)
 	}
