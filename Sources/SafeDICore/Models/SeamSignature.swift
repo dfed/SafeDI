@@ -982,7 +982,7 @@ public struct SeamSignature: Sendable {
 			/// the site's path that is bound before the site, inside the innermost `@Sendable` function that builds the site where
 			/// one does. The seam's parameters are no field of a place built in a `@Sendable` function: a fill reads them from the
 			/// caller's own scope.
-			let fields: [Field]
+			var fields: [Field]
 			/// The access each tier that takes the builder must have no more than: the builder's type is as visible as the
 			/// narrowest type it names – the scope struct at the access of the seam that declares it, and the property's type
 			/// as the declarations the signature is computed from prove it (`TypeAccessProof`) – capped at the seam's type.
@@ -1225,8 +1225,13 @@ public struct SeamSignature: Sendable {
 		/// the site's path that is bound before the site, inside the innermost `@Sendable` function that builds the site where
 		/// one does. The seam's parameters are no field of a place built in a `@Sendable` function: a fill reads them from the
 		/// caller's own scope.
-		public var fields: [Field] {
-			storage.fields.fields
+		public internal(set) var fields: [Field] {
+			get { storage.fields.fields }
+			set {
+				var fields = storage.fields
+				fields.fields = newValue
+				storage = Storage(fields)
+			}
 		}
 
 		/// The access each tier that takes the builder must have no more than: the builder's type is as visible as the

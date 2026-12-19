@@ -1186,7 +1186,7 @@ struct SeamHoles: Sendable {
 			// A carrier's member for a call's own case takes no values: a `let` child is read, any other member called.
 			let member: PassedOnMember? = callRoute.handsFillLevelStruct ? nil : callRoute.memberValuesType.map { memberValuesType in
 				if case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember
+					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember(arguments: scopeEnumByType[enumType]?.cases.first { $0.name == callRoute.caseName }?.values?.fields.map { $0.property.label.spelledAsIdentifier } ?? [])
 				} else {
 					.member(valuesType: memberValuesType)
 				}

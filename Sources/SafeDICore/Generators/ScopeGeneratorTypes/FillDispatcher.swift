@@ -701,7 +701,7 @@ struct FillDispatcher: Sendable {
 					return dispatcherCase
 				},
 			)
-			dispatcher.takesValuesOfOuterTypes = key.describedType != nil
+			dispatcher.takesValuesOfOuterTypes = key.describedType != nil || !calledSeamTypes.contains(key.seamType)
 			dispatcher.seamType = key.seamType
 			dispatcher.innerScopeName = key.describedType == nil ? innerScopeNameByKey[key] : nil
 			dispatcher.decidesPerRoute = decidesPerRoute
