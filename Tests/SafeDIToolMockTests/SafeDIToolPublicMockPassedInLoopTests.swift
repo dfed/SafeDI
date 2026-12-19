@@ -450,14 +450,28 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 		#expect((small.madeAgainCount, large.madeAgainCount) == (6, 12))
 	}
 
+	/// Twice as many public mocks of one loop read exactly twice as much, as each writes the loop’s functions once, and a
+	/// loop that lies beneath twice as many types reads no more.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsBuildersOncePerMock_whenMocksOrTypesAboveLoopDouble() async throws {
+		let one = try await matesRead(inLoopOf: 6, mockCount: 4, layerCount: 4)
+		let twiceTheMocks = try await matesRead(inLoopOf: 6, mockCount: 8, layerCount: 4)
+		let twiceTheLayers = try await matesRead(inLoopOf: 6, mockCount: 4, layerCount: 8)
+		#expect(one.elementCount > 0)
+		#expect(twiceTheMocks.elementCount == 2 * one.elementCount)
+		#expect(twiceTheLayers.elementCount == one.elementCount)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// How many elements `GenerationWork.Step.findingMockLoopMembersReadFromMock` counts for a loop of `count` builders that
-	/// a public mock receives and a type beneath it builds again, and how many of them the loop’s functions make again.
+	/// `mockCount` public mocks receive and a type `layerCount` types beneath each builds again, and how many of them the
+	/// loop’s functions make again in the first mock.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func matesRead(inLoopOf count: Int) async throws -> (elementCount: Int, madeAgainCount: Int) {
+	private mutating func matesRead(inLoopOf count: Int, mockCount: Int = 1, layerCount: Int = 0) async throws -> (elementCount: Int, madeAgainCount: Int) {
 		func type(named name: String, attribute: String = "@Instantiable", holding properties: [(attribute: String, label: String, type: String)]) -> String {
 			"""
 			\(attribute)
@@ -473,15 +487,18 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 		func builder(_ index: Int, attribute: String) -> (attribute: String, label: String, type: String) {
 			(attribute, "row\(index)Builder", "Instantiator<Row\(index)>")
 		}
-		let types = [
-			type(named: "Panel", attribute: "@Instantiable(generateMock: .public)", holding: (0..<count).map { builder($0, attribute: "@Received") } + [("@Instantiated", "storeBuilder", "Instantiator<Store>")]),
-			type(named: "Store", holding: (0..<count).map { builder($0, attribute: "@Instantiated") }),
-		] + (0..<count).map { type(named: "Row\($0)", holding: [builder(($0 + 1) % count, attribute: "@Received")]) }
+		let received = (0..<count).map { builder($0, attribute: "@Received") }
+		let panels = (0..<mockCount).map { type(named: "Panel\($0)", attribute: "@Instantiable(generateMock: .public)", holding: received + [("@Instantiated", "layer0", "Layer0")]) }
+		let layers = (0...layerCount).map { index in
+			type(named: "Layer\(index)", holding: [index < layerCount ? ("@Instantiated", "layer\(index + 1)", "Layer\(index + 1)") : ("@Instantiated", "storeBuilder", "Instantiator<Store>")])
+		}
+		let store = type(named: "Store", holding: (0..<count).map { builder($0, attribute: "@Instantiated") })
+		let types = panels + layers + [store] + (0..<count).map { type(named: "Row\($0)", holding: [builder(($0 + 1) % count, attribute: "@Received")]) }
 		let workTotals = GenerationWorkTotals()
 		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let mock = try #require(output.mockFiles["Panel+SafeDIMock.swift"])
+		let mock = try #require(output.mockFiles["Panel0+SafeDIMock.swift"])
 		return (
 			elementCount: workTotals.recorded.filter { $0.step == .findingMockLoopMembersReadFromMock }.reduce(0) { $0 + $1.elementCount },
 			madeAgainCount: mock.components(separatedBy: "Builder, let row").count - 1,
