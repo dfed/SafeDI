@@ -3702,7 +3702,7 @@ struct NodeRecords: Sendable {
 			)
 			reentry.rebindsLoopMember = call.rebindsLoopMember
 			reentry.rebindsRenameAs = Property(label: loopReentries.names[kind], typeDescription: loopReentries.reentryType(of: kind))
-			reentry.reentryUse = ReentryUse(labelsReentryTakes: loopReentries.labelsHanded[kind])
+			reentry.reentryUse = ReentryUse(labelsReentryTakes: loopReentries.parametersOfReentries[kind])
 			return .place(PlacePlan(code: .empty, record: .closer(reentry)))
 		}
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the

@@ -467,6 +467,79 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesAutoclosureOfTypealias_whenSendableFunctionInstantiatesClosureDeclaredEscaping() async throws {
+		// The `@Sendable` function that builds `Screen` calls an autoclosure for `onTap`. `@escaping` is the autoclosure’s own:
+		// the `OnTap` it returns takes none.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				Self.onTapSource,
+				"""
+				@Instantiable
+				public final class Screen: Instantiable {
+				    public init(onTap: @escaping OnTap) { self.onTap = onTap }
+				    @Instantiated let onTap: OnTap
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(screenBuilder: SendableInstantiator<Screen>) { self.screenBuilder = screenBuilder }
+				    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screenBuilder: (@Sendable (@escaping OnTap) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screenBuilder: screenBuilder
+		            )
+		        }
+
+		        var screenBuilder: (@Sendable (@escaping OnTap) -> Screen)? { __safeDI_storage.screenBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                screenBuilder: (@Sendable (@escaping OnTap) -> Screen)?
+		            ) {
+		                self.screenBuilder = screenBuilder
+		            }
+
+		            let screenBuilder: (@Sendable (@escaping OnTap) -> Screen)?
+		        }
+		    }
+
+		    static func mock(
+		        onTap: @autoclosure @escaping @Sendable () -> OnTap,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_onTap = onTap
+		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            let onTap = __safeDI_onTap()
+		            return if let safeDIBuilder = __safeDI_screenBuilder__safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        return Root(screenBuilder: screenBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesForwardedClosure_whenExtensionsInstantiateDeclaresParameterEscaping() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [

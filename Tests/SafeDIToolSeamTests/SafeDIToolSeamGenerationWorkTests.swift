@@ -493,6 +493,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsInnerRoutesNoFasterThanLevelsAndLabelsPair_whenEachLevelHoldsALabelOfItsOwn() async throws {
+		// The seams of the test above, where each of the N pages holds a label of its own, which one of the N places reads: the
+		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
+		// times (4N² + 15N + 12 steps).
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			let earlierPlacesHeld = count * (count - 1) / 2
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo) - earlierPlacesHeld)
+		}
+		#expect(steps == [136, 388, 1_276, 4_588])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsLevelsOfEachInnerSeamForItsOwnLabelsAlone_whenInnerSeamsWithALabelEachGrow() async throws {
 		// `Outer` calls N seams from the leaves of a tree of types. Each has a page that holds a label of its own on one of two
 		// routes to its place, which only the fill of that place reads. Asking every seam's levels for every label made it
@@ -696,11 +710,13 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	/// A seam `Outer` whose fill of a place of the seam it calls, `Inner`, holds `count` places that `App` fills, each with a type
-	/// that reads `onRefresh`, which `count` pages hold above one route to `Inner`'s place and none above the other.
-	private static func placesReadingInnerRoutes(count: Int) -> [ModuleFixture] {
+	/// that reads `onRefresh`, which the first of `count` pages holds above one route to `Inner`'s place and none above the
+	/// other. Where `eachPageHoldsLabel`, each page holds a label of its own, and each place's type reads another of them.
+	private static func placesReadingInnerRoutes(count: Int, eachPageHoldsLabel: Bool = false) -> [ModuleFixture] {
+		let labels = eachPageHoldsLabel ? (0..<count).map { "onRefresh\($0)" } : ["onRefresh"]
 		let pages = (0..<count).map { page in
 			let next = page == count - 1 ? "modelBuilder: Instantiator<Model>" : "page\(page + 1)Builder: Instantiator<Page\(page + 1)>"
-			let held = page == 0 ? ["@Forwarded public let onRefresh: Refresh"] : []
+			let held = page < labels.count ? ["@Forwarded public let \(labels[page]): Refresh"] : []
 			return seamFixtureType(named: "Page\(page)", declarations: held + ["@Instantiated public let \(next)"])
 		}
 		let gadgets = (0..<count).map { "public protocol Gadget\($0) {}" }
@@ -712,9 +728,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalService", fulfilling: "Service", declarations: (0..<count).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
 			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
 		]
-		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onRefresh: Refresh"]) }
+		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let \(labels[$0 % labels.count]): Refresh"]) }
 		let app = localGadgets + [
-			seamFixtureType(named: "Feed", declarations: ["@Forwarded public let onRefresh: Refresh", "@Instantiated public let outer: Outer"]),
+			seamFixtureType(named: "Feed", declarations: labels.map { "@Forwarded public let \($0): Refresh" } + ["@Instantiated public let outer: Outer"]),
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
 		]
 		return [

@@ -213,8 +213,12 @@ struct SourceRuleTests {
 	}
 
 	@Test
-	func sourceRuleCheck_findsNoParameterWithoutEscapingNames_whenNamesArePassedOrTheFileIsNoGenerator() {
+	func sourceRuleCheck_findsNoParameterWithoutEscapingNames_whenNamesArePassed() {
 		#expect(findings(in: "_ = type.asFunctionParameter(amongTypesDeclaredEscaping: scope.typesDeclaredEscaping).asSource", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoParameterWithoutEscapingNames_whenTheFileIsNoGenerator() {
 		#expect(findings(in: "_ = type.asFunctionParameter.asSource", at: "Sources/SafeDICore/Models/Fixture.swift") == [])
 	}
 
