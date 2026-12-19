@@ -1143,20 +1143,15 @@ struct FillCallerSources {
 		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
-		var callersByVariant = [[VariantID]](repeating: [], count: world.variantCount)
 		var variantsByDeclaration = [DeclarationID: [VariantID]]()
 		for caller in 0..<Int32(world.variantCount) {
 			variantsByDeclaration[world.declaration(of: caller), default: []].append(caller)
 			let calls = world.calls(of: caller)
-			for (edge, callee) in calls.enumerated() {
-				callersByVariant[Int(callee)].append(caller)
-				if callerByVariant[Int(callee)] == nil {
-					callerByVariant[Int(callee)] = (caller, edge)
-				}
+			for (edge, callee) in calls.enumerated() where callerByVariant[Int(callee)] == nil {
+				callerByVariant[Int(callee)] = (caller, edge)
 			}
 		}
 		self.callerByVariant = callerByVariant
-		self.callersByVariant = callersByVariant
 		self.variantsByDeclaration = variantsByDeclaration
 		ownDeclarations = OwnDeclarations(world: world)
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
@@ -1198,6 +1193,10 @@ struct FillCallerSources {
 		self.factsMadeAhead = factsMadeAhead
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
 		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
+		labelsAnsweredApart = Self.labelsAnsweredApart(in: world)
+		for label in labelsAnsweredApart.values.reduce(into: Set<String>(), { $0.formUnion($1) }) {
+			declarationsAboveByLabelAnsweredApart[label] = nearestDeclarationsOnAnyRoute(of: label)
+		}
 	}
 
 	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:seamTree:)`);
@@ -1289,42 +1288,63 @@ struct FillCallerSources {
 		let read = facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) }.compactMap { label in
 			callsOwnDeclaration(of: label, call: call)
 				?? mockRootBindingApart(of: label, above: variant, reading: formsRead(ofLabel: label, by: facts, call: call))
-				?? (answersApart(label, callsOf: variant) ? (nearestDeclaration(of: label, above: variant) ?? declarationSeenByOtherCalls(of: label, above: variant)).map { $0.typeDescription.isOptional ? $0 : $0.asOptionalProperty } : nearestDeclaration(of: label, above: variant))
+				?? (labelsAnsweredApart(byCallsOf: variant).contains(label) ? optionalDeclaration(ofLabelAnsweredApart: label, above: variant) : nearestDeclaration(of: label, above: variant))
 		}
 		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
 	}
 
-	/// Whether some calls of `variant`, a call that fills a place, answer its read of `label` only if available with a
-	/// declaration and others with `nil`: the calls share the fills' functions, which then read the label as the optional
-	/// each of the functions around them holds.
-	func answersApart(_ label: String, callsOf variant: VariantID) -> Bool {
-		guard !world.isMockWorld else { return false }
-		return world.reads(of: world.declaration(of: variant)).enumerated().contains { position, read in
-			guard world.read(read).channel == .optionalValue, world.text(ofLabel: world.read(read).label) == label else { return false }
-			let answers = world.callAnswers(of: variant, at: position)
-			return answers.contains(.nilValue) && answers.contains(.declaration)
-		}
+	/// The labels that some calls of `variant`, a call that fills a place, answer with a declaration and others with `nil`:
+	/// the calls share the fills' functions, which read such a label as the optional each of the functions around them holds.
+	func labelsAnsweredApart(byCallsOf variant: VariantID) -> Set<String> {
+		labelsAnsweredApart[variant] ?? []
 	}
 
-	/// The declaration of `label` nearest to `variant` on some route of its calls, the calls nearest to it first, in variant
-	/// order.
-	private func declarationSeenByOtherCalls(of label: String, above variant: VariantID) -> Property? {
-		let number = ownDeclarations.number(ofLabel: label)
-		var reached = Set([variant])
-		var pending = [variant]
-		var next = 0
-		while next < pending.count {
-			let callers = callersByVariant[Int(pending[next])]
-			next += 1
-			for caller in callers where reached.insert(caller).inserted {
-				let binder = world.declaration(of: caller)
-				if let declared = ownDeclarations.built(number, by: binder) ?? fillBinding(ofLabel: label, fill: caller) ?? ownDeclarations.received(number, by: binder, forwardedOnly: true) {
-					return declared
-				}
-				pending.append(caller)
+	/// `labelsAnsweredApart(byCallsOf:)` of every variant of `world` that has any, found in one pass over the variants. A mock
+	/// world's root binds a value for each label its calls read, so none of its calls answers `nil`.
+	private static func labelsAnsweredApart(in world: TypeFactsGraph) -> [VariantID: Set<String>] {
+		guard !world.isMockWorld else { return [:] }
+		var labelsByVariant = [VariantID: Set<String>]()
+		for variant in 0..<Int32(world.variantCount) where world.construction(of: world.declaration(of: variant)) == .seamCall && world.edges(from: world.declaration(of: variant)).contains(where: { world.construction(of: $0) == .fill }) {
+			for (position, read) in world.reads(of: world.declaration(of: variant)).enumerated() where world.read(read).channel == .optionalValue {
+				let answers = world.callAnswers(of: variant, at: position)
+				guard answers.contains(.nilValue), answers.contains(.declaration) else { continue }
+				labelsByVariant[variant, default: []].insert(world.text(ofLabel: world.read(read).label))
 			}
 		}
-		return nil
+		return labelsByVariant
+	}
+
+	/// The declaration of `label`, one the calls of `variant` answer apart, that its fills' functions read: the nearest one
+	/// above the call, else the nearest on any other route to it, as an optional, since a call around which nothing declares
+	/// the label binds it to `nil` (`FilledCallRecords.Fill.labelsCallsAnswerApart`).
+	private func optionalDeclaration(ofLabelAnsweredApart label: String, above variant: VariantID) -> Property? {
+		(nearestDeclaration(of: label, above: variant) ?? declarationsAboveByLabelAnsweredApart[label]?[Int(variant)])
+			.map { $0.typeDescription.isOptional ? $0 : $0.asOptionalProperty }
+	}
+
+	/// The declaration of `label` nearest to each variant on some route of the calls that lead to it, by variant: one pass
+	/// over the world's calls, down from each variant whose declaration declares the label, nearest first and in variant
+	/// order.
+	private func nearestDeclarationsOnAnyRoute(of label: String) -> [Property?] {
+		let number = ownDeclarations.number(ofLabel: label)
+		let declared = (0..<Int32(world.variantCount)).map { variant in
+			let binder = world.declaration(of: variant)
+			return ownDeclarations.built(number, by: binder) ?? fillBinding(ofLabel: label, fill: variant) ?? ownDeclarations.received(number, by: binder, forwardedOnly: true)
+		}
+		var above = [Property?](repeating: nil, count: world.variantCount)
+		var pending = declared.indices.filter { declared[$0] != nil }
+		var next = 0
+		while next < pending.count {
+			let caller = pending[next]
+			next += 1
+			for callee in world.calls(of: Int32(caller)) where above[Int(callee)] == nil {
+				above[Int(callee)] = declared[caller] ?? above[caller]
+				if declared[Int(callee)] == nil {
+					pending.append(Int(callee))
+				}
+			}
+		}
+		return above
 	}
 
 	/// The name a mock root binds each of `visibleDeclarations(facts:call:variant:)` under apart from its label, by label: the
@@ -1429,8 +1449,10 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
-	/// Every variant that calls each variant, in variant order.
-	private let callersByVariant: [[VariantID]]
+	/// `labelsAnsweredApart(byCallsOf:)`, for the variants that have any.
+	private let labelsAnsweredApart: [VariantID: Set<String>]
+	/// `nearestDeclarationsOnAnyRoute(of:)` of each label some variant's calls answer apart.
+	private var declarationsAboveByLabelAnsweredApart = [String: [Property?]]()
 	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers: a filled
 	/// call that passes a place up is refused when it is reached on more than one route.
 	let variantsByDeclaration: [DeclarationID: [VariantID]]

@@ -52,7 +52,7 @@ struct FilledCallRecords: Sendable {
 		/// its tree, where it captures the declaration.
 		let callerDeclarationNamesApart: [String: String]
 		/// The labels of `callerDeclarations` that some calls of the call's variant answer with a declaration and others with
-		/// `nil` (`FillCallerSources.answersApart(_:callsOf:)`): the call's function binds each to `nil` where nothing around
+		/// `nil` (`FillCallerSources.labelsAnsweredApart(byCallsOf:)`): the call's function binds each to `nil` where nothing around
 		/// it answers it.
 		let labelsCallsAnswerApart: Set<String>
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
@@ -491,7 +491,7 @@ struct FilledCallRecords: Sendable {
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
 				callerDeclarationNamesApart: callerSources.rootBindingNamesApart(facts: facts, call: call, variant: variant),
-				labelsCallsAnswerApart: Set(facts.readLabels.filter { callerSources.answersApart($0, callsOf: variant) }),
+				labelsCallsAnswerApart: callerSources.labelsAnsweredApart(byCallsOf: variant).intersection(facts.readLabels),
 				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}

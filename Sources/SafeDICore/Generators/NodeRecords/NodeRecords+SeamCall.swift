@@ -200,6 +200,7 @@ struct SeamCallRoutes: Sendable {
 		callsPlacedPerPath = []
 		callsPassingUpUnreadStructs = []
 		readsByParentByCall = [:]
+		callsReadByEachParent = []
 		firstReadByFilledCallPlacedPerPath = [:]
 	}
 
@@ -306,6 +307,7 @@ struct SeamCallRoutes: Sendable {
 		self.readsByCallPath = readsByCallPath
 		self.callsPlacedPerPath = callsPlacedPerPath
 		self.readsByParentByCall = readsByParentByCall
+		callsReadByEachParent = Set(readsByParentByCall.keys.map(\.declaration))
 		self.firstReadByFilledCallPlacedPerPath = firstReadByFilledCallPlacedPerPath
 	}
 
@@ -466,7 +468,7 @@ struct SeamCallRoutes: Sendable {
 
 	/// Whether some builder of the call `declaration` makes is read from the struct each parent binds before its place.
 	func isReadByEachParent(_ declaration: DeclarationID) -> Bool {
-		!readsByParentByCall.isEmpty && readsByParentByCall.keys.contains { $0.declaration == declaration }
+		callsReadByEachParent.contains(declaration)
 	}
 
 	/// The member the filled call `declaration` passes `builder` where the call's record, which is one for every path, reads
@@ -512,6 +514,7 @@ struct SeamCallRoutes: Sendable {
 	private let callsPassingUpUnreadStructs: Set<Call>
 	private let readsByCallPath: [CallPath: PassedUp]
 	private let readsByParentByCall: [Call: [DeclarationID: PassedUp]]
+	private let callsReadByEachParent: Set<DeclarationID>
 	private let firstReadByFilledCallPlacedPerPath: [Call: PassedUp]
 
 	/// How many paths reach each declaration from the root, counting each up to `Int.max`, along every edge but those

@@ -1299,6 +1299,7 @@ extension DependencyTreeGenerator {
 			var levelByBinding = [Binding: Level]()
 			for (stem, levelByKey) in levelByKeyByStem {
 				for (key, type) in levelByKey {
+					// The keys of one binding are the paths to one node's case, whose member returns one type.
 					guard let binding = bindingByKeyByStem[stem]?[key] else { continue }
 					levelByBinding[binding] = Level(stem: stem, type: type)
 				}
