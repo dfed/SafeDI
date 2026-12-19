@@ -335,6 +335,7 @@ struct LoopReentryPlan {
 		answers = shapes.map { moduleAnswers.answer(for: $0) ?? LoopReentryFold.answer(for: $0) }
 		guard !leavesValueOfFunctionWithoutKind, !answers.contains(where: \.leavesTwoWaysToNeedNoValue), let labels = labelsHandedByKind(in: world) else { return false }
 		labelsHanded = labels
+		parametersOfReentries = parametersOfReentries(in: world)
 		nameKinds()
 		kindsTakenByForm = answers.enumerated().map { loop, answer in
 			answer.forms.map { form in
@@ -356,6 +357,9 @@ struct LoopReentryPlan {
 	/// By kind, the labels its function reads from above that another function of its loop declares: its re-entry is handed
 	/// them where it is used, as 2.4.6's nested functions took them.
 	private(set) var labelsHanded = [[Property]]()
+	/// By kind, `labelsHanded` as the closure that makes its wrapper takes them: the wrapper keeps a closure it is handed, so
+	/// one is `@escaping`, under a typealias’s name too, as the kind's function takes it.
+	private(set) var parametersOfReentries = [[Property]]()
 
 	/// A re-entry is named after its kind's label, and where another kind of its loop shares the label, after its type too,
 	/// never by the order the kinds are met in.
@@ -410,28 +414,23 @@ struct LoopReentryPlan {
 			}
 		}
 		// By label, the ways the loops' functions declare it, each with the kind whose functions declare it so, or `nil` where
-		// those of more than one kind do, or one of none, and whether an initializer that takes it so declares it `@escaping`.
-		var declarationsByLabel = [String: [(property: Property, onlyKind: Int?, isEscaping: Bool)]]()
+		// those of more than one kind do, or one of none.
+		var declarationsByLabel = [String: [(property: Property, onlyKind: Int?)]]()
 		var positionByDeclaration = [Property: Int]()
 		for variant in bodies.indices where isOnCycle[variant] {
 			let instantiable = world.scope(of: world.declaration(of: Int32(variant))).instantiable
-			let typesDeclaredEscaping = instantiable.typesDeclaredEscapingByItsDeclaration
-			GenerationWork.record(instantiable.dependencies.count + (instantiable.initializer?.arguments.count ?? 0) + (instantiable.mockInitializer?.arguments.count ?? 0), by: .readingLoopReentries)
+			GenerationWork.record(instantiable.dependencies.count, by: .readingLoopReentries)
 			for dependency in instantiable.dependencies {
 				let property = dependency.property
-				let isEscaping = typesDeclaredEscaping.contains(property.typeDescription)
 				if case .received = dependency.source {
 					continue
 				} else if let position = positionByDeclaration[property] {
 					if declarationsByLabel[property.label]?[position].onlyKind != kindByVariant[variant] {
 						declarationsByLabel[property.label]?[position].onlyKind = nil
 					}
-					if isEscaping {
-						declarationsByLabel[property.label]?[position].isEscaping = true
-					}
 				} else {
 					positionByDeclaration[property] = declarationsByLabel[property.label, default: []].count
-					declarationsByLabel[property.label, default: []].append((property, kindByVariant[variant], isEscaping))
+					declarationsByLabel[property.label, default: []].append((property, kindByVariant[variant]))
 				}
 			}
 		}
@@ -439,14 +438,12 @@ struct LoopReentryPlan {
 		for kind in kinds.indices {
 			for label in readLabels[kind] where !ownLabels[kind].contains(label) {
 				// Two types beside the kind's own can't both be handed, so this stops at the second.
-				for (property, onlyKind, isEscaping) in declarationsByLabel[label, default: []] where onlyKind == nil || onlyKind != kind {
+				for (property, onlyKind) in declarationsByLabel[label, default: []] where onlyKind == nil || onlyKind != kind {
 					GenerationWork.record(1, by: .readingLoopReentries)
 					let type = property.typeDescription.unwrapped
 					// A wrapper whose instance is made where it is read can't be handed as the value, nor one label as two types, nor
-					// an optional, or a closure a wrapper keeps, as a value that is there. The name of a closure shows only where
-					// an initializer declares it `@escaping`: the function of labels that a re-entry is would take it without.
-					// safedi-source-rule: allow parameterWithoutEscapingNames — the type is compared with itself, to see whether it is a closure’s: this is no parameter of generated code.
-					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && (property.typeDescription.isOptional || isEscaping || type.asFunctionParameter != type)), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
+					// an optional as a value that is there.
+					guard !Self.isLazy(property), !(requiredLabels[kind].contains(label) && property.typeDescription.isOptional), handed[kind][label].map({ $0 == type }) ?? true else { return nil }
 					handed[kind][label] = type
 				}
 			}
@@ -455,6 +452,21 @@ struct LoopReentryPlan {
 			handed[kind].sorted { $0.key < $1.key }.map { label, type in
 				Property(label: label, typeDescription: requiredLabels[kind].contains(label) ? type : .optional(type))
 			}
+		}
+	}
+
+	/// The labels as the kind's functions take them. Each function that hands the re-entry a label calls one of those, so its
+	/// own parameter of the label's type is `@escaping` too (`EscapingTypeNames`).
+	private func parametersOfReentries(in world: some NodeRecordWholeWorld) -> [[Property]] {
+		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: kinds.count)
+		for (variant, kind) in kindByVariant.enumerated() {
+			guard let kind, !labelsHanded[kind].isEmpty else { continue }
+			let typesOfFunction = world.scope(of: world.declaration(of: Int32(variant))).typesDeclaredEscaping
+			GenerationWork.record(labelsHanded[kind].count, by: .readingLoopReentries)
+			typesDeclaredEscaping[kind].formUnion(labelsHanded[kind].map(\.typeDescription).filter(typesOfFunction.contains))
+		}
+		return zip(labelsHanded, typesDeclaredEscaping).map { labels, types in
+			labels.map { Property(label: $0.label, typeDescription: $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: types)) }
 		}
 	}
 
@@ -538,7 +550,7 @@ struct LoopReentryPlan {
 	/// makes a `Sendable` wrapper captures, as it does the wrapper.
 	func reentryType(of kind: Int) -> TypeDescription {
 		guard !labelsHanded[kind].isEmpty else { return wrapperTypes[kind] }
-		let closure = TypeDescription.closure(arguments: labelsHanded[kind].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: wrapperTypes[kind])
+		let closure = TypeDescription.closure(arguments: parametersOfReentries[kind].map(\.typeDescription), isAsync: false, doesThrow: false, returnType: wrapperTypes[kind])
 		return wrapperTypes[kind].propertyType.isSendable ? .attributed(closure, specifiers: [], attributes: ["Sendable"]) : closure
 	}
 

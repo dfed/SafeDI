@@ -932,7 +932,7 @@ extension TypeKeyLayout {
 				continue
 			}
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType, declaredAs: reentryUse?.labelsReentryTakes?.first { $0.label == label }?.typeDescription)
+			      let value = passedNil.contains(label) ? "nil" : spelledArgument(name, passing: typeLookUp(name, inClass: owner, before: index), to: parameterType, declaredAs: reentryUse?.labelsReentryTakes?.first { $0.label == label }?.typeDescription.strippingEscaping)
 			else { return nil }
 			if let madeHere = loopValueMadeByCall(reading: typeLookUp(name, inClass: owner, before: index)) {
 				guard !handsBuilderWrapperOfValue(madeHere.record, inClass: owner, before: index) else { return nil }
