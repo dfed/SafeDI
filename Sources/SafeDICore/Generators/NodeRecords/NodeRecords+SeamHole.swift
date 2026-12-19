@@ -143,8 +143,8 @@ extension NodeRecords {
 	/// before its one shared place instead
 	/// (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`), and `readsLevelsWrittenByEachParent` says so.
 	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where such a node's member calls hand their case values, which differ
-	///   from level to level, or where its parents' routes read the structs of other levels and one of them binds other
-	///   names.
+	///   from level to level, where its parents' routes read the structs of other levels and one of them binds other names
+	///   or calls other members, or where the node is a fill, before which nothing binds a level.
 	static func memberCallPlaces(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
@@ -182,6 +182,8 @@ extension NodeRecords {
 		// as one whose builder is of the other family does, would make a call that nothing on it reads.
 		let caseNames = bindings.map(\.memberCall.caseName)
 		guard parentRoutes.allSatisfy({ $0.caseNames.isEmpty || $0.caseNames == caseNames }) else { throw .fillHoldsCall }
+		// A fill's function is declared by the call it fills a place of, which binds no level before it.
+		guard world.construction(of: declaration) != .fill else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
 		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }

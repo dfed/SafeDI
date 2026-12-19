@@ -276,9 +276,7 @@ struct SeamCallRoutes: Sendable {
 			let readsByPath = readsByPathByCall[call, default: [:]]
 			let reads = readsByPath.values.compactMap(\.self)
 			guard reads.count == readsByPath.count, let firstRead = reads.first else {
-				if !reads.isEmpty {
-					callsPassingUpUnreadStructs.insert(call)
-				}
+				callsPassingUpUnreadStructs.insert(call)
 				continue
 			}
 			let isReachedOnCountedPaths = readsByPath.count == pathCounts[Int(call.declaration)]
