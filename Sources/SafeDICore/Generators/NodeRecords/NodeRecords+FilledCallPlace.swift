@@ -183,6 +183,7 @@ extension NodeRecords {
 			// A fill whose tree closes its cycle on the node of an enclosing call's fill calls that fill's function instead
 			// (`FilledCallRecords.enclosingFillFunctionByFillKey`).
 			if let variant = fill.variant, placeByVariantByDeclaration[fill.facts.declaration]?[variant] == nil, !readsOnlyItsOwnLabel(fill.facts.declaration, in: world) || !seamsCalledOutsideFills(in: world).contains(world.scope(of: declaration).instantiable.concreteInstantiable) {
+				trace("call d\(declaration) V\(variant) doesn't place fill V\(fill.variant ?? -1) \(fill.functionName)")
 				guard let closedOnFunction = records.enclosingFillFunctionByFillKey[fill.facts.key] else { throw traced(NodeRecordRefusal.fill) }
 				if declaredFillKeys.insert(fill.facts.key).inserted {
 					// A function of nothing but the name it calls, which the root declares once at its top only where it declares the

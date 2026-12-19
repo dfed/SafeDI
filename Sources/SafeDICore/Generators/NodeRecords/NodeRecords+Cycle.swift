@@ -72,7 +72,7 @@ extension NodeRecords {
 		if world.scope(of: closedOnCall).instantiable.concreteInstantiable == seam, world.property(of: closedOnFill)?.label == world.property(of: fill)?.label {
 			return true
 		} else {
-			return seamsCalledOutsideFills.contains(seam) && readsOnlyItsOwnLabel(fill, in: world) && readsOnlyItsOwnLabel(closedOnFill, in: world)
+			return !buildsAfreshInFills && seamsCalledOutsideFills.contains(seam) && readsOnlyItsOwnLabel(fill, in: world) && readsOnlyItsOwnLabel(closedOnFill, in: world)
 		}
 	}
 

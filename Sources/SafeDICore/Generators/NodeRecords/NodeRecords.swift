@@ -1601,7 +1601,7 @@ struct NodeRecords: Sendable {
 				// (`mockLoopLevelArgument(of:variant:in:loopsOfBuilders:levels:)`).
 				// A read only if available is answered at each call by what is built above that call: the function of a variant
 				// takes it as an optional parameter, which each call passes its own nearest declaration of (`twoWaysParameters(of:)`).
-				for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
+				for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) && (!buildsAfreshInFills || world.isMockWorld || isOnCycleWithoutFills.isEmpty || isOnCycleWithoutFills[Int(world.declaration(of: variant))]) {
 					cycleVariantIndex[Int(variant)] = cycleVariants.count
 					cycleVariants.append(variant)
 				}
