@@ -29,13 +29,14 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], variant: VariantID?) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], callerDeclarationNamesApart: [String: String], labelsCallsAnswerApart: Set<String> = [], variant: VariantID?) {
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
 			self.scopeParameterName = scopeParameterName
 			self.callerDeclarations = callerDeclarations
 			self.callerDeclarationNamesApart = callerDeclarationNamesApart
+			self.labelsCallsAnswerApart = labelsCallsAnswerApart
 			self.variant = variant
 		}
 
@@ -50,6 +51,10 @@ struct FilledCallRecords: Sendable {
 		/// (`FillCallerSources.rootBindingNamesApart(facts:call:variant:)`): the fill's function binds the label to it before
 		/// its tree, where it captures the declaration.
 		let callerDeclarationNamesApart: [String: String]
+		/// The labels of `callerDeclarations` that some calls of the call's variant answer with a declaration and others with
+		/// `nil` (`FillCallerSources.answersApart(_:callsOf:)`): the call's function binds each to `nil` where nothing around
+		/// it answers it.
+		let labelsCallsAnswerApart: Set<String>
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
 		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
 		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
@@ -486,6 +491,7 @@ struct FilledCallRecords: Sendable {
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
 				callerDeclarationNamesApart: callerSources.rootBindingNamesApart(facts: facts, call: call, variant: variant),
+				labelsCallsAnswerApart: Set(facts.readLabels.filter { callerSources.answersApart($0, callsOf: variant) }),
 				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}

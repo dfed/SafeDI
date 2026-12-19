@@ -251,7 +251,17 @@ extension NodeRecords {
 		alias.listsEveryRootFunctionOfPlan = true
 		// A call that makes a member of a loop of builders again rebinds it before its guard, as an unfilled call does
 		// (`seamCallRecord`), so its fills read the rebinding.
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements)
+		// A label the fills capture that some calls of this call's variant answer and others don't is bound to `nil` first
+		// where nothing around the call answers it, so that the fills' functions, which every such call shares, read it there.
+		var labelsBoundToNil = Set<String>()
+		let bindingsToNil = records.fills.flatMap { fill in
+			fill.capturedCallerDeclarations.filter { fill.labelsCallsAnswerApart.contains($0.label) && $0.typeDescription.isOptional && labelsBoundToNil.insert($0.label).inserted }
+		}.sorted { $0.label < $1.label }.map { declaration in
+			var binding = AliasPlaceRecord(property: declaration, fulfillingProperty: declaration, text: "", reads: [])
+			binding.textBoundToNil = "let \(declaration.asSource) = nil"
+			return GeneratedCode.place(PlacePlan(code: .text(""), record: .alias(binding)))
+		}
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings + bindingsToNil, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 

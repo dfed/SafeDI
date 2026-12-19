@@ -640,6 +640,14 @@ extension TypeKeyLayout {
 				guard let rebinding = rebindsOwnFunction ? Self.spelledRebinding(closer, callingInPlace: call) : spelledRebinding(closer, inClass: owner, at: index) else { return nil }
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
+			} else if case let .alias(binding)? = code.placeRecord, let textBoundToNil = binding.textBoundToNil, let bound = binding.fulfillingProperty {
+				// A label the call's fills capture, which only some of the calls that share them answer, is bound to `nil` where
+				// nothing around this one answers it (`NodeRecords.filledSeamCallRecord`).
+				let declaration = typeLookUp(bound.label, inClass: owner, before: index)
+				if Self.givesRenameNoValue(declaration == .none ? nil : type(of: declaration, label: bound.label), renaming: bound) {
+					statements.append(.indented(.text(textBoundToNil), by: ScopeGenerator.standardIndent))
+					reboundTypes[bound.label] = bound.typeDescription
+				}
 			} else {
 				// A struct a member call at the top of the function binds is the nearest declaration of its name there.
 				if case let .alias(binding)? = code.placeRecord {
