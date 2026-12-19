@@ -573,6 +573,11 @@ struct FilledCallRecords: Sendable {
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
+			} else if let property = world.property(of: call), let firstRead = seamCallRoutes?.readsByParent(passedUpBy: call, to: builder)?.min(by: { $0.key < $1.key })?.value {
+				// A builder each parent binds the member of before the call's place is read by that name, as an unfilled call's
+				// (`NodeRecords.seamCallRecord`).
+				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(firstRead.read)))
+				spelledClosureArguments.append(firstRead.spelledArgument(named: SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)))
 			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
 				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)

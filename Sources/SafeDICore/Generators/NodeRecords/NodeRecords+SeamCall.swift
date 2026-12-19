@@ -103,8 +103,8 @@ extension NodeRecords {
 			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
 				// A builder each parent binds the member of before the call's place is read by that name.
 				if let readsByParent = routes.readsByParent(passedUpBy: declaration, to: builder), let property = world.property(of: declaration), let firstRead = readsByParent.min(by: { $0.key < $1.key })?.value {
-					argumentValues[arguments.count] = .spliced([.text(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))])
-					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+					argumentValues[arguments.count] = .spliced([.text(firstRead.spelledArgument(named: SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)))])
+					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: !firstRead.isSendable))
 					closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(firstRead.read)))
 					continue
 				}
@@ -168,8 +168,8 @@ extension NodeRecords {
 		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
 			guard let read = routes.readsByParent(passedUpBy: declaration, to: builder)?[parent] else { continue }
 			let name = SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property)
-			let line = "let \(name) = \(read.read.member.spelled(on: read.structName, caseName: read.read.caseName))"
-			let record = AliasPlaceRecord(property: Property(label: name, typeDescription: builder.parameterType), fulfillingProperty: nil, text: line, reads: [read.structRead(argumentLabel: read.structName)])
+			let line = "let \(name) = \(read.isSendable ? read.structName : read.read.member.spelled(on: read.structName, caseName: read.read.caseName))"
+			let record = AliasPlaceRecord(property: Property(label: name, typeDescription: read.isSendable ? read.read.structType : builder.parameterType), fulfillingProperty: nil, text: line, reads: [read.structRead(argumentLabel: read.structName)])
 			places.append(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))))
 		}
 		return places
@@ -438,6 +438,13 @@ struct SeamCallRoutes: Sendable {
 		/// (`SeamSignature.ScopeEnum.Key.isSendable`), as a hole site's struct is where its place is built by a `Sendable`
 		/// builder (`HoleSiteReads`).
 		let isSendable: Bool
+
+		/// The argument a call passes where each parent binds `name` before the call's place (`passedUpPlacesOnEdge(to:from:in:routes:)`):
+		/// the member itself, or, of a `Sendable` struct, the member of the struct bound so, since a call built in a
+		/// `@Sendable` function captures the struct and not the member.
+		func spelledArgument(named name: String) -> String {
+			isSendable ? read.member.spelled(on: name, caseName: read.caseName) : name
+		}
 
 		/// The read of the struct, passed as `argumentLabel`: one a `@Sendable` function may capture only where the struct
 		/// is `Sendable`.
