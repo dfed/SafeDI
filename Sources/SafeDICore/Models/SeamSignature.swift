@@ -2695,7 +2695,9 @@ struct CalledBuilders: Sendable {
 
 	/// Each enum by its key.
 	let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
-	/// What the levels of the inner seams among the enums hold for each place, read alike by every scope that makes the call.
+	/// What the levels of the inner seams among the enums hold for each place, read alike by every scope that makes the call:
+	/// a number per inner enum and two sets of labels for each, held as long as the builders, or nothing where no route lacks a
+	/// label another holds.
 	let innerScopeReaders: InnerScopeReaders
 	/// How each seam's carriers among the enums hand a level's values (`SeamCarrierValues`), by seam; a seam none of whose
 	/// levels is cut into runs has no entry.

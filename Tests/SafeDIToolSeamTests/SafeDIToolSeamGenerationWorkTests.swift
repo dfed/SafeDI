@@ -488,7 +488,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			let earlierPlacesHeld = count * (count - 1) / 2
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo) - earlierPlacesHeld)
 		}
-		#expect(steps == [70, 110, 190, 350])
+		#expect(steps == [43, 59, 91, 155])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsLevelsOfEachInnerSeamForItsOwnLabelsAlone_whenInnerSeamsWithALabelEachGrow() async throws {
+		// `Outer` calls N seams from the leaves of a tree of types. Each has a page that holds a label of its own on one of two
+		// routes to its place, which only the fill of that place reads. Asking every seam's levels for every label made it
+		// grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.innerSeamsWithALabelEach(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [128, 260, 528, 1_072])
 	}
 
 	@Test(arguments: [true, false])
@@ -702,6 +715,38 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onRefresh: Refresh"]) }
 		let app = localGadgets + [
 			seamFixtureType(named: "Feed", declarations: ["@Forwarded public let onRefresh: Refresh", "@Instantiated public let outer: Outer"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A seam `Outer` over a tree of types whose leaves each build one of `count` seams of `Core`, `Inner0` and on. Each of them
+	/// has one place, beneath a page that holds a label of the seam's own and beside that page, whose fill builds a type of
+	/// `App` that reads the label.
+	private static func innerSeamsWithALabelEach(count: Int) -> [ModuleFixture] {
+		let core = (0..<count).flatMap { seam in
+			[
+				"public final class Event\(seam): Sendable {}",
+				"public protocol Service\(seam) {}",
+				"public protocol Gadget\(seam) {}",
+				seamFixtureType(named: "Page\(seam)", declarations: ["@Forwarded public let onEvent\(seam): Event\(seam)", "@Instantiated public let model\(seam)Builder: Instantiator<Model\(seam)>"]),
+				seamFixtureType(named: "Model\(seam)", declarations: ["@Instantiated public let service\(seam): any Service\(seam)"]),
+				seamFixtureType(named: "Inner\(seam)", isSeam: true, declarations: ["@Instantiated public let page\(seam)Builder: Instantiator<Page\(seam)>", "@Instantiated public let model\(seam)Builder: Instantiator<Model\(seam)>"]),
+			]
+		}
+		let nodes = (0..<2 * count - 1).map { node in
+			let children = node >= count - 1 ? ["inner\(node - count + 1): Inner\(node - count + 1)"] : ["node\(2 * node + 1): Node\(2 * node + 1)", "node\(2 * node + 2): Node\(2 * node + 2)"]
+			return seamFixtureType(named: "Node\(node)", declarations: children.map { "@Instantiated public let \($0)" })
+		}
+		let localServices = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalService\($0)", fulfilling: "Service\($0)", declarations: ["@Instantiated public let gadget\($0): any Gadget\($0)"]) }
+		let session = localServices + nodes + [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let node0: Node0"])]
+		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onEvent\($0): Event\($0)"]) }
+		let app = localGadgets + [
+			seamFixtureType(named: "Feed", declarations: (0..<count).map { "@Forwarded public let onEvent\($0): Event\($0)" } + ["@Instantiated public let outer: Outer"]),
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
 		]
 		return [
