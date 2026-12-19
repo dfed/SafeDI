@@ -34,6 +34,8 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
+/// - The fix's own graph, `generate_writesTheFixedCode…`, `generate_writesTheSameAppCode…` and its values against 2.4.5's:
+///   `SafeDIToolProductionMockOnlyFulfillerTests` pins the whole output, and 2.4.5 builds the fake in some of these graphs.
 struct SafeDIToolGraphFuzzerMockOnlyFakeDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -151,12 +153,132 @@ struct SafeDIToolGraphFuzzerMockOnlyFakeDrawTests {
 		}
 	}
 
+	// MARK: The cells the draw leaves out
+
+	/// The shapes the draw's doc comment says this test covers, each with the fake's name before the other types' and after
+	/// them, under both integrations. With the fix reverted, 12 of the 24 graphs build the fake.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_inTheCellsTheDrawLeavesOut() async throws {
+		let graphs = LeftOutCell.allCases.flatMap { cell in
+			["AFake", "ZFake"].flatMap { fakeName in
+				MultiModuleIntegration.allCases.map { Self.graph(of: cell, fakeName: fakeName, integration: $0) }
+			}
+		}
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
+		for (graph, outcome) in zip(graphs, outcomes) {
+			#expect(outcome == .passed, "\(graph.name) fails: \(outcome)")
+		}
+	}
+
 	/// The floor's seeds judged in one batch, shared by the tests that read them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorOutcomes = SharedTestWork {
 		try await GraphFuzzerTemplateOracle.outcomes(of: (UInt64(0)..<floorSeedCount).map { GraphFuzzerMockOnlyFakeDraw.graph(of: GraphFuzzerMockOnlyFakeDraw.draw(seed: $0)) })
 	}
 
 	// MARK: Private
+
+	/// A shape beside the drawn ones.
+	private enum LeftOutCell: String, CaseIterable {
+		/// The seam's module sees the fake and not the production type, so the seam takes a builder, which `Root` fills.
+		case productionInTheAppModule
+		/// Only the fake fulfills an optional property that is built only if available.
+		case optionalOnlyTheFakeFulfills
+		case optionalProduction
+		case erasedToConcreteExistential
+		case nestedProduction
+		case genericProduction
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func graph(of cell: LeftOutCell, fakeName: String, integration: MultiModuleIntegration) -> GraphFuzzerTemplateOracle.Graph {
+		let name = "\(cell.rawValue)_\(fakeName)_\(integration)"
+		// Each type's name starts with the graph's, since one batch compiles every graph's types together.
+		let prefix = "\(name)_"
+		let production = "\(prefix)Production"
+		let fakeOfContract = """
+		@Instantiable(fulfillingAdditionalTypes: [\(prefix)Contract.self], mockOnly: true)
+		public final class \(prefix)\(fakeName): \(prefix)Contract {
+		    public init() {}
+		    public static func mock() -> \(prefix)\(fakeName) { \(prefix)\(fakeName)() }
+		}
+		"""
+		func fakeOf(_ type: String) -> String {
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [\(type).self], mockOnly: true)
+			public final class \(prefix)\(fakeName): \(type), @unchecked Sendable {
+			    public override init() { super.init() }
+			    public static func mock() -> \(prefix)\(fakeName) { \(prefix)\(fakeName)() }
+			}
+			"""
+		}
+		let productionOfContract = """
+		@Instantiable(fulfillingAdditionalTypes: [\(prefix)Contract.self])
+		open class \(production): Instantiable, \(prefix)Contract, @unchecked Sendable {
+		    public init() {}
+		}
+		"""
+		let (feature, app, attribute, type, read, expected): ([String], [String], String, String, String, String) = switch cell {
+		case .productionInTheAppModule:
+			([fakeOfContract], [productionOfContract], "@Instantiated", "any \(prefix)Contract", "String(describing: type(of: ITEM))", production)
+		case .optionalOnlyTheFakeFulfills:
+			([fakeOfContract], [], "@Instantiated(onlyIfAvailable: true)", "(any \(prefix)Contract)?", "ITEM.map { String(describing: type(of: $0)) } ?? \"nil\"", "nil")
+		case .optionalProduction:
+			([productionOfContract, fakeOf(production)], [], "@Instantiated(onlyIfAvailable: true)", "\(production)?", "ITEM.map { String(describing: type(of: $0)) } ?? \"nil\"", production)
+		case .erasedToConcreteExistential:
+			([productionOfContract, fakeOf(production), """
+			public final class \(prefix)AnyContract: Sendable {
+			    public init(_ contract: some \(prefix)Contract) { self.contract = contract }
+			    public let contract: any \(prefix)Contract
+			}
+			"""], [], "@Instantiated(fulfilledByType: \"\(production)\", erasedToConcreteExistential: true)", "\(prefix)AnyContract", "String(describing: type(of: ITEM.contract))", production)
+		case .nestedProduction:
+			(["""
+			public enum \(prefix)Shop {
+			    @Instantiable
+			    open class Production: Instantiable, \(prefix)Contract, @unchecked Sendable {
+			        public init() {}
+			    }
+			}
+			""", fakeOf("\(prefix)Shop.Production")], [], "@Instantiated", "\(prefix)Shop.Production", "String(describing: type(of: ITEM))", "Production")
+		case .genericProduction:
+			(["""
+			open class \(production)<Value>: \(prefix)Contract, @unchecked Sendable {
+			    public init() {}
+			}
+			@Instantiable
+			extension \(production): Instantiable {
+			    public static func instantiate() -> \(production)<Int> { .init() }
+			}
+			""", fakeOf("\(production)<Int>")], [], "@Instantiated", "\(production)<Int>", "String(describing: type(of: ITEM))", "\(production)<Int>")
+		}
+		func owner(_ owner: String, attribute ownerAttribute: String, holdsScreen: Bool) -> String {
+			"""
+			@Instantiable(\(ownerAttribute))
+			public final class \(prefix)\(owner): Instantiable {
+			    public init(item: \(type)\(holdsScreen ? ", screen: \(prefix)Screen" : "")) {
+			        self.item = item\(holdsScreen ? "\n        self.screen = screen" : "")
+			    }
+			    \(attribute) public let item: \(type)
+			\(holdsScreen ? "    @Instantiated public let screen: \(prefix)Screen\n" : "")}
+			"""
+		}
+		return GraphFuzzerTemplateOracle.Graph(
+			name: name,
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: [
+					"Feature.swift": (["import SafeDI", "public protocol \(prefix)Contract: AnyObject, Sendable {}"] + feature + [owner("Screen", attribute: "generateDependencyTree: true", holdsScreen: false)]).joined(separator: "\n\n"),
+				]),
+				ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: [
+					"App.swift": (["import Feature\nimport SafeDI"] + app + [owner("Root", attribute: "isRoot: true", holdsScreen: true)]).joined(separator: "\n\n"),
+				], dependencies: ["Feature"]),
+			],
+			integration: integration,
+			probePaths: ["", ".screen"].map { top in
+				GraphFuzzerTemplateDraw.ProbePath(name: "Root\(top) item", expression: read.replacingOccurrences(of: "ITEM", with: "\(prefix)Root()\(top).item"), expected: expected)
+			},
+		)
+	}
 
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 120

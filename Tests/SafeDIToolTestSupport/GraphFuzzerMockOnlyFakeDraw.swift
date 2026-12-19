@@ -56,16 +56,22 @@ import Foundation
 /// - The fixed shape's neighbouring cases: the graphs whose `Screen` cannot see the fake, which were right without the
 ///   fix, are drawn beside the rest (`isTheFixShape`), as are the name orders that were.
 ///
-/// Cells not drawn:
-/// - A position inside a fill: the seam takes no builder, so no fill exists in the shape. Where only the fake fulfills
-///   the type, the seam takes a builder, which
+/// Cells not drawn. `SafeDIToolGraphFuzzerMockOnlyFakeDrawTests.outcomes_pass_inTheCellsTheDrawLeavesOut` judges the first
+/// four, with the fake's name before the other types' and after them:
+/// - A position inside a fill: each drawn seam sees `Production`, so it takes no builder. The test puts `Production` in the
+///   app module and the fake in the feature module, so that the seam takes a builder, which `Root` fills.
+/// - `(any Contract)?` built only if available where only the fake fulfills it: `nil` in production.
+/// - `Production?` built only if available, and `erasedToConcreteExistential: true`, beside a fake that subclasses
+///   `Production`.
+/// - A `Production` that is nested, and one that is generic, beside such a fake.
+/// - A required property only the fake fulfills: the seam takes a builder, which
 ///   `SafeDIToolProductionMockOnlyFulfillerTests.generate_takesBuilderForProtocol_whenOnlyFakeFulfillsIt` pins, and a
 ///   root cannot fill it, which `…generate_reportsTypeWithoutProductionDeclaration_whenRootCallsScreenAndOnlyFakeFulfillsProtocol`
 ///   pins; a graph the tool rejects has no value to judge.
 /// - The type's own property versus the tree's: no type receives `item`; the fix chooses the declaration an
 ///   `@Instantiated` property builds, never a provider.
 /// - Other spellings of the property's type: the tool finds a declaration by the type a property is built as, so
-///   another spelling of it (a typealias, a nested name) is another type, which nothing here fulfills.
+///   another spelling of it (a typealias) is another type, which nothing here fulfills.
 /// - Mocks: the shape declares no `generateMock`. A mock builds the fake, from a table of its own the fix does not touch,
 ///   which `…generate_buildsProductionTypeInTreeAndFakeInMock_whenOwnerGeneratesBoth` pins beside the same tree's
 ///   production code.
@@ -231,6 +237,7 @@ enum GraphFuzzerMockOnlyFakeDraw {
 	}
 
 	/// The graph of `draw` for the template's oracle.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
 		GraphFuzzerTemplateOracle.Graph(name: "mockOnly fake seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
 	}
