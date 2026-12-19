@@ -1603,6 +1603,38 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: ["Middle", "App"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReceivesInstantiatorBeingBuilt_whenSeamAboveCalledSeamLeadsToReceiverOfHolesOwnInstantiatorOnlyIfAvailable(fillingModule: String) async {
+		// `Outer`, a seam of `Middle`, instantiates `Screen`, a seam of `Feature`. `Outer`'s tree fills `Screen`'s
+		// `detailBuilder` where `Middle` declares `DefaultDetail`, and passes the hole up to `Root` where `App` does.
+		let fulfillers = [
+			seamFixtureType(named: "DefaultDetail", declarations: ["@Instantiated public let badge: Badge"], conformances: ", Detail"),
+			seamFixtureType(named: "Badge", declarations: ["@Received(onlyIfAvailable: true) public let detailBuilder: ErasedInstantiator<(), any Detail>?"]),
+		]
+		let middle = [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let screen: Screen"])] + (fillingModule == "Middle" ? fulfillers : [])
+		let app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outer: Outer"])] + (fillingModule == "App" ? fulfillers : [])
+		await assertThrowsMultiModuleError(inModule: fillingModule, diagnostics: { fixtures in
+			"""
+			\(fixtures[fillingModule]!["Badge.swift"]):\(fillingModule == "App" ? 10 : 9):5: error: `Badge` receives `detailBuilder: ErasedInstantiator<(), any Detail>?`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `Badge` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Instantiate `detailBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Screen.swift"]):7:5: note: `Screen` instantiates `detailBuilder: ErasedInstantiator<(), any Detail>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+						"public protocol Detail {}",
+						seamFixtureType(named: "Screen", isSeam: true, declarations: [#"@Instantiated(fulfilledByType: "DefaultDetail") let detailBuilder: ErasedInstantiator<(), any Detail>"#]),
+					]),
+					ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNearestInstantiator_whenTypeBeneathFillInstantiatesHolesLabelAgainAboveReceiverOnlyIfAvailable() async throws {
