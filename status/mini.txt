@@ -1,1 +1,1 @@
-running 2: 2 parts, 0 macbuilds, 0 values; fuzzer suite 201507595c5e; load 67/34/17 on 18 cores
+running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite 201507595c5e; load 58/39/20 on 18 cores
