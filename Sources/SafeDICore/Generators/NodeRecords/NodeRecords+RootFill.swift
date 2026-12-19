@@ -1315,7 +1315,7 @@ struct FillCallerSources {
 			next += 1
 			for caller in callers where reached.insert(caller).inserted {
 				let binder = world.declaration(of: caller)
-				if let declared = ownDeclarations.built(number, by: binder) ?? fillBinding(ofLabel: label, fill: caller) {
+				if let declared = ownDeclarations.built(number, by: binder) ?? fillBinding(ofLabel: label, fill: caller) ?? ownDeclarations.received(number, by: binder, forwardedOnly: true) {
 					return declared
 				}
 				pending.append(caller)
