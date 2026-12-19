@@ -529,7 +529,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace || (callerSources.variantsByDeclaration[call]?.count ?? 0) <= 1 else { throw traced(NodeRecordRefusal.fillHoldsCall) }
+		guard buildsAfreshInFills || keysNamedOfEnclosing.isEmpty || !passesUpAPlace || (callerSources.variantsByDeclaration[call]?.count ?? 0) <= 1 else { throw traced(NodeRecordRefusal.fillHoldsCall) }
 		var namedEnclosingKeys = Set(keysNamed + levels.builtClosures.map(\.rootDispatcherKey)).filter(enclosing.declares)
 		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where enclosing.declares(ScopeGenerator.fillKey(of: hole)) {
 			namedEnclosingKeys.insert(ScopeGenerator.fillKey(of: hole))

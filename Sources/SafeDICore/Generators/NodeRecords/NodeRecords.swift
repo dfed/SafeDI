@@ -1416,6 +1416,7 @@ struct NodeRecords: Sendable {
 					let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 						let declaration = world.declaration(of: stack[index].variant)
 						guard calleeIsFill ? index > 0 && Self.closesOnFill(declaration, ofCall: world.declaration(of: stack[index - 1].variant), as: calleeDeclaration, ofCall: world.declaration(of: top.variant), seamsCalledOutsideFills: seamsCalledOutsideFills, in: world) : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
+						if buildsAfreshInFills, !world.isMockWorld, !calleeIsFill, world.construction(of: declaration) == .fill, world.construction(of: calleeDeclaration) != .fill { return false }
 						guard declaration == calleeDeclaration else { return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration) }
 						guard enteredSlots != nil, world.keys(of: stack[index].variant) != world.keys(of: callee) else { return true }
 						// A mock's world with a hole or a fill builds no place of a declaration again beneath its own
