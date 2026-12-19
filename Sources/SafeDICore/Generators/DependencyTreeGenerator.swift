@@ -593,7 +593,6 @@ public actor DependencyTreeGenerator {
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
 	let internerSpace: ConstructionInternerSpace
-
 	/// The declarations of `instantiables` in the order a generator interns them: the order of their keys, which no arrival
 	/// order decides, or the order the tests set (`ConstructionInternerObservation.declarationOrder`).
 	static func declarationsInInterningOrder(of instantiables: [TypeDescription: Instantiable]) -> [Instantiable] {
@@ -916,7 +915,7 @@ public actor DependencyTreeGenerator {
 			// seam world (`seamWorldRootScopeGenerators`).
 			let frozenScopeMap: FrozenScopeMap?
 			if seams.isEmpty || !foreignSeamTypesWithHoles(among: foreignSeamRoots).isEmpty {
-				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
 				GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			} else {
 				frozenScopeMap = nil

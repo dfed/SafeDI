@@ -61,6 +61,19 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
+		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
+		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value
+		/// that hides its reads from the caller. A map of scopes follows them once, so the step grows with what the calls of its
+		/// trees pass, never with its roots, and is 0 where nothing declares a name `@escaping`.
+		case findingEscapingTypeNames
+		/// Finding which labels the levels of a called seam's inner seams hold on some routes and lack on others
+		/// (`InnerScopeReaders`): one element per case of an inner enum and per field it holds, one per case and label that its
+		/// payload or an enum it leads to holds and a place reads, each time such a pair is made, one per enum and label that
+		/// it holds, and one per field and inner enum of each place that looks its labels up. The builders of a call are read
+		/// once, so the step grows with them, never with their places times their inner levels, nor with one inner seam's
+		/// labels times another's enums, and is 0 where no place's route leads through an inner seam's enum.
+		case readingInnerRoutes
 		/// Listing the variants of each declaration of a world, in variant order, for why node records leave each filled seam
 		/// call to the tree (`FilledCallRecordsMemo.variants(of:in:)`): one element per variant each time. A world lists them
 		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.

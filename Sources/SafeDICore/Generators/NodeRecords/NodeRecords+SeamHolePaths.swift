@@ -130,8 +130,8 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordCycleFacts,
-		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
-		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
+		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?),
+		placed: (_ variant: VariantID, _ record: PlaceRecord?) -> Void,
 		entered: (_ variant: VariantID, _ structsBoundAbove: [Property]) -> Void,
 		rootBody: (_ childPlaces: [VariantID: PlaceOnPath]) throws -> RootBody,
 	) throws -> RootBody {
@@ -245,7 +245,7 @@ extension NodeRecords {
 				// The variant's record is its first path's, as the place its declaration's first parent builds is.
 				if !isPlacedOnce[Int(top.variant)] {
 					isPlacedOnce[Int(top.variant)] = true
-					placed(top.variant, made.record, made.escaping)
+					placed(top.variant, made.record)
 				}
 				sitePath.removeSubrange(top.sitePathCount...)
 				if let parent = stack.indices.last {

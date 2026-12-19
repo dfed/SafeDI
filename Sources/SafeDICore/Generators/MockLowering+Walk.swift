@@ -320,6 +320,7 @@ extension MockLowering {
 			let dependencyLabels = Set(dependencies.map(\.property.label))
 			return arguments.filter { !$0.isLeftToItsDefault || dependencyLabels.contains($0.innerLabel) }.map { argument in
 				let parameter = (argument.typeDescription.strippingEscaping.autoclosureValueType ?? argument.typeDescription)
+					// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 					.asFunctionParameter(amongTypesDeclaredEscaping: [])
 					.asSource
 				return sendsArguments ? "sending \(parameter)" : parameter

@@ -276,6 +276,7 @@ extension DependencyTreeGenerator {
 			}
 			requiredParameters.append(TypeRequirements.RequiredParameter(
 				label: property.label,
+				// safedi-source-rule: allow parameterWithoutEscapingNames — `query needs` prints what a type needs: this is no parameter of generated code.
 				typeSource: property.typeDescription.asFunctionParameter.asSource,
 				defaultExpression: mockDefault?.expression,
 				reason: reason(forReceived: property),

@@ -60,9 +60,8 @@ extension Scope: ReceivedPropertiesNode {
 	func fills(walksSeamCallFills: Bool) -> [(scope: Scope, fieldForms: Set<Property>)] {
 		var fills = [(scope: Scope, fieldForms: Set<Property>)]()
 		if publicMockCall != nil || walksSeamCallFills && seamCall != nil {
-			let innerScopeReaders = calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
 			for case let .fill(hole, fillScope) in holeArguments {
-				fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: publicMockCall != nil, labelsSomeInnerRouteLacks: innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
+				fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: publicMockCall != nil, labelsSomeInnerRouteLacks: calledBuilders?.innerScopeReaders.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
 			}
 		}
 		return fills

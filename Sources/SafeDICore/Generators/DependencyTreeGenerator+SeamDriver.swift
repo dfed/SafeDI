@@ -515,7 +515,7 @@ extension DependencyTreeGenerator {
 					seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
 					Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
 				} else {
-					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(seamScopeMap.values)))
 				}
 				let made = SeamWorld(validationPassed: validationPassed, frozenScopeMap: seamWorldFrozenScopeMap)
 				madeSeamWorld = made
@@ -861,20 +861,37 @@ extension DependencyTreeGenerator {
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
+		func scopeMap(callingSeamsOf seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: Scope] {
+			Self.createSeamScopeMapping(
+				in: instantiables,
+				reachableTypeDescriptions: Set(instantiables.keys),
+				seamRoots: seamRoots,
+				ownSeamTypes: ownSeamTypes,
+				callerModule: callerModule,
+				seams: seams,
+				checkingModule: checkingModule,
+				builtInlineSeamComment: builtInlineSeamComment,
+			)
+		}
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
 		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
 		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
-		let baseScopeMap = Self.createSeamScopeMapping(
-			in: instantiables,
-			reachableTypeDescriptions: Set(instantiables.keys),
-			seamRoots: [:],
-			ownSeamTypes: ownSeamTypes,
-			callerModule: callerModule,
-			seams: seams,
-			checkingModule: checkingModule,
-			builtInlineSeamComment: builtInlineSeamComment,
+		let baseScopeMap = scopeMap(callingSeamsOf: [:])
+		// No scope of the base calls a seam, but the trees the passes make call those of other modules, whose declarations this
+		// module may not read beneath the seam. So where it sees such a seam, the names are those of the scopes that call each
+		// with its signature, which no pass changes; where nothing declares a name, no such scope is made.
+		let baseScopes = Set(baseScopeMap.values)
+		let calledSeamRoots = baseScopes.reduce(into: [TypeDescription: ScopeGenerator.SeamRoot?]()) { calledSeamRoots, scope in
+			if let seamRoot = fixedSignatures[scope.instantiable.concreteInstantiable] {
+				calledSeamRoots[scope.instantiable.concreteInstantiable] = seamRoot
+			}
+		}
+		let callsDecideNames = !calledSeamRoots.isEmpty && (
+			calledSeamRoots.values.contains { $0?.signature.typesDeclaredEscaping.isEmpty == false }
+				|| baseScopes.contains { !$0.instantiable.typesDeclaredEscapingByItsDeclaration.isEmpty }
 		)
-		let baseFrozenScopeMap = FrozenScopeMap(freezing: baseScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		let escapingTypeNames = EscapingTypeNames(of: callsDecideNames ? Set(scopeMap(callingSeamsOf: calledSeamRoots).values) : baseScopes)
+		let baseFrozenScopeMap = FrozenScopeMap(freezing: baseScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: escapingTypeNames)
 		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
 			let parameters = Self.ownParameters(of: seam, proof: proof)
 			return ScopeGenerator.SeamRoot(
@@ -1332,7 +1349,7 @@ extension DependencyTreeGenerator {
 		internerSpace: ConstructionInternerSpace,
 	) {
 		guard let overlayOracle = ScopeTableObservation.overlayOracle else { return }
-		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace).table
+		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: frozenScopeMap.table.escapingTypeNames).table
 		let reachedScopes = Set(FrozenScopeMap.scopesReached(from: rootScopes, passScopeMap: passScopeMap, fulfillingKey: fulfillingKey).map(ObjectIdentifier.init))
 		let passKeys = passScopeMap.compactMap { reachedScopes.contains(ObjectIdentifier($0.value)) ? $0.key : nil }
 		let expected = passTable.projectionByKey(passKeys)

@@ -172,6 +172,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
+		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -208,6 +210,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
 			.findingDeclarationsHiddenByReenteringCalls,
+			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
@@ -445,6 +448,92 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(work == [25, 49, 97])
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsEachPlaceOfSeamOnce_whenSeamHoldsAsManyPlacesAsItReceivesTypealiasesOfClosures(declaresNamesEscaping: Bool) async throws {
+		// `Host` calls `Home`, a seam whose `Reader` receives N closures and that holds N places, which `App` fills. Reading the
+		// values again for each place made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			let alias = declaresNamesEscaping ? "() -> Void" : "Int"
+			func declaringEvents(_ type: String) -> String {
+				declaresNamesEscaping ? Self.declaringEventsEscaping(type) : type
+			}
+			let feature = (0..<count).flatMap { ["public typealias Event\($0) = \(alias)", "public protocol Held\($0): Sendable {}"] } + [
+				declaringEvents(seamFixtureType(named: "Reader", declarations: (0..<count).map { "@Received let onEvent\($0): Event\($0)" })),
+				seamFixtureType(
+					named: "Home",
+					isSeam: true,
+					declarations: ["@Instantiated let reader: Reader"] + (0..<count).map { "@Instantiated(fulfilledByType: \"Fill\($0)\") let held\($0)Builder: SendableErasedInstantiator<(), any Held\($0)>" },
+				),
+			]
+			let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: []) } + [
+				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + ["@Instantiated let home: Home"])),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hostBuilder: Instantiator<Host>"]),
+			]
+			try await steps.append(Self.work(ofModules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), under: .moduleInfo))
+		}
+		#expect(steps == (declaresNamesEscaping ? [25, 49, 97, 193] : [0, 0, 0, 0]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsLevelsOfInnerSeamOnce_whenItsLevelsAndPlacesReadingThemGrow() async throws {
+		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
+		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
+		// again for each place made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			// Each place's case holds the places its type builds before it: fields of the signature itself, read once each.
+			let earlierPlacesHeld = count * (count - 1) / 2
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo) - earlierPlacesHeld)
+		}
+		#expect(steps == [43, 59, 91, 155])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsLevelsOfEachInnerSeamForItsOwnLabelsAlone_whenInnerSeamsWithALabelEachGrow() async throws {
+		// `Outer` calls N seams from the leaves of a tree of types. Each has a page that holds a label of its own on one of two
+		// routes to its place, which only the fill of that place reads. Asking every seam's levels for every label made it
+		// grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.innerSeamsWithALabelEach(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [128, 260, 528, 1_072])
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsEachSeamOfModulesBelowOnce_whenModulesGrowWithASeamEach(declaresNamesEscaping: Bool) async throws {
+		// N modules, none of which sees another, each declare a seam that receives a closure, and `App` calls every seam. The
+		// plugin stores no signatures, so `App`'s run computes each module's. Reading every seam found so far for each module
+		// made it grow with N².
+		var steps = [Int]()
+		for count in [2, 4, 8, 16] {
+			let alias = declaresNamesEscaping ? "() -> Void" : "Int"
+			func declaringEvents(_ type: String) -> String {
+				declaresNamesEscaping ? Self.declaringEventsEscaping(type) : type
+			}
+			let features = (0..<count).map { index in
+				ModuleFixture(name: "Feature\(index)", packageName: "Shop", swiftFileContent: [
+					"public typealias Event\(index) = \(alias)\npublic protocol Held\(index): Sendable {}",
+					declaringEvents(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Received let onEvent\(index): Event\(index)", "@Instantiated let held\(index): any Held\(index)"])),
+				].map { "import SafeDI\n\n\($0)" })
+			}
+			let imports = "import SafeDI\n" + (0..<count).map { "import Feature\($0)\n" }.joined()
+			let app = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ([
+				declaringEvents(seamFixtureType(named: "Host", declarations: (0..<count).map { "@Forwarded let onEvent\($0): Event\($0)" } + (0..<count).map { "@Instantiated let home\($0): Home\($0)" })),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hostBuilder: Instantiator<Host>"]),
+			] + (0..<count).map {
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\($0)", fulfilling: "Held\($0)", declarations: [])
+			}).map { "\(imports)\n\($0)" }, dependencies: features.map(\.name))
+			try await steps.append(Self.work(ofModules: features + [app], under: .swiftPackagePlugin))
+		}
+		#expect(steps == (declaresNamesEscaping ? [14, 28, 56, 112] : [0, 0, 0, 0]))
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
@@ -589,6 +678,90 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// How much work `generate`'s runs over `modules` did in `step`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private static func work(in step: GenerationWork.Step = .findingEscapingTypeNames, ofModules modules: [ModuleFixture], under integration: MultiModuleIntegration) async throws -> Int {
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			var filesMade = [URL]()
+			defer {
+				for file in filesMade {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// A seam `Outer` whose fill of a place of the seam it calls, `Inner`, holds `count` places that `App` fills, each with a type
+	/// that reads `onRefresh`, which `count` pages hold above one route to `Inner`'s place and none above the other.
+	private static func placesReadingInnerRoutes(count: Int) -> [ModuleFixture] {
+		let pages = (0..<count).map { page in
+			let next = page == count - 1 ? "modelBuilder: Instantiator<Model>" : "page\(page + 1)Builder: Instantiator<Page\(page + 1)>"
+			let held = page == 0 ? ["@Forwarded public let onRefresh: Refresh"] : []
+			return seamFixtureType(named: "Page\(page)", declarations: held + ["@Instantiated public let \(next)"])
+		}
+		let gadgets = (0..<count).map { "public protocol Gadget\($0) {}" }
+		let core = ["public final class Refresh: Sendable {}", "public protocol Service {}"] + gadgets + pages + [
+			seamFixtureType(named: "Model", declarations: ["@Instantiated public let service: any Service"]),
+			seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let page0Builder: Instantiator<Page0>", "@Instantiated public let modelBuilder: Instantiator<Model>"]),
+		]
+		let session = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalService", fulfilling: "Service", declarations: (0..<count).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
+			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onRefresh: Refresh"]) }
+		let app = localGadgets + [
+			seamFixtureType(named: "Feed", declarations: ["@Forwarded public let onRefresh: Refresh", "@Instantiated public let outer: Outer"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A seam `Outer` over a tree of types whose leaves each build one of `count` seams of `Core`, `Inner0` and on. Each of them
+	/// has one place, beneath a page that holds a label of the seam's own and beside that page, whose fill builds a type of
+	/// `App` that reads the label.
+	private static func innerSeamsWithALabelEach(count: Int) -> [ModuleFixture] {
+		let core = (0..<count).flatMap { seam in
+			[
+				"public final class Event\(seam): Sendable {}",
+				"public protocol Service\(seam) {}",
+				"public protocol Gadget\(seam) {}",
+				seamFixtureType(named: "Page\(seam)", declarations: ["@Forwarded public let onEvent\(seam): Event\(seam)", "@Instantiated public let model\(seam)Builder: Instantiator<Model\(seam)>"]),
+				seamFixtureType(named: "Model\(seam)", declarations: ["@Instantiated public let service\(seam): any Service\(seam)"]),
+				seamFixtureType(named: "Inner\(seam)", isSeam: true, declarations: ["@Instantiated public let page\(seam)Builder: Instantiator<Page\(seam)>", "@Instantiated public let model\(seam)Builder: Instantiator<Model\(seam)>"]),
+			]
+		}
+		let nodes = (0..<2 * count - 1).map { node in
+			let children = node >= count - 1 ? ["inner\(node - count + 1): Inner\(node - count + 1)"] : ["node\(2 * node + 1): Node\(2 * node + 1)", "node\(2 * node + 2): Node\(2 * node + 2)"]
+			return seamFixtureType(named: "Node\(node)", declarations: children.map { "@Instantiated public let \($0)" })
+		}
+		let localServices = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalService\($0)", fulfilling: "Service\($0)", declarations: ["@Instantiated public let gadget\($0): any Gadget\($0)"]) }
+		let session = localServices + nodes + [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let node0: Node0"])]
+		let localGadgets = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let onEvent\($0): Event\($0)"]) }
+		let app = localGadgets + [
+			seamFixtureType(named: "Feed", declarations: (0..<count).map { "@Forwarded public let onEvent\($0): Event\($0)" } + ["@Instantiated public let outer: Outer"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// `type` with each closure its initializer takes declared `@escaping`: `seamFixtureType` sees no typealias.
+	private static func declaringEventsEscaping(_ type: String) -> String {
+		type.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+			line.contains("init(") ? line.replacingOccurrences(of: ": Event", with: ": @escaping Event") : String(line)
+		}.joined(separator: "\n")
+	}
 
 	/// `seamCount` seams that each declare `tag` beside a hole, in one module, and `rootCount` roots that each build every seam, in
 	/// another, whose one fill of the holes builds a loop that receives `tag` as a lazy wrapper only if available.

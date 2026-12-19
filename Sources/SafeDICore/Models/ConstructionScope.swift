@@ -56,6 +56,11 @@ struct ConstructionScope: Sendable {
 		record.receivesOfOwnLabel
 	}
 
+	/// The names every function that builds this scope spells `@escaping` (`ScopeRecord.typesDeclaredEscaping`).
+	var typesDeclaredEscaping: Set<TypeDescription> {
+		record.typesDeclaredEscaping
+	}
+
 	var builtInlineSeamComment: String? {
 		record.builtInlineSeamComment
 	}
