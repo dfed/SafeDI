@@ -3582,9 +3582,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 
 	@Test(arguments: [(types: 48, closures: 4, factor: 4), (types: 12, closures: 64, factor: 16)])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsClosuresOfLoopTypesOnce_whenTypesOrTheClosuresEachDeclaresGrow(types: Int, closures: Int, factor: Int) async throws {
-		// Each type of a ring forwards closures that the type it builds receives: whether an initializer declares one
-		// `@escaping` is read from the initializer once, not once per dependency or per re-entry.
+	mutating func generate_readsClosuresHandedToReentryOnce_whenTypesOrTheClosuresEachForwardsGrow(types: Int, closures: Int, factor: Int) async throws {
+		// Each type of a ring forwards closures that the type it builds receives: whether the function a re-entry enters declares
+		// one `@escaping` is asked once for each closure the re-entry is handed, not once per dependency or per call.
 		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: 12, closureCount: 4)])
 		let large = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: types, closureCount: closures)])
 		#expect(small > 0)

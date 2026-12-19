@@ -670,7 +670,8 @@ public struct GenerationWork: Sendable {
 		/// dominator trees, one tree per kind, twice.
 		case foldingLoopReentries
 		/// Reading a mock root's loops as the keys their re-entries are folded by (`LoopReentryPlan`): per mock root with such
-		/// loops, each call and place of its bodies.
+		/// loops, each call and place of its bodies, and for each function a re-entry enters, each label the re-entry is
+		/// handed, whose name the function may declare `@escaping`.
 		case readingLoopReentries
 		/// Reading the labels a body whose `_received` functions wrap loop mates declares, to hand on the mates it does not
 		/// declare (`NodeRecords`' `wrapMatesMadeAgainThroughReceivedFunctions`): each dependency the body's type declares, once
