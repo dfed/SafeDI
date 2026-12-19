@@ -23,19 +23,25 @@
 /// world and the holes alone, wider than the check, which judges the tree. A root refused here keeps its tree until the
 /// check reads the facts.
 enum FillFindingFacts {
-	/// Whether a fill of `facts`, the fills of one call of `world`, reads anything `validateFills` judges: a label the
-	/// place's path declares where the fill cannot read it (`uncarriedDeclarations`, `cycleReentryDeclarations`,
-	/// `declarationsHiddenByFields`, and every route's to the case's places, `FillFacts.labelsDeclaredOutOfReachAtPlaces`), a place whose fills build the seam again (`reenteringCallDeclarations`,
-	/// `reenteringPlaceFields`), a field the root's module may not read, a field that does not give every form the fill's
-	/// tree receives of its label, a lazy wrapper read beside a memo the fill binds of its label, or a label whose
-	/// fields differ in form between the places of one case.
+	/// Whether a fill of `facts`, the fills of one call of `world`, reads anything `validateFills` judges: the instantiator
+	/// whose values the fill builds (`receivesInstantiatorBuildingSite`), a label the place's path declares where the fill
+	/// cannot read it (`uncarriedDeclarations`, `cycleReentryDeclarations`, `declarationsHiddenByFields`, and every route's
+	/// to the case's places, `FillFacts.labelsDeclaredOutOfReachAtPlaces`), a place whose fills build the seam again
+	/// (`reenteringCallDeclarations`, `reenteringPlaceFields`), a field the root's module may not read, a field that does not
+	/// give every form the fill's tree receives of its label, a lazy wrapper read beside a memo the fill binds of its label,
+	/// or a label whose fields differ in form between the places of one case.
 	static func mayBeReported(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		let rootModuleName = world.scope(of: world.rootDeclaration).instantiable.moduleName
 		var fieldFormsByCaseAndLabel = [String: Set<TypeDescription>]()
 		for fill in facts {
 			let hole = fill.hole
 			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
-			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), in: world)
+			// `readLabels` leaves out a receive only if available, by a type beneath the one the fill builds, of the instantiator
+			// whose values the fill builds: the world hands it `nil`, since the instantiator is still being built. Nothing else
+			// the guess reads shows such a receive, which the check reports (`receivesInstantiatorBuildingSite`).
+			let ownBuilderLabels: Set<String> = ScopeGenerator.isBuilder(hole.property) ? [hole.property.label] : []
+			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: ownBuilderLabels.union(fill.readLabels), in: world)
+			guard ownBuilderLabels.isDisjoint(with: formsByLabel.keys) else { return true }
 			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
 			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a
 			// wrapper of its own: the check judges nothing else of such a receive, so a label read only so is judged by none.
