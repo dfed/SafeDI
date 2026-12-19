@@ -1416,7 +1416,9 @@ struct NodeRecords: Sendable {
 					let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
 						let declaration = world.declaration(of: stack[index].variant)
 						guard calleeIsFill ? index > 0 && Self.closesOnFill(declaration, ofCall: world.declaration(of: stack[index - 1].variant), as: calleeDeclaration, ofCall: world.declaration(of: top.variant), seamsCalledOutsideFills: seamsCalledOutsideFills, in: world) : index > top.innermostSeamCall || closesAboveSeamCall else { return false }
-						if buildsAfreshInFills, !world.isMockWorld, !calleeIsFill, world.construction(of: declaration) == .fill, world.construction(of: calleeDeclaration) != .fill { return false }
+						if buildsAfreshInFills, !world.isMockWorld, !calleeIsFill, world.construction(of: declaration) == .fill, world.construction(of: calleeDeclaration) != .fill {
+							return false
+						}
 						guard declaration == calleeDeclaration else { return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration) }
 						guard enteredSlots != nil, world.keys(of: stack[index].variant) != world.keys(of: callee) else { return true }
 						// A mock's world with a hole or a fill builds no place of a declaration again beneath its own
@@ -4295,7 +4297,7 @@ struct NodeRecords: Sendable {
 		if tracesVariants {
 			for variant in 0..<Int32(world.variantCount) {
 				let declaration = world.declaration(of: variant)
-				trace("V\(variant) d\(declaration) \(world.property(of: declaration)?.asSource ?? "ROOT") -> \(world.scope(of: declaration).instantiable.concreteInstantiable.asSource) \(world.construction(of: declaration)) kind=\(kinds[Int(declaration)]) cycle=\(world.isOnCycle(declaration)) plan=\(cycleVariantIndex[Int(variant)].map(String.init) ?? "-") calls=\(world.calls(of: variant).map { $0 }) closedOn=\(variantsClosedOn[Int(variant)].sorted()) reads=\(world.reads(of: declaration).map { world.read($0).label < 0 ? "?" : world.text(ofLabel: world.read($0).label) }) parent=\(walkParent.isEmpty ? -9 : walkParent[Int(variant)]) entries=\(entries[Int(variant)].map { entry in switch entry { case let .place(placed): "P\(placed)"; default: "C" } })")
+				trace("V\(variant) d\(declaration) \(world.property(of: declaration)?.asSource ?? "ROOT") -> \(world.scope(of: declaration).instantiable.concreteInstantiable.asSource) \(world.construction(of: declaration)) kind=\(kinds[Int(declaration)]) cycle=\(world.isOnCycle(declaration)) plan=\(cycleVariantIndex[Int(variant)].map(String.init) ?? "-") calls=\(world.calls(of: variant).map(\.self)) closedOn=\(variantsClosedOn[Int(variant)].sorted()) reads=\(world.reads(of: declaration).map { world.read($0).label < 0 ? "?" : world.text(ofLabel: world.read($0).label) }) parent=\(walkParent.isEmpty ? -9 : walkParent[Int(variant)]) entries=\(entries[Int(variant)].map { entry in switch entry { case let .place(placed): "P\(placed)"; default: "C" } })")
 			}
 			trace("twoWays=\(isBuiltTwoWays) postOrder=\(postOrder)")
 		}

@@ -447,7 +447,9 @@ extension TypeKeyLayout {
 	func bodyDeclaring(functionNamed name: String, from body: Int) -> Int? {
 		var next = body
 		while true {
-			if declaredFunctionsByBody[next]?[name] != nil { return next }
+			if declaredFunctionsByBody[next]?[name] != nil {
+				return next
+			}
 			guard next != 0 else { return nil }
 			next = bodies[next].parent
 		}

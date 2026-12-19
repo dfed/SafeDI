@@ -232,7 +232,9 @@ extension TypeKeyLayout {
 				for body in membersByClass[member] {
 					for declaringBody in bodiesDeclaringFunctionsTextCalls[body] ?? [] {
 						let declaringClass = classByBody[declaringBody]
-						if declaringClass != 0, !memberSet.contains(declaringClass) { bodiesDeclaringCalledFunctions.insert(declaringClass) }
+						if declaringClass != 0, !memberSet.contains(declaringClass) {
+							bodiesDeclaringCalledFunctions.insert(declaringClass)
+						}
 					}
 				}
 			}
