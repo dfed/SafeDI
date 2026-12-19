@@ -110,7 +110,7 @@ extension NodeRecords {
 				}
 				// A builder of places only if available that no route passes up, as in a root, which has no builder to pass, is
 				// handed the levels built from a builder that returns `nil`, as the tree hands it (`LevelsWithoutScope`).
-				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional else { throw NodeRecordRefusal.fill }
+				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional, !routes.passesUpUnreadStruct(declaration, to: builder) else { throw NodeRecordRefusal.fill }
 				argumentValues[arguments.count] = .spliced([.text(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)])
 				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
 				closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
@@ -198,6 +198,7 @@ struct SeamCallRoutes: Sendable {
 		readsByCall = [:]
 		readsByCallPath = [:]
 		callsPlacedPerPath = []
+		callsPassingUpUnreadStructs = []
 		readsByParentByCall = [:]
 		firstReadByFilledCallPlacedPerPath = [:]
 	}
@@ -269,10 +270,16 @@ struct SeamCallRoutes: Sendable {
 		var callsPlacedPerPath = Set<DeclarationID>()
 		var readsByParentByCall = [Call: [DeclarationID: PassedUp]]()
 		var firstReadByFilledCallPlacedPerPath = [Call: PassedUp]()
+		var callsPassingUpUnreadStructs = Set<Call>()
 		for call in callsInWalkOrder {
 			let readsByPath = readsByPathByCall[call, default: [:]]
 			let reads = readsByPath.values.compactMap(\.self)
-			guard reads.count == readsByPath.count, let firstRead = reads.first else { continue }
+			guard reads.count == readsByPath.count, let firstRead = reads.first else {
+				if !reads.isEmpty {
+					callsPassingUpUnreadStructs.insert(call)
+				}
+				continue
+			}
 			let isReachedOnCountedPaths = readsByPath.count == pathCounts[Int(call.declaration)]
 			if isReachedOnCountedPaths, readsByPath.count == 1 || !nestedCalls.contains(call) && reads.allSatisfy({ $0 == firstRead }) {
 				readsByCall[call] = firstRead
@@ -290,8 +297,11 @@ struct SeamCallRoutes: Sendable {
 				if Self.fillsPlaces(call.declaration, in: world), let firstPath = readsByPath.keys.min(by: { $0.lexicographicallyPrecedes($1) }), let read = readsByPath[firstPath] {
 					firstReadByFilledCallPlacedPerPath[call] = read
 				}
+			} else {
+				callsPassingUpUnreadStructs.insert(call)
 			}
 		}
+		self.callsPassingUpUnreadStructs = callsPassingUpUnreadStructs
 		self.readsByCall = readsByCall
 		self.readsByCallPath = readsByCallPath
 		self.callsPlacedPerPath = callsPlacedPerPath
@@ -442,6 +452,12 @@ struct SeamCallRoutes: Sendable {
 		return firstReadByFilledCallPlacedPerPath[call] == nil ? nil : readsByCallPath[CallPath(call: call, sitePath: sitePath)]
 	}
 
+	/// Whether some route hands the call `declaration` a struct for `builder` that none of the reads above stands for: the
+	/// call is refused, never passed `nil` in its place.
+	func passesUpUnreadStruct(_ declaration: DeclarationID, to builder: SeamSignature.Builder) -> Bool {
+		callsPassingUpUnreadStructs.contains(Call(declaration: declaration, innerKey: builder.enumKey))
+	}
+
 	/// The struct each parent of `declaration` binds for the call's `builder`, by parent, where the struct follows the
 	/// parent's edge rather than the path (`passedUpPlacesOnEdge(to:from:in:routes:)`); `nil` otherwise.
 	func readsByParent(passedUpBy declaration: DeclarationID, to builder: SeamSignature.Builder) -> [DeclarationID: PassedUp]? {
@@ -493,6 +509,7 @@ struct SeamCallRoutes: Sendable {
 	}
 
 	private let readsByCall: [Call: PassedUp]
+	private let callsPassingUpUnreadStructs: Set<Call>
 	private let readsByCallPath: [CallPath: PassedUp]
 	private let readsByParentByCall: [Call: [DeclarationID: PassedUp]]
 	private let firstReadByFilledCallPlacedPerPath: [Call: PassedUp]

@@ -167,7 +167,7 @@ extension NodeRecords {
 		let parentRoutes = parents.map { parent in
 			let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
 			let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
-			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) })
+			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) }, caseNames: parentBindings.map(\.memberCall.caseName))
 		}
 		let routesReadOtherStructs = parentRoutes.contains { $0.names == names && $0.lines != lines }
 		guard routesReadOtherStructs || !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
@@ -178,6 +178,10 @@ extension NodeRecords {
 		// Each parent binds the struct its own route reads before the shared place (`memberLevelPlacesOnEdge`), which a route
 		// that binds other names than the first route's does not: 2.4.6 places the node once for each route there.
 		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
+		// The one body makes the first route's member calls on the struct each parent binds: a route that calls other members,
+		// as one whose builder is of the other family does, would make a call that nothing on it reads.
+		let caseNames = bindings.map(\.memberCall.caseName)
+		guard parentRoutes.allSatisfy({ $0.caseNames.isEmpty || $0.caseNames == caseNames }) else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
 		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }

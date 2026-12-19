@@ -585,6 +585,9 @@ struct FilledCallRecords: Sendable {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(firstRead.read)))
 				spelledClosureArguments.append("\(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))()")
 			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
+				// The call's record is one for every route to it: where the routes hand it structs that differ in what no parent
+				// binds, no one body reads the struct of each, and a `nil` would silently build nothing in the place.
+				guard seamCallRoutes?.passesUpUnreadStruct(call, to: builder) != true else { throw .fillHoldsCall }
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
 				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)
 			}
