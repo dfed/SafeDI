@@ -557,7 +557,7 @@ extension TypeKeyLayout {
 				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
 				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
 			}
-			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "))
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: functionNames[functionClass], forwardedArguments: arguments.joined(separator: ", "), triedFirst: function.wrapperValueTriedFirst)
 		}
 	}
 
@@ -585,7 +585,7 @@ extension TypeKeyLayout {
 	/// handed what the wrapper forwards: the function's own name, or `name`, the one the layout names its class by.
 	static func spelledBinding(ofFunctionOf record: AliasPlaceRecord, named name: String? = nil) -> String {
 		guard let function = record.function else { return record.text }
-		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "))
+		return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: name ?? function.name, forwardedArguments: spreadForwardedArguments(of: function.parameters).joined(separator: ", "), triedFirst: function.wrapperValueTriedFirst)
 	}
 
 	/// Whether a call of `body`'s function erases what it returns into a binding that `isErased`: a function that returns
@@ -786,7 +786,7 @@ extension TypeKeyLayout {
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
-	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: ValueTriedFirst? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		if let function = callingFunction(ofClass: callee) {
 			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
 			// function, which takes what the wrapper forwards, what it reads from its callers
@@ -1003,14 +1003,14 @@ extension TypeKeyLayout {
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String? = nil, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: ValueTriedFirst? = nil, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		Self.spelledCall(ofFunctionNamed: functionNames[callee], binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: onOneLine)
 	}
 
 	/// The binding of `property` to a call of the function named `functionName`, by the rule
 	/// `spelledCall(of:binding:rebindingRenameAs:triedFirst:isErased:isExtension:handing:forwarding:onOneLine:)` spells a
 	/// call of a function the layout names.
-	static func spelledCall(ofFunctionNamed functionName: String, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	static func spelledCall(ofFunctionNamed functionName: String, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: ValueTriedFirst?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
@@ -1033,7 +1033,7 @@ extension TypeKeyLayout {
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
 			let instantiation = ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation)"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst?.spelled(orBuilding: instantiation) ?? instantiation)"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
@@ -1048,7 +1048,7 @@ extension TypeKeyLayout {
 				),
 			)
 			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
-			return "\(declaration.spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"
+			return "\(declaration.spelled) = \(triedFirst?.spelled(orBuilding: call) ?? call)"
 		}
 	}
 
