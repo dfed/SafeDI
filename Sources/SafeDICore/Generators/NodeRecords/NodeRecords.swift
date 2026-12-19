@@ -1092,6 +1092,7 @@ struct NodeRecords: Sendable {
 						rebindings: receivedFunction.rebindings,
 						isSendable: built.isSendable || built.property.propertyType.isSendable,
 						typesDeclaredEscaping: world.scope(of: declaration).typesDeclaredEscaping,
+						wrapperValueTriedFirst: built.wrapperValueTriedFirst,
 						in: world,
 					)
 				}
@@ -3436,7 +3437,7 @@ struct NodeRecords: Sendable {
 							return parameters.contains { labelsBodyDeclares.contains($0.property.label) }
 						} ?? false
 						if readsBodysDeclarations {
-							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
+							rebindings[index].wrapperValueTriedFirst = ValueTriedFirst(name: rebindings[index].property.label)
 						}
 					}
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
@@ -3453,8 +3454,10 @@ struct NodeRecords: Sendable {
 						for (index, (member, _)) in madeAgain.enumerated() where callsFunctionTakingMates && member != declaration && receivedFunctionNames[parent]?[member] != nil {
 							if let levelArgument = Self.mockLoopLevelArgument(of: member, variant: callsByDeclaration[member]?.placed, in: world, loopsOfBuilders: world.loopsOfBuilders, levels: mockLoopLevels) {
 								// The mate's function takes its own overrides too where it takes them of its level's (`mockLoopRebindingArguments`),
-								// read of the level its place in the body is handed.
-								rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelArgument.value, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
+								// read of the level its place in the body is handed, which also says whether the member made again is
+								// the wrapper `mock()` was passed (`SendableLoopStruct.membersReadFromMock`).
+								let levelValue = Self.mockLoopLevelValueSayingWhichMadeIt(of: member, placedBy: parentDeclaration, in: world, levels: mockLoopLevels) ?? levelArgument.value
+								rebindings[index].passedArguments = Self.mockLoopRebindingArguments(of: member, level: levelArgument, readingLevelAs: levelValue, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 							}
 						}
 						for (index, (member, _)) in madeAgain.enumerated() where receivedFunctionNames[parent]?[member] == nil || member == declaration || takesLevel && !callsFunctionTakingMates {
@@ -3942,6 +3945,7 @@ struct NodeRecords: Sendable {
 						typesDeclaredEscaping: world.scope(of: world.declaration(of: callee)).typesDeclaredEscaping,
 						bindsNothing: bindsNothing,
 						returnsPropertyType: world.isMockWorld && Self.isMockErased(world.declaration(of: callee), in: world),
+						wrapperValueTriedFirst: call.wrapperValueTriedFirst,
 						in: world,
 					), by: indentation))
 					return
@@ -3986,6 +3990,7 @@ struct NodeRecords: Sendable {
 						isSendable: call.property.propertyType.isSendable,
 						typesDeclaredEscaping: world.scope(of: world.declaration(of: callee)).typesDeclaredEscaping,
 						returnsPropertyType: world.isMockWorld && Self.isMockErased(closedOnDeclaration, in: world),
+						wrapperValueTriedFirst: call.wrapperValueTriedFirst,
 						in: world,
 					), by: indentation))
 				} else {
@@ -4736,6 +4741,11 @@ struct NodeRecords: Sendable {
 		// it hands them (`closingRecord(closingOn:building:from:functionName:cycleArguments:in:enteredSlots:)`).
 		if let enteredSlots {
 			closer.passedArguments = mockCallArguments(to: declaration, labeled: property.label, from: .body(of: world.declaration(of: caller), slots: enteredSlots), bodyValues: cycleArguments, in: world).passed
+		}
+		// A child a public mock's root promotes reads the value `mock()` takes first in the root's body, whichever function
+		// the call is of, as a place there does (`mockConstructionRecord`).
+		if world.declaration(of: caller) == world.rootDeclaration {
+			closer.wrapperValueTriedFirst = promotedValueTriedFirst(for: property, in: world)
 		}
 		return .closer(closer)
 	}
