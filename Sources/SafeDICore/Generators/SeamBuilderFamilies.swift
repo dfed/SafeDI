@@ -620,7 +620,11 @@ extension DependencyTreeGenerator {
 		private struct Fill: Hashable {
 			init(holeType: SeamSignature.HoleType, level: TypeDescription) {
 				self.holeType = holeType
-				name = if case let .nested(_, .nested(name, _, _), _) = level { name } else { level.asSource }
+				name = if case let .nested(_, .nested(name, _, _), _) = level {
+					name
+				} else {
+					level.asSource
+				}
 			}
 
 			let holeType: SeamSignature.HoleType
