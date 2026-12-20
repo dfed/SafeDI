@@ -2321,53 +2321,53 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: [
-			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": """
-			import SafeDI
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": """
+				import SafeDI
 
-			public protocol Badge: Sendable {}
+				public protocol Badge: Sendable {}
 
-			public protocol Footer: Sendable {}
+				public protocol Footer: Sendable {}
 
-			public protocol Panel: Sendable {}
+				public protocol Panel: Sendable {}
 
-			@Instantiable(generateDependencyTree: true)
-			public final class Screen: Instantiable, @unchecked Sendable {
-			    public init(next: SendableInstantiator<Screen>?, panelBuilder: ErasedInstantiator<(), any Panel>, footerBuilder: SendableErasedInstantiator<(), any Footer>, badge: (any Badge)?) { self.next = next; self.panelBuilder = panelBuilder; self.footerBuilder = footerBuilder; self.badge = badge }
-			    @Received(onlyIfAvailable: true) public let next: SendableInstantiator<Screen>?
-			    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: ErasedInstantiator<(), any Panel>
-			    @Instantiated(fulfilledByType: "ScreenFooter") public let footerBuilder: SendableErasedInstantiator<(), any Footer>
-			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
-			}
-			"""]),
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Feature.swift": """
-			import Kit
-			import SafeDI
+				@Instantiable(generateDependencyTree: true)
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    public init(next: SendableInstantiator<Screen>?, panelBuilder: ErasedInstantiator<(), any Panel>, footerBuilder: SendableErasedInstantiator<(), any Footer>, badge: (any Badge)?) { self.next = next; self.panelBuilder = panelBuilder; self.footerBuilder = footerBuilder; self.badge = badge }
+				    @Received(onlyIfAvailable: true) public let next: SendableInstantiator<Screen>?
+				    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: ErasedInstantiator<(), any Panel>
+				    @Instantiated(fulfilledByType: "ScreenFooter") public let footerBuilder: SendableErasedInstantiator<(), any Footer>
+				    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+				}
+				"""]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Feature.swift": """
+				import Kit
+				import SafeDI
 
-			@Instantiable(generateDependencyTree: true)
-			public final class Feature: Instantiable {
-			    public init(wrapper: Wrapper) { self.wrapper = wrapper }
-			    @Instantiated public let wrapper: Wrapper
-			}
+				@Instantiable(generateDependencyTree: true)
+				public final class Feature: Instantiable {
+				    public init(wrapper: Wrapper) { self.wrapper = wrapper }
+				    @Instantiated public let wrapper: Wrapper
+				}
 
-			@Instantiable
-			public final class Wrapper: Instantiable {
-			    public init(next: SendableInstantiator<Screen>, screen: Screen) { self.next = next; self.screen = screen }
-			    @Instantiated public let next: SendableInstantiator<Screen>
-			    @Instantiated public let screen: Screen
-			}
+				@Instantiable
+				public final class Wrapper: Instantiable {
+				    public init(next: SendableInstantiator<Screen>, screen: Screen) { self.next = next; self.screen = screen }
+				    @Instantiated public let next: SendableInstantiator<Screen>
+				    @Instantiated public let screen: Screen
+				}
 
-			@Instantiable
-			public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
-			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-			}
+				@Instantiable
+				public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
+				    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+				    @Instantiated public let screenBuilder: Instantiator<Screen>
+				}
 
-			@Instantiable
-			public final class ScreenFooter: Instantiable, Footer, @unchecked Sendable {
-			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-			}
-			"""], dependencies: ["Kit"]),
+				@Instantiable
+				public final class ScreenFooter: Instantiable, Footer, @unchecked Sendable {
+				    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+				    @Instantiated public let screenBuilder: Instantiator<Screen>
+				}
+				"""], dependencies: ["Kit"]),
 			], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
