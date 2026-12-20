@@ -857,7 +857,8 @@ final class SharedReach {
 		var isJudgedAtPlace = false
 
 		func isDeclared(by scopeEnum: SeamSignature.ScopeEnum) -> Bool {
-			(scopeEnum.key.describedType ?? scopeEnum.key.seamType) == declaringType && (seam == nil || seam == scopeEnum.key.seamType)
+			// A library's own first level is that library's, whichever library passes its places up.
+			(scopeEnum.key.describedType ?? scopeEnum.key.seamType) == declaringType && (seam == nil || seam == scopeEnum.key.seamType || scopeEnum.key.describedType == nil)
 		}
 	}
 
@@ -1063,6 +1064,7 @@ final class SharedReach {
 	/// Where a `@Sendable` function reads a value only if available that a plain `LazilyInstantiated` of a caller's holds,
 	/// the function that makes the `@Sendable` one takes the instance, as on 2.4.6.
 	private func holdInstancesReadOnlyIfAvailable() {
+		var holdsAny = false
 		for body in bodies {
 			for (spot, target) in body.calls where capturesInSendable(at: spot, in: body) {
 				for key in bodies[target].rowOrder {
@@ -1070,9 +1072,17 @@ final class SharedReach {
 					body.rows[key]?.isLazy = false
 					body.rows[key]?.isDeclaredLazy = false
 					body.rows[key]?.isHeldInstance = true
+					holdsAny = true
 				}
 			}
 		}
+		guard holdsAny else { return }
+		for body in bodies {
+			for key in body.rowOrder {
+				body.rows[key]?.isCaptured = false
+			}
+		}
+		markCaptured()
 	}
 
 	/// Whether what `body` writes at `spot` stands in a `@Sendable` closure or local function of the body.
@@ -1146,6 +1156,8 @@ final class SharedReach {
 		func mark(_ key: ReadKey, in index: Int) {
 			guard bodies[index].rows[key]?.isCaptured == false else { return }
 			bodies[index].rows[key]?.isCaptured = true
+			// A row that takes an instance reads the caller's wrapper before the `@Sendable` function is made.
+			guard bodies[index].rows[key]?.isHeldInstance == false else { return }
 			toVisit.append((index, key))
 		}
 		// Marks the row of `body` that answers `key`, or those that answer the values a level's member takes.
