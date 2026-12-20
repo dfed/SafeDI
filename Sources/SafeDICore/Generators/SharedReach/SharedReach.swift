@@ -744,49 +744,6 @@ final class SharedReach {
 		return instance == read.typeDescription || acceptsOptional && instance.unwrapped == read.typeDescription
 	}
 
-	/// Whether no type of the root's tree, and no library as far as it says, declares `read` in the form it is read in. A
-	/// library that is generated for callers it doesn't know can't tell.
-	private func isDeclaredNowhere(_ read: Property) -> Bool {
-		guard seamRoot == nil else { return false }
-		let declared = declaredWrappers ?? {
-			var declared = Set<Property>()
-			func insert(_ property: Property) {
-				if property.asUnwrappedProperty.propertyType.isLazilyInstantiated {
-					declared.insert(property.asUnwrappedProperty)
-				}
-			}
-			for declaration in 0..<DeclarationID(world.declarationCount) {
-				let scope = world.scope(of: declaration)
-				for dependency in scope.instantiable.dependencies {
-					switch dependency.source {
-					case .received: break
-					case .aliased,
-					     .forwarded,
-					     .instantiated: insert(dependency.property)
-					}
-				}
-				for argument in scope.holeArguments {
-					let hole = switch argument {
-					case let .fill(hole, _, _),
-					     let .passUp(hole): hole
-					}
-					hole.fields.map(\.property).forEach(insert)
-					declaredAbove(hole).map(\.property).forEach(insert)
-				}
-			}
-			for scopeEnum in calledEnums {
-				for field in scopeEnum.cases.flatMap({ $0.values?.fields ?? [] }) {
-					insert(field.property)
-				}
-			}
-			return declared
-		}()
-		declaredWrappers = declared
-		return !declared.contains(read)
-	}
-
-	private var declaredWrappers: Set<Property>?
-
 	/// The one lookup: what `key` means at `spot` of `body`.
 	func lookup(_ key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) -> Answer {
 		switch key {
@@ -802,9 +759,10 @@ final class SharedReach {
 				}
 				for (index, field) in fields.enumerated().reversed() {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
-					if !isRequired, field.memoType != nil, field.seamParameterOrigin != nil, read.propertyType.isLazilyInstantiated, isDeclaredNowhere(read) {
-						// The library's own wrapper around a value it was handed is no declaration of the wrapper.
-						continue
+					if !isRequired, seamRoot == nil, field.memoType != nil, field.seamParameterOrigin != nil, read.propertyType.isLazilyInstantiated, !member.declaredAboveFills.contains(where: { provides($0, read, acceptsOptional: acceptsOptional) }) {
+						// The library's own wrapper around a value it was handed is no declaration of the wrapper: what the call's
+						// callers declare is.
+						return .above
 					}
 					if provides(property, read, acceptsOptional: acceptsOptional) {
 						let isInStruct = member.use.map { index < ($0.structEnd ?? 0) } ?? true
@@ -934,7 +892,7 @@ final class SharedReach {
 		var seam: TypeDescription?
 		/// Whether the place is where it is missing, whatever the levels above it carry.
 		var isJudgedAtPlace = false
-		/// Whether the signature names it among the place's values, which a level on the way hands over or drops.
+		/// Whether the signature names it among the place's values, or hidden by one, which a level on the way hands over or drops.
 		var isPlacesValue = false
 
 		func isDeclared(by scopeEnum: SeamSignature.ScopeEnum) -> Bool {
@@ -947,7 +905,7 @@ final class SharedReach {
 		hole.uncarriedDeclarations.filter { !$0.isBoundFromCallersArgument }.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType, seam: $0.passingUpSeam, isJudgedAtPlace: $0.passingUpSeam == nil) }
 			+ hole.reenteringCallDeclarations.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
 			+ hole.reenteringPlaceFields.map { DeclaredAbove(property: $0.carried.field.property, declaringType: $0.carried.field.declaringType) }
-			+ hole.declarationsHiddenByFields.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
+			+ hole.declarationsHiddenByFields.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType, isPlacesValue: true) }
 			+ hole.fields.filter { $0.seamParameterOrigin == nil && !$0.isBoundByPublicMockRoot }.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType, isPlacesValue: true) }
 	}
 
@@ -957,7 +915,7 @@ final class SharedReach {
 		guard let scopeEnum = enumsByKey[level.key] else { return [] }
 		if case .place = enumCase.kind, level.built == nil {
 			return (arguments.holes[caseKey(scopeEnum, enumCase)] ?? []).flatMap(declaredAbove).filter { declared in
-				declared.isJudgedAtPlace || !arguments.levels.contains(where: declared.isDeclared) && !(declared.isPlacesValue && arguments.levels.contains { level in level.cases.contains { $0.values?.fields.contains { $0.property == declared.property } == true } })
+				declared.isJudgedAtPlace || !arguments.levels.contains(where: declared.isDeclared) && !(declared.isPlacesValue && arguments.levels.contains { level in level.cases.contains { $0.values?.fields.contains { $0.property.asUnwrappedProperty == declared.property.asUnwrappedProperty } == true } })
 			}.map(\.property)
 		}
 		var further = held(by: enumCase, of: level)
@@ -1043,11 +1001,17 @@ final class SharedReach {
 		}
 	}
 
-	/// No `@Sendable` closure captures a builder that is not `Sendable`: written, the code would not compile.
-	private func refuseCapturedBuilders() throws {
+	/// No `@Sendable` closure captures a builder or a lazy wrapper that is not `Sendable`: written, the code would not compile.
+	private func refuseCapturedWrappers() throws {
 		for body in bodies {
+			for (spot, target) in body.calls where capturesInSendable(at: spot, in: body) {
+				for key in bodies[target].rowOrder {
+					guard case let .value(property, _) = key, let row = bodies[target].rows[key], row.exists, !property.propertyType.isConstant, !property.propertyType.isSendable, case .binding = lookup(key, at: spot, in: body, isRequired: row.isRequired) else { continue }
+					throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree, and is not `Sendable`.")
+				}
+			}
 			for key in body.rowOrder {
-				guard case let .value(property, _) = key, let row = body.rows[key], row.isCaptured, row.exists, property.propertyType.isAnyInstantiator, !property.propertyType.isSendable else { continue }
+				guard case let .value(property, _) = key, let row = body.rows[key], row.isCaptured, row.exists, !property.propertyType.isConstant, !property.propertyType.isSendable else { continue }
 				throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree, and is not `Sendable`.")
 			}
 		}
@@ -1158,7 +1122,7 @@ final class SharedReach {
 		}
 		try refuseReadsNotHandedOver()
 		markCaptured()
-		try refuseCapturedBuilders()
+		try refuseCapturedWrappers()
 		changed = true
 		while changed {
 			changed = false
