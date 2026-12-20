@@ -671,6 +671,22 @@ final class SharedReach {
 		return seamRoot?.signature.builders.first { $0.enumKey == level.key }
 	}
 
+	/// A fill that reads the very builder it fills, which only the library that calls it could hand it, gets SafeDI's error,
+	/// never `nil`. The throwaway names the place alone; the full text is the fill judge's (`FillFindingsFromFacts`).
+	private func refuseBuildersBeingFilled() throws {
+		for body in bodies {
+			guard case .level = body.kind else { continue }
+			for (spot, member) in body.members.enumerated() {
+				guard case let .fill(target, hole) = member.kind, hole.property.propertyType.isAnyInstantiator else { continue }
+				let read = bodies[target].rowOrder.map { ($0, bodies[target].rows[$0]?.isRequired == true) } + body.reads.filter { $0.spot == spot }.map { ($0.key, $0.isRequired) }
+				for (key, isRequired) in read {
+					guard case let .value(property, acceptsOptional) = key, provides(hole.property, property, acceptsOptional: acceptsOptional), !source(of: key, at: spot, in: body, isRequired: isRequired).exists else { continue }
+					throw SharedReachRefusal(description: "`\(bodies[target].scope.instantiable.concreteInstantiable.asSource)` or a type it builds receives `\(property.asSource)`, which `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree is building where it calls the builder for `\(hole.property.asSource)`.")
+				}
+			}
+		}
+	}
+
 	private func answerReads() throws {
 		// What each body reads from above, to a fixed point over the calls.
 		var changed = true
@@ -741,6 +757,7 @@ final class SharedReach {
 				}
 			}
 		}
+		try refuseBuildersBeingFilled()
 		markCaptured()
 		changed = true
 		while changed {
