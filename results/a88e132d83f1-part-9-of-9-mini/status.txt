@@ -1,0 +1,2 @@
+2
+the build failed (status 1); see log.txt
