@@ -758,9 +758,30 @@ extension FillSignature.Form {
 /// fill that reaches a level an enclosing call reaches passes that call's fill of each place both fill, and calls its
 /// dispatcher of each level both reach.
 struct EnclosingFilledCalls: Sendable {
-	init(keysHandedValues: Set<String> = []) {
-		self.keysHandedValues = keysHandedValues
+	init(handed: (keys: Set<String>, labels: Set<String>) = ([], [])) {
+		keysHandedValues = handed.keys
+		labelsHandedValues = handed.labels
 	}
+
+	/// The levels the seam calls of `world` hand values down to, by key, and the labels of those values.
+	static func handedValues(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> (keys: Set<String>, labels: Set<String>) {
+		var keys = Set<String>()
+		var labels = Set<String>()
+		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .seamCall {
+			for scopeEnum in world.scope(of: declaration).calledBuilders?.scopeEnums ?? [] {
+				for enumCase in scopeEnum.cases where enumCase.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) {
+					guard case let .inner(key, _, _) = enumCase.kind else { continue }
+					labels.formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
+					keys.insert(ScopeGenerator.FillDispatcher.key(of: key))
+					keys.insert(ScopeGenerator.FillDispatcher.key(of: key, returnsBuilderStruct: true))
+				}
+			}
+		}
+		return (keys, labels)
+	}
+
+	/// The labels of the values such calls hand down.
+	let labelsHandedValues: Set<String>
 
 	/// The dispatchers of the world's calls that take values of the call's own scope, since a call inside a fill may hand
 	/// them others.
@@ -849,7 +870,7 @@ struct EnclosingFilledCalls: Sendable {
 /// (`NodeRecords.filledSeamCallClaim(of:in:filledCalls:)`) and its place (`NodeRecords.filledSeamCallRecord`) both read
 /// them, and made for each, every filled call's records were made twice.
 struct FilledCallRecordsMemo {
-	private var keysHandedValuesOfWorld: Set<String>?
+	private var keysHandedValuesOfWorld: (keys: Set<String>, labels: Set<String>)?
 	/// - Parameter seamTree: What the world's root, where it is a seam, is handed (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`);
 	///   `nil` for any other root.
 	///   - publicMockRootHoles: The holes of the world's root, where it is a public mock whose tree holds places
@@ -908,32 +929,21 @@ struct FilledCallRecordsMemo {
 					}
 				}
 			} else {
-				.success(EnclosingFilledCalls(keysHandedValues: keysHandedValues(in: world)))
+				.success(EnclosingFilledCalls(handed: keysHandedValues(in: world)))
 			}
 			enclosingByVariant[variant] = enclosing
 			return enclosing
 		}
 	}
 
-	/// The levels a seam call of the world hands values down to through a case of its own (`Case.handsDownValues`), by the
-	/// key of the level's dispatcher: found once for the world, in work linear in the cases of what its calls call.
-	private mutating func keysHandedValues(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> Set<String> {
-		if let keys = keysHandedValuesOfWorld { return keys }
-		var keys = Set<String>()
-		var visited = Set<DeclarationID>()
-		for variant in 0..<world.variantCount {
-			let declaration = world.declaration(of: VariantID(variant))
-			guard visited.insert(declaration).inserted, let builders = world.scope(of: declaration).calledBuilders, world.scope(of: declaration).seamCall != nil else { continue }
-			for scopeEnum in builders.scopeEnums {
-				for enumCase in scopeEnum.cases where enumCase.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) {
-					guard case let .inner(key, _, _) = enumCase.kind else { continue }
-					keys.insert(ScopeGenerator.FillDispatcher.key(of: key))
-					keys.insert(ScopeGenerator.FillDispatcher.key(of: key, returnsBuilderStruct: true))
-				}
-			}
+	/// What the world's calls hand down, found once for the world.
+	private mutating func keysHandedValues(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> (keys: Set<String>, labels: Set<String>) {
+		if let keys = keysHandedValuesOfWorld {
+			return keys
 		}
-		keysHandedValuesOfWorld = keys
-		return keys
+		let handed = EnclosingFilledCalls.handedValues(in: world)
+		keysHandedValuesOfWorld = handed
+		return handed
 	}
 
 	/// The variant of the nearest seam call whose fills enclose `variant` on its route, or `nil` where none does: the
@@ -1062,7 +1072,7 @@ struct FilledCallRecordsMemo {
 			taskFillReferences.routes = routes
 			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
 			for deferredCall in run {
-				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(keysHandedValues: keysHandedValues), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)
+				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(handed: keysHandedValues), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)
 				recordsOfRun.append(records)
 				// The walk throws at a call whose records refuse it, so it reaches no call after it.
 				guard NodeRecords.refusals(of: records).isEmpty else { throw RefusingFilledCallRecords(records: recordsOfRun, fillReferences: taskFillReferences) }

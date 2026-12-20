@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 /// What one fill of a root's seam call binds, takes and reads, made from the world's facts alone (step 3, row 2): its
 /// identity, the case values it binds, what it takes after them, what it reads of the caller's scope, and whether its body
 /// declares a function. Keyed by the fill's key, never by a name.
@@ -179,6 +180,34 @@ struct FillFacts: Sendable {
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
 		let callersNearestDeclarations = scope.publicMockCall.map { callerDeclarations(of: call, handing: $0, in: world) } ?? NearestDeclarations()
+		var readsHandedByOtherCalls = [String: Set<Property>]()
+		var labelsNeededByCaseKey = [String: Set<String>]()
+		if !enclosing.labelsHandedValues.isEmpty, scope.seamCall != nil {
+			let edges = world.edges(from: call)
+			for index in world.fillIndices(ofEdgesIn: edges.indices) {
+				let worldFill = world.fill(index)
+				guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], hole.enumPlace != nil else { continue }
+				readsHandedByOtherCalls[ScopeGenerator.fillCaseKey(of: hole), default: []].formUnion(receivedForms(beneath: edges[Int(worldFill.edge)], ofLabels: enclosing.labelsHandedValues, in: world))
+			}
+			// A fill whose tree calls a level function of this call again hands it what the function takes, so it takes that too.
+			for index in world.fillIndices(ofEdgesIn: edges.indices) {
+				let worldFill = world.fill(index)
+				guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], hole.enumPlace != nil else { continue }
+				labelsNeededByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].formUnion(labelsUndeclaredAtCallsReentering(call, beneath: edges[Int(worldFill.edge)], among: enclosing.labelsHandedValues, in: world))
+			}
+			var changed = true
+			while changed {
+				changed = false
+				let allReads = readsHandedByOtherCalls.values.reduce(into: Set<Property>()) { $0.formUnion($1) }
+				for (caseKey, labels) in labelsNeededByCaseKey {
+					let needed = allReads.filter { labels.contains($0.label) }
+					if !needed.isSubset(of: readsHandedByOtherCalls[caseKey, default: []]) {
+						readsHandedByOtherCalls[caseKey, default: []].formUnion(needed)
+						changed = true
+					}
+				}
+			}
+		}
 		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>], sendableWrapperReads: [String: [String: Property]] = [:]) -> ScopeGeneratorUnderConstruction.CallFills {
 			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
@@ -192,6 +221,7 @@ struct FillFacts: Sendable {
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
 				madeDispatchers: madeDispatchers,
+				readsHandedByOtherCalls: readsHandedByOtherCalls,
 			)
 		}
 		var callFills = makeCallFills(labelsReadOnlyAsPlaceField: [:])
@@ -291,6 +321,10 @@ struct FillFacts: Sendable {
 		guard let fillNodeByKey = fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return .refused(.fill) }
 		guard let sharingOneForm = takingOneFormOnEachNode(callFills, fillNodeByKey: fillNodeByKey, call: call, in: world) else { return .refused(.fillHoldsCall) }
 		callFills = sharingOneForm
+		let labelsReadOfHanded = Set(readsHandedByOtherCalls.values.flatMap { $0.map(\.label) })
+		func labelsHandedOn(by fill: ScopeGeneratorUnderConstruction.Fill) -> Set<String> {
+			fill.hole.enumPlace == nil ? [] : (labelsNeededByCaseKey[ScopeGenerator.fillCaseKey(of: fill.hole)] ?? []).intersection(labelsReadOfHanded)
+		}
 		var allFacts = [FillFacts]()
 		// The fills a call in a fill's tree passes by name, which it re-enters: this call's and those enclosing it.
 		var keysDeclaredAbove = Set(callFills.fills.map(\.fill.key))
@@ -310,10 +344,10 @@ struct FillFacts: Sendable {
 				labelsBoundByValue = labelsReadInsideSendableFunction
 			}
 			let fillReadsInnerScopes = readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove)
-			if holdsCallReentering(call, beneath: fillNode, in: world) {
+			if holdsCallReentering(call, beneath: fillNode, in: world, throughSeamCalls: !readsHandedByOtherCalls.isEmpty) {
 				reenteringFills.append((fill, fillNode, formsRead, fillReadsInnerScopes, labelsBoundByValue, allFacts.count))
 			}
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: fillReadsInnerScopes, labelsBoundByValue: labelsBoundByValue, labelsHandedToReenteredFunctions: []))
+			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: fillReadsInnerScopes, labelsBoundByValue: labelsBoundByValue, labelsHandedToReenteredFunctions: [], labelsHandedOn: labelsHandedOn(by: fill)))
 		}
 		// A call in a fill's tree that re-enters this call's root level functions hands each the fill's value of every label it
 		// takes non-optional, which a fill of the call reads required (`PublicMockLevelFunctions.Reentry`): the fill takes that
@@ -325,20 +359,42 @@ struct FillFacts: Sendable {
 			guard required != labelsHandedToReenteredFunctions else { break }
 			labelsHandedToReenteredFunctions = required
 			for reentering in reenteringFills {
-				allFacts[reentering.index] = facts(of: reentering.fill, node: reentering.node, call: call, readingForms: reentering.formsRead, in: world, readsInnerScopes: reentering.readsInnerScopes, labelsBoundByValue: reentering.labelsBoundByValue, labelsHandedToReenteredFunctions: labelsHandedToReenteredFunctions)
+				allFacts[reentering.index] = facts(of: reentering.fill, node: reentering.node, call: call, readingForms: reentering.formsRead, in: world, readsInnerScopes: reentering.readsInnerScopes, labelsBoundByValue: reentering.labelsBoundByValue, labelsHandedToReenteredFunctions: labelsHandedToReenteredFunctions, labelsHandedOn: labelsHandedOn(by: reentering.fill))
 			}
 		}
 		return .facts(allFacts)
 	}
 
+	/// The labels among `labels` that a seam call in the tree beneath `node`, a fill of `call`, that re-enters a level `call`
+	/// reaches is made without a declaration of, in that tree or in what the call hands down.
+	private static func labelsUndeclaredAtCallsReentering(_ call: DeclarationID, beneath node: DeclarationID, among labels: Set<String>, in world: TypeFactsGraph) -> Set<String> {
+		var undeclared = Set<String>()
+		var pending = [(declaration: node, declaredLabels: Set<String>())]
+		var visited = Set<DeclarationID>()
+		while let (declaration, declaredLabels) = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			let childDeclaredLabels = declaredLabels.union(NodeRecords.labelsDeclared(by: declaration, in: world)).intersection(labels)
+			if world.construction(of: declaration) == .seamCall, FillInnerScopes.reentersEnclosingCall(declaration, ancestors: [call], in: world) {
+				let handedDown = Set((world.scope(of: declaration).calledBuilders?.scopeEnums ?? []).flatMap { scopeEnum in
+					scopeEnum.cases.filter { $0.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) }.flatMap { $0.values?.fields.map(\.property.label) ?? [] }
+				})
+				undeclared.formUnion(labels.subtracting(childDeclaredLabels).subtracting(handedDown))
+			}
+			for child in world.edges(from: declaration) {
+				pending.append((declaration: child, declaredLabels: childDeclaredLabels))
+			}
+		}
+		return undeclared
+	}
+
 	/// Whether the tree beneath `node`, a fill of `call`, holds a call of another module's public mock that re-enters a root
 	/// level function `call` declares (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`).
-	private static func holdsCallReentering(_ call: DeclarationID, beneath node: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	private static func holdsCallReentering(_ call: DeclarationID, beneath node: DeclarationID, in world: TypeFactsGraph, throughSeamCalls: Bool) -> Bool {
 		var pending = Array(world.edges(from: node))
 		var seen = Set<DeclarationID>()
 		while let declaration = pending.popLast() {
 			guard seen.insert(declaration).inserted else { continue }
-			if world.construction(of: declaration) == .publicMockCall, FillInnerScopes.reentersEnclosingCall(declaration, ancestors: [call], in: world) {
+			if world.construction(of: declaration) == .publicMockCall || (throughSeamCalls && world.construction(of: declaration) == .seamCall), FillInnerScopes.reentersEnclosingCall(declaration, ancestors: [call], in: world) {
 				return true
 			}
 			pending.append(contentsOf: world.edges(from: declaration))
@@ -920,7 +976,7 @@ struct FillFacts: Sendable {
 		})
 	}
 
-	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>, labelsHandedToReenteredFunctions: Set<String>) -> FillFacts {
+	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, labelsBoundByValue: Set<String>, labelsHandedToReenteredFunctions: Set<String>, labelsHandedOn: Set<String>) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
@@ -993,7 +1049,7 @@ struct FillFacts: Sendable {
 		}.map(\.label))
 		let received = Set(boundFill.fields.map(\.property).filter { field in
 			readLabels.contains(field.label) && !labelsOfFieldsReadInNoForm.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !memoFieldsNotRead.contains(field)
-		}).union(formsReceived.filter { labelsReadInCallersForm.contains($0.label) })
+		}).union(formsReceived.filter { labelsReadInCallersForm.contains($0.label) }).union(boundFill.fields.map(\.property).filter { labelsHandedOn.contains($0.label) })
 		// A field the fill declares of a label its tree reads only if available, in none of the field's forms, hides the
 		// caller's declaration there, as the fill's generator declares every field it binds, so the read sees the field, in no
 		// form it reads: a level of the called mock, not its root, binds the label again in another form (`mockBindsAgain`),
@@ -1180,17 +1236,22 @@ struct FillCallerSources {
 				pending.append(parent)
 			}
 		}
+		let handed = EnclosingFilledCalls.handedValues(in: world)
+		self.handed = handed
 		var factsMadeAhead = [DeclarationID: [FillFacts]?]()
 		for fill in 0..<DeclarationID(world.declarationCount) where isAboveCall[Int(fill)] && world.construction(of: fill) == .fill {
 			for call in world.parents(of: fill).map(\.parent) where factsMadeAhead[call] == nil {
 				// A call whose fills node records refuse has `nil` facts, and binds nothing a climb reads.
-				factsMadeAhead.updateValue(Self.factsOfFills(of: call, in: world), forKey: call)
+				factsMadeAhead.updateValue(Self.factsOfFills(of: call, in: world, handed: handed), forKey: call)
 			}
 		}
 		self.factsMadeAhead = factsMadeAhead
 		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
 		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
+
+	/// What the calls of the world hand levels an enclosing call declares.
+	private let handed: (keys: Set<String>, labels: Set<String>)
 
 	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:seamTree:)`);
 	/// empty in a world whose root is no seam.
@@ -1647,7 +1708,7 @@ struct FillCallerSources {
 		      let (callVariant, edge) = callerByVariant[Int(variant)]
 		else { return nil }
 		let call = world.declaration(of: callVariant)
-		guard let allFacts = factsMadeAhead[call] ?? Self.factsOfFills(of: call, in: world) else { return nil }
+		guard let allFacts = factsMadeAhead[call] ?? Self.factsOfFills(of: call, in: world, handed: handed) else { return nil }
 		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
 		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
 		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
@@ -1655,8 +1716,8 @@ struct FillCallerSources {
 	}
 
 	/// The facts of the fills of `call`, in the order of its fill arguments, or `nil` where node records refuse them.
-	private static func factsOfFills(of call: DeclarationID, in world: TypeFactsGraph) -> [FillFacts]? {
-		guard case let .facts(facts) = FillFacts.of(call: call, in: world) else { return nil }
+	private static func factsOfFills(of call: DeclarationID, in world: TypeFactsGraph, handed: (keys: Set<String>, labels: Set<String>)) -> [FillFacts]? {
+		guard case let .facts(facts) = FillFacts.of(call: call, in: world, enclosing: EnclosingFilledCalls(handed: handed)) else { return nil }
 		return facts
 	}
 

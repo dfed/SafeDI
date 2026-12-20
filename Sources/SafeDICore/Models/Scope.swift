@@ -434,6 +434,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
 		fillSendableWrapperReads: [String: [String: Property]],
 		madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil,
+		readsHandedByOtherCalls: [String: Set<Property>] = [:],
 	) -> CallFills {
 		var fillsOfThisCall = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
 		var dispatchersOfThisCall = [ScopeGenerator.FillDispatcher]()
@@ -514,6 +515,22 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 						formsByLabel[property.label, default: []].insert(property)
 					}
 				}
+				for label in formsByLabel.keys.sorted() {
+					let forms = formsByLabel[label, default: []].sorted()
+					guard let property = forms.first(where: { !$0.typeDescription.isOptional }) ?? forms.first else { continue }
+					caseFields.fields.append(SeamSignature.Hole.Field(property: property, access: .public, declaringType: firstPlace.scopeSeamType, declarationLocation: nil))
+					caseFields.callerReadLabels.insert(label)
+				}
+				caseFieldsByCaseKey[caseKey] = caseFields
+			}
+		}
+		// A level function of a seam's call that a call inside its fills calls too, handing it values of its own, takes them for
+		// every call, as a public mock's does (above): the caller's declaration, for this call.
+		if !readsHandedByOtherCalls.isEmpty {
+			for (caseKey, places) in placesByCaseKey {
+				guard var caseFields = caseFieldsByCaseKey[caseKey], let firstPlace = places.first, let reads = readsHandedByOtherCalls[caseKey] else { continue }
+				let fieldLabels = Set(caseFields.fields.map(\.property.label))
+				let formsByLabel = Dictionary(grouping: reads.filter { !fieldLabels.contains($0.label) }, by: \.label)
 				for label in formsByLabel.keys.sorted() {
 					let forms = formsByLabel[label, default: []].sorted()
 					guard let property = forms.first(where: { !$0.typeDescription.isOptional }) ?? forms.first else { continue }
