@@ -583,6 +583,15 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
+		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
+		case bindingTypeBodies
+		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
+		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it.
+		case answeringReadsFromAbove
+		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
+		/// root writes and each row a call hands on. It grows with what the root writes.
+		case settlingReadsOfRoot
 		/// Holding the order each production declaration builds its children in, once per declaration for the module
 		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.

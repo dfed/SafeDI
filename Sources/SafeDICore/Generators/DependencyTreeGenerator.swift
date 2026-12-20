@@ -1075,7 +1075,7 @@ public actor DependencyTreeGenerator {
 					throw error
 				}
 			}
-			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures {
+			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures, nodeRecordsLayout?.capturesNonSendableWrapper != false {
 				WorldCaptureFold.captures(
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
 					rootDeclarations: [:],

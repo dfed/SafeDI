@@ -123,6 +123,8 @@ actor TypeFactsModuleSet {
 		/// What each record gives the facts of every world built here, made once per record for the module, with the
 		/// tables and the module's columns of those worlds (`TypeFactsModuleTables`).
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
+		/// The bodies of the module's types that its production roots reached so far.
+		var typeBodies = TypeBodies()
 	}
 }
 

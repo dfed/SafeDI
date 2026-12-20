@@ -1,0 +1,330 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// The code one root's initializer runs before it calls the root's own initializer: a function for each body the root
+/// reaches by name (`RootReads.functions`), declared before the first of the root's items that reaches it, and the root's
+/// items. A type constructed in place writes its construction where it is bound.
+///
+/// Every decision is made before it: `TypeBodies` says what a body binds and what answers each read, `RootReads` what this
+/// root's calls hand over. The work grows with the text written.
+struct RootCode {
+	init(of reads: RootReads, in module: TypeBodies) {
+		self.reads = reads
+		self.module = module
+		var allocator = GeneratedNameAllocator(reserving: [])
+		functionNames = reads.functions.enumerated().map { index, function in
+			index == 0 ? "" : allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+		}
+		makerNames = reads.functions.map { function in
+			module.bodies[function.body].items.map { item in
+				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier)
+			}
+		}
+		rowNames = Self.rowNames(of: reads, in: module)
+	}
+
+	private let reads: RootReads
+	private let module: TypeBodies
+	/// The name of each of the root's functions; the root's own is empty.
+	private let functionNames: [String]
+	/// The name of the function that makes each member of a loop of builders, by function and item.
+	private let makerNames: [[String]]
+	/// The name each row stands under in its function, by the row's index among the root's.
+	private let rowNames: [String]
+
+	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
+	/// reads it in two forms.
+	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
+		var names = [String](repeating: "", count: reads.rows.count)
+		let rootItems = reads.functions.first.map { module.bodies[$0.body].items } ?? []
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			var taken = Set(body.items.map(\.property.label) + body.forwarded.map(\.label))
+			for row in body.rows.indices {
+				if let item = reads.rows[function.firstRow + row].capturedItem {
+					names[function.firstRow + row] = rootItems[item].property.label
+					taken.insert(rootItems[item].property.label)
+				}
+			}
+			for row in body.rowsInParameterOrder {
+				let index = function.firstRow + Int(row)
+				guard reads.rows[index].exists, reads.rows[index].capturedItem == nil else { continue }
+				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
+				var name = label
+				var suffix = 1
+				while !taken.insert(name).inserted {
+					name = "\(label)_above\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
+					suffix += 1
+				}
+				names[index] = name
+			}
+		}
+		return names
+	}
+
+	// MARK: Statements
+
+	/// The root's statements, each indented as a root's are.
+	func statements() throws -> [GeneratedCode] {
+		guard let root = reads.functions.first else { return [] }
+		let body = module.bodies[root.body]
+		let functionsByRootItem = functionsInOrderDeclared()
+		var lines = [String]()
+		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
+			for function in functionsByRootItem[spot] {
+				lines += try functionLines(function)
+			}
+			lines += try itemLines(at: spot, in: 0)
+		}
+		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
+	}
+
+	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
+	/// in, then its own, and last the one only that item calls.
+	private func functionsInOrderDeclared() -> [[Int]] {
+		var calls = [Set<Int>](repeating: [], count: reads.functions.count)
+		var callCount = [Int](repeating: 0, count: reads.functions.count)
+		var isCalledByItemItIsDeclaredBefore = [Bool](repeating: false, count: reads.functions.count)
+		for (caller, function) in reads.functions.enumerated() {
+			for call in module.bodies[function.body].calls where !call.isInPlace {
+				let called = reads.function(ofBody: call.body)
+				calls[caller].insert(called)
+				callCount[called] += 1
+				isCalledByItemItIsDeclaredBefore[called] = caller == 0 && Int(call.spot) == reads.functions[called].firstRootItem
+			}
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: calls)
+		var firstOfLoop = [Int](repeating: .max, count: reads.functions.count)
+		for (function, loop) in loops.enumerated() {
+			firstOfLoop[loop] = min(firstOfLoop[loop], function)
+		}
+		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
+		for function in reads.functions.indices.dropFirst().sorted(by: { (firstOfLoop[loops[$0]], $0) < (firstOfLoop[loops[$1]], $1) }) {
+			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
+		}
+		for item in functionsByRootItem.indices {
+			if let last = functionsByRootItem[item].firstIndex(where: { callCount[$0] == 1 && isCalledByItemItIsDeclaredBefore[$0] }) {
+				functionsByRootItem[item].append(functionsByRootItem[item].remove(at: last))
+			}
+		}
+		return functionsByRootItem
+	}
+
+	/// The function that builds a type, each of its lines unindented.
+	private func functionLines(_ index: Int) throws -> [String] {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
+		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
+		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
+		// spells is what that type takes and hands on.
+		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		var lines = [String]()
+		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
+			lines += try itemLines(at: spot, in: index)
+		}
+		let construction = construction(of: function.body) { read in
+			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
+		}
+		lines.append(lines.isEmpty ? construction : "return \(construction)")
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
+	}
+
+	private static func function(named name: String, taking parameters: String, isSendable: Bool, returning type: TypeDescription, writing lines: [String]) -> [String] {
+		["\(ScopeGenerator.localFunctionPrefix(isSendable: isSendable))func \(name)(\(parameters)) -> \(type.asSource) {"]
+			+ lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }
+			+ ["}"]
+	}
+
+	/// What binds the item at `spot`, or the loop of builders it is the first member of: a function that makes each member,
+	/// which any of them calls to have a mate made again, then the bindings.
+	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard body.items[spot].loop >= 0 else { return [binding(at: spot, in: function)] }
+		let members = body.items.indices.dropFirst(spot).filter { Int(body.items[$0].loop) == spot }
+		return members.flatMap { member in
+			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
+		} + members.map { member in
+			"let \(body.items[member].property.label) = \(makerNames[function][member])()"
+		}
+	}
+
+	private func binding(at spot: Int, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		let property = body.items[spot].property
+		switch body.items[spot].kind {
+		case .unavailable:
+			return "let \(property.asSource) = nil"
+		case let .alias(fulfilling, read, isErased, reference):
+			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
+			let code = source.exists
+				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: fulfilling.typeDescription, erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
+				: "let \(property.asSource) = nil"
+			return ScopeGenerator.referencingDeclaration(of: code, by: reference)
+		case let .built(built, call, isErased):
+			let instantiable = module.bodies[Int(built)].scope.instantiable
+			let isExtension = instantiable.declarationType == .extensionType
+			let rule: BindingDeclaration.AnnotationRule = if property.propertyType.isConstant {
+				.constant(isErased: isErased, constructedTypeIsPropertyType: property.typeDescription == instantiable.concreteInstantiable, hasBuilderFunction: !body.calls[Int(call)].isInPlace, isExtension: isExtension)
+			} else if property.propertyType.isAnyInstantiator {
+				.instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction)
+			} else {
+				.lazilyInstantiated
+			}
+			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))"
+		}
+	}
+
+	// MARK: Values
+
+	/// The value of the item at `spot`.
+	private func value(at spot: Int, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		let property = body.items[spot].property
+		switch body.items[spot].kind {
+		case .unavailable:
+			return "nil"
+		case let .alias(_, read, _, _):
+			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
+		case let .built(built, call, isErased):
+			let call = body.calls[Int(call)]
+			guard !call.isInPlace else {
+				let constructed = module.bodies[Int(built)]
+				let construction = construction(of: Int(built)) { read in
+					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
+					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+				}
+				return Expression.spelledConstruction(construction).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			}
+			let called = reads.function(ofBody: built)
+			let arguments = arguments(of: call, calling: called, in: function)
+			if property.propertyType.isConstant {
+				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			} else if property.propertyType.isAnyInstantiator {
+				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: functionNames[called], forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false)
+			} else {
+				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
+			}
+		}
+	}
+
+	/// The construction of the type of the body `built`, each read of its initializer handed what `source` finds.
+	private func construction(of built: Int, reading source: (_ read: Int32) -> Source) -> String {
+		let body = module.bodies[built]
+		let instantiable = body.scope.instantiable
+		let target: ConstructionTarget = instantiable.declarationType == .extensionType ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)
+		guard instantiable.initializer != nil else { return Expression.construction(.incorrectlyConfigured(target), arguments: "").spelled }
+		let arguments = body.arguments.map { argument in
+			switch argument {
+			case let .read(label, read):
+				"\(label): \(source(read).value)"
+			case let .spelled(spelled):
+				spelled
+			}
+		}
+		return Expression.construction(target, arguments: arguments.joined(separator: ", ")).spelled
+	}
+
+	/// What `call` of the function `called` hands each parameter that is a row of its body.
+	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [String] {
+		let body = module.bodies[Int(call.body)]
+		return body.rowsInParameterOrder.compactMap { row in
+			let index = reads.index(ofRow: row, in: called)
+			let taken = reads.rows[index]
+			guard taken.exists, taken.capturedItem == nil else { return nil }
+			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let value = taken.form.contains(.isLazy)
+				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
+				: source.value
+			return "\(rowNames[index].spelledAsArgumentLabel): \(value)"
+		}
+	}
+
+	/// The parameter the row is, or `nil` where no call has a value for it or the function captures the value.
+	private func parameter(ofRow row: Int, in function: Int) -> Property? {
+		let index = reads.functions[function].firstRow + row
+		let taken = reads.rows[index]
+		guard taken.exists, taken.capturedItem == nil else { return nil }
+		let body = module.bodies[reads.functions[function].body]
+		var type = module.spellings[Int(body.rows[row].spelling)].typeDescription
+		if case let .some(constraint) = type {
+			type = .any(constraint)
+		}
+		if taken.form.contains(.isLazy) {
+			type = Self.wrapper(of: type, as: taken)
+		} else if taken.form.contains(.mayBeNil) {
+			type = .optional(type)
+		}
+		return Property(label: rowNames[index], typeDescription: type)
+	}
+
+	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
+		.simple(name: isSendable(taken) ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
+	}
+
+	/// Whether the wrapper a row takes is the `Sendable` one: a `@Sendable` function captures it, or every call has one.
+	private static func isSendable(_ taken: RootReads.Row) -> Bool {
+		taken.isCaptured || !taken.form.contains(.isNotSendableWrapper)
+	}
+
+	/// `source` as the lazy wrapper `taken` takes: the wrapper that holds it where that is of the same type.
+	private func wrapped(_ source: Source, of type: TypeDescription, as taken: RootReads.Row) -> String {
+		if source.exists, source.form.contains(.isLazy), source.form.contains(.isNotSendableWrapper) != Self.isSendable(taken), source.form.contains(.mayBeNil) == taken.form.contains(.mayBeNil) {
+			source.expression
+		} else {
+			ScopeGenerator.wrapperClosure(of: Self.wrapper(of: type, as: taken).asSource, calling: source.value, onOneLine: true)
+		}
+	}
+
+	/// What a read finds.
+	private struct Source {
+		var expression = "nil"
+		var form = ReadForm()
+
+		var exists: Bool {
+			form.contains(.exists)
+		}
+
+		/// The value, read out of the wrapper that holds it.
+		var value: String {
+			form.contains(.isLazy) ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
+		}
+	}
+
+	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
+		let body = module.bodies[reads.functions[function].body]
+		return switch answer {
+		case let .item(item):
+			Source(expression: body.items[Int(item)].property.label, form: form)
+		case let .made(item):
+			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
+		case let .forwarded(position):
+			Source(expression: body.forwarded[Int(position)].label, form: form)
+		case let .row(row):
+			if reads.rows[reads.index(ofRow: row, in: function)].exists {
+				Source(expression: rowNames[reads.index(ofRow: row, in: function)], form: reads.form(of: answer, given: form, in: function))
+			} else {
+				Source()
+			}
+		case .nothing, .notBoundYet:
+			Source()
+		}
+	}
+}
