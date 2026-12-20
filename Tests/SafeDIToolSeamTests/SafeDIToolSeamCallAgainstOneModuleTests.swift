@@ -102,7 +102,7 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
 		let oneModuleError = try #require(await messages(ofRunning: app.oneModule(reversed: reversed)))
 		#expect(error == oneModuleError)
-		#expect(error.first == app.rejection)
+		#expect(error.first == (reversed ? app.reversedRejection ?? app.rejection : app.rejection))
 	}
 
 	// MARK: Apps
@@ -322,6 +322,23 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			],
 			rejection: "error: @Received property `value: Theme?` is hidden in chain: Root -> Screen -> Fill. `Screen` declares `value: Alpha` with the same label, so the types below `Screen` receive `value: Alpha` instead. Give `value: Alpha` on `Screen` a different label to fix.",
 		),
+		LibraryApp(
+			name: "the function of a loop in the library cannot take the label in the fill’s form too",
+			protocols: ["Api"],
+			library: [
+				LibraryAppType("Tag"),
+				LibraryAppType("Reader", .plain, ["@Received let tag: Tag"]),
+				LibraryAppType("Inner", .plain, ["@Instantiated let reader: Reader", "@Instantiated let api: any Api", "@Instantiated let outerBuilder: Instantiator<Outer>"]),
+				LibraryAppType("Outer", .plain, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+				LibraryAppType("Hub", .seam, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			],
+			app: [
+				LibraryAppType("LiveApi", .fulfilling("Api"), ["@Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?"]),
+				LibraryAppType("Root", .root, ["@Instantiated let hub: Hub"]),
+			],
+			rejection: "error: @Received property `tag: Tag` is received in chain: Inner -> Reader. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
+			reversedRejection: "error: @Received property `tag: LazilyInstantiated<Tag>?` is received in chain: Inner -> LiveApi. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
+		),
 	]
 
 	private static let passedOnBuilderIsRefused = "A builder passed on past a value its fill reads is refused until level functions take what they read (piece 2 of the generator’s rewrite)."
@@ -442,6 +459,8 @@ struct LibraryApp: CustomTestStringConvertible {
 	var openUntil: String?
 	/// The first message `generate` rejects the app with, where it does.
 	var rejection: String?
+	/// The first message with every type's properties in reverse, where it names another receive than `rejection`.
+	var reversedRejection: String?
 
 	var testDescription: String {
 		name

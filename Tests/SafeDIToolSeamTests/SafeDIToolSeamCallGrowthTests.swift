@@ -194,6 +194,28 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(stepsThatGrow == [])
 	}
 
+	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
+	/// Every type is declared for one place, so the work may grow as the declarations do.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		var declarationCounts = [Int]()
+		for levels in [1, 2] {
+			let modules = Self.treeOfLibraries(levels: levels, places: 2)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+			declarationCounts.append(modules.map(\.swiftFileContent.count).reduce(0, +))
+		}
+		let growth = (from: declarationCounts[0], to: declarationCounts[1])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			appWork[1][step, default: 0] * growth.from * 10 > appWork[0][step, default: 0] * growth.to * 11
+		}
+		withKnownIssue("The analysis of a root enters the library again on every way to it, so four levels do not finish within a minute. It goes with the root’s own analysis (piece 2 of the generator’s rewrite), and then this test takes three and four levels.") {
+			#expect(stepsThatGrowFaster == [])
+		}
+	}
+
 	// MARK: Shapes
 
 	/// Levels of places whose ways multiply while the declarations do not.
@@ -311,6 +333,22 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		var testDescription: String {
 			"\(levels) levels of \(places) places"
 		}
+	}
+
+	private static func treeOfLibraries(levels: Int, places: Int) -> [ModuleFixture] {
+		var library = [String]()
+		var app = [finalClass("Hall", ["@Instantiated let page: Page"])]
+		var paths = [""]
+		for level in 0..<levels {
+			for path in paths {
+				let placesHere = (0..<places).map { "\(path)x\($0)" }
+				library += placesHere.map { placeProtocol("Place\($0)") }
+				library.append(seamFixtureType(named: "Page\(path)", isSeam: true, isFinalClass: true, declarations: placesHere.map { "@Instantiated let place\($0): any Place\($0)" }))
+				app += placesHere.map { fill("Fill\($0)", of: "Place\($0)", level + 1 < levels ? ["@Instantiated let page\($0): Page\($0)"] : ["@Instantiated let hallBuilder: Instantiator<Hall>"]) }
+			}
+			paths = paths.flatMap { path in (0..<places).map { "\(path)x\($0)" } }
+		}
+		return [module("Lib", library), module("App", app + [root("Root", ["@Instantiated let hallBuilder: Instantiator<Hall>"])], importing: ["Lib"])]
 	}
 
 	private static func libraryHandingValues(values: Int, places: Int) -> [ModuleFixture] {

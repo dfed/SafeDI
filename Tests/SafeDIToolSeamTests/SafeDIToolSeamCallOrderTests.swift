@@ -1,0 +1,211 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SwiftParser
+import SwiftSyntax
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// The order a type builds its dependencies in where a library call's fill reads one of them: the generated code, the graph
+/// drawing and `query graph` give the same one, in both orders of the type's properties.
+struct SafeDIToolSeamCallOrderTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Fill`, which `Root` hands `Screen`, requires `helper`, and `Helper` receives `screen` only if available: `Root` builds
+	/// `helper` first, and hands it no screen.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatFillReadsBeforeTheCall_whenCalledTypeIsReadOnlyIfAvailable(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.screenReadByHelper(helperReceives: []).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.constructions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == ["helper = Helper(screen: nil)", "screen: Screen = __safeDI_screen()"])
+	}
+
+	/// The graphs release 2.4.6 draws.
+	@Test(arguments: drawnApps, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_drawsDependenciesInTheOrderTheCodeBuildsThem_whenFillsReadThem(drawn: DrawnApp, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: drawn.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, writesDOTTrees: true, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.dotTree == "graph SafeDI {\n    ranksep=2\n\((reversed ? drawn.reversedEdges : drawn.edges).map { "    \($0)\n" }.joined())}")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_handsWhatTheCodeHands_whenCalledTypeIsReadOnlyIfAvailable(reversed: Bool) async throws {
+		let sources = try await valueSources(in: Self.screenReadByHelper(helperReceives: []), reversed: reversed)
+		#expect(sources == [
+			"App.Fill.helper": ["App.Root.helper"],
+			"App.Helper.screen": ["nil: providerNotYetBuilt"],
+		])
+	}
+
+	/// Nothing provides the `store` that `Helper` requires, so `generate` fails, and the query still reports the other values.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_reportsEveryOtherValue_whenReceiveBesideLibraryCallIsUnfulfilled(reversed: Bool) async throws {
+		let sources = try await valueSources(in: Self.screenReadByHelper(helperReceives: ["@Received let store: Store"]), reversed: reversed)
+		#expect(sources == [
+			"App.Fill.helper": ["App.Root.helper"],
+			"App.Helper.screen": ["nil: providerNotYetBuilt"],
+			"App.Helper.store": ["unfulfilled"],
+		])
+	}
+
+	// MARK: Apps
+
+	struct DrawnApp: CustomTestStringConvertible {
+		let app: LibraryApp
+		let edges: [String]
+		var reversedEdges: [String]
+
+		var testDescription: String {
+			app.name
+		}
+	}
+
+	private static let drawnApps: [DrawnApp] = {
+		let screenInHelper = [
+			"Root -- \"helper: Helper\"",
+			"Root -- \"screen: Screen\"",
+			"\"screen: Screen\" -- \"place: any Place\"",
+		]
+		let screenInItsFill = [
+			"Root -- \"store: Store\"",
+			"Root -- \"screenBuilder: Instantiator<Screen>\"",
+			"\"screenBuilder: Instantiator<Screen>\" -- \"place: any Place\"",
+			"\"place: any Place\" -- \"screenBuilder: Instantiator<Screen>\"",
+		]
+		return [
+			DrawnApp(app: screenReadByHelper(helperReceives: []), edges: screenInHelper, reversedEdges: screenInHelper),
+			DrawnApp(
+				app: LibraryApp(name: "a fill opens the library again", protocols: ["Place"], library: [LibraryAppType("Mark"), markedScreen], app: [
+					LibraryAppType("Store"),
+					LibraryAppType("Fill", .fulfilling("Place"), ["@Received let store: Store", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					LibraryAppType("Root", .root, ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let store: Store"]),
+				]),
+				edges: screenInItsFill,
+				reversedEdges: screenInItsFill,
+			),
+			DrawnApp(
+				app: LibraryApp(name: "the library is opened at two places", protocols: ["Place"], library: [LibraryAppType("Mark"), markedScreen], app: [
+					LibraryAppType("Store"),
+					LibraryAppType("Other", .plain, ["@Instantiated let screen: Screen", "@Instantiated let store: Store"]),
+					LibraryAppType("Fill", .fulfilling("Place"), ["@Received let store: Store", "@Received let mark: Mark"]),
+					LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let otherBuilder: Instantiator<Other>", "@Instantiated let store: Store"]),
+				]),
+				edges: [
+					"Root -- \"store: Store\"",
+					"Root -- \"screen: Screen\"",
+					"Root -- \"otherBuilder: Instantiator<Other>\"",
+					"\"screen: Screen\" -- \"place: any Place\"",
+					"\"otherBuilder: Instantiator<Other>\" -- \"store: Store\"",
+					"\"otherBuilder: Instantiator<Other>\" -- \"screen: Screen\"",
+					"\"screen: Screen\" -- \"place: any Place\"",
+				],
+				reversedEdges: [
+					"Root -- \"store: Store\"",
+					"Root -- \"otherBuilder: Instantiator<Other>\"",
+					"Root -- \"screen: Screen\"",
+					"\"otherBuilder: Instantiator<Other>\" -- \"store: Store\"",
+					"\"otherBuilder: Instantiator<Other>\" -- \"screen: Screen\"",
+					"\"screen: Screen\" -- \"place: any Place\"",
+					"\"screen: Screen\" -- \"place: any Place\"",
+				],
+			),
+		]
+	}()
+
+	private static let markedScreen = LibraryAppType("Screen", .seam, ["@Instantiated let mark: Mark", "@Instantiated let place: any Place"])
+
+	private static func screenReadByHelper(helperReceives: [String]) -> LibraryApp {
+		LibraryApp(
+			name: "the type a fill reads receives the library’s type only if available",
+			protocols: ["Place"],
+			library: [LibraryAppType("Screen", .seam, ["@Instantiated let place: any Place"])],
+			app: [
+				LibraryAppType("Store"),
+				LibraryAppType("Helper", .plain, ["@Received(onlyIfAvailable: true) let screen: Screen?"] + helperReceives),
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let helper: Helper"]),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let helper: Helper"]),
+			],
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// What the generated initializer of `Root` binds in its own body, in order, each without its `let`.
+	private static func constructions(inRootOf source: String) -> [String] {
+		Parser.parse(source: source).statements
+			.compactMap { $0.item.as(ExtensionDeclSyntax.self) }
+			.filter { $0.extendedType.trimmedDescription == "Root" }
+			.flatMap(\.memberBlock.members)
+			.compactMap { $0.decl.as(InitializerDeclSyntax.self)?.body }
+			.flatMap(\.statements)
+			.compactMap { $0.item.as(VariableDeclSyntax.self)?.bindings.trimmedDescription }
+	}
+
+	/// What `query graph` reports each received dependency of `app` is handed.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func valueSources(in app: LibraryApp, reversed: Bool) async throws -> [String: [String]] {
+		let directory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		filesToDelete.append(directory)
+		var arguments = [String]()
+		for module in app.modules(reversed: reversed) {
+			let moduleDirectory = directory.appendingPathComponent(module.name)
+			try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+			_ = try createSwiftFixtureFiles(from: module.swiftFileContent, in: moduleDirectory)
+			arguments += ["--include", moduleDirectory.path]
+		}
+		let report = try await QueryGraph.parse(arguments).graph()
+		var sources = [String: [String]]()
+		for declaration in report.declarations {
+			for dependency in declaration.dependencies {
+				guard let provenance = dependency.provenance else { continue }
+				sources["\(declaration.id).\(dependency.label)"] = provenance.map { source in
+					switch source {
+					case let .declaration(declaredBy, label):
+						"\(declaredBy).\(label)"
+					case let .passedNil(reason):
+						"nil: \(reason.kind.rawValue)"
+					case .unfulfilled:
+						"unfulfilled"
+					}
+				}
+			}
+		}
+		return sources
+	}
+}
