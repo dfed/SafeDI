@@ -332,7 +332,6 @@ extension TypeFactsGraph {
 		// The row of `node` as this world folded it, its children by the module's declaration IDs.
 		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
 			graph.edgeIndices(from: node).map { edge in
-				// A marked seam (`TypeFactsModuleEdges`): the position is this world's sibling order.
 				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
 			}
 		}

@@ -583,6 +583,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Holding the order each production declaration builds its children in, once per declaration for the module
+		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds
+		/// nothing to.
+		case holdingModuleOrders
 		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
 		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
 		/// grows only by what each root itself adds.

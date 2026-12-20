@@ -636,7 +636,7 @@ public actor DependencyTreeGenerator {
 		/// into, a copy of the module's frozen map, is freed with the build rather than kept for every root at once.
 		let fulfillers: Set<FulfillerImports.Fulfiller>
 		/// The supplies of the root's tree, read where the tree is built for the same reason, or `nil` where nothing reads
-		/// them (`TypeFactsReceivedValueSupplies.whereRead(root:)`).
+		/// them (`TypeFactsReceivedValueSupplies.whereRead(world:)`).
 		let receivedValueSupplies: ReceivedValueSupplies?
 		/// The root's scope, frozen, from which node records are made beside its tree after it is built: kept only where
 		/// a test observes node records, roots are laid out from them, or the run names what they refuse (`kept(_:)`), and `nil` otherwise, so that its
@@ -1104,7 +1104,7 @@ public actor DependencyTreeGenerator {
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 					built: .nodeRecords(nodeRecordsLayout),
 					fulfillers: rootFulfillers,
-					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
+					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead { typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world },
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
 					sendableCaptures: sendableCaptures,
@@ -1120,7 +1120,7 @@ public actor DependencyTreeGenerator {
 			// nothing provides, from its world: it needs no code. A module with seams reads none, and reports such a root
 			// (`seamWorldRootScopeGenerators`), since no graph of one reaches it.
 			guard !TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt else {
-				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
+				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead { typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world }))
 				continue
 			}
 			// A root whose node records do not lay it out, which the place tree laid out before it was deleted, is reported

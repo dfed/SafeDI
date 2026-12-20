@@ -48,6 +48,7 @@ extension TypeFactsGraph {
 		siblingOrderReceives: TypeFactsReceives,
 		rootLevelSiblingOrderReceives: TypeFactsReceives?,
 		propertyFactsOfNodes: TypeFactsPropertyFacts,
+		moduleDeclarationIDs: [Int32],
 		ids: inout TypeFactsWorldIDs,
 	) -> BuildOrder {
 		let nodes = graph.nodes
@@ -87,23 +88,55 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
+		// A production declaration no fill is built beneath orders its children alike in every world that reaches it, its
+		// root's included, whose level nothing pins outside a mock: the module holds that order once
+		// (`TypeFactsModuleOrders`). A world that holds a place starts the children that hold one last, by its own places.
+		let readsModuleOrders = !forMockGeneration && seeds == nil && !worldHoldsHoles
+		let holdsFillBeneath = readsModuleOrders ? TypeFactsGraph.componentsHoldingFillBeneath(of: graph, edgeIsFill: edgeIsFill) : []
+		// A test's observer, read once for the world.
+		let observer = TypeFactsModuleOrdersObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
 		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
-			let children = childEdges.map { edge -> SiblingOrder.Child in
-				let target = Int(graph.edgeTargets[edge])
-				return SiblingOrder.Child(
-					property: nodeProperties[target],
-					instance: childProperties[target].instance,
-					node: Int32(target),
-					isAlias: nodes[target].key.leaf == .alias,
-					isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
-					onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
-					isCarrier: carrierEdges.contains(edge),
-				)
+			func sorted() -> SiblingOrder.Result {
+				let children = childEdges.map { edge -> SiblingOrder.Child in
+					let target = Int(graph.edgeTargets[edge])
+					return SiblingOrder.Child(
+						property: nodeProperties[target],
+						instance: childProperties[target].instance,
+						node: Int32(target),
+						isAlias: nodes[target].key.leaf == .alias,
+						isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
+						onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
+						isCarrier: carrierEdges.contains(edge),
+					)
+				}
+				return SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			let order: SiblingOrder.Result
+			if readsModuleOrders, !holdsFillBeneath[graph.component(of: index)] {
+				let declaration = moduleDeclarationIDs[index]
+				if let held = ids.changeModuleOrders({ $0.order(of: declaration, childCount: childEdges.count) }) {
+					order = held
+				} else {
+					order = sorted()
+					GenerationWork.record(ids.changeModuleOrders { orders in
+						let elementCount = orders.elementCount
+						orders.insert(order, of: declaration)
+						return orders.elementCount - elementCount
+					}, by: .holdingModuleOrders)
+				}
+				if let observer {
+					observer(TypeFactsModuleOrdersObservation(
+						type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
+						held: labels(of: childEdges, in: order, of: graph),
+						sorted: labels(of: childEdges, in: sorted(), of: graph),
+					))
+				}
+			} else {
+				order = sorted()
+			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
@@ -175,5 +208,30 @@ extension TypeFactsGraph {
 			inlinePositions[edge] = positions[edge]
 		}
 		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+	}
+
+	/// Whether a fill is built by some member of each component of `graph`, or by a node one reaches, by component.
+	private static func componentsHoldingFillBeneath(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool]) -> [Bool] {
+		var holdsFill = [Bool](repeating: false, count: graph.componentCount)
+		guard edgeIsFill.contains(true) else { return holdsFill }
+		var nodesByComponent = [[Int32]](repeating: [], count: graph.componentCount)
+		for index in graph.nodes.indices {
+			nodesByComponent[graph.component(of: index)].append(Int32(index))
+		}
+		// A component's number is lower than that of every other component that reaches it.
+		for component in holdsFill.indices {
+			holdsFill[component] = nodesByComponent[component].contains { member in
+				graph.edgeIndices(from: Int(member)).contains { edgeIsFill[$0] || holdsFill[graph.component(of: Int(graph.edgeTargets[$0]))] }
+			}
+		}
+		return holdsFill
+	}
+
+	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.
+	private static func labels(of edges: [Int], in order: SiblingOrder.Result, of graph: OrderedGraph<TypeFactsDeclaration>) -> [String] {
+		order.orderedIndices.map { child in
+			let label = graph.nodes[Int(graph.edgeTargets[edges[child]])].property?.label ?? ""
+			return order.loopByChild[child] < 0 ? label : "[\(label)]"
+		}
 	}
 }

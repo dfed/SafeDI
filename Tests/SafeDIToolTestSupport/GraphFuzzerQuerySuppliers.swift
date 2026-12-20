@@ -459,17 +459,22 @@ private final class CallCollector: SyntaxVisitor {
 extension GraphFuzzerQuerySupplies {
 	/// The JSON `query graph` exports for `fixture`, a graph in one module, read from its files in a directory of their own.
 	static func export(of fixture: GraphFuzzerFixture) async throws -> String {
+		try await export(ofSwiftFiles: fixture.swiftFileContent, activeCompilationConditions: fixture.activeCompilationConditions)
+	}
+
+	/// The same of a module's files.
+	static func export(ofSwiftFiles swiftFileContent: [String], activeCompilationConditions: [String] = []) async throws -> String {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "query-graph-").appendingPathComponent("Module")
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer {
 			try? FileManager.default.removeItem(at: directory.deletingLastPathComponent())
 		}
-		for (index, content) in fixture.swiftFileContent.enumerated() {
+		for (index, content) in swiftFileContent.enumerated() {
 			try content.write(to: directory.appendingPathComponent("File\(index).swift"), atomically: true, encoding: .utf8)
 		}
 		var arguments = ["--include", directory.path]
-		if !fixture.activeCompilationConditions.isEmpty {
-			arguments += ["--active-compilation-conditions"] + fixture.activeCompilationConditions
+		if !activeCompilationConditions.isEmpty {
+			arguments += ["--active-compilation-conditions"] + activeCompilationConditions
 		}
 		return try await QueryGraph.parse(arguments).graph().json()
 	}

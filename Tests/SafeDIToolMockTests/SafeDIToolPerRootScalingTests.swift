@@ -465,6 +465,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// and edges once, however many worlds reach it, as it makes each record's facts once.
 		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
+		.holdingModuleOrders: Unit(of: .record, asserting: .flatInRoots),
 		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own
 		// slots, so what one world adds, never what another world's root adds.
 		.numberingDeclarationsBeyondFreeze: Unit(of: .world, asserting: .noInteraction),

@@ -22,7 +22,7 @@ import Testing
 
 /// Checks that every later world that reaches a clean declaration folds the row the module holds of it, and that the
 /// module takes a row only from a world whose walk of the declaration's subtree finds it clean (`TypeFactsModuleEdges`).
-/// Fires on either hand mutation of the marked seam: a position the first reacher gives shifted by one fails the first
+/// Fires on either hand mutation: a position the first reacher gives shifted by one fails the first
 /// comparison in a later world; a row taken from a declaration that is not clean fails the second.
 enum TypeFactsModuleEdgesChecks {
 	/// Runs `operation`, recording an issue for each comparison whose rows differ, and handing each comparison to

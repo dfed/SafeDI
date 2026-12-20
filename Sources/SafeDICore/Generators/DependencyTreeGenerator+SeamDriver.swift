@@ -600,7 +600,8 @@ extension DependencyTreeGenerator {
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 				built: .nodeRecords(layout),
 				fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
-				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
+				// Read only by a query, whose generator holds no seam (`receivedValueSupplies()`).
+				receivedValueSupplies: nil,
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				// The root's captures, folded from the world its records were made of, where the module checks captures.
@@ -691,7 +692,7 @@ extension DependencyTreeGenerator {
 					sourceFilePath: seam.sourceFilePath,
 					built: .nodeRecords(laidOut.layout),
 					fulfillers: laidOut.fulfillers,
-					receivedValueSupplies: laidOut.receivedValueSupplies,
+					receivedValueSupplies: nil,
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
@@ -1406,7 +1407,6 @@ extension DependencyTreeGenerator {
 	struct SeamOwnRootLaidOut: Sendable {
 		let layout: NodeRecordsLayout
 		let fulfillers: Set<FulfillerImports.Fulfiller>
-		let receivedValueSupplies: ReceivedValueSupplies?
 		let rootScope: ConstructionScope?
 		/// The world the layout was made of, which the root's captures are folded from (`ownSeamRootCaptures`), held only
 		/// until the root's info is made.
@@ -1421,7 +1421,6 @@ extension DependencyTreeGenerator {
 		SeamOwnRootLaidOut(
 			layout: layout,
 			fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
-			receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 			rootScope: RootScopeInfo.kept(constructionScope),
 			constructionScope: constructionScope,
 			tierOmissionRootScope: layout.seamCallOmitsProvidedValue ? constructionScope : nil,
