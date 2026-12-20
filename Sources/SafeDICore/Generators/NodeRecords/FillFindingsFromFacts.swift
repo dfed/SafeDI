@@ -728,6 +728,20 @@ enum FillFindingsFromFacts {
 		case declined(Decline)
 	}
 
+	/// Whether a type of the tree of the fill whose node is `fill` receives `property`, or an optional of it, from above the
+	/// fill: the reads of that property the judge finds (`treeReads(beneath:readingOnly:closedOnDeclaration:reenteringKeys:declaredByFills:in:work:)`),
+	/// which decide what a nearer declaration provides, so the guess that sends a call here and the answer it gets apply one
+	/// rule. A fill the judge declines to read is sent to it, which declines it.
+	static func receivesFromAboveFill(_ property: Property, beneath fill: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var declaredByFills = DeclaredByFillsMemo()
+		var work = 0
+		defer { GenerationWork.record(work, by: .findingReceivesFromAboveFill) }
+		guard case let .reads(treeReads) = treeReads(beneath: fill, readingOnly: property, closedOnDeclaration: { _, _ in nil }, reenteringKeys: [], declaredByFills: &declaredByFills, in: world, work: &work),
+		      treeReads.reads.isEmpty
+		else { return true }
+		return false
+	}
+
 	/// The reads of the tree of the fill whose node is `fill`, as `FillTreeReads.init(walking:recordsOpenScopes:)` reads
 	/// them of the fill's generator tree, each receive once however many paths of the tree reach its type: a receive of a
 	/// property is read outside the fill where some path from the fill's node to its type crosses no declaration that
@@ -749,8 +763,11 @@ enum FillFindingsFromFacts {
 	/// as cycle validation closes it on the scope above that it repeats. Wherever the fill closes a cycle on its path, the
 	/// world declines a call's fill, whose closers are its own fill's to judge. No scope beneath the fill is one a route of
 	/// the call's places builds, where a cycle could close at an open scope: no signature stores its places' routes.
+	/// - Parameter readingOnly: The one property, received as it is or as an optional of it, whose receives are asked for, or
+	///   `nil` for every property the declarations receive.
 	private static func treeReads(
 		beneath fill: DeclarationID,
+		readingOnly propertyAskedFor: Property? = nil,
 		closedOnDeclaration: (DeclarationID, Property) -> ScopeGenerator.BuiltDeclaration?,
 		reenteringKeys: Set<String>,
 		declaredByFills: inout DeclaredByFillsMemo,
@@ -820,6 +837,11 @@ enum FillFindingsFromFacts {
 			let onlyIfAvailable: Bool
 			let isAlias: Bool
 			let passingCall: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PassingCall?
+			/// The property a declaration above provides where it gives the receive any form it reads: an alias only if available
+			/// reads its property optional too (`Property.formsReadByOnlyIfAvailableReceive`).
+			var providedProperty: Property {
+				isAlias && onlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property
+			}
 		}
 		var receives = [Receive]()
 		var providedByScope = [DeclarationID: Set<Property>]()
@@ -835,6 +857,10 @@ enum FillFindingsFromFacts {
 				nil
 			}
 			for dependency in instantiable.dependencies {
+				if let propertyAskedFor {
+					let received = dependency.source.fulfillingProperty ?? dependency.property
+					guard received == propertyAskedFor || (received.typeDescription.isOptional && received.asUnwrappedProperty == propertyAskedFor) else { continue }
+				}
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
 					receives.append(Receive(scope: scope, property: dependency.property, dependency: dependency, onlyIfAvailable: onlyIfAvailable, isAlias: false, passingCall: passingCall))
@@ -860,8 +886,8 @@ enum FillFindingsFromFacts {
 		// The scopes each received property reaches from the fill's node with no declaration that provides it above them,
 		// and those among them that provide it, whose own alias of it reads their own.
 		var reachedByProperty = [Property: (above: Set<DeclarationID>, providing: Set<DeclarationID>)]()
-		for receive in receives where reachedByProperty[receive.property] == nil {
-			let property = receive.property
+		for receive in receives where reachedByProperty[receive.providedProperty] == nil {
+			let property = receive.providedProperty
 			var reached: Set = [fill]
 			var providing = Set<DeclarationID>()
 			var toVisit = [fill]
@@ -880,7 +906,7 @@ enum FillFindingsFromFacts {
 		}
 		var reads = [DependencyTreeGenerator.FillTreeReads.Read]()
 		for receive in receives {
-			guard let reached = reachedByProperty[receive.property], reached.above.contains(receive.scope), !(receive.isAlias && reached.providing.contains(receive.scope)) else { continue }
+			guard let reached = reachedByProperty[receive.providedProperty], reached.above.contains(receive.scope), !(receive.isAlias && reached.providing.contains(receive.scope)) else { continue }
 			reads.append(.receive(.init(
 				property: receive.property,
 				readerType: type(of: receive.scope),

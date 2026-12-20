@@ -723,11 +723,11 @@ public struct GenerationWork: Sendable {
 		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
 		case gatheringFillReferences
-		/// Reading the forms in which the types beneath a fill receive its labels, for whether a fill finding may be reported
-		/// (`FillFindingFacts.receivedForms(beneath:ofLabels:ownBuilder:in:)`): one element per declaration of the fill's tree
-		/// each time it is visited, which is at most twice, beneath a declaration of the label whose values the fill builds and
-		/// beside one.
-		case readingFormsBeneathFill
+		/// Asking whether a type beneath a fill receives the instantiator whose values the fill builds from above the fill
+		/// (`FillFindingsFromFacts.receivesFromAboveFill(_:beneath:in:)`), only where some type beneath it receives that
+		/// instantiator: one element per declaration of the fill's tree, one per fill of a call in it, and one more per
+		/// declaration for each of the two forms, plain and optional, in which the instantiator is received.
+		case findingReceivesFromAboveFill
 		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.

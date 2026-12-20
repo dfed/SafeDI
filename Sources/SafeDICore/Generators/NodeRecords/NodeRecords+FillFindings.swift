@@ -36,12 +36,18 @@ enum FillFindingFacts {
 		for fill in facts {
 			let hole = fill.hole
 			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
+			let instantiatorBuildingFill = ScopeGenerator.isBuilder(hole.property) ? hole.property : nil
+			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels).union([instantiatorBuildingFill?.label].compactMap(\.self)), in: world)
 			// `readLabels` leaves out a receive only if available, by a type beneath the one the fill builds, of the instantiator
 			// whose values the fill builds: the world hands it `nil`, since the instantiator is still being built. Nothing else
-			// the guess reads shows such a receive, which the check reports (`receivesInstantiatorBuildingSite`).
-			// A nearer declaration that provides the receive hides that instantiator.
-			let (formsByLabel, receivesOwnBuilder) = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), ownBuilder: ScopeGenerator.isBuilder(hole.property) ? hole.property : nil, in: world)
-			guard !receivesOwnBuilder else { return true }
+			// the guess reads shows such a receive, which the check reports (`receivesInstantiatorBuildingSite`). Whether a
+			// nearer declaration provides the receive instead is the check's own rule, asked only where some type receives it.
+			if let instantiatorBuildingFill,
+			   formsByLabel[instantiatorBuildingFill.label, default: []].contains(where: { isOwnProperty($0.property, of: hole) }),
+			   FillFindingsFromFacts.receivesFromAboveFill(instantiatorBuildingFill, beneath: fill.declaration, in: world)
+			{
+				return true
+			}
 			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
 			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a
 			// wrapper of its own: the check judges nothing else of such a receive, so a label read only so is judged by none.
@@ -157,7 +163,7 @@ enum FillFindingFacts {
 		facts.contains { fill in
 			let memoReadLabels = Set(fill.readLabels).intersection(fill.memoBoundLabels).subtracting(fill.sendableMemoBoundLabels)
 			guard !memoReadLabels.isEmpty else { return false }
-			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).byLabel.values.contains { forms in
+			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).values.contains { forms in
 				forms.contains { form in
 					form.property.propertyType == .sendableLazilyInstantiated && !form.property.typeDescription.isOptional && forms.contains { $0.property == form.property.asLazilyInstantiatedInstanceProperty }
 				}
@@ -178,7 +184,7 @@ enum FillFindingFacts {
 				// The world makes a fill of each `.fill` among the call's `holeArguments` (`fillNodesByKey(of:in:)`).
 				for case let .fill(hole, _, _) in [holeArguments[Int(worldFill.holeIndex)]] {
 					let memos = hole.fields.filter { $0.deferral == .deferred(isSendable: false) }
-					let forms = receivedForms(beneath: edges[Int(worldFill.edge)], ofLabels: Set(memos.map(\.property.label)), in: world).byLabel
+					let forms = receivedForms(beneath: edges[Int(worldFill.edge)], ofLabels: Set(memos.map(\.property.label)), in: world)
 					for memo in memos {
 						let formsOfLabel = forms[memo.property.label] ?? []
 						for (property, _) in formsOfLabel where property.propertyType == .sendableLazilyInstantiated && !property.typeDescription.isOptional && formsOfLabel.contains(where: { $0.property == property.asLazilyInstantiatedInstanceProperty }) {
@@ -217,52 +223,30 @@ enum FillFindingFacts {
 	}
 
 	/// The forms of each of `labels` the tree beneath `fill` receives, each with whether it is received only if available,
-	/// in one walk of that tree, and whether a type of it receives the label of `ownBuilder`, the instantiator whose values
-	/// the fill builds, on a route on which no type of the tree declares that label. A receive that a nearer declaration of
-	/// the label in another form hides is an error of the graph's validation. The walk visits a declaration at most twice.
-	private static func receivedForms(beneath fill: DeclarationID, ofLabels labels: Set<String>, ownBuilder: Property? = nil, in world: TypeFactsGraph) -> (byLabel: [String: [(property: Property, isOnlyIfAvailable: Bool)]], receivesOwnBuilder: Bool) {
-		struct Visit: Hashable {
-			let declaration: DeclarationID
-			/// Whether a type above the declaration, in the tree, declares the label of `ownBuilder`.
-			let isOwnBuilderHidden: Bool
-		}
+	/// in one walk of that tree.
+	private static func receivedForms(beneath fill: DeclarationID, ofLabels labels: Set<String>, in world: TypeFactsGraph) -> [String: [(property: Property, isOnlyIfAvailable: Bool)]] {
 		var forms = [String: [(property: Property, isOnlyIfAvailable: Bool)]]()
-		var receivesOwnBuilder = false
-		var pending = [Visit(declaration: fill, isOwnBuilderHidden: ownBuilder == nil)]
-		var visited = Set(pending)
-		while let visit = pending.popLast() {
-			let scope = world.scope(of: visit.declaration)
-			let isOwnBuilderHidden = visit.isOwnBuilderHidden
-				|| scope.propertiesToDeclare.contains { $0.label == ownBuilder?.label }
-				|| scope.instantiable.forwardedReceivableProperties.contains { $0.label == ownBuilder?.label }
-			for dependency in scope.instantiable.dependencies {
-				let received: Property
-				let isReceivedOnlyIfAvailable: Bool
+		var pending = [fill]
+		var visited: Set = [fill]
+		while let declaration = pending.popLast() {
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
-					received = dependency.property
-					isReceivedOnlyIfAvailable = onlyIfAvailable
+					if labels.contains(dependency.property.label) {
+						forms[dependency.property.label, default: []].append((dependency.property, onlyIfAvailable))
+					}
 				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-					received = fulfillingProperty
-					isReceivedOnlyIfAvailable = onlyIfAvailable
+					if labels.contains(fulfillingProperty.label) {
+						forms[fulfillingProperty.label, default: []].append((fulfillingProperty, onlyIfAvailable))
+					}
 				case .instantiated, .forwarded:
-					continue
-				}
-				if labels.contains(received.label) {
-					forms[received.label, default: []].append((received, isReceivedOnlyIfAvailable))
-				}
-				if !isOwnBuilderHidden, received.label == ownBuilder?.label {
-					receivesOwnBuilder = true
+					break
 				}
 			}
-			for child in world.edges(from: visit.declaration) {
-				let childVisit = Visit(declaration: child, isOwnBuilderHidden: isOwnBuilderHidden)
-				if visited.insert(childVisit).inserted {
-					pending.append(childVisit)
-				}
+			for child in world.edges(from: declaration) where visited.insert(child).inserted {
+				pending.append(child)
 			}
 		}
-		GenerationWork.record(visited.count, by: .readingFormsBeneathFill)
-		return (forms, receivesOwnBuilder)
+		return forms
 	}
 }
