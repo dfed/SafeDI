@@ -443,7 +443,9 @@ struct LibraryApp: CustomTestStringConvertible {
 	/// The first message `generate` rejects the app with, where it does.
 	var rejection: String?
 
-	var testDescription: String { name }
+	var testDescription: String {
+		name
+	}
 
 	func modules(reversed: Bool) -> [ModuleFixture] {
 		[

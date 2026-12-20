@@ -289,8 +289,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		case morePlaces
 		case moreOfBoth
 
-		var growsValues: Bool { self != .morePlaces }
-		var growsPlaces: Bool { self != .moreValues }
+		var growsValues: Bool {
+			self != .morePlaces
+		}
+
+		var growsPlaces: Bool {
+			self != .moreValues
+		}
 	}
 
 	/// Numbers of levels, each twice the one before it, with the same number of places on each level.
@@ -303,7 +308,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let levels: [Int]
 		let places: Int
 
-		var testDescription: String { "\(levels) levels of \(places) places" }
+		var testDescription: String {
+			"\(levels) levels of \(places) places"
+		}
 	}
 
 	private static func libraryHandingValues(values: Int, places: Int) -> [ModuleFixture] {
