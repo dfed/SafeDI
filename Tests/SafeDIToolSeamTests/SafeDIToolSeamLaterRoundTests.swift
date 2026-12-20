@@ -2310,6 +2310,69 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsRefusal_whenRoutesHandCallThatFillsPlacesStructsNoOneBodyReads() async {
+		// `Screen` opens itself again through `next`, which `Wrapper` hands on, and each of its two fills opens it too. The one
+		// body of the call beneath a fill cannot read the struct of every route, and `nil` there would leave a later `Screen`
+		// without its badge, so the seam is refused.
+		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Feature.swift"]):4:1: error: SafeDI cannot yet generate code for `Feature`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Badge: Sendable {}
+
+			public protocol Footer: Sendable {}
+
+			public protocol Panel: Sendable {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(next: SendableInstantiator<Screen>?, panelBuilder: ErasedInstantiator<(), any Panel>, footerBuilder: SendableErasedInstantiator<(), any Footer>, badge: (any Badge)?) { self.next = next; self.panelBuilder = panelBuilder; self.footerBuilder = footerBuilder; self.badge = badge }
+			    @Received(onlyIfAvailable: true) public let next: SendableInstantiator<Screen>?
+			    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: ErasedInstantiator<(), any Panel>
+			    @Instantiated(fulfilledByType: "ScreenFooter") public let footerBuilder: SendableErasedInstantiator<(), any Footer>
+			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Feature.swift": """
+			import Kit
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Feature: Instantiable {
+			    public init(wrapper: Wrapper) { self.wrapper = wrapper }
+			    @Instantiated public let wrapper: Wrapper
+			}
+
+			@Instantiable
+			public final class Wrapper: Instantiable {
+			    public init(next: SendableInstantiator<Screen>, screen: Screen) { self.next = next; self.screen = screen }
+			    @Instantiated public let next: SendableInstantiator<Screen>
+			    @Instantiated public let screen: Screen
+			}
+
+			@Instantiable
+			public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class ScreenFooter: Instantiable, Footer, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			"""], dependencies: ["Kit"]),
+			], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsLabelsAnsweredApartInWorkLinearInLoops_whenEachLoopReadsLabelOfItsOwn() async throws {
 		// Four, eight and sixteen copies of the loop beside a seam above, each with a label of its own: a label’s walk reads only
@@ -2355,6 +2418,14 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 			#expect(workPerPlace[0] > 0, "\(step)")
 			#expect(workPerPlace[2] < 1.3 * workPerPlace[0], "\(step): \(workPerPlace)")
 		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_joinsCallsThatCloseOnOneAnotherInWorkLinearInSeams_whenTwoTypesFillEachAndOpenItAgain() async throws {
+		// Four, eight and sixteen seams, each with two places whose fills open it again: a call is joined with the calls its own
+		// routes enter alone.
+		try await expectWorkGrowsLinearly(in: [.joiningReadsOfCallsClosedOn], Self.modules(seamsFilledByTwoTypes:))
 	}
 
 	// MARK: Private
@@ -2457,6 +2528,39 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Badge: Sendable {}\n\npublic protocol Panel: Sendable {}\n\n" + kit.joined(separator: "\n\n")]),
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + ([feature] + panels).joined(separator: "\n\n")], dependencies: ["Kit"]),
+		]
+	}
+
+	/// A library of `seams` seams, each with two places that two types of the second module fill, each of which opens the seam
+	/// again, and a seam of the second module that builds one of the two for each.
+	private static func modules(seamsFilledByTwoTypes seams: Int) -> [ModuleFixture] {
+		let kit = (0..<seams).map { seam in """
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen\(seam): Instantiable, @unchecked Sendable {
+		    public init(badge: (any Badge)?, footerBuilder: SendableErasedInstantiator<(), any Panel>, panelBuilder: SendableErasedInstantiator<(), any Panel>) { self.badge = badge; self.footerBuilder = footerBuilder; self.panelBuilder = panelBuilder }
+		    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		    @Instantiated(fulfilledByType: "ScreenFooter\(seam)") public let footerBuilder: SendableErasedInstantiator<(), any Panel>
+		    @Instantiated(fulfilledByType: "ScreenPanel\(seam)") public let panelBuilder: SendableErasedInstantiator<(), any Panel>
+		}
+		""" }
+		let fills = (0..<seams).flatMap { seam in [(name: "ScreenFooter\(seam)", label: "innerScreenBuilder"), (name: "ScreenPanel\(seam)", label: "screenBuilder")].map { """
+		@Instantiable
+		public final class \($0.name): Instantiable, Panel, @unchecked Sendable {
+		    public init(\($0.label): Instantiator<Screen\(seam)>) { self.\($0.label) = \($0.label) }
+		    @Instantiated public let \($0.label): Instantiator<Screen\(seam)>
+		}
+		""" } }
+		let labels = (0..<seams).map { "openedPanelBuilder\($0)" }
+		let feature = """
+		@Instantiable(generateDependencyTree: true)
+		public final class Feature: Instantiable {
+		    public init(\(labels.enumerated().map { "\($1): SendableInstantiator<ScreenPanel\($0)>" }.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+		    \(labels.enumerated().map { "@Instantiated public let \($1): SendableInstantiator<ScreenPanel\($0)>" }.joined(separator: "\n    "))
+		}
+		"""
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Badge: Sendable {}\n\npublic protocol Panel: Sendable {}\n\n" + kit.joined(separator: "\n\n")]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + ([feature] + fills).joined(separator: "\n\n")], dependencies: ["Kit"]),
 		]
 	}
 
