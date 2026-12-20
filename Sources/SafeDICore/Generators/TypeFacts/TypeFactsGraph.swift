@@ -3828,7 +3828,9 @@ struct TypeFactsGraph: Sendable {
 	///
 	/// A walk from the root, depth first in edge order, as the tree is built, finds the closing calls as the tree does: a
 	/// call of a node whose cycle identity (`cycleIDs`) a variant on the walk's stack has closes on the innermost such
-	/// variant, its own node or its twin, whatever the call's own variant, which the facts may key apart. The call marks
+	/// variant, its own node or its twin, whatever the call's own variant, which the facts may key apart. A fill of a
+	/// seam's place closes only on a fill, and a call inside one only on a variant built inside that fill or on a fill
+	/// (`SeamSiteWalk`): what is built outside the fill is built again inside it, not called. The call marks
 	/// that variant where a function between the two, or the call's own wrapper, is `@Sendable`. A variant met again on
 	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
 	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
@@ -3861,10 +3863,20 @@ struct TypeFactsGraph: Sendable {
 			var closedOnDepth: Int
 			var sendableDepth: Int
 		}
+		/// What a closing that leaves a body closes on: the innermost variant of a cycle identity, or its innermost fill
+		/// where the call is a fill or a fill lies between the body's top and the call.
+		struct ClosedOn: Hashable, Comparable {
+			let identity: Int
+			let closesOnlyOnFills: Bool
+
+			static func < (lhs: Self, rhs: Self) -> Bool {
+				(lhs.identity, lhs.closesOnlyOnFills ? 1 : 0) < (rhs.identity, rhs.closesOnlyOnFills ? 1 : 0)
+			}
+		}
 		/// A finished body's closing that leaves it: whether a `@Sendable` function in the body's subtree, the body's own
 		/// counted, lies between the body's top and the call.
 		struct Escape {
-			let identity: Int
+			let closedOn: ClosedOn
 			let passesSendableFunction: Bool
 		}
 		// Walks again while a walk or a group adds a mark (see above).
@@ -3875,29 +3887,45 @@ struct TypeFactsGraph: Sendable {
 			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
 			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
 			var innermostDepthByIdentity = [Int](repeating: -1, count: identityCount)
+			// The same of each identity's fills alone.
+			var innermostFillDepthByIdentity = [Int](repeating: -1, count: identityCount)
 			struct Frame {
 				let variant: Int
 				let identity: Int
 				let hiddenDepth: Int
+				let hiddenFillDepth: Int
+				let isFill: Bool
+				/// The depth of the innermost fill at or above this body, -1 for none.
+				let fillDepth: Int
 				/// The depth of the deepest `@Sendable` function at or above this body: its own where its call opens one or a
 				/// closing call marked it, -1 for none.
 				let sendableDepth: Int
 				var nextEdge = 0
-				var closingsByIdentity = [Int: Closing]()
+				var closings = [ClosedOn: Closing]()
 			}
 			var frames = [Frame]()
 			// Of each variant's first walk: its place in preorder and the last preorder index in its subtree, its depth,
-			// the depth of the innermost variant of its identity above it, and the depth of the deepest `@Sendable`
-			// function its call is made in, its own wrapper counted. Each identity's variants in preorder.
+			// the depth of the innermost fill at or above it, and the depth of the deepest `@Sendable` function its call is
+			// made in, its own wrapper counted. Each identity's variants in preorder.
 			var preorder = [Int](repeating: 0, count: variants.count)
 			var lastPreorderInSubtree = [Int](repeating: 0, count: variants.count)
 			var firstDepth = [Int](repeating: 0, count: variants.count)
-			var hiddenDepthAtPush = [Int](repeating: 0, count: variants.count)
+			var firstFillDepth = [Int](repeating: 0, count: variants.count)
 			var callSendableDepth = [Int](repeating: 0, count: variants.count)
 			var pushedByIdentity = [[Int]](repeating: [], count: identityCount)
 			var nextPreorder = 0
 			func identity(of variant: Int) -> Int {
 				Int(cycleIDs[Int(variants.node(of: variant))])
+			}
+			func isFill(_ variant: Int) -> Bool {
+				graph.nodes[Int(variants.node(of: variant))].key.isFill
+			}
+			/// The depth of the variant a call from the top body closes on, -1 for none.
+			func depth(of closedOn: ClosedOn) -> Int {
+				let innermostDepth = innermostDepthByIdentity[closedOn.identity]
+				return closedOn.closesOnlyOnFills || innermostDepth < frames[frames.count - 1].fillDepth
+					? innermostFillDepthByIdentity[closedOn.identity]
+					: innermostDepth
 			}
 			func push(_ variant: Int, opensSendableFunction: Bool) {
 				state[variant] = 1
@@ -3906,29 +3934,36 @@ struct TypeFactsGraph: Sendable {
 				preorder[variant] = nextPreorder
 				nextPreorder += 1
 				firstDepth[variant] = depth
-				hiddenDepthAtPush[variant] = innermostDepthByIdentity[identity]
+				let isFill = isFill(variant)
+				let fillDepth = isFill ? depth : frames.last?.fillDepth ?? -1
+				firstFillDepth[variant] = fillDepth
 				callSendableDepth[variant] = opensSendableFunction ? depth : frames.last?.sendableDepth ?? -1
 				pushedByIdentity[identity].append(variant)
 				frames.append(Frame(
 					variant: variant,
 					identity: identity,
 					hiddenDepth: innermostDepthByIdentity[identity],
+					hiddenFillDepth: innermostFillDepthByIdentity[identity],
+					isFill: isFill,
+					fillDepth: fillDepth,
 					sendableDepth: opensSendableFunction || marks[variant] ? depth : frames.last?.sendableDepth ?? -1,
 				))
 				innermostDepthByIdentity[identity] = depth
+				if isFill {
+					innermostFillDepthByIdentity[identity] = depth
+				}
 			}
 			/// Records, in the top body, a closing on the variant at `closedOnDepth` from a call whose deepest `@Sendable`
 			/// function is at `sendableDepth`, marking that variant where the function is beneath it.
-			func close(on closedOnDepth: Int, sendableDepth: Int) {
+			func close(on closedOn: ClosedOn, at closedOnDepth: Int, sendableDepth: Int) {
 				if sendableDepth > closedOnDepth {
 					marks[frames[closedOnDepth].variant] = true
 				}
-				let identity = frames[closedOnDepth].identity
 				let top = frames.count - 1
-				if let closing = frames[top].closingsByIdentity[identity] {
-					frames[top].closingsByIdentity[identity]?.sendableDepth = max(closing.sendableDepth, sendableDepth)
+				if let closing = frames[top].closings[closedOn] {
+					frames[top].closings[closedOn]?.sendableDepth = max(closing.sendableDepth, sendableDepth)
 				} else {
-					frames[top].closingsByIdentity[identity] = Closing(closedOnDepth: closedOnDepth, sendableDepth: sendableDepth)
+					frames[top].closings[closedOn] = Closing(closedOnDepth: closedOnDepth, sendableDepth: sendableDepth)
 				}
 			}
 			push(0, opensSendableFunction: false)
@@ -3940,24 +3975,26 @@ struct TypeFactsGraph: Sendable {
 					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
 					someCallOpensSendableFunction = someCallOpensSendableFunction || opens
 					let calleeDepth = frames.count
-					let closedOnDepth = innermostDepthByIdentity[identity(of: callee)]
+					let calleeIsFill = isFill(callee)
+					let closedOn = ClosedOn(identity: identity(of: callee), closesOnlyOnFills: calleeIsFill)
+					let closedOnDepth = depth(of: closedOn)
 					if closedOnDepth >= 0 {
-						close(on: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth)
+						close(on: closedOn, at: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth)
 					} else if state[callee] == 0 {
 						push(callee, opensSendableFunction: opens)
 					} else {
 						// Met again: its subtree's closings that leave it close on this path's stack.
 						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
 						// An escape whose identity this path's stack lacks builds its node again here (the drop above).
-						if escapesByVariant[callee].contains(where: { innermostDepthByIdentity[$0.identity] < 0 }) {
+						if escapesByVariant[callee].contains(where: { depth(of: $0.closedOn) < 0 }) {
 							dropsClosingOfVariantMetAgain = true
 						}
-						for escape in escapesByVariant[callee] where innermostDepthByIdentity[escape.identity] >= 0 {
-							close(on: innermostDepthByIdentity[escape.identity], sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
+						for escape in escapesByVariant[callee] where depth(of: escape.closedOn) >= 0 {
+							close(on: escape.closedOn, at: depth(of: escape.closedOn), sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth)
 						}
 						// A variant its first walk built beneath it, first of its identity there, closes instead on this
 						// path's innermost variant of that identity.
-						for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth {
+						for (frameDepth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == frameDepth || innermostFillDepthByIdentity[frame.identity] == frameDepth {
 							let pushed = pushedByIdentity[frame.identity]
 							var low = 0
 							var high = pushed.count
@@ -3969,16 +4006,15 @@ struct TypeFactsGraph: Sendable {
 									high = middle
 								}
 							}
-							var reaches = false
-							var passesSendableFunction = false
+							var passesSendableFunctionByClosedOn = [ClosedOn: Bool]()
 							for builtBeneath in pushed[low...] {
 								guard preorder[builtBeneath] <= lastPreorderInSubtree[callee] else { break }
-								guard hiddenDepthAtPush[builtBeneath] < firstDepth[callee] else { continue }
-								reaches = true
-								passesSendableFunction = passesSendableFunction || callSendableDepth[builtBeneath] >= firstDepth[callee]
+								let closedOn = ClosedOn(identity: frame.identity, closesOnlyOnFills: firstFillDepth[builtBeneath] >= firstDepth[callee])
+								guard depth(of: closedOn) == frameDepth else { continue }
+								passesSendableFunctionByClosedOn[closedOn, default: false] = passesSendableFunctionByClosedOn[closedOn, default: false] || callSendableDepth[builtBeneath] >= firstDepth[callee]
 							}
-							if reaches {
-								close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth)
+							for closedOn in passesSendableFunctionByClosedOn.keys.sorted() {
+								close(on: closedOn, at: frameDepth, sendableDepth: passesSendableFunctionByClosedOn[closedOn] == true ? calleeDepth : calleeSendableDepth)
 							}
 						}
 					}
@@ -3989,15 +4025,17 @@ struct TypeFactsGraph: Sendable {
 				state[finished.variant] = 2
 				lastPreorderInSubtree[finished.variant] = nextPreorder - 1
 				innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
+				innermostFillDepthByIdentity[finished.identity] = finished.hiddenFillDepth
 				// In identity order, so the escapes a body is met again with never follow a dictionary's order.
-				for identity in finished.closingsByIdentity.keys.sorted() {
-					guard let closing = finished.closingsByIdentity[identity], closing.closedOnDepth < depth else { continue }
-					escapesByVariant[finished.variant].append(Escape(identity: identity, passesSendableFunction: closing.sendableDepth >= depth))
+				for closedOnFromInside in finished.closings.keys.sorted() {
+					guard let closing = finished.closings[closedOnFromInside], closing.closedOnDepth < depth else { continue }
+					let closedOn = ClosedOn(identity: closedOnFromInside.identity, closesOnlyOnFills: closedOnFromInside.closesOnlyOnFills || finished.isFill)
+					escapesByVariant[finished.variant].append(Escape(closedOn: closedOn, passesSendableFunction: closing.sendableDepth >= depth))
 					if let parent = frames.indices.last {
-						if let existing = frames[parent].closingsByIdentity[identity] {
-							frames[parent].closingsByIdentity[identity]?.sendableDepth = max(existing.sendableDepth, closing.sendableDepth)
+						if let existing = frames[parent].closings[closedOn] {
+							frames[parent].closings[closedOn]?.sendableDepth = max(existing.sendableDepth, closing.sendableDepth)
 						} else {
-							frames[parent].closingsByIdentity[identity] = closing
+							frames[parent].closings[closedOn] = closing
 						}
 					}
 				}

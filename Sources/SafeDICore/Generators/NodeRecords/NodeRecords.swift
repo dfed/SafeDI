@@ -1035,7 +1035,13 @@ struct NodeRecords: Sendable {
 			guard kinds[Int(declaration)] != .seamHole else {
 				return (holePlace(of: declaration, path: path), nil, nil)
 			}
-			let memberCallPlaces = try madeMemberCallPlaces(of: variant, declaration: declaration, path: path)
+			var memberCallPlaces = try madeMemberCallPlaces(of: variant, declaration: declaration, path: path)
+			// A call declares its fills' functions itself, so it binds what they read of its route before them.
+			if kinds[Int(declaration)] == .seamCall, let seamHoles {
+				for child in childPlaces where memberLevelsWrittenByEachParent.contains(child.variant) && world.construction(of: child.declaration) == .fill {
+					memberCallPlaces += Self.memberLevelPlacesOnEdge(to: child.declaration, from: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { .indented($0, by: ScopeGenerator.standardIndent) }
+				}
+			}
 			// A clean world's frontier takes its row's record, which holds the row's own children by reference.
 			let record = try frontierRows?.record(of: variant) ?? recordMaker.record(
 				of: variant,

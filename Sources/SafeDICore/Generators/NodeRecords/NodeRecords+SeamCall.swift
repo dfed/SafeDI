@@ -360,18 +360,20 @@ struct SeamCallRoutes: Sendable {
 
 	/// The node `sitePath`, a call route's path from the seam's root, ends on, and each fill's node the way passes through,
 	/// with how many of the path's properties lead to the call that passes the fill; `nil` where the path names no node's
-	/// way. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the fill's call
+	/// way, and whether the way enters a fill that a call above it on the way already took by one of its own. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the fill's call
 	/// calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as; else
 	/// an edge's property.
-	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)])? {
+	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)], reentersFill: Bool)? {
 		var declaration: DeclarationID? = world.rootDeclaration
 		var position = sitePath.startIndex
 		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
+		var keysOfFillsAbove = Set<Int32>()
+		var reentersFill = false
 		while let node = declaration, position < sitePath.endIndex {
 			let edges = world.edges(from: node)
 			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names. Where two fills'
 			// whole ways both match, the fill with the lower index is taken, an order the world fixes.
-			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
+			if let (child, length, key) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int, Int32)? in
 				let fill = world.fill(index)
 				let child = edges[Int(fill.edge)]
 				let labels = world.sitePathLabels(ofFill: index)
@@ -380,9 +382,11 @@ struct SeamCallRoutes: Sendable {
 				      zip(labels, sitePath[position...]).allSatisfy({ $0.0 == $0.1.label }),
 				      world.property(of: child) == sitePath[position + labels.count]
 				else { return nil }
-				return (child, length)
+				return (child, length, fill.key)
 			}).first {
 				fillsEntered.append((child, position - sitePath.startIndex))
+				reentersFill = reentersFill || keysOfFillsAbove.contains(key)
+				keysOfFillsAbove.formUnion(world.fillIndices(ofEdgesIn: edges.indices).map { world.fill($0).key })
 				declaration = child
 				position += length
 			} else {
@@ -390,7 +394,27 @@ struct SeamCallRoutes: Sendable {
 				position += 1
 			}
 		}
-		return declaration.map { ($0, fillsEntered) }
+		return declaration.map { ($0, fillsEntered, reentersFill) }
+	}
+
+	/// The paths of the places and calls of `seamRoot`'s signature whose routes enter a fill that a call above it on the
+	/// route already took by one of its own (`SeamSiteWalk`): the seam's tree calls the function that call declares there
+	/// and writes nothing beneath, so nothing it binds is read on the route. One walk per route that enters two fills whose
+	/// levels are bound outside them.
+	static func sitePathsReenteringFills(of seamRoot: ScopeGenerator.SeamRoot, in makeWorld: () -> TypeFactsGraph) -> Set<[Property]> {
+		func entersTwoFills(_ route: [SeamSignature.Hole.RouteStep]) -> Bool {
+			var isInFill = false
+			for step in route where step.leadsIntoFill && step.innerScope == nil {
+				guard !isInFill else { return true }
+				isInFill = true
+			}
+			return false
+		}
+		let sitePaths = seamRoot.callRoutes.filter { !$0.reentersEnclosingFill && entersTwoFills($0.route) }.map(\.sitePath)
+			+ seamRoot.signature.holes.filter { $0.innerSeamType == nil && ($0.enumPlace.map { entersTwoFills($0.route) } ?? false) }.map(\.sitePath)
+		guard !sitePaths.isEmpty else { return [] }
+		let world = makeWorld()
+		return Set(sitePaths.filter { walk($0, in: world)?.reentersFill == true })
 	}
 
 	/// A route of the seam's calls that passes through a fill's node: its index among the seam's call routes, and how many
@@ -519,10 +543,12 @@ struct SeamCallRoutes: Sendable {
 	/// that close a cycle: an edge to a declaration on the path from the root to its parent, which the walk in edge order
 	/// meets as it builds that declaration. A closing call places nothing (`holesPlacedOnSeveralPaths`): it calls the
 	/// function of the place above it, whose text every level of the cycle shares, and the tree hands each level's call the
-	/// same struct. Every declaration's parents along the other edges are counted before it.
+	/// same struct. A fill of a case that an earlier fill of the same call generates places nothing either
+	/// (`SeamSiteWalk`), so no route leads through it. Every declaration's parents along the other edges are counted before it.
 	private static func pathCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts & TypeFactsWorld) -> [Int] {
-		// The edges that close a cycle, by parent and position among its edges, from a walk in edge order from the root.
-		var closesCycle = Set<EdgePosition>()
+		// The edges that place nothing, by parent and position among its edges: those that close a cycle, from a walk in edge
+		// order from the root, and the fills of a case an earlier fill of the call generates.
+		var placesNothing = Set<EdgePosition>()
 		var isOnPath = [Bool](repeating: false, count: world.declarationCount)
 		var isWalked = [Bool](repeating: false, count: world.declarationCount)
 		var path = [(declaration: DeclarationID, next: Int)]()
@@ -539,24 +565,41 @@ struct SeamCallRoutes: Sendable {
 			path[path.count - 1].next += 1
 			let child = edges[edges.startIndex + next]
 			if isOnPath[Int(child)] {
-				closesCycle.insert(EdgePosition(parent: declaration, position: next))
+				placesNothing.insert(EdgePosition(parent: declaration, position: next))
 			} else if !isWalked[Int(child)] {
 				isWalked[Int(child)] = true
 				isOnPath[Int(child)] = true
 				path.append((child, 0))
 			}
 		}
+		for declaration in 0..<Int32(world.declarationCount) {
+			let holes = world.scope(of: declaration).holeArguments.compactMap { argument in
+				switch argument {
+				case let .fill(hole, _, _):
+					hole
+				case .passUp:
+					nil
+				}
+			}
+			guard holes.count > 1 else { continue }
+			// A call's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
+			let propertyEdgeCount = world.edges(from: declaration).count - holes.count
+			var generatedCases = Set<String>()
+			for (index, hole) in holes.enumerated() where hole.enumPlace != nil && !world.isReenteredFill(from: declaration, edgeIndex: propertyEdgeCount + index) && !generatedCases.insert(ScopeGenerator.fillCaseKey(of: hole)).inserted {
+				placesNothing.insert(EdgePosition(parent: declaration, position: propertyEdgeCount + index))
+			}
+		}
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		var parentsLeft = [Int](repeating: 0, count: world.declarationCount)
 		for declaration in 0..<Int32(world.declarationCount) {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !placesNothing.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				parentsLeft[Int(child)] += 1
 			}
 		}
 		counts[Int(world.rootDeclaration)] = 1
 		var ready = [world.rootDeclaration]
 		while let declaration = ready.popLast() {
-			for (position, child) in world.edges(from: declaration).enumerated() where !closesCycle.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
+			for (position, child) in world.edges(from: declaration).enumerated() where !placesNothing.contains(EdgePosition(parent: declaration, position: position)) && !world.isReenteredFill(from: declaration, edgeIndex: position) {
 				let (sum, overflows) = counts[Int(child)].addingReportingOverflow(counts[Int(declaration)])
 				counts[Int(child)] = overflows ? Int.max : sum
 				parentsLeft[Int(child)] -= 1

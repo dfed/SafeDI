@@ -471,11 +471,11 @@ extension DependencyTreeGenerator {
 		// One per node of the seam's graph and case: `__safeDI_<builder>_<case>`, after the label of the builder whose root enum
 		// the route starts at.
 		var routes = callRoutes.map { callRoute in
-			ReenteredFillLevels.Route(sitePath: callRoute.sitePath, steps: callRoute.route, members: callRoute.routeMembers, builderLabel: label(of: callRoute.rootKey.holeType, isSendable: callRoute.rootKey.isSendable), reentersEnclosingFill: callRoute.reentersEnclosingFill)
+			ReenteredFillLevels.Route(sitePath: callRoute.sitePath, steps: callRoute.route, members: callRoute.routeMembers, builderLabel: label(of: callRoute.rootKey.holeType, isSendable: callRoute.rootKey.isSendable), holeType: callRoute.rootKey.holeType, reentersEnclosingFill: callRoute.reentersEnclosingFill)
 		}
 		for (site, members) in routeMembersBySite {
 			guard let hole = holesBySite[site], let enumPlace = hole.enumPlace else { continue }
-			routes.append(ReenteredFillLevels.Route(sitePath: hole.sitePath, steps: enumPlace.route, members: members, builderLabel: label(of: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder), reentersEnclosingFill: false))
+			routes.append(ReenteredFillLevels.Route(sitePath: hole.sitePath, steps: enumPlace.route, members: members, builderLabel: label(of: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder), holeType: hole.holeType, reentersEnclosingFill: false))
 		}
 		let reenteredLevels = ReenteredFillLevels(routes: routes)
 		let memberBindingNamesByLabel = memberBindingNames(of: memberBindingNodesByLabel, namingAlike: reenteredLevels.levelByMemberByLabel, reservedNames: reservedForBindings)
@@ -611,7 +611,20 @@ extension DependencyTreeGenerator {
 			let steps: [SeamSignature.Hole.RouteStep]
 			let members: [SeamSignature.Hole.RouteStep.Member?]
 			let builderLabel: String
+			let holeType: SeamSignature.HoleType
 			let reentersEnclosingFill: Bool
+		}
+
+		/// A fill whose level a call binds outside it: the level's enum of both families, which a route through a `@Sendable`
+		/// function leads through one after the other, and whose nested types share a name.
+		private struct Fill: Hashable {
+			init(holeType: SeamSignature.HoleType, level: TypeDescription) {
+				self.holeType = holeType
+				name = if case let .nested(_, .nested(name, _, _), _) = level { name } else { level.asSource }
+			}
+
+			let holeType: SeamSignature.HoleType
+			let name: String
 		}
 
 		/// The levels whose struct each call hands the fill.
@@ -623,11 +636,11 @@ extension DependencyTreeGenerator {
 		/// Reads each step of `routes` at most twice.
 		init(routes: [Route]) {
 			var handedLevels = Set<HandedLevel>()
-			// The types of the structs a fill reads from outside it.
-			var levelsBoundOutside = Set<TypeDescription>()
+			// The fills that read a struct from outside them.
+			var fillsReadingOutside = Set<Fill>()
 			for route in routes {
 				var handedOnRoute = Set<HandedLevel>()
-				var boundOnRoute = Set<TypeDescription>()
+				var enteredOnRoute = Set<Fill>()
 				for (index, (step, member)) in zip(route.steps, route.members).enumerated() where step.leadsIntoFill {
 					// A fill is never declared inside itself, so a level that a route leads to a second time is one a call re-enters.
 					let endsReenteringRoute = route.reentersEnclosingFill && index == route.steps.count - 1
@@ -636,17 +649,20 @@ extension DependencyTreeGenerator {
 						if !handedOnRoute.insert(level).inserted || endsReenteringRoute {
 							handedLevels.insert(level)
 						}
-					} else if let member, !boundOnRoute.insert(member.levelType).inserted || endsReenteringRoute {
-						levelsBoundOutside.insert(member.levelType)
+					} else if let member {
+						let fill = Fill(holeType: route.holeType, level: member.levelType)
+						if !enteredOnRoute.insert(fill).inserted || endsReenteringRoute {
+							fillsReadingOutside.insert(fill)
+						}
 					}
 				}
 			}
 			self.handedLevels = handedLevels
 			var levelByMemberByLabel = [String: [ValuesBindingKey: TypeDescription]]()
-			if !levelsBoundOutside.isEmpty {
+			if !fillsReadingOutside.isEmpty {
 				for route in routes {
 					for (step, member) in zip(route.steps, route.members) where step.leadsIntoFill && step.innerScope == nil {
-						guard let member, levelsBoundOutside.contains(member.levelType) else { continue }
+						guard let member, fillsReadingOutside.contains(Fill(holeType: route.holeType, level: member.levelType)) else { continue }
 						levelByMemberByLabel[route.builderLabel, default: [:]][ValuesBindingKey(path: member.bindingPath(onRouteTo: route.sitePath), caseName: step.caseName)] = member.levelType
 					}
 				}

@@ -143,8 +143,8 @@ extension NodeRecords {
 	/// before its one shared place instead
 	/// (`memberLevelPlacesOnEdge(to:from:in:seamHoles:heldInstanceProperties:)`), and `readsLevelsWrittenByEachParent` says so.
 	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where such a node's member calls hand their case values, which differ
-	///   from level to level, where its parents' routes read the structs of other levels and one of them binds other names
-	///   or calls other members, or where the node is a fill, before which nothing binds a level.
+	///   from level to level, or where its parents' routes read the structs of other levels and one of them binds other
+	///   names.
 	static func memberCallPlaces(
 		of declaration: DeclarationID,
 		in world: some NodeRecordSources,
@@ -161,13 +161,14 @@ extension NodeRecords {
 		// The binding names and lines of each parent's route: a route that binds the same names reads the struct of its own
 		// level, which can be another level's than the first route's even where both are bound above every place, as a fill
 		// that each of two fills re-enters reads the level of the fill it is built in. A route that binds none of them, as a
-		// cycle's, reads nothing here.
+		// cycle's, reads nothing here, and a call that re-enters the fill `declaration` is builds nothing of it: it calls the
+		// function the call above it declares.
 		let names = bindings.map(\.bindingName)
 		let lines = bindings.map { $0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties) }
-		let parentRoutes = parents.map { parent in
+		let parentRoutes = parents.filter { !onlyReenters(declaration, from: $0, in: world) }.map { parent in
 			let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
 			let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
-			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) }, caseNames: parentBindings.map(\.memberCall.caseName))
+			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) })
 		}
 		let routesReadOtherStructs = parentRoutes.contains { $0.names == names && $0.lines != lines }
 		guard routesReadOtherStructs || !readsStructsBoundAboveEveryPlace(of: declaration, bindings: bindings, path: segments(above: declaration, through: [], in: world), in: world, seamHoles: seamHoles) else {
@@ -178,20 +179,15 @@ extension NodeRecords {
 		// Each parent binds the struct its own route reads before the shared place (`memberLevelPlacesOnEdge`), which a route
 		// that binds other names than the first route's does not: 2.4.6 places the node once for each route there.
 		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
-		// The one body makes the first route's member calls on the struct each parent binds: a route that calls other members,
-		// as one whose builder is of the other family does, would make a call that nothing on it reads.
-		let caseNames = bindings.map(\.memberCall.caseName)
-		guard parentRoutes.allSatisfy({ $0.caseNames.isEmpty || $0.caseNames == caseNames }) else { throw .fillHoldsCall }
-		// A fill's function is declared by the call it fills a place of, which binds no level before it.
-		guard world.construction(of: declaration) != .fill else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
 		guard bindings.allSatisfy({ $0.fields.isEmpty && $0.carrierUse == nil && $0.formsRunAfter == nil && !$0.isLetChild }) else { throw .fillHoldsCall }
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		let places = bindings.map { binding in
-			let parentName = namesBoundHere.contains(binding.memberCall.parentName) ? binding.memberCall.parentName : levelName(readBy: binding.bindingName)
+			let isMadeHere = namesBoundHere.contains(binding.memberCall.parentName)
+			let parentName = isMadeHere ? binding.memberCall.parentName : levelName(readBy: binding.bindingName)
 			// The struct of the case's values is spelled `.init()`, since each parent's level declares its own.
-			let line = "let \(binding.bindingName) = \(parentName).\(binding.memberCall.caseName)(.init())"
+			let line = "let \(binding.bindingName) = \(parentName)\(isMadeHere ? ".\(binding.memberCall.caseName)(.init())" : "()")"
 			let record = AliasPlaceRecord(
 				property: Property(label: binding.bindingName, typeDescription: binding.boundType),
 				fulfillingProperty: nil,
@@ -201,6 +197,14 @@ extension NodeRecords {
 			return GeneratedCode.indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
 		}
 		return (places, true)
+	}
+
+	/// Whether every edge of `parent` to `declaration` is a fill a call above every route to it already takes by name.
+	private static func onlyReenters(_ declaration: DeclarationID, from parent: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard let world = world.wholeWorld, world.holdsReenteredFill else { return false }
+		return world.edges(from: parent).enumerated().allSatisfy { index, child in
+			child != declaration || world.isReenteredFill(from: parent, edgeIndex: index)
+		}
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of a public mock that more than one parent calls: the mock
@@ -254,13 +258,13 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [GeneratedCode] {
-		let routePath = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties).path
-		return memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
+		memberCallsReadingStructsOfRoute(to: declaration, from: parent, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties).map { binding in
 			let levelName = levelName(readBy: binding.bindingName)
 			let parentName = binding.memberCall.parentName
-			let line = "let \(levelName) = \(parentName)"
+			// A closure, since each route calls a member of its own, and only the node's function reads what it returns.
+			let line = "let \(levelName) = { @Sendable in \(parentName).\(binding.memberCall.caseName)(.init()) }"
 			let record = AliasPlaceRecord(
-				property: Property(label: levelName, typeDescription: structType(named: parentName, along: routePath, seamHoles: seamHoles)),
+				property: Property(label: levelName, typeDescription: TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: binding.boundType).asSendableFunction),
 				fulfillingProperty: nil,
 				text: line,
 				reads: [bindingRead(of: parentName)],

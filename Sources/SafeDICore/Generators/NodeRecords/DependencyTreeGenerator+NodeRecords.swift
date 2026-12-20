@@ -225,6 +225,8 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
+			let sitePathsNothingBinds = SeamCallRoutes.sitePathsReenteringFills(of: seamRoot, in: world)
+			let seamHoles = sitePathsNothingBinds.isEmpty ? seamHoles : SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable, sitePathsNothingBinds: sitePathsNothingBinds)
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
 				nodeRecords = records
