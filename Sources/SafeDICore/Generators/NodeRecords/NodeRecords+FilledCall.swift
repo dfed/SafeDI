@@ -78,6 +78,9 @@ struct FilledCallRecords: Sendable {
 
 	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
 	let spelledClosureArguments: [String]
+	/// `spelledClosureArguments`, as the call spells them where a fill's tree makes it again: each value a level function
+	/// takes by its name, which the fill takes or a type between declares.
+	let closureArgumentsReadingByName: [String]
 	/// The dispatcher each of `builtClosures` calls, in its order, as `spelledClosureArguments` names it.
 	let closureDispatcherNames: [String]
 	/// The fills the root may declare once whose tree holds a seam call re-entering this call's levels or an enclosing
@@ -549,6 +552,7 @@ struct FilledCallRecords: Sendable {
 		var builtClosures = [BuiltClosure]()
 		var carriedStructNames = [[String]]()
 		var spelledClosureArguments = [String]()
+		var closureArgumentsReadingByName = [String]()
 		var closureDispatcherNames = [String]()
 		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		// In the order of the called seam's builders: a closure for each builder the call fills; for each it fills no place of
@@ -578,15 +582,22 @@ struct FilledCallRecords: Sendable {
 					// The level function an enclosing call declares takes values: the caller's.
 					let names = ScopeGenerator.FillDispatcher.parameterNames(of: values)
 					let arguments = values.map { value in "\((names[value.property] ?? value.property.label).spelledAsArgumentLabel): \(callerArguments[value.property]?.spelled ?? callerSources.argument(reading: value.property, call: call, variant: variant).spelled)" }
+					let argumentsByName = values.map { value in "\((names[value.property] ?? value.property.label).spelledAsArgumentLabel): \(value.property.label)" }
+					closureArgumentsReadingByName.append("\(dispatcherName)(\((zip(closure.carriedStructs, closure.carriedStructBindings).map { "\($0.upName.spelledAsArgumentLabel): \($1)" } + argumentsByName).joined(separator: ", ")))")
 					spelled = "\(dispatcherName)(\((zip(closure.carriedStructs, closure.carriedStructBindings).map { "\($0.upName.spelledAsArgumentLabel): \($1)" } + arguments).joined(separator: ", ")))"
 				}
 				spelledClosureArguments.append(spelled)
+				if closureArgumentsReadingByName.count < spelledClosureArguments.count {
+					closureArgumentsReadingByName.append(spelled)
+				}
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
+				closureArgumentsReadingByName.append(spelledClosureArguments[spelledClosureArguments.count - 1])
 			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
 				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)
+				closureArgumentsReadingByName.append(spelledClosureArguments[spelledClosureArguments.count - 1])
 			}
 		}
 		var fillNameByKey = [String: String]()
@@ -605,6 +616,7 @@ struct FilledCallRecords: Sendable {
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
+			closureArgumentsReadingByName: closureArgumentsReadingByName,
 			closureDispatcherNames: closureDispatcherNames,
 			fillKeysHoldingReenteringCalls: fillKeysHoldingReenteringCalls,
 		)

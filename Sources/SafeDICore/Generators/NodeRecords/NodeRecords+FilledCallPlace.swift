@@ -269,12 +269,15 @@ extension NodeRecords {
 			// passes it (`FilledCallRecords`, `seamCallRecord`).
 			var arguments = construction.arguments
 			var argumentValues = [Int: ValuePath]()
+			var argumentValuesReadingByName = [Int: ValuePath]()
+			let byNameByLabel = Dictionary(zip(records.closureArguments, records.closureArgumentsReadingByName).map { ($0.label, $1) }, uniquingKeysWith: { first, _ in first })
 			var closureArguments = [ClosureArgumentEntry]()
 			let filledByLabel = Dictionary(zip(records.closureArguments, records.spelledClosureArguments).map { ($0.label, (entry: $0, spelled: $1)) }, uniquingKeysWith: { first, _ in first })
 			for builder in scope.seamCall?.calledBuilders.builders ?? [] {
 				let label = builder.generatedOnlyArgumentLabel
 				guard let filled = filledByLabel[label] else { throw NodeRecordRefusal.fill }
 				argumentValues[arguments.count] = .spliced([.text(filled.spelled)])
+				argumentValuesReadingByName[arguments.count] = .spliced([.text(byNameByLabel[label] ?? filled.spelled)])
 				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
 				closureArguments.append(filled.entry)
 			}
@@ -304,7 +307,9 @@ extension NodeRecords {
 			var reentered = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 			reentered.declaredFunctionNames = [construction.functionName]
 			reentered.listsEveryRootFunctionOfPlan = true
-			reentered.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: [], calledDispatcherNames: records.closureDispatcherNames)
+			var recordReadingByName = record
+			recordReadingByName.argumentValues = argumentValuesReadingByName
+			reentered.call = InPlaceCall(record: recordReadingByName, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: [], calledDispatcherNames: records.closureDispatcherNames)
 			return (construction, record, reads, reentered)
 		}
 		let unavailableProperties = answers.unavailableProperties(of: variant)
