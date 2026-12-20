@@ -72,6 +72,8 @@ final class SharedReach {
 		var isLazy = false
 		/// Whether a `@Sendable` closure or function captures the value, which a lazy wrapper then has to be `Sendable` for.
 		var isCaptured = false
+		/// Whether every call that passes the lazy wrapper passes a `Sendable` one.
+		var isAlwaysSendable = true
 		var name = ""
 	}
 
@@ -179,7 +181,12 @@ final class SharedReach {
 			for scopeEnum in ownEnums {
 				for enumCase in scopeEnum.cases {
 					if case let .fill(innerKey, _?, enumKey, _, _) = enumCase.kind {
-						carried.insert(Carried(seam: innerKey.seamType, holeType: innerKey.holeType, isSendable: innerKey.isSendable, fill: enumKey))
+						// The place may stand in a seam the called one calls in turn.
+						var toVisit = [innerKey]
+						while let key = toVisit.popLast() {
+							guard carried.insert(Carried(seam: key.seamType, describedType: key.describedType, holeType: key.holeType, isSendable: key.isSendable, fill: enumKey)).inserted else { continue }
+							toVisit += enumsByKey[key]?.cases.compactMap { SeamSignature.ScopeEnum.heldKey(of: $0) } ?? []
+						}
 					}
 				}
 			}
@@ -200,6 +207,7 @@ final class SharedReach {
 
 	private struct Carried: Hashable {
 		let seam: TypeDescription
+		let describedType: TypeDescription?
 		let holeType: SeamSignature.HoleType
 		let isSendable: Bool
 		let fill: SeamSignature.ScopeEnum.Key
@@ -517,7 +525,12 @@ final class SharedReach {
 			switch enumCase.kind {
 			case .place:
 				let place = caseKey(scopeEnum, enumCase)
-				if let hole = arguments.fills[place], let scope = arguments.scopes[place] {
+				if let built = level.built {
+					// The place of a seam a fill's tree calls: what stands there is the level of the fill's own type.
+					let target = try self.level(built, of: call, isFormedInSendable: isSendable, arguments: arguments)
+					body.calls.append((spot, target))
+					kind = .level(built, target)
+				} else if let hole = arguments.fills[place], let scope = arguments.scopes[place] {
 					if scope.isUnavailableDependency {
 						kind = .nothing
 					} else {
@@ -581,8 +594,7 @@ final class SharedReach {
 				for (index, field) in fields.enumerated().reversed() {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 					if provides(property, read, acceptsOptional: acceptsOptional) {
-						let expression = member.use?.read(ofFieldAt: index, of: fields, inPayloadNamed: "values", bindingMemo: true) ?? "values.\((field.memoType == nil ? field.property.label : field.memoName).spelledAsMemberReference)"
-						return .binding(Binding(expression: expression, property: property))
+						return .binding(Binding(expression: fieldPath(index, of: member), property: property))
 					}
 				}
 				return .above
@@ -617,7 +629,7 @@ final class SharedReach {
 				}
 				// The level a fill's own type reads, which the called seam's level carries.
 				let enumCase = body.members[spot].enumCase
-				if case .place = enumCase.kind, own.built == nil, carried.contains(Carried(seam: own.key.seamType, holeType: own.key.holeType, isSendable: own.key.isSendable, fill: level.key)) {
+				if case .place = enumCase.kind, own.built == nil, carried.contains(Carried(seam: own.key.seamType, describedType: own.key.describedType, holeType: own.key.holeType, isSendable: own.key.isSendable, fill: level.key)) {
 					return .member(of: .over(own.key, level), enumCase)
 				}
 				if own.built == nil, let built = level.built, let held = SeamSignature.ScopeEnum.heldKey(of: enumCase), held == level.key {
@@ -710,6 +722,22 @@ final class SharedReach {
 			}
 		}
 		markCaptured()
+		changed = true
+		while changed {
+			changed = false
+			for body in bodies {
+				for (spot, target) in body.calls {
+					for key in bodies[target].rowOrder {
+						guard let row = bodies[target].rows[key], row.isLazy, row.isAlwaysSendable else { continue }
+						let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
+						if source.exists, !source.isLazy || !source.isSendableWrapper {
+							bodies[target].rows[key]?.isAlwaysSendable = false
+							changed = true
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/// Whether what `body` writes at `spot` stands in a `@Sendable` closure or local function of the body.
@@ -842,7 +870,7 @@ final class SharedReach {
 				return Source(expression: builder.internalName, exists: true, mayBeNil: false)
 			}
 			guard let row = body.rows[key], row.exists else { return Source() }
-			return Source(expression: isMade(key, row) ? "\(row.name)()" : row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: row.isCaptured)
+			return Source(expression: isMade(key, row) ? "\(row.name)()" : row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: row.isCaptured || row.isAlwaysSendable)
 		}
 	}
 
@@ -931,7 +959,7 @@ final class SharedReach {
 				type = .optional(type)
 			}
 			if row.isLazy {
-				type = .simple(name: wrapperName(isSendable: row.isCaptured), generics: [type])
+				type = .simple(name: wrapperName(isSendable: row.isCaptured || row.isAlwaysSendable), generics: [type])
 			}
 			return Property(label: row.name, typeDescription: type)
 		case let .level(level):
@@ -969,7 +997,7 @@ final class SharedReach {
 				return "\(label): { \(source.expression) }"
 			}
 			if row.isLazy, case let .value(property, _) = key {
-				return "\(label): \(wrapped(source, of: property.typeDescription, mayBeNil: row.mayBeNil, isSendable: row.isCaptured))"
+				return "\(label): \(wrapped(source, of: property.typeDescription, mayBeNil: row.mayBeNil, isSendable: row.isCaptured || row.isAlwaysSendable))"
 			}
 			return "\(label): \(source.expression)"
 		}
@@ -1227,6 +1255,41 @@ final class SharedReach {
 		return ["\(ScopeGenerator.localFunctionPrefix(isSendable: body.isSendable))func \(body.name)(\(parameters)) -> \(returned) {"] + indented(lines) + ["}"]
 	}
 
+	/// `call`, made in a builder the member returns, with each value of the member's it reads captured apart, so that the
+	/// builder keeps none of the others.
+	private func capturingFields(of member: Member, in call: String) -> (captures: [String], call: String) {
+		let fields = member.enumCase.values?.fields ?? []
+		let paths = fields.indices.map { index in
+			(label: fields[index].property.label, path: fieldPath(index, of: member))
+		}.filter { $0.path.contains(".") }.sorted { ($0.path.count, $0.path) > ($1.path.count, $1.path) }
+		var captures = [String]()
+		var call = call
+		for (label, path) in paths {
+			var written = ""
+			var rest = call[...]
+			let name = "values_\(label)".spelledAsJoinedIdentifier
+			var isRead = false
+			while let range = rest.range(of: path) {
+				let isWhole = rest[range.upperBound...].first.map { !$0.isLetter && !$0.isNumber && $0 != "_" } ?? true
+				isRead = isRead || isWhole
+				written += rest[..<range.lowerBound] + (isWhole ? name : path)
+				rest = rest[range.upperBound...]
+			}
+			call = written + rest
+			if isRead {
+				captures.append("\(name) = \(path)")
+			}
+		}
+		return (captures, call)
+	}
+
+	/// How a member reads the value of its field at `index`, its lazy wrapper where it has one.
+	private func fieldPath(_ index: Int, of member: Member) -> String {
+		let fields = member.enumCase.values?.fields ?? []
+		let field = fields[index]
+		return member.use?.read(ofFieldAt: index, of: fields, inPayloadNamed: "values", bindingMemo: true) ?? "values.\((field.memoType == nil ? field.property.label : field.memoName).spelledAsMemberReference)"
+	}
+
 	private func memberLine(_ spot: Int, in body: Body, of level: LevelRef) throws -> String {
 		let member = body.members[spot]
 		let fields = member.enumCase.values?.fields ?? []
@@ -1247,7 +1310,8 @@ final class SharedReach {
 					CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: called.forwarded.count == 1, spreadName: "forwarded")).spelled
 				}
 				let call = erasedValue("\(called.name)(\((forwarded + arguments(toCall: target, at: spot, in: body)).joined(separator: ", ")))", as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
-				value = "{ \(forwarded.isEmpty ? "_" : "forwarded") in \(call) }"
+				let captured = capturingFields(of: member, in: call)
+				value = "{ \(captured.captures.isEmpty ? "" : "[\(captured.captures.joined(separator: ", "))] ")\(forwarded.isEmpty ? "_" : "forwarded") in \(captured.call) }"
 			} else if isBuiltInPlace(called) {
 				value = try erasedValue(construction(of: called, at: spot, in: body), as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
 			} else {
