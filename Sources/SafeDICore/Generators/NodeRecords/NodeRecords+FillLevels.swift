@@ -482,6 +482,9 @@ struct FillDispatchers: Sendable {
 		let ownKeys = Set(dispatchers.map(\.key))
 		return dispatchers.map { dispatcher in
 			var dispatcher = dispatcher
+			if enclosing.keysHandedValues.contains(dispatcher.key) {
+				dispatcher.takesValuesOfOuterTypes = true
+			}
 			for index in dispatcher.cases.indices {
 				if let key = dispatcher.cases[index].target?.key, !ownKeys.contains(key) {
 					dispatcher.cases[index].target?.reusedValueParameters = enclosing.valueParametersByKey[key] ?? []
