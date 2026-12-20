@@ -850,8 +850,16 @@ final class SharedReach {
 					// Where SafeDI made the wrapper for a parameter, its instance is read where the function is made, as on 2.4.6.
 					if case let .level(_, call) = body.kind {
 						// A level made of a member's values takes the instance of what the library hands, as on 2.4.6.
-						let makesLevel = if case .level = bodies[target].kind { true } else { false }
-						let isHandedHere = if case .binding = lookup(key, at: spot, in: body, isRequired: row.isRequired) { true } else { false }
+						let makesLevel = if case .level = bodies[target].kind {
+							true
+						} else {
+							false
+						}
+						let isHandedHere = if case .binding = lookup(key, at: spot, in: body, isRequired: row.isRequired) {
+							true
+						} else {
+							false
+						}
 						guard source.isDeclaredLazy || isHandedHere && !makesLevel && source.isLazy && isHandedPlainLazyValue(key, by: call) else { continue }
 					} else {
 						guard source.isDeclaredLazy else { continue }
