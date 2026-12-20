@@ -1,0 +1,468 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// What an app hands a library type it builds, against the same types in one module: a type of `Library` whose tree has
+/// places the app fills, or reads values the app declares, holds for `Root()` what it holds where `Root` builds the whole
+/// tree inline. Each app is judged with its properties as listed and with every type's properties in reverse, since a value
+/// must never depend on which property a type declares first.
+struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: labelReadInAnotherForm, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheAppsValue_whenLibraryReadsItsLabelInAnotherForm(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: libraryOpenedAtTwoPlaces, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNearestValue_whenLibraryIsOpenedAtTwoPlaces(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: labelDeclaredOnBothSides, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheLibrarysValue_whenLibraryAndAppDeclareItsLabel(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: placesBeneathBuilders, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsEachBuildersOwnPlace_whenLibraryTypeHoldsSeveralBuilders(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: lazyPlaces, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillWhatOneModuleHands_whenPlaceIsLazy(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheLazyValue_whenFillOpensTheLibraryAgainInSendableBuilder() async throws {
+		try await expectSameValuesAsOneModule(Self.lazyValueBesideSendableBuilder, reversed: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueBuiltAfterPlace_whenLibraryDeclaresTheLazyValueAfterThePlaceThatReadsIt() async throws {
+		// One module builds the lazy value first, for the fill; a library cannot know that a fill reads it.
+		let error = try #require(await messages(ofRunning: Self.lazyValueBesideSendableBuilder.modules(reversed: true)))
+		#expect(error == [
+			"error: `Second` receives `first: any Service`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `service: any Service` (`service` of `second_ServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Second` in module `Lib` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` declares `first: LazilyInstantiated<any Service>` here.",
+		])
+	}
+
+	@Test(arguments: labelsOfGeneratedCode, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheAppsValue_whenItsLabelIsNameGeneratedCodeUses(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: rejectedApps, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsTheErrorOneModuleThrows_whenFillCannotReadItsValue(app: LibraryApp, reversed: Bool) async throws {
+		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
+		let oneModuleError = try #require(await messages(ofRunning: app.oneModule(reversed: reversed)))
+		#expect(error == oneModuleError)
+		#expect(error.first == app.rejection)
+	}
+
+	// MARK: Apps
+
+	/// `Library` reads the root's `a` as a wrapper the root doesn't declare, so gets `nil`; the type at its place reads the
+	/// same label in the root's own form, and gets the root's `a`, which is built before `library` for it.
+	private static let labelReadInAnotherForm: [LibraryApp] = ["Instantiator", "LazilyInstantiated"].flatMap { wrapper in
+		["@Received(onlyIfAvailable: true) let a: Alpha?", "@Received let a: Alpha"].flatMap { read in
+			["library: Library", "libraryBuilder: Instantiator<Library>", "library: LazilyInstantiated<Library>"].map { held in
+				LibraryApp(
+					name: "\(wrapper), \(read), \(held)",
+					protocols: ["Place"],
+					library: [
+						LibraryAppType("Alpha"),
+						LibraryAppType("Library", .seam, ["@Received(onlyIfAvailable: true) let a: \(wrapper)<Alpha>?", "@Instantiated let place: any Place"]),
+					],
+					app: [
+						LibraryAppType("Fill", .fulfilling("Place"), [read]),
+						LibraryAppType("Root", .root, ["@Instantiated let \(held)", "@Instantiated let a: Alpha"]),
+					],
+					openUntil: "The label two forms are read in is refused until library calls read the module’s order (piece 2 of the generator’s rewrite).",
+				)
+			}
+		}
+	}
+
+	/// The library type is built by the app beneath a value its fill reads, and by the library's own type, above it.
+	private static let libraryOpenedAtTwoPlaces: [LibraryApp] = [
+		LibraryApp(
+			name: "one call beneath the value, optional read",
+			protocols: ["Badge", "First"],
+			library: [
+				LibraryAppType("X"),
+				LibraryAppType("Screen", .seam, ["@Instantiated let badge: any Badge"]),
+				LibraryAppType("Top", .seam, ["@Instantiated let screen: Screen", "@Instantiated let first: any First"]),
+			],
+			app: [
+				LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Received(onlyIfAvailable: true) let x: X?"]),
+				LibraryAppType("LiveFirst", .fulfilling("First"), ["@Instantiated let screen: Screen", "@Instantiated let x: X"]),
+				LibraryAppType("Root", .root, ["@Instantiated let top: Top"]),
+			],
+			openUntil: passedOnBuilderIsRefused,
+		),
+		LibraryApp(
+			name: "one call beneath a nearer value, required read",
+			protocols: ["Badge", "First"],
+			library: [
+				LibraryAppType("X"),
+				LibraryAppType("Screen", .seam, ["@Instantiated let badge: any Badge"]),
+				LibraryAppType("Top", .seam, ["@Instantiated let screen: Screen", "@Instantiated let first: any First"]),
+			],
+			app: [
+				LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Received let x: X"]),
+				LibraryAppType("LiveFirst", .fulfilling("First"), ["@Instantiated let screen: Screen", "@Instantiated let x: X"]),
+				LibraryAppType("Root", .root, ["@Instantiated let top: Top", "@Instantiated let x: X"]),
+			],
+			openUntil: passedOnBuilderIsRefused,
+		),
+		LibraryApp(
+			name: "the filling type opens the library again beside the value",
+			protocols: ["Writing", "Helping"],
+			library: [courier],
+			app: [
+				LibraryAppType("Ledger"),
+				LibraryAppType("Helper", .fulfilling("Helping"), ["@Received(onlyIfAvailable: true) let ledger: Ledger?"]),
+				LibraryAppType("Writer", .fulfilling("Writing"), ["@Instantiated let courierBuilder: Instantiator<Courier>", "@Instantiated let ledger: Ledger"]),
+				LibraryAppType("Root", .root, ["@Instantiated let courier: Courier", "@Instantiated let writerBuilder: Instantiator<Writer>"]),
+			],
+			openUntil: passedOnBuilderIsRefused,
+		),
+		LibraryApp(
+			name: "the value beside the library reads the library",
+			protocols: ["Writing", "Helping"],
+			library: [courier],
+			app: [
+				LibraryAppType("Ledger", .plain, ["@Received let courier: Courier"]),
+				LibraryAppType("Helper", .fulfilling("Helping"), ["@Received(onlyIfAvailable: true) let ledger: Ledger?"]),
+				LibraryAppType("Writer", .fulfilling("Writing"), ["@Instantiated let courier: Courier", "@Instantiated let ledger: Ledger"]),
+				LibraryAppType("Root", .root, ["@Instantiated let writerBuilder: Instantiator<Writer>"]),
+			],
+			openUntil: passedOnBuilderIsRefused,
+		),
+		LibraryApp(
+			name: "two calls of the app, one beneath a nearer value",
+			protocols: ["Place"],
+			library: [LibraryAppType("Theme"), LibraryAppType("Screen", .seam, ["@Instantiated let place: any Place"])],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let theme: Theme"]),
+				LibraryAppType("Branch", .plain, ["@Instantiated let screen: Screen", "@Instantiated let theme: Theme"]),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let branch: Branch", "@Instantiated let theme: Theme"]),
+			],
+		),
+		LibraryApp(
+			name: "two calls of the app, one without the value",
+			protocols: ["Place"],
+			library: [LibraryAppType("Theme"), LibraryAppType("Screen", .seam, ["@Instantiated let place: any Place"])],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received(onlyIfAvailable: true) let theme: Theme?"]),
+				LibraryAppType("Branch", .plain, ["@Instantiated let screen: Screen", "@Instantiated let theme: Theme"]),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let branch: Branch"]),
+			],
+		),
+	]
+
+	private static let labelDeclaredOnBothSides: [LibraryApp] = [
+		LibraryApp(
+			name: "the library's value is nearer",
+			protocols: ["Place"],
+			library: [LibraryAppType("Theme"), LibraryAppType("Screen", .seam, ["@Instantiated let theme: Theme", "@Instantiated let place: any Place"])],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let theme: Theme"]),
+				LibraryAppType("Root", .root, ["@Instantiated let theme: Theme", "@Instantiated let screen: Screen"]),
+			],
+		),
+	]
+
+	private static let placesBeneathBuilders: [LibraryApp] = [
+		LibraryApp(
+			name: "two builders of one type, one label the start of the other",
+			protocols: ["Place"],
+			library: [
+				LibraryAppType("Alpha"),
+				LibraryAppType("Row", .plain, ["@Instantiated let place: any Place"]),
+				LibraryAppType("Screen", .seam, ["@Instantiated let item: Instantiator<Row>", "@Instantiated let itemExtra: Instantiator<Row>", "@Instantiated let a: Alpha"]),
+			],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let a: Alpha"]),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+			],
+		),
+		LibraryApp(
+			name: "only the longer label's type holds the place",
+			protocols: ["Place"],
+			library: [
+				LibraryAppType("Alpha"),
+				LibraryAppType("Row"),
+				LibraryAppType("OtherRow", .plain, ["@Instantiated let place: any Place"]),
+				LibraryAppType("Screen", .seam, ["@Instantiated let item: Instantiator<Row>", "@Instantiated let itemExtra: Instantiator<OtherRow>", "@Instantiated let a: Alpha"]),
+			],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received(onlyIfAvailable: true) let a: Alpha?"]),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+			],
+		),
+	]
+
+	private static let lazyPlaces: [LibraryApp] = [
+		LibraryApp(
+			name: "the filling type's child reads the place itself",
+			protocols: ["Detail"],
+			library: [LibraryAppType("Screen", .seam, ["@Instantiated let detail: LazilyInstantiated<any Detail>"])],
+			app: detailTypes + [LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"])],
+		),
+		LibraryApp(
+			name: "the root declares the place's label too",
+			protocols: ["Detail"],
+			library: [LibraryAppType("Screen", .seam, ["@Instantiated let detail: LazilyInstantiated<any Detail>"])],
+			app: detailTypes + [LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let detail: LazilyInstantiated<any Detail>"])],
+		),
+	]
+
+	/// A place reads a lazy place as a value, and its fill opens the library again in a `Sendable` builder, which builds a lazy
+	/// value of its own and captures none.
+	private static let lazyValueBesideSendableBuilder = LibraryApp(
+		name: "lazy value beside a Sendable builder",
+		protocols: ["Service"],
+		library: [
+			LibraryAppType("Panel", .seam, ["@Instantiated let screen: Screen"]),
+			LibraryAppType("Screen", .seam, ["@Instantiated(fulfilledByType: \"First\") let first: LazilyInstantiated<any Service>", "@Instantiated(fulfilledByType: \"Second\") let service: any Service"]),
+		],
+		app: [
+			LibraryAppType("First", .conforming("Service")),
+			LibraryAppType("Second", .conforming("Service"), ["@Received let first: any Service", "@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+			LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+		],
+		openUntil: "A lazy value the `@Sendable` function builds again is taken for one it captures until library calls read the module’s facts (piece 2 of the generator’s rewrite).",
+	)
+
+	/// Labels a level function or the closure at a place would use for names of its own.
+	private static let labelsOfGeneratedCode: [LibraryApp] = ["values", "built", "forwarded", "instance"].map { label in
+		LibraryApp(
+			name: label,
+			protocols: ["Place"],
+			library: [
+				LibraryAppType("Mark"),
+				LibraryAppType("Other", .plain, ["@Instantiated let place: any Place"]),
+				LibraryAppType("Screen", .seam, ["@Instantiated let mark: Mark", "@Instantiated let place: any Place", "@Instantiated let otherBuilder: Instantiator<Other>"]),
+			],
+			app: [
+				LibraryAppType("Settings"),
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let \(label): Settings", "@Received let mark: Mark"]),
+				LibraryAppType("Root", .root, ["@Instantiated let \(label): Settings", "@Instantiated let screen: Screen"]),
+			],
+		)
+	}
+
+	private static let rejectedApps: [LibraryApp] = [
+		LibraryApp(
+			name: "the fill and the value it reads need each other",
+			protocols: ["Writing", "Helping"],
+			library: [courier],
+			app: [
+				LibraryAppType("Ledger", .plain, ["@Received let courier: Courier"]),
+				LibraryAppType("Helper", .fulfilling("Helping"), ["@Received let ledger: Ledger"]),
+				LibraryAppType("Writer", .fulfilling("Writing"), ["@Instantiated let courier: Courier", "@Instantiated let ledger: Ledger"]),
+				LibraryAppType("Root", .root, ["@Instantiated let writerBuilder: Instantiator<Writer>"]),
+			],
+			rejection: "error: Dependency cycle: `Courier` -> `any Helping` -> `Ledger` -> `Courier`. `Ledger` receives `courier: Courier`, which is still being built when `Ledger` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.",
+		),
+		LibraryApp(
+			name: "the library declares the label with another type",
+			protocols: ["Place"],
+			library: [LibraryAppType("Theme"), LibraryAppType("Alpha"), LibraryAppType("Screen", .seam, ["@Instantiated let value: Alpha", "@Instantiated let place: any Place"])],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received(onlyIfAvailable: true) let value: Theme?"]),
+				LibraryAppType("Root", .root, ["@Instantiated let value: Theme", "@Instantiated let screen: Screen"]),
+			],
+			rejection: "error: @Received property `value: Theme?` is hidden in chain: Root -> Screen -> Fill. `Screen` declares `value: Alpha` with the same label, so the types below `Screen` receive `value: Alpha` instead. Give `value: Alpha` on `Screen` a different label to fix.",
+		),
+	]
+
+	private static let passedOnBuilderIsRefused = "A builder passed on past a value its fill reads is refused until level functions take what they read (piece 2 of the generator’s rewrite)."
+
+	/// A library type whose one place opens it again through a builder, and whose other place reads what stands beside it.
+	private static let courier = LibraryAppType("Courier", .seam, [
+		"@Instantiated(fulfilledByType: \"Writer\") let writerBuilder: ErasedInstantiator<(), any Writing>",
+		"@Instantiated(fulfilledByType: \"Helper\") let helper: any Helping",
+	])
+
+	private static let detailTypes = [
+		LibraryAppType("Part", .plain, ["@Received(onlyIfAvailable: true) let detail: LazilyInstantiated<any Detail>?"]),
+		LibraryAppType("LiveDetail", .fulfilling("Detail"), ["@Instantiated let part: Part"]),
+	]
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects `app`, its library in a module of its own, to build for `Root()` what it builds in one module, and to keep
+	/// no more of it alive. An app with an `openUntil` is expected to fail, so the test fails once it no longer does.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		if let reason = app.openUntil {
+			await withKnownIssue(Comment(rawValue: reason)) {
+				try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
+			}
+		} else {
+			try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func compareWithOneModule(_ app: LibraryApp, reversed: Bool, filesToDelete: inout [URL]) async throws {
+		let modules = app.modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let oneModule = app.oneModule(reversed: reversed)
+		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let graph = try DifferentialValueGraph(
+			name: app.name,
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
+			probes: [DifferentialValueProbe("Root()")],
+			judgesRetention: true,
+		)
+		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
+		#expect(comparison.differences == [])
+		#expect(comparison.retentionDifferences == [])
+	}
+
+	/// The messages `generate` fails with for `modules`, each without the place it points at, or `nil` where it succeeds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func messages(ofRunning modules: [ModuleFixture]) async throws -> [String]? {
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			return nil
+		} catch let error as SafeDIToolMultiModuleTestError {
+			return "\(error.underlyingError)".split(separator: "\n").map { line in
+				["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
+			}
+		}
+	}
+}
+
+/// A type of a `LibraryApp`: a public final class with `declarations`.
+struct LibraryAppType {
+	enum Role {
+		case plain
+		/// A type the library generates a tree for, which the app calls.
+		case seam
+		case root
+		/// The type of the app that fulfills the library's `String`.
+		case fulfilling(String)
+		/// A type a property names with `fulfilledByType:`.
+		case conforming(String)
+	}
+
+	init(_ name: String, _ role: Role = .plain, _ declarations: [String] = []) {
+		self.name = name
+		self.role = role
+		self.declarations = declarations
+	}
+
+	let name: String
+	let role: Role
+	let declarations: [String]
+
+	/// The type's source, its declarations in reverse where `reversed`, and no seam where `isInOneModule`.
+	func source(reversed: Bool, isInOneModule: Bool, isSendable: Bool) -> String {
+		let sendable = isSendable ? ", @unchecked Sendable" : ""
+		let declarations = reversed ? Array(declarations.reversed()) : declarations
+		switch role {
+		case .plain:
+			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: sendable)
+		case .seam:
+			return seamFixtureType(named: name, isSeam: !isInOneModule, isFinalClass: true, declarations: declarations, conformances: sendable)
+		case .root:
+			return seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: declarations, conformances: sendable)
+		case let .fulfilling(fulfilled):
+			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: ", \(fulfilled)\(sendable)")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilled).self])\n")
+		case let .conforming(conformed):
+			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: ", \(conformed)\(sendable)")
+		}
+	}
+}
+
+/// An app over a library: `library`'s types and `protocols` in module `Lib`, and `app`'s in module `App`.
+struct LibraryApp: CustomTestStringConvertible {
+	let name: String
+	let protocols: [String]
+	let library: [LibraryAppType]
+	let app: [LibraryAppType]
+	/// Why the app fails today, and what makes it work: the entry goes with the change that repairs it.
+	var openUntil: String?
+	/// The first message `generate` rejects the app with, where it does.
+	var rejection: String?
+
+	var testDescription: String { name }
+
+	func modules(reversed: Bool) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: protocolSources + sources(of: library, reversed: reversed, isInOneModule: false)),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: sources(of: app, reversed: reversed, isInOneModule: false).map { "import Lib\n\n" + $0 }, dependencies: ["Lib"]),
+		]
+	}
+
+	/// Every type in one module, so `Root`'s tree is built inline.
+	func oneModule(reversed: Bool) -> [ModuleFixture] {
+		[ModuleFixture(name: "App", packageName: "Other", swiftFileContent: protocolSources + sources(of: library + app, reversed: reversed, isInOneModule: true))]
+	}
+
+	private var protocolSources: [String] {
+		protocols.map { "public protocol \($0): AnyObject {}" }
+	}
+
+	private func sources(of types: [LibraryAppType], reversed: Bool, isInOneModule: Bool) -> [String] {
+		let isSendable = (library + app).contains { $0.declarations.contains { $0.contains("Sendable") } }
+		return types.map { $0.source(reversed: reversed, isInOneModule: isInOneModule, isSendable: isSendable) }
+	}
+}
