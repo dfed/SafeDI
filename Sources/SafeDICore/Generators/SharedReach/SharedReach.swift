@@ -672,7 +672,7 @@ final class SharedReach {
 	}
 
 	/// A fill that reads the very builder it fills, which only the library that calls it could hand it, gets SafeDI's error,
-	/// never `nil`. The throwaway names the place alone; the full text is the fill judge's (`FillFindingsFromFacts`).
+	/// never `nil`: the fill judge's (`FillFindingsFromFacts`), or, where that finds none, one that names the place alone.
 	private func refuseBuildersBeingFilled() throws {
 		for body in bodies {
 			guard case .level = body.kind else { continue }
@@ -681,6 +681,10 @@ final class SharedReach {
 				let read = bodies[target].rowOrder.map { ($0, bodies[target].rows[$0]?.isRequired == true) } + body.reads.filter { $0.spot == spot }.map { ($0.key, $0.isRequired) }
 				for (key, isRequired) in read {
 					guard case let .value(property, acceptsOptional) = key, provides(hole.property, property, acceptsOptional: acceptsOptional), !source(of: key, at: spot, in: body, isRequired: isRequired).exists else { continue }
+					let root = world.scope(of: world.rootDeclaration).instantiable
+					if case let .findings(findings, _) = FillFindingsFromFacts.answer(in: world, callerModule: ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName), compilesGeneratedMocks: true), !findings.isEmpty {
+						throw DependencyTreeGenerator.DependencyTreeGeneratorError.fillFindings(findings)
+					}
 					throw SharedReachRefusal(description: "`\(bodies[target].scope.instantiable.concreteInstantiable.asSource)` or a type it builds receives `\(property.asSource)`, which `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree is building where it calls the builder for `\(hole.property.asSource)`.")
 				}
 			}
