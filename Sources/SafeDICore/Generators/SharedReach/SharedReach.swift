@@ -1,0 +1,1150 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+
+/// A throwaway: one table of what is in reach at each spot of a root's generated code, and what each name means there.
+///
+/// Every type a root builds is one function at the root's top (a second copy at most, `@Sendable`), and every value or level
+/// it reads from above is a parameter. A read is answered once, by `lookup`, for the spot that asks: the nearest binding of
+/// the label in a form that provides it, or the body's own row, which each call of the body answers in turn.
+enum SharedReachSwitch {
+	// safedi-source-rule: allow outsideRead — a throwaway's switch, read once.
+	static let isOn = ProcessInfo.processInfo.environment["SAFEDI_SHARED_REACH"] == "1"
+}
+
+/// A shape the throwaway does not write yet, or a read nothing answers.
+struct SharedReachRefusal: Error, CustomStringConvertible {
+	let description: String
+}
+
+final class SharedReach {
+	/// A level of a builder: the enum it is of, over what its places build, or over the level of what a fill builds.
+	indirect enum LevelRef: Hashable {
+		case over(SeamSignature.ScopeEnum.Key, LevelRef?)
+
+		var key: SeamSignature.ScopeEnum.Key {
+			switch self {
+			case let .over(key, _): key
+			}
+		}
+
+		var built: LevelRef? {
+			switch self {
+			case let .over(_, built): built
+			}
+		}
+	}
+
+	enum ReadKey: Hashable {
+		/// A value of `property`, whose type is unwrapped: any form of it only if available or as an optional, or it alone.
+		case value(Property, acceptsOptional: Bool)
+		case level(LevelRef)
+	}
+
+	/// What a spot binds a name to.
+	struct Binding {
+		let expression: String
+		let property: Property
+	}
+
+	struct Row {
+		var isRequired = false
+		var exists = false
+		var mayBeNil = false
+		var isLazy = false
+		var name = ""
+	}
+
+	/// One thing a type's body binds, in build order.
+	struct Item {
+		enum Kind {
+			case built(Int, isErased: Bool)
+			case unavailable
+			case hole
+			case alias(of: Property, isErased: Bool, onlyIfAvailable: Bool, reference: String?)
+		}
+
+		let property: Property
+		var kind: Kind
+		let loop: Int32
+	}
+
+	/// What a member of a level's function returns.
+	struct Member {
+		enum Kind {
+			case fill(Int, SeamSignature.Hole)
+			case nothing
+			case passedUp
+			case level(LevelRef, Int)
+			/// Levels built from nothing: no place beneath is filled or passed up.
+			case absent(SeamSignature.ScopeEnum.Key)
+		}
+
+		let enumCase: SeamSignature.ScopeEnum.Case
+		let use: SeamCarrierValues.Use?
+		let kind: Kind
+	}
+
+	final class Body {
+		enum Kind {
+			case root
+			case type
+			case call(SeamCall)
+			case level(LevelRef, call: ConstructionScope)
+		}
+
+		init(kind: Kind, scope: ConstructionScope, isSendable: Bool) {
+			self.kind = kind
+			self.scope = scope
+			self.isSendable = isSendable
+		}
+
+		let kind: Kind
+		let scope: ConstructionScope
+		let isSendable: Bool
+		var name = ""
+		var forwarded = [Property]()
+		var items = [Item]()
+		var members = [Member]()
+		var levelArguments = [(label: String, key: SeamSignature.ScopeEnum.Key, body: Int?, passesNil: Bool)]()
+		var rows = [ReadKey: Row]()
+		var rowOrder = [ReadKey]()
+		/// The reads this body makes itself, and each call it makes, by the spot that makes it.
+		var reads = [(spot: Int, key: ReadKey, isRequired: Bool)]()
+		var calls = [(spot: Int, target: Int)]()
+	}
+
+	enum Answer {
+		case binding(Binding)
+		case maker(Int)
+		/// A member of the body's own level: the case, of the level `of`.
+		case member(of: LevelRef, SeamSignature.ScopeEnum.Case)
+		case absent
+		case above
+	}
+
+	private struct BodyKey: Hashable {
+		let record: ObjectIdentifier
+		let isSendable: Bool
+		let level: LevelRef?
+	}
+
+	init(world: TypeFactsGraph, seamRoot: ScopeGenerator.SeamRoot?, seam: Instantiable?) throws {
+		self.world = world
+		self.seamRoot = seamRoot
+		self.seam = seam
+		for declaration in 0..<DeclarationID(world.declarationCount) {
+			let scope = world.scope(of: declaration)
+			if world.graph.nodes[Int(declaration)].key.leaf == .none, declarationByRecord[ObjectIdentifier(scope.identity)] == nil {
+				declarationByRecord[ObjectIdentifier(scope.identity)] = declaration
+			}
+			typesDeclaredEscaping.formUnion(scope.typesDeclaredEscaping)
+			if let call = scope.seamCall {
+				register(call.calledBuilders.scopeEnums)
+				calledEnums += call.calledBuilders.scopeEnums
+			}
+		}
+		if let seamRoot {
+			ownEnums = seamRoot.signature.scopeEnums
+			register(ownEnums)
+			for scopeEnum in ownEnums {
+				for enumCase in scopeEnum.cases {
+					if case let .fill(innerKey, _?, enumKey, _, _) = enumCase.kind {
+						carried.insert(Carried(seam: innerKey.seamType, holeType: innerKey.holeType, isSendable: innerKey.isSendable, fill: enumKey))
+					}
+				}
+			}
+			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: seam!, seamRoot: seamRoot)
+			let builderNames = Set(seamRoot.signature.builders.map(\.internalName))
+			let calls = seamRoot.autoclosureCallByLabel(of: seam!)
+			outer = declarations.outerDeclarations.filter { !builderNames.contains($0.label) }.map { Binding(expression: calls[$0.label] ?? $0.label, property: $0) }
+			takenNames.formUnion(declarations.namesInScope)
+		}
+		carrierValues = SeamCarrierValues.bySeam(of: calledEnums + ownEnums)
+		_ = try type(world.scope(of: world.rootDeclaration), isSendable: false, isRoot: true)
+		while let next = pending.popLast() {
+			try next()
+		}
+		try answerReads()
+		nameRows()
+	}
+
+	private struct Carried: Hashable {
+		let seam: TypeDescription
+		let holeType: SeamSignature.HoleType
+		let isSendable: Bool
+		let fill: SeamSignature.ScopeEnum.Key
+	}
+
+	private let world: TypeFactsGraph
+	private let seamRoot: ScopeGenerator.SeamRoot?
+	private let seam: Instantiable?
+	private var declarationByRecord = [ObjectIdentifier: DeclarationID]()
+	private var typesDeclaredEscaping = Set<TypeDescription>()
+	private var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
+	private var ownEnums = [SeamSignature.ScopeEnum]()
+	private var calledEnums = [SeamSignature.ScopeEnum]()
+	private var carried = Set<Carried>()
+	private var carrierValues = [TypeDescription: SeamCarrierValues]()
+	private var outer = [Binding]()
+	private(set) var bodies = [Body]()
+	private var bodyByKey = [BodyKey: Int]()
+	private var pending = [() throws -> Void]()
+	private var takenNames = Set<String>()
+
+	private func register(_ scopeEnums: [SeamSignature.ScopeEnum]) {
+		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
+			enumsByKey[scopeEnum.key] = scopeEnum
+		}
+	}
+
+	// MARK: Bodies
+
+	private func uniqueName(_ name: String) -> String {
+		var unique = name
+		var suffix = 2
+		while !takenNames.insert(unique).inserted {
+			unique = "\(name)_\(suffix)"
+			suffix += 1
+		}
+		return unique
+	}
+
+	private func type(_ scope: ConstructionScope, isSendable: Bool, isRoot: Bool = false, reachedAs label: String = "") throws -> Int {
+		let key = BodyKey(record: ObjectIdentifier(scope.identity), isSendable: isSendable, level: nil)
+		if let index = bodyByKey[key] {
+			return index
+		}
+		let index = bodies.count
+		bodyByKey[key] = index
+		let body = Body(kind: isRoot ? .root : scope.seamCall.map(Body.Kind.call) ?? .type, scope: scope, isSendable: isSendable)
+		bodies.append(body)
+		if !isRoot {
+			body.name = uniqueName(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+			body.forwarded = scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property)
+		}
+		if let call = scope.seamCall, !isRoot {
+			try buildCall(body, call: call)
+		} else {
+			try buildType(body)
+		}
+		return index
+	}
+
+	private func buildType(_ body: Body) throws {
+		let scope = body.scope
+		guard let declaration = declarationByRecord[ObjectIdentifier(scope.identity)] else {
+			throw SharedReachRefusal(description: "no declaration of \(scope.instantiable.concreteInstantiable.asSource)")
+		}
+		let edges = Array(world.edges(from: declaration))
+		let facts = Array(world.edgeFacts(from: declaration))
+		var references = [Property: String]()
+		for case let .aliased(property, _, _, _, reference) in scope.propertiesToGenerate {
+			references[property] = reference
+		}
+		var bound = Set<Property>()
+		var loops = [Int32]()
+		var ordered = [(edge: Int, loop: Int32)]()
+		for edge in edges.indices.sorted(by: { (facts[$0].buildPosition, $0) < (facts[$1].buildPosition, $1) }) {
+			ordered.append((edge, facts[edge].loop))
+			if facts[edge].loop >= 0, !loops.contains(facts[edge].loop) {
+				loops.append(facts[edge].loop)
+			}
+		}
+		for (edge, loop) in ordered {
+			let node = world.graph.nodes[Int(edges[edge])]
+			guard !node.key.isFill, let property = node.property, bound.insert(property).inserted else { continue }
+			let isErased = node.key.erasedToConcreteExistential
+			let spot = body.items.count
+			switch node.key.leaf {
+			case .hole:
+				let level = try ownLevel(of: body, at: property) { enumCase, _ in
+					if case let .place(sites) = enumCase.kind {
+						sites.contains { $0.path.last == property }
+					} else {
+						false
+					}
+				}
+				guard let level else {
+					if property.typeDescription.isOptional {
+						body.items.append(Item(property: property, kind: .unavailable, loop: -1))
+						continue
+					}
+					throw SharedReachRefusal(description: "no case for hole \(property.asSource) of \(scope.instantiable.concreteInstantiable.asSource) \(body.isSendable) among \(describeEnums())")
+				}
+				body.items.append(Item(property: property, kind: .hole, loop: loop))
+				body.reads.append((spot, .level(level.0), true))
+				addFieldReads(of: level.1, in: body, at: spot)
+			case .alias:
+				guard let fulfilling = node.alias?.fulfillingProperty else { continue }
+				body.items.append(Item(property: property, kind: .alias(of: fulfilling, isErased: isErased, onlyIfAvailable: node.isOnlyIfAvailableAlias, reference: references[property]), loop: loop))
+				body.reads.append((spot, key(reading: fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias), !node.isOnlyIfAvailableAlias))
+			case .none:
+				if node.scope.isUnavailableDependency {
+					body.items.append(Item(property: property, kind: .unavailable, loop: -1))
+				} else {
+					let target = try type(node.scope, isSendable: body.isSendable || property.propertyType.isSendable, reachedAs: property.label)
+					body.items.append(Item(property: property, kind: .built(target, isErased: isErased), loop: loop))
+					body.calls.append((spot, target))
+				}
+			}
+		}
+		guard case .type = body.kind else { return }
+		try addConstructionReads(of: body)
+	}
+
+	private func addConstructionReads(of body: Body) throws {
+		let instantiable = body.scope.instantiable
+		guard let initializer = instantiable.initializer else { return }
+		for (_, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
+			if case let .received(onlyIfAvailable) = dependency.source {
+				body.reads.append((body.items.count, key(reading: dependency.property, onlyIfAvailable: onlyIfAvailable), !onlyIfAvailable))
+			}
+		}
+	}
+
+	private func addFieldReads(of enumCase: SeamSignature.ScopeEnum.Case, in body: Body, at spot: Int) {
+		for field in enumCase.values?.fields ?? [] {
+			body.reads.append((spot, key(reading: field.property, onlyIfAvailable: field.isReceivedOnlyIfAvailable), !field.isReceivedOnlyIfAvailable))
+		}
+	}
+
+	private func key(reading property: Property, onlyIfAvailable: Bool) -> ReadKey {
+		.value(property.asUnwrappedProperty, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional)
+	}
+
+	private func isEnum(_ scopeEnum: SeamSignature.ScopeEnum, ofBody body: Body) -> Bool {
+		if case .root = body.kind {
+			scopeEnum.key.describedType == nil
+		} else {
+			scopeEnum.key.describedType == body.scope.instantiable.concreteInstantiable && scopeEnum.key.isSendable == body.isSendable
+		}
+	}
+
+	/// The level of the body's own type whose case at `property` `matches`, and the case.
+	private func ownLevel(of body: Body, at property: Property, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) throws -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
+		let label = property.label.spelledWithoutBackticks
+		var prefixed: (LevelRef, SeamSignature.ScopeEnum.Case)?
+		for scopeEnum in ownEnums where isEnum(scopeEnum, ofBody: body) {
+			let level = LevelRef.over(scopeEnum.key, nil)
+			for enumCase in scopeEnum.cases where matches(enumCase, level) {
+				let name = enumCase.name.spelledWithoutBackticks
+				if name == label {
+					return (level, enumCase)
+				}
+				if name.hasPrefix(label + "_"), prefixed == nil {
+					prefixed = (level, enumCase)
+				}
+			}
+		}
+		return prefixed
+	}
+
+	/// The level `enumCase`, a case of `level`, holds.
+	private func held(by enumCase: SeamSignature.ScopeEnum.Case, of level: LevelRef) -> LevelRef? {
+		switch enumCase.kind {
+		case .place: level.built
+		case let .nested(key, _, _), let .inner(key, _, _): .over(key, level.built)
+		case let .fill(innerKey, _?, key, _, _): .over(innerKey, .over(key, level.built))
+		case let .fill(_, nil, key, _, _): .over(key, level.built)
+		}
+	}
+
+	private func buildCall(_ body: Body, call: SeamCall) throws {
+		try addConstructionReads(of: body)
+		let calledBuilders = call.calledBuilders
+		var fills = [String: SeamSignature.Hole]()
+		var scopes = [String: ConstructionScope]()
+		var passedUp = Set<String>()
+		for argument in body.scope.holeArguments {
+			switch argument {
+			case let .fill(hole, scope, _):
+				fills[ScopeGenerator.fillCaseKey(of: hole)] = hole
+				scopes[ScopeGenerator.fillCaseKey(of: hole)] = scope
+			case let .passUp(hole):
+				passedUp.insert(ScopeGenerator.fillCaseKey(of: hole))
+			}
+		}
+		let arguments = CallArguments(fills: fills, scopes: scopes, passedUp: passedUp)
+		for builder in calledBuilders.builders {
+			let keys = reachedCaseKeys(from: builder.enumKey)
+			if keys.contains(where: { fills[$0] != nil }) {
+				let index = try level(.over(builder.enumKey, nil), of: body, arguments: arguments)
+				body.levelArguments.append((builder.generatedOnlyArgumentLabel, builder.enumKey, index, false))
+				body.calls.append((0, index))
+			} else if keys.contains(where: passedUp.contains), seamRoot != nil {
+				body.levelArguments.append((builder.generatedOnlyArgumentLabel, builder.enumKey, nil, false))
+				body.reads.append((0, .level(.over(builder.enumKey, nil)), true))
+			} else if builder.enumKey.holeType.builtType.isOptional {
+				body.levelArguments.append((builder.generatedOnlyArgumentLabel, builder.enumKey, nil, true))
+			} else {
+				throw SharedReachRefusal(description: "builder \(builder.label) of \(body.scope.instantiable.concreteInstantiable.asSource) neither filled nor passed up")
+			}
+		}
+	}
+
+	private struct CallArguments {
+		let fills: [String: SeamSignature.Hole]
+		let scopes: [String: ConstructionScope]
+		let passedUp: Set<String>
+	}
+
+	private func caseKey(_ scopeEnum: SeamSignature.ScopeEnum, _ enumCase: SeamSignature.ScopeEnum.Case) -> String {
+		let enumType: TypeDescription = if let root = scopeEnum.rootTypeName {
+			.nested(name: scopeEnum.typeName, parentType: .simple(name: root, generics: []), generics: [])
+		} else {
+			.simple(name: scopeEnum.typeName, generics: [])
+		}
+		return "\(scopeEnum.key.seamType.asSource) \(enumType.asSource) \(enumCase.name)"
+	}
+
+	/// The keys of the cases of places the level of `key` reaches.
+	private func reachedCaseKeys(from key: SeamSignature.ScopeEnum.Key) -> [String] {
+		var visited = Set<SeamSignature.ScopeEnum.Key>()
+		var toVisit = [key]
+		var keys = [String]()
+		while let key = toVisit.popLast() {
+			guard visited.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
+			for enumCase in scopeEnum.cases {
+				if case .place = enumCase.kind {
+					keys.append(caseKey(scopeEnum, enumCase))
+				}
+				if let held = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
+					toVisit.append(held)
+				}
+			}
+		}
+		return keys
+	}
+
+	/// The function that forms the level `level` of `call`'s builder, whose members build what the call fills.
+	private func level(_ level: LevelRef, of call: Body, arguments: CallArguments) throws -> Int {
+		let isSendable = call.isSendable || level.key.isSendable
+		let key = BodyKey(record: ObjectIdentifier(call.scope.identity), isSendable: isSendable, level: level)
+		if let index = bodyByKey[key] {
+			return index
+		}
+		guard let scopeEnum = enumsByKey[level.key] else { throw SharedReachRefusal(description: "no enum of \(level.key.seamType.asSource)") }
+		let index = bodies.count
+		bodyByKey[key] = index
+		let body = Body(kind: .level(level, call: call.scope), scope: call.scope, isSendable: isSendable)
+		bodies.append(body)
+		let carrierName = ReservedName.seamCarrier(ofEnum: scopeEnum.type)?.name ?? scopeEnum.typeName
+		body.name = uniqueName("\(carrierName)_\(level.key.seamType.asIdentifier)".spelledAsJoinedIdentifier)
+		let values = carrierValues[scopeEnum.key.seamType]
+		let levelName = SeamCarrierValues.level(ofEnum: scopeEnum.type)
+		for (spot, enumCase) in scopeEnum.cases.enumerated() {
+			let use = levelName.map { (values ?? SeamCarrierValues()).use(ofLevel: $0, count: enumCase.values?.fields.count ?? 0) }
+			let kind: Member.Kind
+			switch enumCase.kind {
+			case .place:
+				let place = caseKey(scopeEnum, enumCase)
+				if let hole = arguments.fills[place], let scope = arguments.scopes[place] {
+					if scope.isUnavailableDependency {
+						kind = .nothing
+					} else {
+						let target = try type(scope, isSendable: isSendable || hole.property.propertyType.isSendable, reachedAs: hole.property.label)
+						body.calls.append((spot, target))
+						kind = .fill(target, hole)
+					}
+				} else if arguments.passedUp.contains(place), seamRoot != nil {
+					kind = .passedUp
+					body.reads.append((spot, .level(level), true))
+				} else {
+					kind = .nothing
+				}
+			case let .nested(heldKey, _, _),
+			     let .inner(heldKey, _, _):
+				let held = LevelRef.over(heldKey, level.built)
+				if reachedCaseKeys(from: heldKey).contains(where: { arguments.fills[$0] != nil || arguments.passedUp.contains($0) }) {
+					let target = try self.level(held, of: call, arguments: arguments)
+					body.calls.append((spot, target))
+					kind = .level(held, target)
+				} else {
+					kind = .absent(heldKey)
+				}
+			case let .fill(innerKey, innerEnumType, heldKey, _, _):
+				guard innerEnumType != nil else {
+					let held = LevelRef.over(heldKey, level.built)
+					let target = try self.level(held, of: call, arguments: arguments)
+					body.calls.append((spot, target))
+					kind = .level(held, target)
+					break
+				}
+				let held = LevelRef.over(innerKey, .over(heldKey, level.built))
+				let target = try self.level(held, of: call, arguments: arguments)
+				body.calls.append((spot, target))
+				kind = .level(held, target)
+			}
+			body.members.append(Member(enumCase: enumCase, use: use, kind: kind))
+		}
+		return index
+	}
+
+	// MARK: Lookup
+
+	private func provides(_ declared: Property, _ read: Property, acceptsOptional: Bool) -> Bool {
+		guard declared.label == read.label else { return false }
+		if declared.typeDescription == read.typeDescription {
+			return true
+		}
+		if acceptsOptional, declared.asUnwrappedProperty.typeDescription == read.typeDescription {
+			return true
+		}
+		return declared.asLazilyInstantiatedInstancePropertyOfDeclaredBinding?.typeDescription == read.typeDescription
+	}
+
+	/// The one lookup: what `key` means at `spot` of `body`.
+	func lookup(_ key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) -> Answer {
+		switch key {
+		case let .value(read, acceptsOptional):
+			switch body.kind {
+			case .level:
+				guard body.members.indices.contains(spot) else { return .above }
+				let member = body.members[spot]
+				let fields = member.enumCase.values?.fields ?? []
+				for (index, field) in fields.enumerated().reversed() {
+					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
+					if provides(property, read, acceptsOptional: acceptsOptional), let use = member.use {
+						return .binding(Binding(expression: use.read(ofFieldAt: index, of: fields, inPayloadNamed: "values", bindingMemo: true), property: property))
+					}
+				}
+				return .above
+			case .root, .type, .call:
+				for (index, item) in body.items.enumerated() where provides(item.property, read, acceptsOptional: acceptsOptional) {
+					if spot < body.items.count, item.loop >= 0, body.items[spot].loop == item.loop {
+						return .maker(index)
+					} else if index < spot {
+						return .binding(Binding(expression: item.property.label, property: item.property))
+					} else if !isRequired {
+						if index == spot, case .alias = item.kind {
+							break
+						}
+						return .absent
+					}
+				}
+				for property in body.forwarded where provides(property, read, acceptsOptional: acceptsOptional) {
+					return .binding(Binding(expression: property.label, property: property))
+				}
+				if case .root = body.kind {
+					for binding in outer where provides(binding.property, read, acceptsOptional: acceptsOptional) {
+						return .binding(binding)
+					}
+				}
+				return .above
+			}
+		case let .level(level):
+			if case let .level(own, _) = body.kind {
+				guard body.members.indices.contains(spot) else { return .above }
+				if case .passedUp = body.members[spot].kind, level == own {
+					return .above
+				}
+				// The level a fill's own type reads, which the called seam's level carries.
+				let enumCase = body.members[spot].enumCase
+				if case .place = enumCase.kind, own.built == nil, carried.contains(Carried(seam: own.key.seamType, holeType: own.key.holeType, isSendable: own.key.isSendable, fill: level.key)) {
+					return .member(of: .over(own.key, level), enumCase)
+				}
+				if own.built == nil, let built = level.built, let held = SeamSignature.ScopeEnum.heldKey(of: enumCase), held == level.key {
+					return .member(of: .over(own.key, built), enumCase)
+				}
+				return .above
+			}
+			guard spot < body.items.count else { return .above }
+			let property = body.items[spot].property
+			if let own = try? ownLevel(of: body, at: property, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
+				return .member(of: own.0, own.1)
+			}
+			return .above
+		}
+	}
+
+	private func isRootLevel(_ level: LevelRef, of body: Body) -> SeamSignature.Builder? {
+		guard case .root = body.kind, level.built == nil else { return nil }
+		return seamRoot?.signature.builders.first { $0.enumKey == level.key }
+	}
+
+	private func answerReads() throws {
+		// What each body reads from above, to a fixed point over the calls.
+		var changed = true
+		func want(_ key: ReadKey, isRequired: Bool, in body: Body) throws {
+			if case .root = body.kind {
+				if case let .level(level) = key, isRootLevel(level, of: body) != nil {
+					return
+				}
+				guard !isRequired else { throw SharedReachRefusal(description: "nothing answers \(describe(key)) in \(body.scope.instantiable.concreteInstantiable.asSource) \(describeEnums())") }
+				return
+			}
+			if body.rows[key] == nil {
+				body.rows[key] = Row(isRequired: isRequired)
+				body.rowOrder.append(key)
+				changed = true
+			} else if isRequired, body.rows[key]?.isRequired == false {
+				body.rows[key]?.isRequired = true
+				changed = true
+			}
+		}
+		func read(_ key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) throws {
+			switch lookup(key, at: spot, in: body, isRequired: isRequired) {
+			case .binding, .maker, .absent: break
+			case let .member(level, enumCase):
+				try want(.level(level), isRequired: true, in: body)
+				if case .level = body.kind {
+					break
+				}
+				for field in enumCase.values?.fields ?? [] {
+					try read(self.key(reading: field.property, onlyIfAvailable: field.isReceivedOnlyIfAvailable), at: spot, in: body, isRequired: !field.isReceivedOnlyIfAvailable)
+				}
+			case .above:
+				try want(key, isRequired: isRequired, in: body)
+			}
+		}
+		while changed {
+			changed = false
+			for body in bodies.reversed() {
+				for (spot, key, isRequired) in body.reads {
+					try read(key, at: spot, in: body, isRequired: isRequired)
+				}
+				for (spot, target) in body.calls {
+					for key in bodies[target].rowOrder {
+						try read(key, at: spot, in: body, isRequired: bodies[target].rows[key]?.isRequired == true)
+					}
+				}
+			}
+		}
+		// Which rows a value reaches, may be `nil`, or is a lazy wrapper, from the calls down.
+		changed = true
+		while changed {
+			changed = false
+			for body in bodies {
+				for (spot, target) in body.calls {
+					let called = bodies[target]
+					for key in called.rowOrder {
+						guard var row = called.rows[key] else { continue }
+						let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
+						let before = (row.exists, row.mayBeNil, row.isLazy)
+						row.exists = row.exists || source.exists
+						row.mayBeNil = row.mayBeNil || source.mayBeNil
+						row.isLazy = row.isLazy || source.isLazy
+						if before != (row.exists, row.mayBeNil, row.isLazy) {
+							called.rows[key] = row
+							changed = true
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private struct Source {
+		var expression = "nil"
+		var exists = false
+		var mayBeNil = true
+		var isLazy = false
+		var isSendableWrapper = false
+	}
+
+	private func isLazy(_ declared: Property, readAs read: Property) -> Bool {
+		declared.asUnwrappedProperty.typeDescription != read.typeDescription
+	}
+
+	/// What a call or a read at `spot` finds for `key`.
+	private func source(of key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) -> Source {
+		func source(_ declared: Property, _ expression: String) -> Source {
+			guard case let .value(read, _) = key else { return Source() }
+			return Source(expression: expression, exists: true, mayBeNil: declared.typeDescription.isOptional, isLazy: isLazy(declared, readAs: read), isSendableWrapper: declared.propertyType.isSendable)
+		}
+		switch lookup(key, at: spot, in: body, isRequired: isRequired) {
+		case let .binding(binding):
+			return source(binding.property, binding.expression)
+		case let .maker(index):
+			return source(body.items[index].property, "\(makerName(of: index, in: body))()")
+		case .absent:
+			return Source()
+		case let .member(level, enumCase):
+			return Source(expression: memberExpression(level, enumCase, at: spot, in: body), exists: true, mayBeNil: false)
+		case .above:
+			if case let .level(level) = key, let builder = isRootLevel(level, of: body) {
+				return Source(expression: builder.internalName, exists: true, mayBeNil: false)
+			}
+			guard let row = body.rows[key], row.exists else { return Source() }
+			return Source(expression: row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: body.isSendable)
+		}
+	}
+
+	private func describe(_ key: ReadKey) -> String {
+		switch key {
+		case let .value(property, acceptsOptional): "\(property.asSource)\(acceptsOptional ? "?" : "")"
+		case let .level(level): "level \(level.key.seamType.asSource) \(level.key.describedType?.asSource ?? "root")\(level.key.isSendable ? " @Sendable" : "")"
+		}
+	}
+
+	private func describeEnums() -> String {
+		ownEnums.map { scopeEnum in
+			"\n\(scopeEnum.type.asSource) described \(scopeEnum.key.describedType?.asSource ?? "-") sendable \(scopeEnum.key.isSendable) hole \(scopeEnum.key.holeType.builtType.asSource): " + scopeEnum.cases.map { enumCase in
+				"\(enumCase.name) \(enumCase.kind)".prefix(300)
+			}.joined(separator: " ; ")
+		}.joined()
+	}
+
+	private func nameRows() {
+		for body in bodies {
+			var taken = Set(body.items.map(\.property.label) + body.forwarded.map(\.label))
+			for key in body.rowOrder {
+				guard var row = body.rows[key] else { continue }
+				let stem: String = switch key {
+				case let .value(property, _):
+					property.label
+				case let .level(level):
+					levelName(level)
+				}
+				var name = stem
+				var suffix = 1
+				while !taken.insert(name).inserted {
+					name = "\(stem)_above\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
+					suffix += 1
+				}
+				row.name = name
+				body.rows[key] = row
+			}
+		}
+	}
+
+	private func levelName(_ level: LevelRef) -> String {
+		let carrier = enumsByKey[level.key].flatMap { ReservedName.seamCarrier(ofEnum: $0.type)?.name } ?? "level"
+		return "\(carrier)_level\(level.built.map { "_\(levelName($0))" } ?? "")".spelledAsJoinedIdentifier
+	}
+
+	private var makerNames = [String: String]()
+
+	private func makerName(of item: Int, in body: Body) -> String {
+		let key = "\(ObjectIdentifier(body).hashValue) \(item)"
+		if let name = makerNames[key] {
+			return name
+		}
+		let name = uniqueName("\(ReservedName.builderFunctionNamePrefix)make_\(body.items[item].property.label)".spelledAsJoinedIdentifier)
+		makerNames[key] = name
+		return name
+	}
+
+	// MARK: Spelling
+
+	private func levelType(_ level: LevelRef) -> TypeDescription {
+		guard let scopeEnum = enumsByKey[level.key] else { return .void(.tuple) }
+		return ReservedName.levelType(ofEnum: scopeEnum.type, built: level.built.map(levelType) ?? level.key.holeType.builtType)
+	}
+
+	private func wrapperName(isSendable: Bool) -> String {
+		isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType
+	}
+
+	/// The parameter `row` of `body` is, or `nil` where no call has anything to pass.
+	private func parameter(_ key: ReadKey, of body: Body) -> Property? {
+		guard let row = body.rows[key], row.exists else { return nil }
+		switch key {
+		case let .value(property, _):
+			var type = property.typeDescription
+			if case let .some(constraint) = type {
+				type = .any(constraint)
+			}
+			if row.isLazy {
+				type = .simple(name: wrapperName(isSendable: body.isSendable), generics: [type])
+			}
+			return Property(label: row.name, typeDescription: row.mayBeNil ? .optional(type) : type)
+		case let .level(level):
+			return Property(label: row.name, typeDescription: levelType(level))
+		}
+	}
+
+	private func value(_ source: Source) -> String {
+		guard source.isLazy else { return source.expression }
+		return "\(source.expression)\(source.mayBeNil ? "?" : "").\(Dependency.lazilyInstantiatedInstancePropertyName)"
+	}
+
+	private func wrapped(_ source: Source, of type: TypeDescription, isSendable: Bool) -> String {
+		let wrapper = TypeDescription.simple(name: wrapperName(isSendable: isSendable), generics: [type]).asSource
+		if !source.exists {
+			return "nil"
+		}
+		if source.isLazy {
+			if source.isSendableWrapper == isSendable {
+				return source.expression
+			}
+			return source.mayBeNil ? "\(source.expression).map { value in \(wrapper)({ value.\(Dependency.lazilyInstantiatedInstancePropertyName) }) }" : "\(wrapper)({ \(source.expression).\(Dependency.lazilyInstantiatedInstancePropertyName) })"
+		}
+		return source.mayBeNil ? "\(source.expression).map { value in \(wrapper)({ value }) }" : "\(wrapper)({ \(source.expression) })"
+	}
+
+	/// The arguments a call of `target` at `spot` passes for its rows.
+	private func arguments(toCall target: Int, at spot: Int, in body: Body, replacingLevelsWith bound: [ReadKey: String] = [:]) -> [String] {
+		let called = bodies[target]
+		return called.rowOrder.compactMap { key in
+			guard let row = called.rows[key], row.exists else { return nil }
+			let label = row.name.spelledAsArgumentLabel
+			if let name = bound[key] {
+				return "\(label): \(name)"
+			}
+			let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
+			if row.isLazy, case let .value(property, _) = key {
+				return "\(label): \(wrapped(source, of: property.typeDescription, isSendable: called.isSendable))"
+			}
+			return "\(label): \(source.expression)"
+		}
+	}
+
+	private func memberExpression(_ level: LevelRef, _ enumCase: SeamSignature.ScopeEnum.Case, at spot: Int, in body: Body) -> String {
+		let holder = isRootLevel(level, of: body)?.internalName ?? body.rows[.level(level)]?.name ?? "missing"
+		let access = "\(holder).\(enumCase.name.spelledAsMemberReference)"
+		if enumCase.isLetChildOfCarrier(inSendableEnum: level.key.isSendable) {
+			return access
+		}
+		let fields = enumCase.values?.fields ?? []
+		if case let .level(own, _) = body.kind, let member = body.members.indices.contains(spot) ? body.members[spot] : nil, own.key == level.key, let use = member.use {
+			// The values the member itself was handed, handed on.
+			return "\(access)(\(use.parameterNames(of: fields, inPayloadNamed: "values").joined(separator: ", ")))"
+		}
+		func fieldValue(_ field: SeamSignature.Hole.Field) -> String {
+			let source = source(of: key(reading: field.property, onlyIfAvailable: field.isReceivedOnlyIfAvailable), at: spot, in: body, isRequired: !field.isReceivedOnlyIfAvailable)
+			if field.memoType != nil {
+				let isSendable = field.memoType?.propertyType.isSendable == true
+				return wrapped(source, of: field.property.typeDescription.unwrapped, isSendable: isSendable)
+			}
+			return value(source)
+		}
+		guard let scopeEnum = enumsByKey[level.key], let levelName = SeamCarrierValues.level(ofEnum: scopeEnum.type) else { return "\(access)()" }
+		let use = (carrierValues[scopeEnum.key.seamType] ?? SeamCarrierValues()).use(ofLevel: levelName, count: fields.count)
+		var arguments = [String]()
+		if let end = use.structEnd {
+			var previous: String?
+			var start = 0
+			for runEnd in use.ends where runEnd <= end {
+				let parts = (previous.map { ["\(SeamCarrierValues.previousName): \($0)"] } ?? []) + fields[start..<runEnd].map { "\($0.property.label.spelledAsArgumentLabel): \(fieldValue($0))" }
+				previous = "\(SeamCarrierValues.structType(ofLevel: levelName, end: runEnd, qualifiedBy: nil).asSource)(\(parts.joined(separator: ", ")))"
+				start = runEnd
+			}
+			if let previous {
+				arguments.append(previous)
+			}
+		}
+		arguments += fields[use.extras].map(fieldValue)
+		return "\(access)(\(arguments.joined(separator: ", ")))"
+	}
+
+	/// The construction of `body`'s type, its reads answered at `spot` of `reader`: the body itself, or, for a type that
+	/// builds nothing, the body that builds it in place.
+	private func construction(of body: Body, at spot: Int, in reader: Body) throws -> String {
+		let instantiable = body.scope.instantiable
+		let target: ConstructionTarget = instantiable.declarationType == .extensionType ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)
+		guard let initializer = instantiable.initializer else { return Expression.construction(.incorrectlyConfigured(target), arguments: "").spelled }
+		var arguments = try initializer.createInitializerArguments(given: instantiable.dependencies).map { argument, dependency -> String in
+			guard case let .received(onlyIfAvailable) = dependency.source else { return argument.spelled }
+			let source = source(of: key(reading: dependency.property, onlyIfAvailable: onlyIfAvailable), at: spot, in: reader, isRequired: !onlyIfAvailable)
+			return "\(argument.label.spelledAsArgumentLabel): \(value(source))"
+		}
+		for (label, key, index, passesNil) in body.levelArguments {
+			let value: String = if let index {
+				"\(bodies[index].name)(\(self.arguments(toCall: index, at: 0, in: body).joined(separator: ", ")))"
+			} else if passesNil {
+				ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: key, scopeEnums: calledEnums + ownEnums).value
+			} else {
+				source(of: .level(.over(key, nil)), at: 0, in: body, isRequired: true).expression
+			}
+			arguments.append("\(label): \(value)")
+		}
+		return Expression.construction(target, arguments: arguments.joined(separator: ", ")).spelled
+	}
+
+	private func isBuiltInPlace(_ body: Body) -> Bool {
+		if case .type = body.kind {
+			body.items.isEmpty && body.forwarded.isEmpty
+		} else {
+			false
+		}
+	}
+
+	private func indented(_ lines: [String]) -> [String] {
+		lines.flatMap { $0.split(separator: "\n", omittingEmptySubsequences: false) }.map { ScopeGenerator.standardIndent + $0 }
+	}
+
+	private func erasedValue(_ expression: String, as type: TypeDescription, isErased: Bool) -> String {
+		Expression.spelledConstruction(expression).erased(to: type, where: isErased).spelled
+	}
+
+	/// The lines that bind each level the item at `spot` hands on, and what each is bound as.
+	private func levelBindings(toCall target: Int, at spot: Int, in body: Body) -> (lines: [String], names: [ReadKey: String]) {
+		var lines = [String]()
+		var names = [ReadKey: String]()
+		for key in bodies[target].rowOrder {
+			guard case let .level(level) = key, case .member = lookup(key, at: spot, in: body, isRequired: true) else { continue }
+			let name = "\(levelName(level))_\(body.items[spot].property.label)".spelledAsJoinedIdentifier
+			lines.append("let \(name) = \(source(of: key, at: spot, in: body, isRequired: true).expression)")
+			names[key] = name
+		}
+		return (lines, names)
+	}
+
+	/// The value of the wrapper or constant the item at `spot` binds, and the lines before it.
+	private func itemValue(at spot: Int, in body: Body) throws -> (lines: [String], value: String, isInPlace: Bool) {
+		let item = body.items[spot]
+		let property = item.property
+		switch item.kind {
+		case .unavailable:
+			return ([], "nil", false)
+		case let .alias(fulfilling, _, onlyIfAvailable, _):
+			return ([], value(source(of: key(reading: fulfilling, onlyIfAvailable: onlyIfAvailable), at: spot, in: body, isRequired: !onlyIfAvailable)), false)
+		case .hole:
+			guard let (level, enumCase) = try ownLevel(of: body, at: property, matching: { enumCase, _ in
+				if case let .place(sites) = enumCase.kind {
+					sites.contains { $0.path.last == property }
+				} else {
+					false
+				}
+			}) else { return ([], "nil", false) }
+			let expression = memberExpression(level, enumCase, at: spot, in: body)
+			let unwrapped = property.typeDescription.unwrapped
+			if property.propertyType.isConstant {
+				return ([], expression, false)
+			}
+			if property.propertyType.isAnyInstantiator {
+				return ([], "\(unwrapped.spelledForConstruction)(\(expression))", false)
+			}
+			return ([], "\(unwrapped.spelledForConstruction)({ \(expression) })", false)
+		case let .built(target, isErased):
+			let called = bodies[target]
+			if property.propertyType.isConstant {
+				if isBuiltInPlace(called) {
+					return try ([], erasedValue(construction(of: called, at: spot, in: body), as: property.typeDescription.unwrapped, isErased: isErased), true)
+				}
+				let bound = levelBindings(toCall: target, at: spot, in: body)
+				return (bound.lines, erasedValue("\(called.name)(\(arguments(toCall: target, at: spot, in: body, replacingLevelsWith: bound.names).joined(separator: ", ")))", as: property.typeDescription.unwrapped, isErased: isErased), false)
+			}
+			let bound = levelBindings(toCall: target, at: spot, in: body)
+			let arguments = arguments(toCall: target, at: spot, in: body, replacingLevelsWith: bound.names)
+			if property.propertyType.isAnyInstantiator {
+				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: called.forwarded)
+				return (bound.lines, ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: called.name, forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false), false)
+			}
+			return (bound.lines, ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: called.name, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased), false)
+		}
+	}
+
+	private func binding(at spot: Int, in body: Body) throws -> [String] {
+		let item = body.items[spot]
+		let property = item.property
+		let (lines, value, isInPlace) = try itemValue(at: spot, in: body)
+		switch item.kind {
+		case .unavailable:
+			return ["let \(property.asSource) = nil"]
+		case let .alias(fulfilling, isErased, onlyIfAvailable, reference):
+			let source = source(of: key(reading: fulfilling, onlyIfAvailable: onlyIfAvailable), at: spot, in: body, isRequired: !onlyIfAvailable)
+			let code = source.exists
+				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: value, ofType: fulfilling.typeDescription, erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.mayBeNil)
+				: "let \(property.asSource) = nil"
+			return [ScopeGenerator.referencingDeclaration(of: code, by: reference)]
+		case .hole:
+			let unwrapped = property.typeDescription.unwrapped
+			let annotates = property.propertyType.isConstant || property.typeDescription.asSource != unwrapped.spelledForConstruction
+			return lines + ["\(annotates ? "let \(property.asSource)" : "let \(property.label)") = \(value)"]
+		case let .built(target, isErased):
+			let isExtension = bodies[target].scope.instantiable.declarationType == .extensionType
+			let rule: BindingDeclaration.AnnotationRule = if property.propertyType.isConstant {
+				.constant(isErased: isErased, constructedTypeIsPropertyType: property.typeDescription == bodies[target].scope.instantiable.concreteInstantiable, hasBuilderFunction: !isInPlace, isExtension: isExtension)
+			} else if property.propertyType.isAnyInstantiator {
+				.instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction)
+			} else {
+				.lazilyInstantiated
+			}
+			return lines + ["\(BindingDeclaration(property: property, rule: rule).spelled) = \(value)"]
+		}
+	}
+
+	/// The members of a loop of builders: a function that makes each, which any of them calls to have a mate made again,
+	/// then the bindings.
+	private func loopLines(_ members: [Int], in body: Body) throws -> [String] {
+		var isSendable = Set<Int>()
+		var toVisit = members.filter { body.isSendable || body.items[$0].property.propertyType.isSendable }
+		while let member = toVisit.popLast() {
+			guard isSendable.insert(member).inserted else { continue }
+			for mate in mates(of: member, in: body) {
+				toVisit.append(mate)
+			}
+		}
+		var lines = [String]()
+		for member in members {
+			let (before, value, _) = try itemValue(at: member, in: body)
+			lines.append("\(ScopeGenerator.localFunctionPrefix(isSendable: isSendable.contains(member)))func \(makerName(of: member, in: body))() -> \(body.items[member].property.typeDescription.asSource) {")
+			lines += indented(before + ["return \(value)"])
+			lines.append("}")
+		}
+		for member in members {
+			lines.append("let \(body.items[member].property.label) = \(makerName(of: member, in: body))()")
+		}
+		return lines
+	}
+
+	private func mates(of member: Int, in body: Body) -> [Int] {
+		var keys = body.reads.filter { $0.spot == member }.map { ($0.key, $0.isRequired) }
+		for (spot, target) in body.calls where spot == member {
+			keys += bodies[target].rowOrder.map { ($0, bodies[target].rows[$0]?.isRequired == true) }
+		}
+		var mates = [Int]()
+		func visit(_ key: ReadKey, _ isRequired: Bool) {
+			switch lookup(key, at: member, in: body, isRequired: isRequired) {
+			case let .maker(index): mates.append(index)
+			case let .member(_, enumCase):
+				for field in enumCase.values?.fields ?? [] {
+					visit(self.key(reading: field.property, onlyIfAvailable: field.isReceivedOnlyIfAvailable), !field.isReceivedOnlyIfAvailable)
+				}
+			case .binding, .absent, .above: break
+			}
+		}
+		for (key, isRequired) in keys {
+			visit(key, isRequired)
+		}
+		return mates
+	}
+
+	private func itemLines(of body: Body) throws -> [String] {
+		var lines = [String]()
+		var written = Set<Int>()
+		for spot in body.items.indices where !written.contains(spot) {
+			let loop = body.items[spot].loop
+			if loop >= 0 {
+				let members = body.items.indices.filter { body.items[$0].loop == loop }
+				written.formUnion(members)
+				lines += try loopLines(members, in: body)
+			} else {
+				lines += try binding(at: spot, in: body)
+			}
+		}
+		return lines
+	}
+
+	private func functionLines(_ body: Body) throws -> [String] {
+		let parameters = (body.forwarded + body.rowOrder.compactMap { parameter($0, of: body) })
+			.map { $0.functionParameterSource(amongTypesDeclaredEscaping: typesDeclaredEscaping) }
+			.joined(separator: ", ")
+		let returned: String
+		var lines: [String]
+		switch body.kind {
+		case .root:
+			return try itemLines(of: body)
+		case .type:
+			returned = body.scope.instantiable.concreteInstantiable.asSource
+			lines = try itemLines(of: body)
+			lines.append("return \(try construction(of: body, at: body.items.count, in: body))")
+		case let .call(call):
+			returned = body.scope.instantiable.concreteInstantiable.asSource
+			lines = [call.callGuard(for: body.scope.instantiable.concreteInstantiable).spelled, "return \(try construction(of: body, at: 0, in: body))"]
+		case let .level(level, _):
+			returned = levelType(level).asSource
+			lines = try [".init(\(body.members.indices.map { try memberLine($0, in: body, of: level) }.joined(separator: ", ")))"]
+		}
+		return ["\(ScopeGenerator.localFunctionPrefix(isSendable: body.isSendable))func \(body.name)(\(parameters)) -> \(returned) {"] + indented(lines) + ["}"]
+	}
+
+	private func memberLine(_ spot: Int, in body: Body, of level: LevelRef) throws -> String {
+		let member = body.members[spot]
+		let fields = member.enumCase.values?.fields ?? []
+		let names = member.use?.parameterNames(of: fields, inPayloadNamed: "values") ?? []
+		let value: String
+		switch member.kind {
+		case .nothing:
+			value = "nil"
+		case .passedUp:
+			value = memberExpression(level, member.enumCase, at: spot, in: body)
+		case let .absent(key):
+			value = ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: key, scopeEnums: calledEnums + ownEnums).value
+		case let .level(_, target):
+			value = "\(bodies[target].name)(\(arguments(toCall: target, at: spot, in: body).joined(separator: ", ")))"
+		case let .fill(target, hole):
+			let called = bodies[target]
+			let property = hole.property
+			if property.propertyType.isAnyInstantiator {
+				let forwarded = called.forwarded.map {
+					CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: called.forwarded.count == 1, spreadName: "forwarded")).spelled
+				}
+				let call = erasedValue("\(called.name)(\((forwarded + arguments(toCall: target, at: spot, in: body)).joined(separator: ", ")))", as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
+				value = "{ \(forwarded.isEmpty ? "_" : "forwarded") in \(call) }"
+			} else if isBuiltInPlace(called) {
+				value = try erasedValue(construction(of: called, at: spot, in: body), as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
+			} else {
+				value = erasedValue("\(called.name)(\(arguments(toCall: target, at: spot, in: body).joined(separator: ", ")))", as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
+			}
+		}
+		let label = member.enumCase.name.spelledAsArgumentLabel
+		if member.enumCase.isLetChildOfCarrier(inSendableEnum: level.key.isSendable) {
+			return "\(label): \(value)"
+		}
+		return "\(label): { \(names.isEmpty ? "" : "\(names.joined(separator: ", ")) in ")\(value) }"
+	}
+
+	/// The root's body: every function, then what the root binds.
+	func statements() throws -> [GeneratedCode] {
+		var lines = [String]()
+		for body in bodies.dropFirst() where !isBuiltInPlace(body) || isCalledByName(body) {
+			lines += try functionLines(body)
+		}
+		lines += try functionLines(bodies[0])
+		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: ScopeGenerator.standardIndent + ScopeGenerator.standardIndent))]
+	}
+
+	private func isCalledByName(_ body: Body) -> Bool {
+		guard let index = bodies.firstIndex(where: { $0 === body }) else { return true }
+		return bodies.contains { caller in
+			caller.items.contains { item in
+				if case let .built(target, _) = item.kind {
+					target == index && !item.property.propertyType.isConstant
+				} else {
+					false
+				}
+			} || caller.members.contains { member in
+				if case let .fill(target, hole) = member.kind {
+					target == index && hole.property.propertyType.isAnyInstantiator
+				} else {
+					false
+				}
+			}
+		}
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// `instantiable`'s code laid out from the shared table, a root that is no seam.
+	static func sharedReachLayout(of instantiable: Instantiable, world: TypeFactsGraph) throws -> NodeRecordsLayout {
+		let statements = try SharedReach(world: world, seamRoot: nil, seam: nil).statements()
+		let code = try ScopeGenerator.rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
+		return NodeRecordsLayout(sharedReach: code)
+	}
+
+	static func sharedReachLayout(ofSeam instantiable: Instantiable, seamRoot: ScopeGenerator.SeamRoot, world: TypeFactsGraph) throws -> NodeRecordsLayout {
+		try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
+			let statements = try SharedReach(world: world, seamRoot: seamRoot, seam: instantiable).statements()
+			return try NodeRecordsLayout(sharedReach: .text(ScopeGenerator.seamRootCode(
+				of: instantiable,
+				seamRoot: seamRoot,
+				narrowestTierStatements: statements,
+				unavailableProperties: [],
+				typesDeclaredEscaping: world.scope(of: world.rootDeclaration).typesDeclaredEscaping,
+				loopLevelsTypesInTree: [:],
+			)))
+		}
+	}
+}

@@ -60,6 +60,9 @@ extension DependencyTreeGenerator {
 		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, holds: RootScopeInfo.kept(constructionScope) != nil).world
 		let solvedCycleFunctionParameters = solvedCycleFunctionParameters(of: world)
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world.unpassableCycleLabelValues(of: $0) } ?? []
+		if SharedReachSwitch.isOn {
+			return try (sharedReachLayout(of: instantiable, world: world), [], walk, unpassableCycleLabels, world, nil)
+		}
 		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
 		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
@@ -224,6 +227,9 @@ extension DependencyTreeGenerator {
 		// (`NodeRecords.twoWaysParameters(of:)`). Where the walk finds a member that may be built two ways and the records
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
+			if SharedReachSwitch.isOn {
+				return try .success(sharedReachLayout(ofSeam: seam, seamRoot: seamRoot, world: world()))
+			}
 			let nodeRecords: NodeRecords
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
@@ -295,6 +301,9 @@ extension DependencyTreeGenerator {
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		let world = world()
+		if SharedReachSwitch.isOn {
+			return try (sharedReachLayout(of: instantiable, world: world), [], false, unpassableCycleLabels, world, nil, nil)
+		}
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
