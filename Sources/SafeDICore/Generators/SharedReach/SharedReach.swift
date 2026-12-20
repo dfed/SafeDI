@@ -113,15 +113,18 @@ final class SharedReach {
 			case level(LevelRef, call: ConstructionScope)
 		}
 
-		init(kind: Kind, scope: ConstructionScope, isSendable: Bool) {
+		init(kind: Kind, scope: ConstructionScope, isSendable: Bool, levelFamilies: Set<Bool> = []) {
 			self.kind = kind
 			self.scope = scope
 			self.isSendable = isSendable
+			self.levelFamilies = levelFamilies
 		}
 
 		let kind: Kind
 		let scope: ConstructionScope
 		let isSendable: Bool
+		/// The families, `@Sendable` or not, of the levels of the body's own type its callers can hand it.
+		let levelFamilies: Set<Bool>
 		var name = ""
 		var forwarded = [Property]()
 		var items = [Item]()
@@ -149,6 +152,7 @@ final class SharedReach {
 		let record: ObjectIdentifier
 		let isSendable: Bool
 		let level: LevelRef?
+		var levelFamilies = Set<Bool>()
 	}
 
 	init(world: TypeFactsGraph, seamRoot: ScopeGenerator.SeamRoot?, seam: Instantiable?) throws {
@@ -296,14 +300,14 @@ final class SharedReach {
 		return unique
 	}
 
-	private func type(_ scope: ConstructionScope, isSendable: Bool, isRoot: Bool = false, reachedAs label: String = "") throws -> Int {
-		let key = BodyKey(record: ObjectIdentifier(scope.identity), isSendable: isSendable, level: nil)
+	private func type(_ scope: ConstructionScope, isSendable: Bool, isRoot: Bool = false, reachedAs label: String = "", levelFamilies: Set<Bool> = []) throws -> Int {
+		let key = BodyKey(record: ObjectIdentifier(scope.identity), isSendable: isSendable, level: nil, levelFamilies: levelFamilies)
 		if let index = bodyByKey[key] {
 			return index
 		}
 		let index = bodies.count
 		bodyByKey[key] = index
-		let body = Body(kind: isRoot ? .root : scope.seamCall.map(Body.Kind.call) ?? .type, scope: scope, isSendable: isSendable)
+		let body = Body(kind: isRoot ? .root : scope.seamCall.map(Body.Kind.call) ?? .type, scope: scope, isSendable: isSendable, levelFamilies: levelFamilies)
 		bodies.append(body)
 		if !isRoot {
 			body.name = uniqueName(ScopeGenerator.functionName(toBuildPropertyNamed: label))
@@ -369,7 +373,7 @@ final class SharedReach {
 				if node.scope.isUnavailableDependency {
 					body.items.append(Item(property: property, kind: .unavailable, loop: -1))
 				} else {
-					let target = try type(node.scope, isSendable: body.isSendable || property.propertyType.isSendable, reachedAs: property.label)
+					let target = try type(node.scope, isSendable: body.isSendable || property.propertyType.isSendable, reachedAs: property.label, levelFamilies: levelFamilies(of: node.scope, at: property, in: body))
 					body.items.append(Item(property: property, kind: .built(target, isErased: isErased), loop: loop))
 					body.calls.append((spot, target))
 				}
@@ -417,12 +421,30 @@ final class SharedReach {
 		}
 	}
 
+	/// The families of the levels of `scope`'s type the levels `body` holds lead to at `property`.
+	private func levelFamilies(of scope: ConstructionScope, at property: Property, in body: Body) -> Set<Bool> {
+		let label = property.label.spelledWithoutBackticks
+		var families = Set<Bool>()
+		for scopeEnum in ownEnums where isEnum(scopeEnum, ofBody: body) && (body.levelFamilies.isEmpty || body.levelFamilies.contains(scopeEnum.key.isSendable)) {
+			for enumCase in scopeEnum.cases {
+				let name = enumCase.name.spelledWithoutBackticks
+				if name == label || name.hasPrefix(label + "_"), case let .nested(held, _, _) = enumCase.kind, held.describedType == scope.instantiable.concreteInstantiable {
+					families.insert(held.isSendable)
+				}
+			}
+		}
+		return families
+	}
+
 	/// The level of the body's own type whose case at `property` `matches`, and the case.
 	private func ownLevel(of body: Body, at property: Property, isSendable: Bool, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
 		let label = property.label.spelledWithoutBackticks
 		var prefixed: (LevelRef, SeamSignature.ScopeEnum.Case)?
 		// A seam declares one level of a type where both copies of it read the same places, `@Sendable` if either is.
-		let candidates = ownEnums.filter { isEnum($0, ofBody: body) }
+		// One of a family no caller holds is handed to nobody.
+		let declared = ownEnums.filter { isEnum($0, ofBody: body) }
+		let handed = declared.filter { body.levelFamilies.contains($0.key.isSendable) }
+		let candidates = handed.isEmpty ? declared : handed
 		for scopeEnum in candidates.filter({ $0.key.isSendable == isSendable }) + candidates.filter({ $0.key.isSendable != isSendable }) {
 			let level = LevelRef.over(scopeEnum.key, nil)
 			for enumCase in scopeEnum.cases where matches(enumCase, level) {
@@ -550,7 +572,7 @@ final class SharedReach {
 					if scope.isUnavailableDependency {
 						kind = .nothing
 					} else {
-						let target = try type(scope, isSendable: isSendable || hole.property.propertyType.isSendable, reachedAs: hole.property.label)
+						let target = try type(scope, isSendable: isSendable || hole.property.propertyType.isSendable, reachedAs: hole.property.label, levelFamilies: Set(carried.filter { $0.seam == level.key.seamType && $0.describedType == level.key.describedType && $0.holeType == level.key.holeType && $0.isSendable == level.key.isSendable && $0.fill.describedType == scope.instantiable.concreteInstantiable }.map(\.fill.isSendable)))
 						body.calls.append((spot, target))
 						kind = .fill(target, hole)
 					}
