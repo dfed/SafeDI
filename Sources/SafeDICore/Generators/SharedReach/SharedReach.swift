@@ -121,6 +121,8 @@ final class SharedReach {
 		/// What the type the level describes declares above the places beneath the member and may not hand over there: read
 		/// there, it is an error where no value of the member's provides it.
 		let declaredAboveFills: [Property]
+		/// The places the member stands for, one for each way of the library's tree to it.
+		let holes: [SeamSignature.Hole]
 	}
 
 	final class Body {
@@ -378,7 +380,7 @@ final class SharedReach {
 				case .nothing: .nothing
 				case .passedUp: .passedUp
 				}
-				return Member(enumCase: member.enumCase, use: member.use, kind: kind, declaredAboveFills: member.declaredAboveFills)
+				return Member(enumCase: member.enumCase, use: member.use, kind: kind, declaredAboveFills: member.declaredAboveFills, holes: member.holes)
 			}
 			if case .root = body.kind {
 				continue
@@ -562,18 +564,20 @@ final class SharedReach {
 		try addConstructionReads(of: body)
 		let calledBuilders = call.calledBuilders
 		var fills = [String: SeamSignature.Hole]()
+		var holes = [String: [SeamSignature.Hole]]()
 		var scopes = [String: ConstructionScope]()
 		var passedUp = Set<String>()
 		for argument in body.scope.holeArguments {
 			switch argument {
 			case let .fill(hole, scope, _):
 				fills[ScopeGenerator.fillCaseKey(of: hole)] = hole
+				holes[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
 				scopes[ScopeGenerator.fillCaseKey(of: hole)] = scope
 			case let .passUp(hole):
 				passedUp.insert(ScopeGenerator.fillCaseKey(of: hole))
 			}
 		}
-		let arguments = CallArguments(fills: fills, scopes: scopes, passedUp: passedUp, levels: calledBuilders.builders.flatMap { reachedLevels(from: $0.enumKey) })
+		let arguments = CallArguments(fills: fills, holes: holes, scopes: scopes, passedUp: passedUp, levels: calledBuilders.builders.flatMap { reachedLevels(from: $0.enumKey) })
 		for builder in calledBuilders.builders {
 			let keys = reachedCaseKeys(from: builder.enumKey)
 			if keys.contains(where: { fills[$0] != nil }) {
@@ -584,7 +588,7 @@ final class SharedReach {
 				body.levelArguments.append((builder.generatedOnlyArgumentLabel, builder.enumKey, nil))
 				body.reads.append((0, .level(.over(builder.enumKey, nil)), true))
 			} else if builder.enumKey.holeType.builtType.isOptional {
-				let index = try level(.over(builder.enumKey, nil), of: body, isFormedInSendable: body.isSendable, arguments: CallArguments(fills: [:], scopes: [:], passedUp: []))
+				let index = try level(.over(builder.enumKey, nil), of: body, isFormedInSendable: body.isSendable, arguments: CallArguments(fills: [:], holes: [:], scopes: [:], passedUp: []))
 				body.levelArguments.append((builder.generatedOnlyArgumentLabel, builder.enumKey, index))
 				body.calls.append((0, index))
 			} else {
@@ -595,6 +599,8 @@ final class SharedReach {
 
 	private struct CallArguments {
 		let fills: [String: SeamSignature.Hole]
+		/// The places each case stands for: one for each way of the library's tree to it.
+		let holes: [String: [SeamSignature.Hole]]
 		let scopes: [String: ConstructionScope]
 		let passedUp: Set<String>
 		/// Every level the call's builders reach.
@@ -717,7 +723,7 @@ final class SharedReach {
 				body.calls.append((spot, target))
 				kind = .level(held, target)
 			}
-			body.members.append(Member(enumCase: enumCase, use: use, kind: kind, declaredAboveFills: declaredAboveFills(by: enumCase, of: level, arguments: arguments)))
+			body.members.append(Member(enumCase: enumCase, use: use, kind: kind, declaredAboveFills: declaredAboveFills(by: enumCase, of: level, arguments: arguments), holes: arguments.holes[caseKey(scopeEnum, enumCase)] ?? []))
 		}
 	}
 
@@ -744,7 +750,7 @@ final class SharedReach {
 				guard body.members.indices.contains(spot) else { return .above }
 				let member = body.members[spot]
 				let fields = member.enumCase.values?.fields ?? []
-				if case let .fill(_, hole) = member.kind, let declared = hole.cycleReentryDeclarations.first(where: { provides($0.property, read, acceptsOptional: acceptsOptional) }) {
+				if case .fill = member.kind, let declared = member.holes.flatMap(\.cycleReentryDeclarations).first(where: { provides($0.property, read, acceptsOptional: acceptsOptional) }) {
 					// A loop of the library declares it again: whatever the member hands, or stands further out, is the first round's.
 					return .notHandedOver(declared.property)
 				}
@@ -763,7 +769,7 @@ final class SharedReach {
 					// The library holds it there only as an optional: what stands further out needn't be the same value.
 					return .notHandedOver(held.property)
 				}
-				if case let .fill(_, hole) = member.kind, !isRequired, let building = hole.sitePath.first(where: { provides($0, read, acceptsOptional: acceptsOptional) }), !building.propertyType.isAnyInstantiator, hole.uncarriedDeclarations.contains(where: { $0.property == building }) {
+				if case .fill = member.kind, !isRequired, let building = member.holes.flatMap(\.sitePath).first(where: { provides($0, read, acceptsOptional: acceptsOptional) }), !building.propertyType.isAnyInstantiator, case let naming = member.holes.filter({ $0.uncarriedDeclarations.contains { $0.property == building } }), !naming.isEmpty, naming.allSatisfy({ $0.sitePath.contains(building) }) {
 					// A value that is itself being built there is nothing yet, as in one module.
 					return .absent
 				}
@@ -819,11 +825,33 @@ final class SharedReach {
 			}
 			guard spot < body.items.count else { return .above }
 			let property = body.items[spot].property
-			if let own = ownLevel(of: body, at: property, isSendable: body.isSendable || property.propertyType.isSendable, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
-				return .member(of: own.0, own.1)
+			let isSendable = body.isSendable || property.propertyType.isSendable
+			if let own = ownLevel(of: body, at: property, isSendable: isSendable, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
+				return isHandedApart(own.0, own.1) ? .above : .member(of: own.0, own.1)
+			}
+			// What a type whose own level some caller has not takes instead: the member of that level, read where it is held.
+			for apart in levelsHandedApart where ownLevel(of: body, at: property, isSendable: isSendable, matching: { enumCase, own in self.held(by: enumCase, of: own) == apart }) != nil {
+				let cases = (enumsByKey[apart.key]?.cases ?? []).filter { isHandedApart(apart, $0) && held(by: $0, of: apart) == level }
+				if cases.count == 1 {
+					return .member(of: apart, cases[0])
+				}
 			}
 			return .above
 		}
+	}
+
+	/// The levels of types of this tree that some caller of the type does not hold, though it holds what stands beneath
+	/// them: a loop closes on the type past its level. The type takes what the level's members return in its place.
+	private var levelsHandedApart = [LevelRef]()
+
+	private func isHandedApart(_ level: LevelRef, _ enumCase: SeamSignature.ScopeEnum.Case) -> Bool {
+		levelsHandedApart.contains(level) && (enumCase.values?.fields ?? []).isEmpty
+	}
+
+	/// Whether `level` is another type's, reached through the member of the body's own level at `spot`.
+	private func isReachedThroughMember(_ level: LevelRef, at spot: Int, in body: Body) -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
+		guard levelsHandedApart.contains(level), case let .member(holder, enumCase) = lookup(.level(level), at: spot, in: body, isRequired: true), holder != level else { return nil }
+		return (holder, enumCase)
 	}
 
 	/// Whether this module can read `field` of the values struct `seam` declares.
@@ -855,6 +883,8 @@ final class SharedReach {
 		var seam: TypeDescription?
 		/// Whether the place is where it is missing, whatever the levels above it carry.
 		var isJudgedAtPlace = false
+		/// Whether the signature names it among the place's values, which a level on the way hands over or drops.
+		var isPlacesValue = false
 
 		func isDeclared(by scopeEnum: SeamSignature.ScopeEnum) -> Bool {
 			// A library's own first level is that library's, whichever library passes its places up.
@@ -867,6 +897,7 @@ final class SharedReach {
 			+ hole.reenteringCallDeclarations.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
 			+ hole.reenteringPlaceFields.map { DeclaredAbove(property: $0.carried.field.property, declaringType: $0.carried.field.declaringType) }
 			+ hole.declarationsHiddenByFields.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
+			+ hole.fields.filter { $0.seamParameterOrigin == nil && !$0.isBoundByPublicMockRoot }.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType, isPlacesValue: true) }
 	}
 
 	/// What the places beneath `enumCase` name as declared above them and not carried by their own values: at the level of
@@ -874,8 +905,9 @@ final class SharedReach {
 	private func declaredAboveFills(by enumCase: SeamSignature.ScopeEnum.Case, of level: LevelRef, arguments: CallArguments) -> [Property] {
 		guard let scopeEnum = enumsByKey[level.key] else { return [] }
 		if case .place = enumCase.kind, level.built == nil {
-			guard let hole = arguments.fills[caseKey(scopeEnum, enumCase)] else { return [] }
-			return declaredAbove(hole).filter { declared in declared.isJudgedAtPlace || !arguments.levels.contains(where: declared.isDeclared) }.map(\.property)
+			return (arguments.holes[caseKey(scopeEnum, enumCase)] ?? []).flatMap(declaredAbove).filter { declared in
+				declared.isJudgedAtPlace || !arguments.levels.contains(where: declared.isDeclared) && !(declared.isPlacesValue && arguments.levels.contains { level in level.cases.contains { $0.values?.fields.contains { $0.property == declared.property } == true } })
+			}.map(\.property)
 		}
 		var further = held(by: enumCase, of: level)
 		var keys = [String]()
@@ -883,7 +915,7 @@ final class SharedReach {
 			keys += reachedCaseKeys(from: held.key)
 			further = held.built
 		}
-		return keys.compactMap { arguments.fills[$0] }.flatMap(declaredAbove).filter { !$0.isJudgedAtPlace && $0.isDeclared(by: scopeEnum) }.map(\.property)
+		return keys.flatMap { arguments.holes[$0] ?? [] }.flatMap(declaredAbove).filter { !$0.isJudgedAtPlace && $0.isDeclared(by: scopeEnum) }.map(\.property)
 	}
 
 	/// The reads that found what a library declares and does not hand over, by the member they reached.
@@ -895,6 +927,11 @@ final class SharedReach {
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		if case let .findings(findings, _) = FillFindingsFromFacts.answer(in: world, callerModule: ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName), compilesGeneratedMocks: true), !findings.isEmpty {
 			return DependencyTreeGenerator.DependencyTreeGeneratorError.fillFindings(findings)
+		}
+		var callPlaces = WorldCaptureFold.CallPlaces()
+		let captures = WorldCaptureFold.captures(in: world, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces)
+		if !captures.isEmpty {
+			return DependencyTreeGenerator.DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(captures)
 		}
 		return SharedReachRefusal(description: description)
 	}
@@ -966,12 +1003,38 @@ final class SharedReach {
 	}
 
 	private func answerReads() throws {
+		while true {
+			do {
+				return try answerReadsOnce()
+			} catch let missing as LevelNotHeld {
+				guard !levelsHandedApart.contains(missing.level) else {
+					throw refusal("nothing answers \(describe(.level(missing.level))) in \(bodies[0].scope.instantiable.concreteInstantiable.asSource) \(describeEnums())")
+				}
+				levelsHandedApart.append(missing.level)
+				readsNotHandedOver = []
+				for body in bodies {
+					body.rows = [:]
+					body.rowOrder = []
+				}
+			}
+		}
+	}
+
+	/// The root is asked for a level that one of its types' callers does not hold.
+	private struct LevelNotHeld: Error {
+		let level: LevelRef
+	}
+
+	private func answerReadsOnce() throws {
 		// What each body reads from above, to a fixed point over the calls.
 		var changed = true
 		func want(_ key: ReadKey, isRequired: Bool, in body: Body) throws {
 			if case .root = body.kind {
 				if case let .level(level) = key, isRootLevel(level, of: body) != nil {
 					return
+				}
+				if isRequired, case let .level(level) = key, level.built == nil, level.key.describedType != nil {
+					throw LevelNotHeld(level: level)
 				}
 				guard !isRequired else { throw refusal("nothing answers \(describe(key)) in \(body.scope.instantiable.concreteInstantiable.asSource) \(describeEnums())") }
 				return
@@ -991,7 +1054,11 @@ final class SharedReach {
 			case let .notHandedOver(property):
 				readsNotHandedOver.append((property, body))
 			case let .member(level, enumCase):
-				try want(.level(level), isRequired: true, in: body)
+				if isReachedThroughMember(level, at: spot, in: body) != nil {
+					try read(.level(level), at: spot, in: body, isRequired: true)
+				} else {
+					try want(.level(level), isRequired: true, in: body)
+				}
 				if case .level = body.kind {
 					break
 				}
@@ -1165,7 +1232,11 @@ final class SharedReach {
 			switch lookup(key, at: spot, in: bodies[index], isRequired: isRequired) {
 			case .above: mark(key, in: index)
 			case let .member(level, enumCase):
-				mark(.level(level), in: index)
+				if isReachedThroughMember(level, at: spot, in: bodies[index]) != nil {
+					markSource(of: .level(level), isRequired: true, at: spot, in: index)
+				} else {
+					mark(.level(level), in: index)
+				}
 				guard case .value = key else {
 					if case .level = bodies[index].kind {
 						return
@@ -1487,7 +1558,7 @@ final class SharedReach {
 	}
 
 	private func memberCall(_ level: LevelRef, _ enumCase: SeamSignature.ScopeEnum.Case, at spot: Int, in body: Body) -> String {
-		let holder = isRootLevel(level, of: body)?.internalName ?? body.rows[.level(level)].map { isMade(.level(level), $0) ? "\($0.name)()" : $0.name } ?? "missing"
+		let holder = isRootLevel(level, of: body)?.internalName ?? isReachedThroughMember(level, at: spot, in: body).map { memberCall($0, $1, at: spot, in: body) } ?? body.rows[.level(level)].map { isMade(.level(level), $0) ? "\($0.name)()" : $0.name } ?? "missing"
 		let access = "\(holder).\(enumCase.name.spelledAsMemberReference)"
 		if isLetChild(enumCase, of: level) {
 			return access

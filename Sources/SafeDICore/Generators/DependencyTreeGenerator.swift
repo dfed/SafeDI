@@ -475,7 +475,9 @@ public actor DependencyTreeGenerator {
 		}
 		fillFindingsSources.append(contentsOf: factsRoots.map { .facts($0.recorded) })
 		try Self.validateFills(of: fillFindingsSources, callerModule: seams.currentModule)
-		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: roots.flatMap { $0.sendableCaptures ?? [] })
+		if !SharedReachSwitch.isOn {
+			try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: roots.flatMap { $0.sendableCaptures ?? [] })
+		}
 		try validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 

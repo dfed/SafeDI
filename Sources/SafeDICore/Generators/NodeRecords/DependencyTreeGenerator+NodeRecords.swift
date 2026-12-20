@@ -60,7 +60,7 @@ extension DependencyTreeGenerator {
 		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, holds: RootScopeInfo.kept(constructionScope) != nil).world
 		let solvedCycleFunctionParameters = solvedCycleFunctionParameters(of: world)
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world.unpassableCycleLabelValues(of: $0) } ?? []
-		if SharedReachSwitch.isOn {
+		if SharedReachSwitch.isOn, TypeFactsReceivedValueSupplies.unfulfilledReceives == nil {
 			if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 				throw error
 			}
@@ -230,7 +230,7 @@ extension DependencyTreeGenerator {
 		// (`NodeRecords.twoWaysParameters(of:)`). Where the walk finds a member that may be built two ways and the records
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
-			if SharedReachSwitch.isOn {
+			if SharedReachSwitch.isOn, TypeFactsReceivedValueSupplies.unfulfilledReceives == nil {
 				if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world(), declaredTypeNames: declaredTypeNames) {
 					throw error
 				}
@@ -307,7 +307,7 @@ extension DependencyTreeGenerator {
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		let world = world()
-		if SharedReachSwitch.isOn {
+		if SharedReachSwitch.isOn, TypeFactsReceivedValueSupplies.unfulfilledReceives == nil {
 			if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
 				throw error
 			}
