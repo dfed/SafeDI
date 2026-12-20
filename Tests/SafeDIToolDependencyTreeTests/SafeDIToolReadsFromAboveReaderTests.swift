@@ -93,7 +93,7 @@ struct SafeDIToolReadsFromAboveReaderTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func run_drawsRootTheGeneratorRefuses_whenTypeIsReachedAgainThroughPropertyOnlyIfAvailable(reversesProperties: Bool) async throws {
+	mutating func run_drawsRootTheGeneratorRefuses_whenTypeIsReachedAgainThroughPropertyOnlyIfAvailable(reversesProperties: Bool) async {
 		// The root is refused until each type’s reads from above are settled once per module.
 		await withKnownIssue {
 			let dotTree = try await dotTree(of: UnrolledProductionTree("App", """
@@ -120,7 +120,7 @@ struct SafeDIToolReadsFromAboveReaderTests: ~Copyable {
 	}
 
 	@Test
-	mutating func run_throwsCaptureErrorOfSendableCopy_whenPlainBuilderBuildsTheSameTypeBesideIt() async throws {
+	mutating func run_throwsCaptureErrorOfSendableCopy_whenPlainBuilderBuildsTheSameTypeBesideIt() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
 			\(fixtures["Copy.swift"]):7:5: error: @Received property `token: LazilyInstantiated<Token>` cannot be received inside a `@Sendable` function in chain: Root -> Middle -> Copy. SafeDI builds `sendableCopyBuilder: SendableInstantiator<Copy>` on `Middle` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Root`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Root`, and this property, as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
