@@ -27,7 +27,7 @@ import Foundation
 /// the label in a form that provides it, or the body's own row, which each call of the body answers in turn.
 enum SharedReachSwitch {
 	// safedi-source-rule: allow outsideRead — a throwaway's switch, read once.
-	static let isOn = ProcessInfo.processInfo.environment["SAFEDI_SHARED_REACH"] == "1"
+	static let isOn = ProcessInfo.processInfo.environment["SAFEDI_SHARED_REACH"] != "0"
 }
 
 /// A shape the throwaway does not write yet, or a read nothing answers.
