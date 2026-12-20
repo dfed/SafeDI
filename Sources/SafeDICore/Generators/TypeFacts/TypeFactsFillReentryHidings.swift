@@ -33,6 +33,7 @@ extension TypeFactsGraph {
 	/// The fill edges of `declaration`, in the order its scope passes them; none for a declaration that makes no call
 	/// that passes fills.
 	func reentryFillEdges(of declaration: DeclarationID) -> [ReentryFillEdge] {
+		OldAnswer.called("TypeFactsFillReentryHidings:reentryFillEdges:35")
 		let edges = edges(from: declaration)
 		let fillIndices = fillIndices(ofEdgesIn: edges.indices)
 		guard !fillIndices.isEmpty else { return [] }
@@ -51,6 +52,7 @@ extension TypeFactsGraph {
 	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
 	/// places' structs do not carry, each label once, then the fields it binds from its struct.
 	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
+		OldAnswer.called("TypeFactsFillReentryHidings:reentryFillDeclarations:53")
 		let scope = scope(of: call)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
@@ -87,6 +89,7 @@ extension TypeFactsGraph {
 	/// What the scope of `declaration` declares for the scopes beneath it: its children and aliases, and its forwarded
 	/// properties, as the tree's walk counts them (`declarationsBound(by:…)` in `SeamBuilderParameters`).
 	func reentryScopeDeclarations(of declaration: DeclarationID) -> [SeamSignature.Hole.UncarriedDeclaration] {
+		OldAnswer.called("TypeFactsFillReentryHidings:reentryScopeDeclarations:89")
 		let instantiable = scope(of: declaration).instantiable
 		return instantiable.dependencies.compactMap { dependency in
 			switch dependency.source {
@@ -136,6 +139,7 @@ extension TypeFactsGraph {
 	/// and the first declarations of a label with them, in the order the tree's walk first meets them, so each list keeps
 	/// that order.
 	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>? = nil, work: inout Int) -> ReentryHidingsFold {
+		OldAnswer.called("TypeFactsFillReentryHidings:fillReentryHidings:138")
 		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
 		let callFills = reentryFillEdges(of: call)
 		let ownFills = callFills.filter { !enclosingKeys.contains($0.key) }

@@ -449,13 +449,15 @@ public actor DependencyTreeGenerator {
 
 	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report that lists each mock root.
 	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
-		let mocks = try await generateMockCode(
-			mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-			currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-			additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-			storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-			publicMockContext: publicMockContext,
-		)
+		let mocks = try await OldAnswer.$isMock.withValue(true) {
+			try await generateMockCode(
+				mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+				currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+				additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+				storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+				publicMockContext: publicMockContext,
+			)
+		}
 		guard listsMockRoots else { return (mocks, nil) }
 		return (mocks, MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource)))
 	}

@@ -22,6 +22,7 @@ extension BuiltPlaceRecord {
 	/// The reads the place's construction makes where it is built: its arguments, then the reads of each alternative's
 	/// closure and of the values that must be absent, then the reads of its construction value.
 	var constructionReads: [PlaceRead] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:constructionReads:24")
 		guard let sharingFields else { return arguments }
 		var reads = [PlaceRead]()
 		for (position, argument) in arguments.enumerated() {
@@ -46,6 +47,7 @@ extension BuiltPlaceRecord {
 	/// The values the place's function is handed and declares for its body: what its wrapper forwards, then its passed
 	/// arguments, which a read in its body resolves to as it resolves to a forwarded value.
 	var parameterProperties: [Property] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:parameterProperties:48")
 		guard let sharingFields else { return forwardedProperties }
 		return forwardedProperties + sharingFields.passedArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) }
 	}
@@ -53,6 +55,7 @@ extension BuiltPlaceRecord {
 	/// The reads the place's call makes in its parent's body: what it passes its cycle parameters, then the reads of what
 	/// it hands its passed arguments.
 	var callSiteReads: [PlaceRead] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:callSiteReads:55")
 		guard let sharingFields else { return callCycleArguments }
 		return callCycleArguments + sharingFields.passedArguments.flatMap(\.value.reads)
 	}
@@ -60,6 +63,7 @@ extension BuiltPlaceRecord {
 	/// The shape of what the place's construction does besides calling its target, for a structural key: never a label a
 	/// read names apart from the read itself.
 	func constructionShape(shapes: inout StructuralKeyParts) -> [String] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:constructionShape:62")
 		guard sharingFields != nil else { return [] }
 		var shape = [String]()
 		for alternative in alternatives {
@@ -86,6 +90,7 @@ extension ClosingPlaceRecord {
 	/// The reads the closing call makes: what it passes the cycle parameters, then the reads of its passed arguments, then
 	/// the re-entries it uses.
 	var callSiteReads: [PlaceRead] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:callSiteReads:88")
 		let reads = passedArguments.isEmpty ? cycleArguments : cycleArguments + passedArguments.flatMap(\.value.reads)
 		return reentryUse.map { reads + $0.reads } ?? reads
 	}
@@ -94,7 +99,8 @@ extension ClosingPlaceRecord {
 extension ValuePath {
 	/// The ordinary reads the path makes, in the order it is spelled.
 	var reads: [PlaceRead] {
-		switch self {
+		OldAnswer.called("TypeKeyBody+ValuePaths:reads:96")
+		return switch self {
 		case .rootDeclaration,
 		     .passedArgument,
 		     .emptyInitialization:
@@ -115,7 +121,8 @@ extension ValuePath {
 	/// The functions the path names that a statement before it declares (`ValueSegment.declaredFunction`), in the order
 	/// it is spelled.
 	var declaredFunctionNames: [String] {
-		switch self {
+		OldAnswer.called("TypeKeyBody+ValuePaths:declaredFunctionNames:117")
+		return switch self {
 		case .rootDeclaration,
 		     .read,
 		     .passedArgument,
@@ -142,7 +149,8 @@ extension ValuePath {
 
 	/// The names of the passed arguments the path reads.
 	var passedArgumentNames: [String] {
-		switch self {
+		OldAnswer.called("TypeKeyBody+ValuePaths:passedArgumentNames:144")
+		return switch self {
 		case .rootDeclaration,
 		     .read,
 		     .emptyInitialization,
@@ -166,7 +174,8 @@ extension ValuePath {
 extension ValueSegment {
 	/// The reads the segment makes, in the order it is spelled.
 	var reads: [PlaceRead] {
-		switch self {
+		OldAnswer.called("TypeKeyBody+ValuePaths:reads:168")
+		return switch self {
 		case .text,
 		     .declaredFunction:
 			[]
@@ -179,14 +188,16 @@ extension ValueSegment {
 extension PlaceRead {
 	/// The read for a structural key: its argument label, label, property, and whether it reads `nil`.
 	var shape: String {
-		"\(argumentLabel):\(label):\(property.asSource):\(source == .nil)"
+		OldAnswer.called("TypeKeyBody+ValuePaths:shape:181")
+		return "\(argumentLabel):\(label):\(property.asSource):\(source == .nil)"
 	}
 }
 
 extension PassedArgument {
 	/// The argument for a caller's structural key: its parameter, its type and the shape of its value.
 	func part(parts: inout StructuralKeyParts) -> StructuralKeyParts.Part {
-		.passed(
+		OldAnswer.called("TypeKeyBody+ValuePaths:part:188")
+		return .passed(
 			parameterName: parameterName,
 			type: type.asSource,
 			value: parts.id(of: value),
@@ -199,7 +210,8 @@ extension PassedArgument {
 	/// place's call keys it (`part(parts:)`), so a closing call and a built call of one function that hand alike values
 	/// share a key. Each value is checked as a built call's is (`checkValuePaths`, `checkSendableMarks`).
 	func closerPart(parts: inout StructuralKeyParts) -> StructuralKeyParts.Part {
-		switch value {
+		OldAnswer.called("TypeKeyBody+ValuePaths:closerPart:201")
+		return switch value {
 		case let .read(read):
 			.passedRead(parameterName: parameterName, type: type.asSource, label: read.label)
 		case .rootDeclaration,
@@ -219,7 +231,8 @@ extension TypeKeyLayout {
 
 	/// The passed arguments the statement at `index` of `body` hands the function it calls, as its own place records them.
 	func passedArguments(ofStatementAt index: Int, inBody body: Int) -> [PassedArgument] {
-		switch bodies[body].statements[index] {
+		OldAnswer.called("TypeKeyBody+ValuePaths:passedArguments:221")
+		return switch bodies[body].statements[index] {
 		case .built:
 			passedArgumentsByCall[[body, index]] ?? []
 		case let .closer(record, _):
@@ -237,6 +250,7 @@ extension TypeKeyLayout {
 	/// `rootPassedArgumentNames`, and each ordinary read in a path reads in the type key's code what it reads in the path
 	/// key's.
 	func checkValuePaths() -> Bool {
+		OldAnswer.called("TypeKeyBody+ValuePaths:checkValuePaths:239")
 		for body in bodies.indices where skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			// A function a place written as text declares takes its binding's arguments (`CallingFunction.passedParameters`).
@@ -281,6 +295,7 @@ extension TypeKeyLayout {
 	/// Whether no value that stays outside `@Sendable` functions is read, or handed on, by a class whose function is
 	/// `@Sendable`.
 	func checkSendableMarks() -> Bool {
+		OldAnswer.called("TypeKeyBody+ValuePaths:checkSendableMarks:283")
 		for owner in membersByClass.indices.dropFirst() where isDecorated[owner] {
 			for member in membersByClass[owner] {
 				// A function written as text reads only what its statements read, which the loop below checks.
@@ -315,6 +330,7 @@ extension TypeKeyLayout {
 
 	/// `path` as a statement before `index` of `owner`'s body spells it, or `nil` where a read cannot be spelled.
 	func spelledValuePath(_ path: ValuePath, inClass owner: Int, before index: Int) -> String? {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledValuePath:317")
 		switch path {
 		case let .rootDeclaration(name),
 		     let .passedArgument(name):
@@ -364,6 +380,7 @@ extension TypeKeyLayout {
 
 	/// The value `read` passes where a statement before `index` of `owner`'s body makes it.
 	func spelledValue(of read: PlaceRead, inClass owner: Int, before index: Int) -> String? {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledValue:366")
 		guard read.source != .nil else { return "nil" }
 		// A read of a local no statement before it binds is not spelled `nil`, which would compile wherever the parameter is
 		// optional and pass nothing where the user passed a value: the layout fails, and the mock is refused.
@@ -380,6 +397,7 @@ extension TypeKeyLayout {
 	///     the place with some arguments left to their defaults
 	///     (`ConstructionAlternative.Use.constructionWhenSet(keepingArgumentsAt:)`) erases its call alike.
 	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> String? {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledConstruction:382")
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -404,6 +422,7 @@ extension TypeKeyLayout {
 	/// arguments are those of
 	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
 	func spelledEarlyReturns(of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (statements: [String], record: BuiltPlaceRecord)? {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledEarlyReturns:406")
 		var statements = [String]()
 		var record = record
 		// An alternative with no condition, neither bound nor requiring a value absent, answers always: it is left to the
@@ -421,6 +440,7 @@ extension TypeKeyLayout {
 	/// `owner`'s body, with the arguments of
 	/// `spelledConstruction(of:call:argumentValues:argumentValuesAsRead:erasingKeptCallTo:inClass:before:)`.
 	private func spelledAlternative(_ alternative: ConstructionAlternative, of record: BuiltPlaceRecord, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> (conditions: [String], value: String)? {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledAlternative:423")
 		guard let closure = spelledValuePath(alternative.closure, inClass: owner, before: index) else { return nil }
 		var conditions = [String]()
 		if let bindingName = alternative.bindingName {
@@ -509,6 +529,7 @@ struct StructuralKeyParts {
 
 	/// The id of `part`.
 	mutating func id(of part: Part) -> Int {
+		OldAnswer.called("TypeKeyBody+ValuePaths:id:511")
 		guard let id = idsByPart[part] else {
 			let id = idsByPart.count
 			idsByPart[part] = id
@@ -519,7 +540,8 @@ struct StructuralKeyParts {
 
 	/// The id of `value`'s shape, spelled for a part spelled as text.
 	mutating func shape(of value: ValuePath) -> String {
-		"v\(id(of: value))"
+		OldAnswer.called("TypeKeyBody+ValuePaths:shape:521")
+		return "v\(id(of: value))"
 	}
 
 	// MARK: Private
@@ -549,6 +571,7 @@ struct StructuralKeyParts {
 	/// The id of `value`, reached through its member reads without recursing, since a chain of them can be as deep as the
 	/// configurations it reads through.
 	mutating func id(of value: ValuePath) -> Int {
+		OldAnswer.called("TypeKeyBody+ValuePaths:id:551")
 		var members = [String]()
 		var current = value
 		var node: Node
@@ -601,6 +624,7 @@ struct StructuralKeyParts {
 
 	/// The id of `node` read through `members`, the read nearest the node first.
 	private mutating func id(of node: Node, beneath members: [String]) -> Int {
+		OldAnswer.called("TypeKeyBody+ValuePaths:id:603")
 		var id = id(of: node)
 		for member in members {
 			id = self.id(of: .member(name: member, base: id))
@@ -609,6 +633,7 @@ struct StructuralKeyParts {
 	}
 
 	private mutating func id(of node: Node) -> Int {
+		OldAnswer.called("TypeKeyBody+ValuePaths:id:611")
 		guard let id = idsByNode[node] else {
 			let id = idsByNode.count
 			idsByNode[node] = id
@@ -621,6 +646,7 @@ struct StructuralKeyParts {
 extension TypeKeyLayout {
 	/// The call of `record`'s construction with only the given arguments, erased to `erasedType` where the record erases.
 	static func spelledCall(of record: BuiltPlaceRecord, keeping arguments: [(value: String, read: PlaceRead)], erasedTo erasedType: TypeDescription?) -> String {
+		OldAnswer.called("TypeKeyBody+ValuePaths:spelledCall:623")
 		var call = Expression.construction(record.target, arguments: labeled(arguments.map(\.value), of: arguments.map(\.read)))
 		if let erasedType {
 			call = call.erased(to: erasedType, where: record.isErased)

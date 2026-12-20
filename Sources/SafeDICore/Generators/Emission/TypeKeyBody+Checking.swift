@@ -30,6 +30,7 @@ extension TypeKeyLayout {
 	/// it is in one class's body, the `placementOwner` it records, so every body of the component, called from that class's
 	/// bodies or from its own members', has a body of `placementOwner` above it.
 	func instance(ofClass owner: Int, enclosing body: Int) -> Int {
+		OldAnswer.called("TypeKeyBody+Checking:instance:32")
 		var place = body
 		while classByBody[place] != owner, place != 0 {
 			place = bodies[place].parent
@@ -40,6 +41,7 @@ extension TypeKeyLayout {
 	/// What the type key's `declaration`, which `typeLookUp` found in the class of `body`, holds in `body`, as a path
 	/// declaration.
 	func evaluate(_ declaration: TypeDeclaration, inBody body: Int) -> PathValue {
+		OldAnswer.called("TypeKeyBody+Checking:evaluate:42")
 		var declaration = declaration
 		var body = body
 		// A read that is no cycle parameter is what the call passes: the declaration the caller's class sees.
@@ -67,7 +69,8 @@ extension TypeKeyLayout {
 	/// `readingNilBindings` reads a binding to `nil` as `nil`; a rename's look-up of its fulfilling label keeps the binding,
 	/// whose declared type the rename's check reads, as the path key's rename reads the same binding.
 	func normalized(_ value: PathValue, readingNilBindings: Bool = true) -> PathValue {
-		if case let .cycleParameter(body, label) = value, let passed = normalizedCycleParameters[body]?[label] {
+		OldAnswer.called("TypeKeyBody+Checking:normalized:69")
+		return if case let .cycleParameter(body, label) = value, let passed = normalizedCycleParameters[body]?[label] {
 			passed
 		} else if readingNilBindings, case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index], record.bindsNil {
 			// A binding to `nil` that reads nothing is read as `nil`, as the path key reads a label no declaration answers.
@@ -78,6 +81,7 @@ extension TypeKeyLayout {
 	}
 
 	mutating func normalizeCycleParameters() {
+		OldAnswer.called("TypeKeyBody+Checking:normalizeCycleParameters:80")
 		for body in bodies.indices.dropFirst() {
 			guard let record = bodies[body].record else { continue }
 			if variantBodies.contains(body) {
@@ -120,6 +124,7 @@ extension TypeKeyLayout {
 
 	/// Whether every read of every place reads in the type key's code the declaration it reads in the path key's.
 	mutating func checkEveryRead() -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:checkEveryRead:122")
 		normalizeCycleParameters()
 		return everyReadChecks()
 	}
@@ -127,6 +132,7 @@ extension TypeKeyLayout {
 	/// `checkEveryRead()` past normalizing the cycle parameters, which mutates nothing: a mutating function copies the whole
 	/// layout for each closure it makes over `self`.
 	private func everyReadChecks() -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:everyReadChecks:129")
 		// Which reads of each statement are `nil` in every member of its class, asked once per class and statement rather
 		// than once per member and read: the answer is the class's, and asking it for every read copied the statement's
 		// record again for each.
@@ -234,6 +240,7 @@ extension TypeKeyLayout {
 	/// one of the same type, or, for a rename only if available (`bindingOptional`) whose class's function takes the label
 	/// as an optional parameter (`.read`), `nil` or a declaration of the parameter's unwrapped type, which the call passes.
 	static func renameReads(expected: PathValue, ofType pathType: TypeDescription?, throughParameterOfType typeModeType: TypeDescription, declaration: TypeDeclaration, bindingOptional: Bool) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:renameReads:236")
 		if let pathType, typeModeType.asSource == pathType.asSource {
 			return true
 		}
@@ -262,6 +269,7 @@ extension TypeKeyLayout {
 
 		/// The spelling of the type of `declaration` in the type key's code, read as `label`.
 		mutating func spelling(of declaration: TypeDeclaration, label: String, in layout: TypeKeyLayout) -> String? {
+			OldAnswer.called("TypeKeyBody+Checking:spelling:264")
 			let key = TypeDeclarationRead(declaration: declaration, label: label)
 			if let known = byTypeDeclaration[key] {
 				return known
@@ -274,6 +282,7 @@ extension TypeKeyLayout {
 
 		/// The spelling of the type of `value` in the path key's code, read as `label`.
 		mutating func spelling(of value: PathValue, label: String, in layout: TypeKeyLayout) -> String? {
+			OldAnswer.called("TypeKeyBody+Checking:spelling:276")
 			let key = PathValueRead(value: value, label: label)
 			if let known = byPathValue[key] {
 				return known
@@ -298,6 +307,7 @@ extension TypeKeyLayout {
 	/// Whether each of the `count` arguments of the place of `owner`'s class is `nil` in every member of the class; none is
 	/// for the root's body.
 	func argumentsNilAtEveryMember(owner: Int, count: Int) -> [Bool] {
+		OldAnswer.called("TypeKeyBody+Checking:argumentsNilAtEveryMember:300")
 		guard owner != 0 else { return Array(repeatedly: false, count: count) }
 		GenerationWork.record(membersByClass[owner].count, by: .checkingReadsAtEveryMember)
 		var isNil = Array(repeatedly: true, count: count)
@@ -315,6 +325,7 @@ extension TypeKeyLayout {
 	/// statement's shape, which names its kind (`statementPart(_:parts:)`); `reads` answers `nil` for any other kind. Each
 	/// member's statement is read once for all its reads, not once for each.
 	func readsNilAtEveryMember(owner: Int, statementAt index: Int, count: Int, reads: (Statement) -> [PlaceRead]?) -> [Bool] {
+		OldAnswer.called("TypeKeyBody+Checking:readsNilAtEveryMember:317")
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
 		var isNil = Array(repeatedly: true, count: count)
@@ -328,6 +339,7 @@ extension TypeKeyLayout {
 	}
 
 	func checkRead(_ read: PlaceRead, inBody body: Int, before index: Int, owner: Int, isNilAtEveryMember: Bool) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:checkRead:330")
 		guard !isNilAtEveryMember else { return true }
 		let expected = normalized(pathValue(of: read, inBody: body, before: index))
 		let declaration = typeLookUp(read.label, inClass: owner, before: index)
@@ -341,6 +353,7 @@ extension TypeKeyLayout {
 	/// `nestingAsThePathKeyDoes` checks that each closing call's target is declared in a body enclosing the call; so a
 	/// closing call captures what the path key's function captures.
 	func checkCall(of place: Int, from body: Int, at index: Int, closer: ClosingPlaceRecord?) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:checkCall:343")
 		let callee = classByBody[place]
 		let owner = classByBody[body]
 		var siblingEdges: [(edge: (parent: Int, position: Int), sibling: (parent: Int, position: Int))]?
@@ -405,6 +418,7 @@ extension TypeKeyLayout {
 	/// place: a member of a loop of builders calling a sibling's. Any other closer calls an enclosing place's function or a
 	/// statement the view's key pins (`KeyedDeclaration.absolute`).
 	func closesOnSibling(_ closer: ClosingPlaceRecord, from body: Int) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:closesOnSibling:407")
 		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`). A function
 		// a place written as text declares is no place: its closers pass what it reads where it is declared, as any closer's
 		// call is checked.
@@ -416,6 +430,7 @@ extension TypeKeyLayout {
 	/// of `place`: each edge of `body` with the edge of `place` that the edge's parent declares under the name, which the
 	/// closer calls beneath that edge. `nil` where an edge's parent declares no place of `place`'s view under it.
 	func edgesOfSibling(_ place: Int, closedOnBy closer: ClosingPlaceRecord, from body: Int) -> [(edge: (parent: Int, position: Int), sibling: (parent: Int, position: Int))]? {
+		OldAnswer.called("TypeKeyBody+Checking:edgesOfSibling:418")
 		var pairs = [(edge: (parent: Int, position: Int), sibling: (parent: Int, position: Int))]()
 		for edge in bodies[body].edges {
 			guard case let .statement(siblingBody, index, _) = resolvedFunction(named: closer.closedOnFunctionName, from: edge.parent),
@@ -432,6 +447,7 @@ extension TypeKeyLayout {
 	/// Whether `declaration`, which `typeLookUp` found in the class of `body`, holds there what the function of `place`, a
 	/// view enclosing `body` along its first edges, was passed as its parameter of the label.
 	func passesOwnParameter(_ declaration: TypeDeclaration, inBody body: Int, of place: Int) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:passesOwnParameter:434")
 		var declaration = declaration
 		var body = body
 		while case let .read(owner, label) = declaration {
@@ -450,6 +466,7 @@ extension TypeKeyLayout {
 	/// so the walk binds the rename `nil` (`Property.formsReadByOnlyIfAvailableReceive`). A value or a lazy wrapper, a seam's
 	/// deferred parameter's memo included, is left to the record's own text.
 	static func givesRenameNoValue(_ type: TypeDescription?, renaming fulfillingProperty: Property) -> Bool {
+		OldAnswer.called("TypeKeyBody+Checking:givesRenameNoValue:452")
 		guard let type else { return true }
 		switch type.propertyType {
 		case .instantiator, .erasedInstantiator, .sendableInstantiator, .sendableErasedInstantiator:

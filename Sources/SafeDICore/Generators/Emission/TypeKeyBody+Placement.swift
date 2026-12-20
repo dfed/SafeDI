@@ -23,7 +23,8 @@ extension TypeKeyLayout {
 
 	/// The class a statement of a class's body calls, or `nil` for one that calls none.
 	func callee(of statement: Statement) -> Int? {
-		switch statement {
+		OldAnswer.called("TypeKeyBody+Placement:callee:25")
+		return switch statement {
 		case let .built(child):
 			// A place that declares only its function makes no call of it.
 			bodies[child].record?.declaresOnlyItsFunction == true ? nil : classByBody[child]
@@ -41,7 +42,8 @@ extension TypeKeyLayout {
 	/// Whether `owner` is the class of functions places written as text declare (`AliasPlaceRecord.function`), each
 	/// declared where its statement is, under its own name.
 	func isCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner)
+		OldAnswer.called("TypeKeyBody+Placement:isCallingFunctionClass:43")
+		return owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == false && !callingFunctionClassesDeclaredForTheirCallers.contains(owner)
 	}
 
 	/// Whether `owner` is the class of a function a place written as text declares that reads nothing of the body its
@@ -49,7 +51,8 @@ extension TypeKeyLayout {
 	/// parameters, or one whose rebindings and returned call read only the mates it makes again. It is placed as every
 	/// other function is, where each function that calls it finds it, and its statement binds only its wrapper.
 	func isHoistedCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
+		OldAnswer.called("TypeKeyBody+Placement:isHoistedCallingFunctionClass:51")
+		return owner != 0 && (bodies[membersByClass[owner][0]].callingFunction?.isDeclaredWhereEveryFunctionIs == true || callingFunctionClassesDeclaredForTheirCallers.contains(owner))
 	}
 
 	/// The classes of functions places written as text declare that read something of the body their statement is in, but
@@ -58,6 +61,7 @@ extension TypeKeyLayout {
 	/// and take what they read of the body from their callers (`labelsTakenFromCallers(byCallingFunctionOf:)`), which
 	/// their binding hands them. A fixed point over `callSitesByClass`: each class joins at most once.
 	func callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs() -> Set<Int> {
+		OldAnswer.called("TypeKeyBody+Placement:callingFunctionClassesCalledFromFunctionsDeclaredWhereEveryFunctionIs:60")
 		var declared = Set<Int>()
 		var changed = true
 		while changed {
@@ -89,6 +93,7 @@ extension TypeKeyLayout {
 	/// function is declared in the root's body, at the index `position(inBodyOf:reaching:)` reads out of the function
 	/// already, so the call stays where it is.
 	func declaringSites(of site: CallSite) -> Set<CallSite> {
+		OldAnswer.called("TypeKeyBody+Placement:declaringSites:91")
 		// Each member's declaring body is its parent, which the walk reached first, so the walk ends. A function declared
 		// where every function is calls the function its call returns, so its component finishes after that function's and
 		// is placed first (`computePlacement()`): its own placement is set, and its body is never the site's again.
@@ -111,6 +116,7 @@ extension TypeKeyLayout {
 	/// `declaresLoopMembersAsThePathKeyDoes` a function can be declared in another function's body, whose positions are not
 	/// the root's.
 	func position(inBodyOf owner: Int, reaching site: CallSite) -> Int {
+		OldAnswer.called("TypeKeyBody+Placement:position:113")
 		var (current, index) = (site.owner, site.index)
 		while current != owner, placementOwner[current] >= 0 {
 			(current, index) = (placementOwner[current], placementIndex[current])
@@ -121,6 +127,7 @@ extension TypeKeyLayout {
 	/// Whether the functions of `owner`, a class placed already, are declared in `body`'s or in a body declared there, out
 	/// along the functions placed already. Each step out adds one to `steps`.
 	func isPlaced(_ owner: Int, within body: Int, steps: inout Int) -> Bool {
+		OldAnswer.called("TypeKeyBody+Placement:isPlaced:123")
 		var current = owner
 		while current != body {
 			guard current != 0, placementOwner[current] >= 0 else { return false }
@@ -132,17 +139,20 @@ extension TypeKeyLayout {
 
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
-		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
+		OldAnswer.called("TypeKeyBody+Placement:statements:134")
+		return owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
 	}
 
 	func representative(of owner: Int) -> BuiltPlaceRecord? {
-		owner == 0 ? nil : bodies[membersByClass[owner][0]].record
+		OldAnswer.called("TypeKeyBody+Placement:representative:138")
+		return owner == 0 ? nil : bodies[membersByClass[owner][0]].record
 	}
 
 	/// Declares each class's function in the root's body, a cycle's functions together, but for a loop's functions nested as
 	/// the path key nests them, and a loop's functions that call `_received` functions another body declares, which are
 	/// declared in that body.
 	mutating func computePlacement() -> Bool {
+		OldAnswer.called("TypeKeyBody+Placement:computePlacement:145")
 		let classCount = membersByClass.count
 		calleesByClass = Array(repeatedly: [], count: classCount)
 		callSitesByClass = Array(repeatedly: [], count: classCount)
@@ -314,6 +324,7 @@ extension TypeKeyLayout {
 	/// that declares it, so a `_received` function the callee names is that build's, never an outer one of the same name;
 	/// `nil` for any other call.
 	func buildingSite(of site: CallSite, memberSet: Set<Int>) -> CallSite? {
+		OldAnswer.called("TypeKeyBody+Placement:buildingSite:316")
 		guard memberSet.contains(site.owner) else { return nil }
 		if case .built = statements(ofClass: site.owner)[site.index] {
 			return site
@@ -336,6 +347,7 @@ extension TypeKeyLayout {
 	/// statement of the body declaring that function, which encloses the function's place in turn, so the bodies that
 	/// build them form a tree under the entry, and a walk of it reaches every member.
 	func nestingAsThePathKeyDoes(_ members: [Int], memberSet: Set<Int>) -> (entry: Int, nested: [(member: Int, site: CallSite)])? {
+		OldAnswer.called("TypeKeyBody+Placement:nestingAsThePathKeyDoes:338")
 		let entries = members.filter { callSitesByClass[$0].contains { !memberSet.contains($0.owner) } }
 		var builtByOwner = [Int: [(member: Int, site: CallSite)]]()
 		var isBuiltOnce = true
@@ -404,6 +416,7 @@ extension TypeKeyLayout {
 	/// declared where `computePlacement()` puts it, so each class whose function reaches one (`classesReachingCallingFunctions()`)
 	/// is checked the same way.
 	func keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() -> Bool {
+		OldAnswer.called("TypeKeyBody+Placement:keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes:406")
 		let checkedClasses = loopMembersDeclaredAsThePathKeyDoes + classesReachingCallingFunctions()
 		// Most layouts hold neither, and join nothing of what their functions capture.
 		guard !checkedClasses.isEmpty else { return true }
@@ -424,6 +437,7 @@ extension TypeKeyLayout {
 	/// a component of several classes, what each class's calls join is read again until it no longer grows: each round
 	/// grows some class's set, which holds no more than the nesting around it.
 	func latestCapturesInReach() -> [[Int: Int]] {
+		OldAnswer.called("TypeKeyBody+Placement:latestCapturesInReach:426")
 		let componentByClass = ScopeGenerator.stronglyConnectedComponents(of: calleesByClass)
 		// Tarjan's algorithm finishes a component after every component it reaches, so a component's callees come first.
 		var classesByComponent = [[Int]](repeatedly: [], count: componentByClass.count)
@@ -491,6 +505,7 @@ extension TypeKeyLayout {
 	/// The classes whose functions call a function a place written as text declares, directly or through other functions,
 	/// in class order.
 	func classesReachingCallingFunctions() -> [Int] {
+		OldAnswer.called("TypeKeyBody+Placement:classesReachingCallingFunctions:493")
 		var pending = membersByClass.indices.filter { isCallingFunctionClass($0) }
 		guard !pending.isEmpty else { return [] }
 		var callersByClass = [[Int]](repeatedly: [], count: membersByClass.count)

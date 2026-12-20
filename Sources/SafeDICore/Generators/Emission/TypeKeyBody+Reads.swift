@@ -24,6 +24,7 @@ extension TypeKeyLayout {
 	/// The labels each place's function reads and does not bind, and where its reads escape it; `false` where they do not
 	/// settle.
 	mutating func computeReads() -> Bool {
+		OldAnswer.called("TypeKeyBody+Reads:computeReads:26")
 		// Each pass recomputes, in reverse order, only a body one of whose children or closed-on targets changed since the
 		// body was last computed: recomputing any other gives what it holds, so every pass ends as a pass over every body
 		// would, at a cost that follows what changes.
@@ -84,6 +85,7 @@ extension TypeKeyLayout {
 
 	/// The bodies whose reads read each body's: the body holding it as a child, and each body holding a closer on it.
 	func dependentsOfBodies() -> [[Int]] {
+		OldAnswer.called("TypeKeyBody+Reads:dependentsOfBodies:86")
 		var dependents = [[Int]](repeatedly: [], count: bodies.count)
 		for body in bodies.indices.dropFirst() {
 			for statement in bodies[body].statements {
@@ -107,7 +109,8 @@ extension TypeKeyLayout {
 	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
 	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { variant in
+		OldAnswer.called("TypeKeyBody+Reads:variantsReadOnlyTheirCycleParameters:109")
+		return variantBodies.allSatisfy { variant in
 			escapingReads[variant].values.allSatisfy { value in
 				if case let .statement(body, _) = value {
 					body == 0
@@ -122,6 +125,7 @@ extension TypeKeyLayout {
 	/// calls: post-order of the view DAG. A closing statement of the path key's plan calls a body on its own path, which the
 	/// walk has visited already.
 	func postOrderOfViews() -> [Int] {
+		OldAnswer.called("TypeKeyBody+Reads:postOrderOfViews:124")
 		var order = [Int]()
 		var isVisited = [Bool](repeatedly: false, count: bodies.count)
 		var frames = [(body: 0, next: 0)]
@@ -155,11 +159,13 @@ extension TypeKeyLayout {
 	/// How many places the views stand for, saturating at `Int.max`: each view stands for one place at each place of each
 	/// body holding it.
 	func placeCount() -> Int {
-		Self.saturatingSum(placesByBody().dropFirst())
+		OldAnswer.called("TypeKeyBody+Reads:placeCount:157")
+		return Self.saturatingSum(placesByBody().dropFirst())
 	}
 
 	/// How many places each view stands for, saturating at `Int.max`; the root's body stands for one.
 	func placesByBody() -> [Int] {
+		OldAnswer.called("TypeKeyBody+Reads:placesByBody:162")
 		var placesByBody = [Int](repeatedly: 0, count: bodies.count)
 		placesByBody[0] = 1
 		for body in postOrder.reversed() {
@@ -172,6 +178,7 @@ extension TypeKeyLayout {
 	/// another member again stands for several places, which the path key would write once per path. A class's places do not
 	/// depend on which places the walk keyed into one view, only on the path key's tree.
 	func laysOutLoops() -> Bool {
+		OldAnswer.called("TypeKeyBody+Reads:laysOutLoops:174")
 		guard !loopRebindingBodies.isEmpty else { return true }
 		let places = placesByBody()
 		return loopRebindingBodies.contains { body in
@@ -180,6 +187,7 @@ extension TypeKeyLayout {
 	}
 
 	static func saturatingSum(_ counts: some Sequence<Int>) -> Int {
+		OldAnswer.called("TypeKeyBody+Reads:saturatingSum:182")
 		var total = 0
 		for count in counts {
 			let (sum, overflow) = total.addingReportingOverflow(count)
@@ -192,6 +200,7 @@ extension TypeKeyLayout {
 	/// computed, or a view it reads changed since. `recompute` returns whether the view changed. `false` where the passes
 	/// do not settle within one pass per place, as many as the path key's per-place passes could take.
 	mutating func settle(dependents: [[Int]], recompute: (inout TypeKeyLayout, Int) -> Bool) -> Bool {
+		OldAnswer.called("TypeKeyBody+Reads:settle:194")
 		var dirty = [Bool](repeatedly: true, count: bodies.count)
 		var anyDirty = true
 		var passes = 0
@@ -219,11 +228,13 @@ extension TypeKeyLayout {
 	/// for places of several parents, as a cycle's function entered from each parent's own route to a hole is, reads at
 	/// each what that place's own call hands.
 	func callSiteReads(ofCallOf child: Int, at index: Int, inBody body: Int) -> [PlaceRead] {
-		(bodies[child].record?.callCycleArguments ?? []) + passedArguments(ofStatementAt: index, inBody: body).flatMap(\.value.reads)
+		OldAnswer.called("TypeKeyBody+Reads:callSiteReads:221")
+		return (bodies[child].record?.callCycleArguments ?? []) + passedArguments(ofStatementAt: index, inBody: body).flatMap(\.value.reads)
 	}
 
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
+		OldAnswer.called("TypeKeyBody+Reads:requiredReadsOfBody:226")
 		if let skeleton = skeletonsByBody[body] {
 			return skeleton.requiredReads
 		}
@@ -261,6 +272,7 @@ extension TypeKeyLayout {
 	/// rename's read at that index, which reads its label before binding it (`let x = x`); anywhere in the body for every
 	/// other read, which the tree answers inside the body even when the binding is still being built around it.
 	func bodyAnswers(_ label: String, inBody body: Int, readByAliasAt aliasIndex: Int?) -> Bool {
+		OldAnswer.called("TypeKeyBody+Reads:bodyAnswers:263")
 		guard let aliasIndex else { return bodies[body].positionsByLabel[label] != nil }
 		return Self.lastPosition(in: bodies[body].positionsByLabel[label], before: aliasIndex) != nil
 	}
@@ -269,6 +281,7 @@ extension TypeKeyLayout {
 	/// of them some read reads a value of, which a read whose source is `nil` does not. A label-keeping rename (`let x = x`)
 	/// reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> (reads: [String], valueReads: Set<String>) {
+		OldAnswer.called("TypeKeyBody+Reads:readsOfBody:271")
 		if let skeleton = skeletonsByBody[body] {
 			// A row the module's pass laid out lists no source of its reads: each counts as reading a value. A deliberate
 			// gap from the closer filter in `escapingReadsOfBody`, which reads these value reads, stated there too: no closer
@@ -355,6 +368,7 @@ extension TypeKeyLayout {
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
 	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+		OldAnswer.called("TypeKeyBody+Reads:escapingReadsOfBody:357")
 		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
 		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
 		// are its own.

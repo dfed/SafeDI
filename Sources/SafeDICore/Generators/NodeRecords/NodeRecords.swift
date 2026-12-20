@@ -2157,6 +2157,7 @@ struct NodeRecords: Sendable {
 			return settled
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			OldAnswer.called("NodeRecords:cycleParameters:2159")
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
 			}
@@ -2373,6 +2374,7 @@ struct NodeRecords: Sendable {
 		// label the seam passes on that a place between declares by its name there, as the tree does, rather than the
 		// seam's first call's answer (`inPlaceCallRecords`).
 		func markLabelsReadByNameWhereCallsCloseOn() {
+			OldAnswer.called("NodeRecords:markLabelsReadByNameWhereCallsCloseOn:2375")
 			guard !world.isMockWorld, !followedLabels.isEmpty else { return }
 			for variant in 0..<Int32(world.variantCount) where kinds[Int(world.declaration(of: variant))] == .seamCall && !labelsDeclaredBetween[Int(variant)].isEmpty {
 				let passedOn = world.scope(of: world.declaration(of: variant)).instantiable.dependencies.compactMap { dependency in
@@ -2921,6 +2923,7 @@ struct NodeRecords: Sendable {
 			return parameters.filter { parameter in !captured.contains { $0.label == parameter.property.label } }
 		}
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
+			OldAnswer.called("NodeRecords:twoWaysParameters:2923")
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
 			if let parameters = twoWaysParametersByVariant[Int(variant)] {
 				return parameters
@@ -4302,7 +4305,8 @@ struct NodeRecords: Sendable {
 		/// whose functions the root declares around every fill it lays out on its own, and which read from above only the
 		/// cycle's own labels, so they build what the fill's own tree would.
 		func functionsClosedOnOutsideOf(_ fillVariant: VariantID) -> Set<String> {
-			functionsClosedOn(by: fillVariant, where: { rootPlaces.contains($0) })
+			OldAnswer.called("NodeRecords:functionsClosedOnOutsideOf:4304")
+			return functionsClosedOn(by: fillVariant, where: { rootPlaces.contains($0) })
 		}
 		/// The functions of the places above a fill's call, beneath the places the root's body builds, that its tree closes
 		/// cycles on by name, other than a call that fills a place, which the fill builds again in its own place
@@ -4316,6 +4320,7 @@ struct NodeRecords: Sendable {
 			})
 		}
 		func functionsClosedOn(by fillVariant: VariantID, where isClosedOnPlace: (VariantID) -> Bool) -> Set<String> {
+			OldAnswer.called("NodeRecords:functionsClosedOn:4318")
 			let closedOnVariants = variantsClosedOn[Int(fillVariant)]
 			guard !closedOnVariants.isEmpty else { return [] }
 			var names = Set<String>()
@@ -4343,6 +4348,7 @@ struct NodeRecords: Sendable {
 		// then does not read.
 		var cycleVariantRecordsMade = [CycleVariantRecord]()
 		func cycleVariantsMadeBefore() -> [CycleVariantRecord] {
+			OldAnswer.called("NodeRecords:cycleVariantsMadeBefore:4345")
 			guard sharedAcrossFamilies == nil else { return [] }
 			for variant in cycleVariants.dropFirst(cycleVariantRecordsMade.count) {
 				guard case var .built(built)? = records[Int(variant)], let isInSendableFamily = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { break }

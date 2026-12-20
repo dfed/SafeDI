@@ -20,6 +20,8 @@
 
 import SwiftSyntax
 
+import Foundation
+
 /// A name that SafeDI’s generated code introduces into a scope where it also binds, or refers to, the names it is
 /// given: property labels, `fulfilledByDependencyNamed:` names, `instantiate(…)` parameter names, and the argument
 /// labels a generated `mock()` takes. A name SafeDI is given that is reserved would collide with the generated one,
@@ -314,7 +316,11 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the carrier of a seam's level whose scope enum is `enumType`, and the seam's type where `enumType` is
 	/// spelled qualified by it (`seamCarrier(ofEnumNamed:nestedIn:)`); `nil` where `enumType` is no seam's scope enum.
 	static func seamCarrier(ofEnum enumType: TypeDescription) -> (name: String, seamType: TypeDescription?, isSendable: Bool, describedTypeName: String?)? {
-		enumType.simpleNameAndGenerics.flatMap { seamCarrier(ofEnumNamed: $0.name, nestedIn: $0.parentType) }
+		let carrier = enumType.simpleNameAndGenerics.flatMap { seamCarrier(ofEnumNamed: $0.name, nestedIn: $0.parentType) }
+		if carrier != nil {
+			OldAnswer.called("ReservedName:seamCarrier")
+		}
+		return carrier
 	}
 
 	/// The name of the carrier of a seam's level whose scope enum is named `name`, nested in `parentType`, and the seam's
@@ -440,6 +446,91 @@ public struct ReservedTypeNameDeclaration: Codable, Hashable, Sendable {
 		}
 		return typeNames(in: protocolDeclaration.memberBlock.members).compactMap {
 			declaredBy($0, sourceLocationConverter: sourceLocationConverter)
+		}
+	}
+}
+
+/// The functions that answered "what is in reach here?" before the table (throwaway).
+enum OldAnswer {
+	/// Whether a mock is being generated.
+	@TaskLocal static var isMock = false
+	/// Where the names of the functions still called are written, one file a function.
+	private static let folder = ProcessInfo.processInfo.environment["SAFEDI_OLD_ANSWER_LOG"]
+
+	/// The functions a production root still calls: which values reenter a fill is asked of them.
+	private static let stillCalled: Set = [
+		"ReservedName:seamCarrier",
+		"TypeFactsFillReentryHidings:fillReentryHidings:138",
+		"TypeFactsFillReentryHidings:reentryFillDeclarations:53",
+		"TypeFactsFillReentryHidings:reentryFillEdges:35",
+		"TypeFactsFillReentryHidings:reentryScopeDeclarations:89",
+	]
+
+	/// The functions neither a production root nor a mock calls any more.
+	private static let calledByNothing: Set = [
+		"NodeRecords+FilledCall:callsEnclosingFill:93",
+		"NodeRecords+FilledCall:fillFunctionsTakingNoParameterByNode:100",
+		"NodeRecords+FilledCall:sendableKeys:112",
+		"NodeRecords+FilledCall:reenteringCalls:123",
+		"NodeRecords+FilledCall:routes:137",
+		"NodeRecords+FilledCall:holdsReenteringCall:150",
+		"NodeRecords+FilledCall:fillsClosingOnPlacesOfEnclosingFills:172",
+		"NodeRecords+FilledCall:pathOfFirstWalk:208",
+		"NodeRecords+FilledCall:holdsSeamCall:232",
+		"NodeRecords+FilledCall:of:262",
+		"NodeRecords+FilledCall:labelsReadFromWhereDeclared:617",
+		"NodeRecords+FilledCall:callsItsSeamAgainBeneathDeclaration:630",
+		"NodeRecords+FilledCall:passedUp:652",
+		"NodeRecords+FilledCall:calls:809",
+		"NodeRecords+FilledCall:records:845",
+		"NodeRecords+FilledCall:enclosing:862",
+		"NodeRecords+FilledCall:nearestEnclosingCall:892",
+		"NodeRecords+FilledCall:deferRecords:946",
+		"NodeRecords+FilledCall:madeInParallel:961",
+		"NodeRecords+FilledCall:isReachedOnlyThroughReenteredFill:1118",
+		"NodeRecords+FilledCall:variantsReachedOutsideReenteredFills:1130",
+		"NodeRecords+FilledCall:store:1310",
+		"NodeRecords+FilledCallPlace:filledSeamCallRecord:117",
+		"NodeRecords+FilledCallPlace:inPlaceCallRecords:262",
+		"NodeRecords+FilledCallPlace:reenteredCall:329",
+		"NodeRecords+FilledCallPlace:declarationsAroundEveryFill:356",
+		"NodeRecords+FilledCallPlace:functionCodeAndRootFunctions:435",
+		"NodeRecords+FilledCallPlace:functionCode:443",
+		"NodeRecords+FilledCallPlace:rootFunctionRecord:528",
+		"NodeRecords+FilledCallPlace:dispatcherDeclarations:542",
+		"NodeRecords+FilledCallPlace:callerReads:593",
+		"FilledCallRoutes:init:42",
+		"FilledCallRoutes:passCallDeclaring:62",
+		"FilledCallRoutes:isPastSendableFunctionInFill:73",
+		"FilledCallRoutes:init:110",
+		"FilledCallRoutes:holds:134",
+		"FilledCallRoutes:set:142",
+		"FilledCallRoutes:union:152",
+		"FilledCallRoutes:common:168",
+		"FilledCallRoutes:height:179",
+		"FilledCallRoutes:intersection:190",
+		"FilledCallRoutes:set:205",
+		"FilledCallRoutes:routes:225",
+		"FilledCallRoutes:keysHandedDown:295",
+		"FilledCallRoutes:handKeysDown:346",
+		"FilledCallRoutes:step:401",
+		"FilledCallRoutes:fillKeysDeclaredByCall:422",
+		"TypeKeyBody+Placement:isPlaced:123",
+		"NodeRecords:functionsClosedOnOutsideOf:4304",
+		"NodeRecords:functionsClosedOn:4318",
+		"NodeRecords+SeamCall:readsByParent:289",
+		"NodeRecords+SeamCall:readsByParent:414",
+	]
+
+	/// With the switch on, stops the program where code the table replaces is called.
+	@inline(never)
+	static func called(_ name: String) {
+		if let folder {
+			FileManager.default.createFile(atPath: folder + "/" + name + (isMock ? "@mock" : "@production"), contents: nil)
+		}
+		guard SharedReachSwitch.isOn else { return }
+		if isMock ? calledByNothing.contains(name) : !stillCalled.contains(name) {
+			fatalError("The shared answer is on, and \(isMock ? "a mock" : "production code") still calls \(name).")
 		}
 	}
 }

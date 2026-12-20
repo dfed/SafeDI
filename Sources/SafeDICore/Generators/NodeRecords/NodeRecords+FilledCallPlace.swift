@@ -27,6 +27,7 @@ extension NodeRecords {
 	/// A rename its type declares is a node of its own (`renameClaim(of:in:)`), which its construction reads
 	/// (`fillRenameDischarges`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordFillFacts) -> NodeRecordClaim? {
+		OldAnswer.called("NodeRecords+FilledCallPlace:fillClaim:29")
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill else { return nil }
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges).union(fillRenameDischarges).union(reenteredCallCycleDischarges(of: declaration, in: world)))
 	}
@@ -56,6 +57,7 @@ extension NodeRecords {
 	/// mock also takes a flat parameter for outside its fills has no binding (`MockRootNames.placeBuilderBinding(of:)`), nor
 	/// does a node built in or beneath a `@Sendable` function, so such a node keeps the refusal.
 	static func fillPlaceDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
+		OldAnswer.called("NodeRecords+FilledCallPlace:fillPlaceDischarges:58")
 		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
 		guard !uncoveredDependencies.isEmpty, mockPlaceBuilderBindings(of: declaration, in: world).count == uncoveredDependencies.count else { return [] }
 		return [.uncoveredDependency]
@@ -68,6 +70,7 @@ extension NodeRecords {
 	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
 	/// the walk.
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordFillFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+		OldAnswer.called("NodeRecords+FilledCallPlace:insideFillClaim:70")
 		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), filledCalls.readsNoOverrideBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
 		// A cycle inside a fill's tree closes as production's does where the world's every cycle is inside fills, but at a
@@ -84,6 +87,7 @@ extension NodeRecords {
 	/// No override reaches a fill's tree, so the mock is handed only what its construction takes and leaves every default
 	/// to the mock's own.
 	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
+		OldAnswer.called("NodeRecords+FilledCallPlace:fillTreeHandWrittenMock:86")
 		let instantiable = world.scope(of: declaration).instantiable
 		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
 		let construction = world.construction(of: declaration)
@@ -131,6 +135,7 @@ extension NodeRecords {
 		loopRebindings: [GeneratedCode],
 		labelsReadByNameWhereCallsCloseOn: Set<String> = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+		OldAnswer.called("NodeRecords+FilledCallPlace:filledSeamCallRecord:117")
 		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let (construction, record, reads, reentered) = try inPlaceCallRecords(of: declaration, variant: variant, in: world, records: records, answers: answers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, typesDeclaredEscaping: typesDeclaredEscaping, labelsReadByName: labelsReadByNameWhereCallsCloseOn)
 		let indent = ScopeGenerator.standardIndent
@@ -260,6 +265,7 @@ extension NodeRecords {
 	/// a fill whose tree builds it again declares it in its place, naming the call's dispatchers rather than declaring its fills
 	/// again, as the tree does (`TypeKeyLayout.reenteredCalls`).
 	static func inPlaceCallRecords(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, records: FilledCallRecords, answers: OnlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: Set<Property>, typesDeclaredEscaping: Set<TypeDescription>, labelsReadByName: Set<String> = []) throws(NodeRecordRefusal) -> (construction: BuiltPlaceRecord, record: BuiltPlaceRecord, reads: [PlaceRead], reentered: AliasPlaceRecord) {
+		OldAnswer.called("NodeRecords+FilledCallPlace:inPlaceCallRecords:262")
 		let scope = world.scope(of: declaration)
 		func placeRecords(unavailableProperties: Set<Property>) throws(NodeRecordRefusal) -> (construction: BuiltPlaceRecord, record: BuiltPlaceRecord, reads: [PlaceRead], reentered: AliasPlaceRecord) {
 			let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
@@ -339,6 +345,7 @@ extension NodeRecords {
 		loopRebindings: [GeneratedCode],
 		declaredAround: [Property],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+		OldAnswer.called("NodeRecords+FilledCallPlace:reenteredCall:329")
 		let labelsDeclaredAround = Set(answers.unavailableProperties(of: variant).lazy.filter { received in
 			!labelsReadByName.contains(received.label) && declaredAround.contains { $0.label == received.label && $0.typeDescription.unwrapped == received.typeDescription.unwrapped }
 		}.map(\.label))
@@ -354,6 +361,7 @@ extension NodeRecords {
 	/// reaches the call. It walks every node above `declaration`, which a caller asks only of a call made again that is
 	/// passed `nil` for a label it receives only if available.
 	static func declarationsAroundEveryFill(of records: FilledCallRecords, holding declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [Property] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:declarationsAroundEveryFill:356")
 		var ancestors = Set<DeclarationID>()
 		var unvisited = [declaration]
 		while let next = unvisited.popLast() {
@@ -371,6 +379,7 @@ extension NodeRecords {
 	/// fill takes a deferred value read only if available: the facts type a variant's wrapper parameter by what arrives
 	/// at its calls, where the fill's parameter is a value that can be `nil`.
 	static func variants(_ variants: [CycleVariantRecord], readingOptionalWrappersOf outerDeclarations: [Property]) -> [CycleVariantRecord] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:variants:373")
 		let optionalWrapperLabels = Set(outerDeclarations.lazy.filter { $0.typeDescription.isOptional && $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }.map(\.label))
 		guard !optionalWrapperLabels.isEmpty else { return variants }
 		return variants.map { variant in
@@ -386,6 +395,7 @@ extension FilledCallRecords.Fill {
 	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
 	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:outerDeclarations:388")
 		let taken = takenDeclarations
 		let takenLabels = Set(taken.map(\.label))
 		let captured = capturedCallerDeclarations
@@ -396,6 +406,7 @@ extension FilledCallRecords.Fill {
 	/// The declarations of the caller's scope the fill captures, as the caller declares them: those it reads and neither
 	/// binds of its case nor takes as a function's parameters.
 	var capturedCallerDeclarations: [Property] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:capturedCallerDeclarations:398")
 		let takenLabels = Set(takenDeclarations.map(\.label))
 		return callerDeclarations.filter { !takenLabels.contains($0.label) }
 	}
@@ -404,6 +415,7 @@ extension FilledCallRecords.Fill {
 	/// body reads the memo's instance where its tree reads the field, so a receive the field gives reads the memo, its
 	/// instance optional too where the field is (`TypeKeyBody.spelledRead(_:declaredAs:)`), as the tree reads it.
 	var fieldsDeclaredAsMemos: [Property] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:fieldsDeclaredAsMemos:406")
 		let captured = Set(capturedCallerDeclarations.map(\.label))
 		let bound = signature.bound.filter(\.bindsMemo).map(\.field.property)
 		return (bound + (signature.fieldsTakenUnbound + signature.parameters).filter(\.bindsMemo).map(\.property)).filter { !captured.contains($0.label) }
@@ -411,6 +423,7 @@ extension FilledCallRecords.Fill {
 
 	/// What the fill binds of its case and takes as a function's parameters.
 	private var takenDeclarations: [Property] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:takenDeclarations:413")
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
 		return bound + (signature.fieldsTakenUnbound + signature.parameters).map(\.takenDeclaration)
 	}
@@ -425,6 +438,7 @@ extension FilledCallRecords.Fill {
 	/// - Parameter functionsDeclaredOutside: The functions of places above the call that the fill's tree closes a cycle on,
 	///   declared where the fill can call them (`TypeKeyLayout.functionsDeclaredOutside`).
 	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> GeneratedCode {
+		OldAnswer.called("NodeRecords+FilledCallPlace:functionCode:427")
 		guard let body = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
 	}
@@ -433,6 +447,7 @@ extension FilledCallRecords.Fill {
 	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
 	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
 	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+		OldAnswer.called("NodeRecords+FilledCallPlace:functionCodeAndRootFunctions:435")
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
@@ -441,6 +456,7 @@ extension FilledCallRecords.Fill {
 	/// The fill's function, which takes no parameter, where it returns what `function`, an enclosing call's fill of the same
 	/// node that takes none either, returns.
 	func functionCode(calling function: String, typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
+		OldAnswer.called("NodeRecords+FilledCallPlace:functionCode:443")
 		let indent = ScopeGenerator.standardIndent
 		let lines = signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + [indent + "return \(function)()", "}"]
 		return .lines(lines.map(GeneratedCode.text))
@@ -448,6 +464,7 @@ extension FilledCallRecords.Fill {
 
 	/// The fill's function whose body is `body`.
 	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
+		OldAnswer.called("NodeRecords+FilledCallPlace:functionCode:450")
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
 		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) + linesBindingNamesApart(indentedBy: indent) {
@@ -464,6 +481,7 @@ extension FilledCallRecords.Fill {
 	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`'s lines, for a fill a dispatcher's case holds, whose
 	/// body it takes as lines (`TypeKeyBody.lines(of:)`, a bridge).
 	func functionLines(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> [String] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:functionLines:466")
 		guard let statements = bodyStatements(place: place, namesInScope: namesInScope, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
 		let body = TypeKeyBody.lines(of: statements)
 		let indent = ScopeGenerator.standardIndent
@@ -481,6 +499,7 @@ extension FilledCallRecords.Fill {
 	/// it gathered (`TypeKeyBody.statementBuiltInLineReadingNothing(_:)`), and any other place is laid out with what the
 	/// fill binds and takes declared around it (`TypeKeyBody.statements(ofBodyHolding:outerDeclarations:namesInScope:)`).
 	private func bodyStatements(place: GeneratedCode, namesInScope: Set<String>, functionsDeclaredOutside: Set<String>, functionNamesCallsReferTo: Set<String>, reenteredCalls: [String: AliasPlaceRecord], variants: [CycleVariantRecord]) -> [GeneratedCode]? {
+		OldAnswer.called("NodeRecords+FilledCallPlace:bodyStatements:483")
 		if let statement = TypeKeyBody.statementBuiltInLineReadingNothing(place) {
 			return [statement]
 		}
@@ -491,6 +510,7 @@ extension FilledCallRecords.Fill {
 	/// What a fill's body is laid out with: the declarations around it (`outerDeclarations`), and the names in scope
 	/// where it is declared.
 	private func bodyDeclarations(namesInScope: Set<String>) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
+		OldAnswer.called("NodeRecords+FilledCallPlace:bodyDeclarations:493")
 		let outerDeclarations = outerDeclarations
 		// A place of a node on a cycle of the mock hands its function `mock()`'s own places, with none entered
 		// (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), which `mock()` binds before every fill.
@@ -502,7 +522,8 @@ extension FilledCallRecords.Fill {
 	/// the name the root binds it under, in the order the fill captures them, indented by `indent`: the fill's tree reads the
 	/// label, as the walk's fill bound it.
 	private func linesBindingNamesApart(indentedBy indent: String) -> [String] {
-		capturedCallerDeclarations.compactMap { declaration in
+		OldAnswer.called("NodeRecords+FilledCallPlace:linesBindingNamesApart:504")
+		return capturedCallerDeclarations.compactMap { declaration in
 			callerDeclarationNamesApart[declaration.label].map { "\(indent)let \(declaration.label) = \($0)" }
 		}
 	}
@@ -514,6 +535,7 @@ extension FilledCallRecords.Fill {
 	/// (`RootFunctionHoisting.hoisting(_:indentation:)`), as the walk's `declareFillBodies(of:isInsideSendableFunction:)` does.
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	func sharedBodyFunctionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], variants: [CycleVariantRecord] = []) throws(NodeRecordRefusal) -> GeneratedCode {
+		OldAnswer.called("NodeRecords+FilledCallPlace:sharedBodyFunctionCode:516")
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, variants: variants) else { throw .notLaidOut }
 		return signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: ScopeGenerator.standardIndent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
@@ -526,6 +548,7 @@ extension FilledCallRecords.Fill {
 	/// other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String, functionsDeclaredOutside: Set<String> = [], functionNamesCallsReferTo: Set<String> = [], reenteredCalls: [String: AliasPlaceRecord] = [:], variants: [CycleVariantRecord] = [], calledFunctionNames: [String] = []) throws(NodeRecordRefusal) -> RootFunctionRecord {
+		OldAnswer.called("NodeRecords+FilledCallPlace:rootFunctionRecord:528")
 		// The root functions of a call inside the fill's tree are held after its body, where the root finds and declares them.
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names, functionsDeclaredOutside: functionsDeclaredOutside, functionNamesCallsReferTo: functionNamesCallsReferTo, reenteredCalls: reenteredCalls, variants: variants) else { throw .notLaidOut }
@@ -540,6 +563,7 @@ extension FilledCallRecords {
 	/// function the root declares once where it captures nothing of the call, and otherwise text in the call's body.
 	/// - Parameter inlinedFills: The fills a dispatcher's case holds, by key.
 	func dispatcherDeclarations(inlinedFills: [String: ScopeGenerator.FillDispatcher.InlinedFill], indent: String, typesDeclaredEscaping: Set<TypeDescription>) -> [GeneratedCode] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:dispatcherDeclarations:542")
 		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
 		for fill in fills {
 			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
@@ -591,12 +615,14 @@ extension FilledCallRecords {
 	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
 	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
-		Self.callerReads(of: fills)
+		OldAnswer.called("NodeRecords+FilledCallPlace:callerReads:593")
+		return Self.callerReads(of: fills)
 	}
 
 	/// What `fills`, those of one call, read of the caller's scope (`callerReads`): a call of another module's public mock
 	/// reads it as a seam call does (`PublicMockFilledCallRecords.fills`).
 	static func callerReads(of fills: [Fill]) -> [PlaceRead] {
+		OldAnswer.called("NodeRecords+FilledCallPlace:callerReads:599")
 		var readsByLabel = [String: PlaceRead]()
 		for fill in fills {
 			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {

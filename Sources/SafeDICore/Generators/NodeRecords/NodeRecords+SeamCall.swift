@@ -287,6 +287,7 @@ struct SeamCallRoutes: Sendable {
 	/// The struct each parent of `declaration` hands the call along every route through its edge to it, where every parent
 	/// of the world has routes through its edge and they read one struct; `nil` otherwise.
 	private static func readsByParent(of declaration: DeclarationID, readsByPath: [[Property]: PassedUp?], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> [DeclarationID: PassedUp]? {
+		OldAnswer.called("NodeRecords+SeamCall:readsByParent:289")
 		var readsByParent = [DeclarationID: PassedUp]()
 		for (sitePath, read) in readsByPath {
 			guard let read, let last = sitePath.last, let parent = walk(Array(sitePath.dropLast()), in: world)?.declaration,
@@ -412,7 +413,8 @@ struct SeamCallRoutes: Sendable {
 	/// The struct each parent of `declaration` binds for the call's `builder`, by parent, where the struct follows the
 	/// parent's edge rather than the path (`passedUpPlacesOnEdge(to:from:in:routes:)`); `nil` otherwise.
 	func readsByParent(passedUpBy declaration: DeclarationID, to builder: SeamSignature.Builder) -> [DeclarationID: PassedUp]? {
-		readsByParentByCall.isEmpty ? nil : readsByParentByCall[Call(declaration: declaration, innerKey: builder.enumKey)]
+		OldAnswer.called("NodeRecords+SeamCall:readsByParent:414")
+		return readsByParentByCall.isEmpty ? nil : readsByParentByCall[Call(declaration: declaration, innerKey: builder.enumKey)]
 	}
 
 	/// Whether some builder of the call `declaration` makes is read from the struct each parent binds before its place.

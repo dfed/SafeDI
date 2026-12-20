@@ -40,6 +40,7 @@ struct FilledCallRoutes: Sendable {
 	/// - Parameter callerSources: What knows the caller of each variant on the route its records are made along
 	///   (`FillCallerSources.caller(of:)`).
 	init(world: TypeFactsGraph, callerSources: FillCallerSources) {
+		OldAnswer.called("FilledCallRoutes:init:42")
 		var work = world.declarationCount
 		defer { GenerationWork.record(work, by: .findingRoutesOfFilledCalls) }
 		// Only a call that lies in a fill of another has a call above it that declares functions.
@@ -60,6 +61,7 @@ struct FilledCallRoutes: Sendable {
 
 	/// Whether every route to `variant` that passes a `@Sendable` function passes a call that declares the fills of `keys`.
 	func passCallDeclaring(_ keys: Set<String>, beforeSendableFunctionReaches variant: VariantID) -> Bool {
+		OldAnswer.called("FilledCallRoutes:passCallDeclaring:62")
 		guard !routes.keysAbovePastSendableFunction.isEmpty, let keysAbove = routes.keysAbovePastSendableFunction[Int(variant)] else { return true }
 		GenerationWork.record(keys.count, by: .findingRoutesOfFilledCalls)
 		return keys.allSatisfy { key in
@@ -71,7 +73,8 @@ struct FilledCallRoutes: Sendable {
 	/// function included. The root keeps a plain function of such a call after the body of a fill around it, outside that
 	/// `@Sendable` function, unless the call declares it where it is spelled.
 	func isPastSendableFunctionInFill(_ variant: VariantID) -> Bool {
-		!routes.isPastSendableFunctionInFill.isEmpty && routes.isPastSendableFunctionInFill[Int(variant)]
+		OldAnswer.called("FilledCallRoutes:isPastSendableFunctionInFill:73")
+		return !routes.isPastSendableFunctionInFill.isEmpty && routes.isPastSendableFunctionInFill[Int(variant)]
 	}
 
 	// MARK: Private
@@ -108,6 +111,7 @@ struct FilledCallRoutes: Sendable {
 	/// and two routes meet, in steps that grow with the logarithm of the keys, since the answer for each pair of halves is kept.
 	private struct KeySets {
 		init(keyCount: Int) {
+			OldAnswer.called("FilledCallRoutes:init:110")
 			height = Self.height(keyCount: keyCount)
 		}
 
@@ -132,6 +136,7 @@ struct FilledCallRoutes: Sendable {
 
 		/// Whether the set holds `number`, where `halves` are those of sets of `keyCount` numbers.
 		static func holds(_ number: Int, in set: ID, keyCount: Int, halves: [Halves]) -> Bool {
+			OldAnswer.called("FilledCallRoutes:holds:134")
 			var half = set
 			for bit in (0..<height(keyCount: keyCount)).reversed() {
 				half = number >> bit & 1 == 0 ? halves[half].lower : halves[half].upper
@@ -140,7 +145,8 @@ struct FilledCallRoutes: Sendable {
 		}
 
 		mutating func set(of numbers: [Int]) -> ID {
-			numbers.reduce(Self.empty) { set, number in
+			OldAnswer.called("FilledCallRoutes:set:142")
+			return numbers.reduce(Self.empty) { set, number in
 				var half = Self.numberItself
 				for bit in 0..<height {
 					half = number >> bit & 1 == 0 ? self.set(of: Halves(lower: half, upper: Self.empty)) : self.set(of: Halves(lower: Self.empty, upper: half))
@@ -150,6 +156,7 @@ struct FilledCallRoutes: Sendable {
 		}
 
 		mutating func union(_ set: ID, _ other: ID) -> ID {
+			OldAnswer.called("FilledCallRoutes:union:152")
 			work += 1
 			guard set != other, other != Self.empty else { return set }
 			guard set != Self.empty else { return other }
@@ -166,6 +173,7 @@ struct FilledCallRoutes: Sendable {
 
 		/// The keys in both sets, where `nil` stands for no route and so leaves out none.
 		mutating func common(_ set: ID?, _ other: ID?) -> ID? {
+			OldAnswer.called("FilledCallRoutes:common:168")
 			guard let set, let other else {
 				return set ?? other
 			}
@@ -177,7 +185,8 @@ struct FilledCallRoutes: Sendable {
 
 		/// How many halvings lead from a set of `keyCount` numbers to one number.
 		private static func height(keyCount: Int) -> Int {
-			Int.bitWidth - max(0, keyCount - 1).leadingZeroBitCount
+			OldAnswer.called("FilledCallRoutes:height:179")
+			return Int.bitWidth - max(0, keyCount - 1).leadingZeroBitCount
 		}
 
 		private let height: Int
@@ -188,6 +197,7 @@ struct FilledCallRoutes: Sendable {
 		/// The sets are of one height, so both are the set of the number itself where one is, and the recursion ends there; it is
 		/// as deep as the tree is high.
 		mutating func intersection(_ set: ID, _ other: ID) -> ID {
+			OldAnswer.called("FilledCallRoutes:intersection:190")
 			work += 1
 			guard set != other else { return set }
 			guard set != Self.empty, other != Self.empty else { return Self.empty }
@@ -203,6 +213,7 @@ struct FilledCallRoutes: Sendable {
 		}
 
 		private mutating func set(of halves: Halves) -> ID {
+			OldAnswer.called("FilledCallRoutes:set:205")
 			guard halves.lower != Self.empty || halves.upper != Self.empty else { return Self.empty }
 			if let set = setByHalves[halves] {
 				return set
@@ -223,6 +234,7 @@ struct FilledCallRoutes: Sendable {
 	/// What the routes to each variant of `world` pass.
 	/// - Parameter work: How many declarations, calls, keys and sets were looked at, to which this adds its own.
 	private static func routes(of world: TypeFactsGraph, fillKeysDeclaredByCall: [VariantID: Set<String>], numberByKey: [String: Int], work: inout Int) -> Routes {
+		OldAnswer.called("FilledCallRoutes:routes:225")
 		let isInSendableFunctionOfItsOwn = (0..<VariantID(world.variantCount)).map { variant in
 			let declaration = world.declaration(of: variant)
 			// A `@Sendable` function that re-enters a filled call calls the functions of its fills, so it makes those `@Sendable`
@@ -293,6 +305,7 @@ struct FilledCallRoutes: Sendable {
 	/// loop declares no key that is the answer for each. Only the keys the loop itself adds differ inside it
 	/// (`handKeysDown(inside:keysAboveEach:…)`).
 	private static func keysHandedDown(from start: [KeySets.ID?], along descents: [[Descent]], keySets: inout KeySets, work: inout Int) -> [KeySets.ID?] {
+		OldAnswer.called("FilledCallRoutes:keysHandedDown:295")
 		var keysAbove = start
 		let loopByVariant = ScopeGenerator.stronglyConnectedComponents(of: descents.map { Set($0.map(\.callee)) })
 		var variantsByLoop = [[Int]](repeating: [], count: (loopByVariant.max() ?? -1) + 1)
@@ -344,6 +357,7 @@ struct FilledCallRoutes: Sendable {
 	/// route are those of one route, no other route has as few.
 	/// - Parameter keysAboveEach: Keys that are above every variant of the loop.
 	private static func handKeysDown(inside variants: [Int], keysAboveEach: KeySets.ID, along descents: [[Descent]], isInside: (Int) -> Bool, keysAbove: inout [KeySets.ID?], keySets: inout KeySets, work: inout Int) {
+		OldAnswer.called("FilledCallRoutes:handKeysDown:346")
 		// Counted without the keys above every variant, so that no loop goes through the counts of a deep one's callers.
 		let leastKeyCount = keySets.counts[keysAboveEach]
 		let keysHandedIn = variants.map { keysAbove[$0] }
@@ -399,6 +413,7 @@ struct FilledCallRoutes: Sendable {
 	/// The call from `caller` to `callee` on its edge at `edge`, or `nil` for a fill that a call above `caller` declares, which
 	/// `caller` names.
 	private static func step(from caller: VariantID, to callee: VariantID, edge: Int, keysDeclared: Set<String>, in world: TypeFactsGraph) -> Step? {
+		OldAnswer.called("FilledCallRoutes:step:401")
 		let call = world.declaration(of: caller)
 		guard world.construction(of: world.declaration(of: callee)) == .fill, NodeRecords.callsSeam(call, in: world) else {
 			return Step(callee: callee, isFill: false, isSendableFill: false)
@@ -420,6 +435,7 @@ struct FilledCallRoutes: Sendable {
 	/// The keys of the fills each filled call declares (`fillKeysDeclaredByCall`), by one walk down the routes the variants'
 	/// first callers make, with the keys the calls above declare, and a number for each key.
 	private static func fillKeysDeclaredByCall(in world: TypeFactsGraph, callerSources: FillCallerSources, work: inout Int) -> (keys: [VariantID: Set<String>], numberByKey: [String: Int]) {
+		OldAnswer.called("FilledCallRoutes:fillKeysDeclaredByCall:422")
 		var calleesOnRoutes = [[VariantID]](repeating: [], count: world.variantCount)
 		for variant in 0..<VariantID(world.variantCount) where variant != world.rootVariant {
 			if let caller = callerSources.caller(of: variant) {
