@@ -454,9 +454,9 @@ struct SeamCallRoutes: Sendable {
 
 		private mutating func edges(from declaration: DeclarationID) -> Edges {
 			if let edges = edgesByDeclaration[declaration] {
-				return edges
+				edges
 			} else {
-				return readEdges(from: declaration)
+				readEdges(from: declaration)
 			}
 		}
 

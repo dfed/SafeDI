@@ -1963,12 +1963,10 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 	}
 
 	/// What finding the declarations of the labels a call’s callers answer apart counts.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static let stepsOfLabelsAnsweredApart: Set<GenerationWork.Step> = [.findingLabelsAnsweredApart, .findingNearestDeclarationsOnRoutes, .findingRoutesNothingDeclaresLabelOn, .gatheringCallersOfVariants, .walkingRoutesOfLabelsAnsweredApart]
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *) private static let stepsOfLabelsAnsweredApart: Set<GenerationWork.Step> = [.findingLabelsAnsweredApart, .findingNearestDeclarationsOnRoutes, .findingRoutesNothingDeclaresLabelOn, .gatheringCallersOfVariants, .walkingRoutesOfLabelsAnsweredApart]
 
 	/// What finding the fills that a call beneath them enters again counts.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static let stepsOfReenteredFills: Set<GenerationWork.Step> = [.findingReenteredFillLevels, .followingSitePathsOfCalls, .namingReenteredFillLevelsAlike]
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *) private static let stepsOfReenteredFills: Set<GenerationWork.Step> = [.findingReenteredFillLevels, .followingSitePathsOfCalls, .namingReenteredFillLevelsAlike]
 
 	/// Expects each of `steps` to count work in the runs of `modules(4)`, `modules(8)` and `modules(16)`, and to grow by the
 	/// same count for each unit added: a count that grew with a product or a power would add more from eight to sixteen than
