@@ -172,17 +172,21 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Binding the bodies of a module's types, answering their reads and settling a root's runs only in a module without a
+		// seam: `SafeDIToolTypeBodyWorkTests` counts them.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
+			.answeringReadsFromAbove,
 			.answeringWorldParents,
 			.askingConfigurationFieldArgument,
 			.askingMemoCandidates,
 			.askingMockRootWorld,
 			.askingMockWorldsRowQuestions,
 			.askingWhetherFileIsOwn,
+			.bindingTypeBodies,
 			.buildingMockRootWorld,
 			.buildingMockWorldsSharedGraph,
 			.buildingMockWorldTopGraphInTask,
@@ -325,6 +329,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
+			.settlingReadsOfRoot,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,

@@ -93,30 +93,27 @@ struct SafeDIToolReadsFromAboveReaderTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func run_drawsRootTheGeneratorRefuses_whenTypeIsReachedAgainThroughPropertyOnlyIfAvailable(reversesProperties: Bool) async {
-		// The root is refused until each type’s reads from above are settled once per module.
-		await withKnownIssue {
-			let dotTree = try await dotTree(of: UnrolledProductionTree("App", """
-			Main = + screen: Screen
-			Screen = + gateway: any Gateway = PebbleGateway
-			PebbleGateway = + driftBuilder: Instantiator<Drift>
-			Drift = + router: any Routing = Router
-			Router = -? loadedScreen: Screen; - driftBuilder: Instantiator<Drift>; + loader: Loader
-			Loader = +? loadedScreen: Screen
-			""", reversesProperties: reversesProperties))
-			#expect(dotTree == """
-			graph SafeDI {
-			    ranksep=2
-			    AppMain -- "screen: AppScreen"
-			    "screen: AppScreen" -- "gateway: any AppGateway"
-			    "gateway: any AppGateway" -- "driftBuilder: Instantiator<AppDrift>"
-			    "driftBuilder: Instantiator<AppDrift>" -- "router: any AppRouting"
-			    "router: any AppRouting" -- "loader: AppLoader"
-			    "loader: AppLoader" -- "loadedScreen: AppScreen?"
-			    "loadedScreen: AppScreen?" -- "gateway: any AppGateway"
-			}
-			""")
+	mutating func run_drawsTypeAgain_whenItIsReachedAgainThroughPropertyOnlyIfAvailable(reversesProperties: Bool) async throws {
+		let dotTree = try await dotTree(of: UnrolledProductionTree("App", """
+		Main = + screen: Screen
+		Screen = + gateway: any Gateway = PebbleGateway
+		PebbleGateway = + driftBuilder: Instantiator<Drift>
+		Drift = + router: any Routing = Router
+		Router = -? loadedScreen: Screen; - driftBuilder: Instantiator<Drift>; + loader: Loader
+		Loader = +? loadedScreen: Screen
+		""", reversesProperties: reversesProperties))
+		#expect(dotTree == """
+		graph SafeDI {
+		    ranksep=2
+		    AppMain -- "screen: AppScreen"
+		    "screen: AppScreen" -- "gateway: any AppGateway"
+		    "gateway: any AppGateway" -- "driftBuilder: Instantiator<AppDrift>"
+		    "driftBuilder: Instantiator<AppDrift>" -- "router: any AppRouting"
+		    "router: any AppRouting" -- "loader: AppLoader"
+		    "loader: AppLoader" -- "loadedScreen: AppScreen?"
+		    "loadedScreen: AppScreen?" -- "gateway: any AppGateway"
 		}
+		""")
 	}
 
 	@Test
