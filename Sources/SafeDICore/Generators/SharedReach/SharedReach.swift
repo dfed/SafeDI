@@ -227,6 +227,7 @@ final class SharedReach {
 		while let next = pending.popLast() {
 			try next()
 		}
+		orderBodies()
 		try answerReads()
 		captureRootValues()
 		nameRows()
@@ -330,7 +331,60 @@ final class SharedReach {
 		return unique
 	}
 
-	private func type(_ scope: ConstructionScope, isSendable: Bool, isRoot: Bool = false, reachedAs label: String = "", levelFamilies: Set<Bool> = []) throws -> Int {
+	/// Numbers the bodies in the order a walk from the root first reaches them, and names them in it: they are made from a
+	/// list of open work, never one inside the other, since a tree can be as deep as an app has types.
+	private func orderBodies() {
+		var order = [Int]()
+		var position = [Int?](repeating: nil, count: bodies.count)
+		var toVisit = [(index: 0, label: String?.none)]
+		while let (index, label) = toVisit.popLast() {
+			guard position[index] == nil else { continue }
+			position[index] = order.count
+			order.append(index)
+			let body = bodies[index]
+			if let label {
+				body.name = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+			}
+			toVisit += body.calls.reversed().map { spot, target in
+				// A function is named after the property it is first reached at, and a level's after the level.
+				if body.members.indices.contains(spot), case let .fill(_, hole) = body.members[spot].kind {
+					(target, hole.property.label)
+				} else if body.items.indices.contains(spot), case .built = body.items[spot].kind {
+					(target, body.items[spot].property.label)
+				} else {
+					(target, nil)
+				}
+			}
+		}
+		func moved(_ index: Int) -> Int {
+			position[index] ?? index
+		}
+		bodies = order.map { bodies[$0] }
+		for body in bodies {
+			body.calls = body.calls.map { ($0.spot, moved($0.target)) }
+			body.levelArguments = body.levelArguments.map { ($0.label, $0.key, $0.body.map(moved)) }
+			for spot in body.items.indices {
+				if case let .built(target, isErased) = body.items[spot].kind {
+					body.items[spot].kind = .built(moved(target), isErased: isErased)
+				}
+			}
+			body.members = body.members.map { member in
+				let kind: Member.Kind = switch member.kind {
+				case let .fill(target, hole): .fill(moved(target), hole)
+				case let .level(level, target): .level(level, moved(target))
+				case .nothing: .nothing
+				case .passedUp: .passedUp
+				}
+				return Member(enumCase: member.enumCase, use: member.use, kind: kind, declaredAboveFills: member.declaredAboveFills)
+			}
+			if case .root = body.kind {
+				continue
+			}
+			body.name = uniqueName(body.name)
+		}
+	}
+
+	private func type(_ scope: ConstructionScope, isSendable: Bool, isRoot: Bool = false, levelFamilies: Set<Bool> = []) throws -> Int {
 		let key = BodyKey(record: ObjectIdentifier(scope.identity), isSendable: isSendable, level: nil, levelFamilies: levelFamilies)
 		if let index = bodyByKey[key] {
 			return index
@@ -340,13 +394,14 @@ final class SharedReach {
 		let body = Body(kind: isRoot ? .root : scope.seamCall.map(Body.Kind.call) ?? .type, scope: scope, isSendable: isSendable, levelFamilies: levelFamilies)
 		bodies.append(body)
 		if !isRoot {
-			body.name = uniqueName(ScopeGenerator.functionName(toBuildPropertyNamed: label))
 			body.forwarded = scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property)
 		}
-		if let call = scope.seamCall, !isRoot {
-			try buildCall(body, call: call)
-		} else {
-			try buildType(body)
+		pending.append {
+			if let call = scope.seamCall, !isRoot {
+				try self.buildCall(body, call: call)
+			} else {
+				try self.buildType(body)
+			}
 		}
 		return index
 	}
@@ -403,7 +458,7 @@ final class SharedReach {
 				if node.scope.isUnavailableDependency {
 					body.items.append(Item(property: property, kind: .unavailable, loop: -1))
 				} else {
-					let target = try type(node.scope, isSendable: body.isSendable || property.propertyType.isSendable, reachedAs: property.label, levelFamilies: levelFamilies(of: node.scope, at: property, in: body))
+					let target = try type(node.scope, isSendable: body.isSendable || property.propertyType.isSendable, levelFamilies: levelFamilies(of: node.scope, at: property, in: body))
 					body.items.append(Item(property: property, kind: .built(target, isErased: isErased), loop: loop))
 					body.calls.append((spot, target))
 				}
@@ -605,7 +660,14 @@ final class SharedReach {
 		let body = Body(kind: .level(level, call: call.scope), scope: call.scope, isSendable: isSendable)
 		bodies.append(body)
 		let carrierName = ReservedName.seamCarrier(ofEnum: scopeEnum.type)?.name ?? scopeEnum.typeName
-		body.name = uniqueName("\(carrierName)_\(level.key.seamType.asIdentifier)".spelledAsJoinedIdentifier)
+		body.name = "\(carrierName)_\(level.key.seamType.asIdentifier)".spelledAsJoinedIdentifier
+		pending.append {
+			try self.buildLevel(body, level, scopeEnum, of: call, isSendable: isSendable, arguments: arguments)
+		}
+		return index
+	}
+
+	private func buildLevel(_ body: Body, _ level: LevelRef, _ scopeEnum: SeamSignature.ScopeEnum, of call: Body, isSendable: Bool, arguments: CallArguments) throws {
 		let values = carrierValues[scopeEnum.key.seamType]
 		let levelName = SeamCarrierValues.level(ofEnum: scopeEnum.type)
 		for (spot, enumCase) in scopeEnum.cases.enumerated() {
@@ -623,7 +685,7 @@ final class SharedReach {
 					if scope.isUnavailableDependency {
 						kind = .nothing
 					} else {
-						let target = try type(scope, isSendable: isSendable || hole.property.propertyType.isSendable, reachedAs: hole.property.label, levelFamilies: Set(carried.union(carriedApart).filter { $0.seam == level.key.seamType && $0.describedType == level.key.describedType && $0.holeType == level.key.holeType && $0.isSendable == level.key.isSendable && $0.fill.describedType == scope.instantiable.concreteInstantiable }.map(\.fill.isSendable)))
+						let target = try type(scope, isSendable: isSendable || hole.property.propertyType.isSendable, levelFamilies: Set(carried.union(carriedApart).filter { $0.seam == level.key.seamType && $0.describedType == level.key.describedType && $0.holeType == level.key.holeType && $0.isSendable == level.key.isSendable && $0.fill.describedType == scope.instantiable.concreteInstantiable }.map(\.fill.isSendable)))
 						body.calls.append((spot, target))
 						kind = .fill(target, hole)
 					}
@@ -654,7 +716,6 @@ final class SharedReach {
 			}
 			body.members.append(Member(enumCase: enumCase, use: use, kind: kind, declaredAboveFills: declaredAboveFills(by: enumCase, of: level, arguments: arguments)))
 		}
-		return index
 	}
 
 	// MARK: Lookup
