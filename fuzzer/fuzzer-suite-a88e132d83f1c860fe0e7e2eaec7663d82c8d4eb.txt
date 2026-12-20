@@ -1,0 +1,74 @@
+fuzzer suite on a88e132d83f1c860fe0e7e2eaec7663d82c8d4eb: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Pre-planning 1 / 1319]
+[Planning deferred tasks]
+[265 / 594]
+[297 / 616] SwiftSyntax603
+[346 / 630]
+[358 / 646]
+[369 / 646]
+[376 / 646]
+[377 / 646] ArgumentParserToolInfo
+[385 / 647] ArgumentParser
+[396 / 682]
+[402 / 682]
+[404 / 682]
+[409 / 682]
+[413 / 682]
+[417 / 682]
+[419 / 682]
+[420 / 682]
+[421 / 682] ArgumentParser
+[427 / 682] SwiftSyntax
+[436 / 685] SwiftBasicFormat
+[442 / 688] SwiftBasicFormat
+[448 / 688] SwiftDiagnostics
+[454 / 688] SwiftParser
+[466 / 692] SwiftOperators
+[472 / 695] SafeDIGeneratorPluginTests-product
+[481 / 719]
+[485 / 719]
+[491 / 719]
+[492 / 719]
+[493 / 719]
+[494 / 719]
+[503 / 719] SwiftOperators
+[509 / 719] SwiftParserDiagnostics
+[516 / 720] SwiftSyntaxBuilder
+[518 / 721] SwiftSyntaxBuilder
+[526 / 723] SwiftIfConfig
+[533 / 724] SafeDIGeneratorPluginTests-product
+[537 / 725] SafeDIGeneratorPluginTests-product
+[539 / 725] SwiftIfConfig
+[546 / 726] SwiftSyntaxMacros
+[548 / 727] SwiftSyntaxMacros
+[555 / 728] SwiftSyntaxMacroExpansion
+[557 / 729] SwiftSyntaxMacroExpansion
+[565 / 731] SwiftSyntaxMacrosGenericTestSupport
+[569 / 733] SwiftSyntaxMacrosGenericTestSupport
+[575 / 733] SwiftCompilerPluginMessageHandling
+[582 / 734] SwiftCompilerPlugin
+[584 / 735] SwiftCompilerPlugin
+[596 / 737] SafeDIMacros
+[600 / 739] SafeDIMacros
+[608 / 739] SafeDIMacros
+[609 / 739] SafeDIMacros
+[616 / 742] SafeDIMacrosTests-product
+[618 / 743] SafeDI
+[625 / 743] SafeDIMacrosTests-product
+[630 / 743] SafeDIMacrosTests-product
+[632 / 743] SafeDIMacrosTests-product
+[634 / 743] SafeDICore
+[647 / 746] SafeDIToolLibrary
+[653 / 749] SafeDITests-product
+[658 / 749] SafeDITests-product
+[660 / 749] SafeDITests-product
+[662 / 749] SafeDICoreTests-product
+[667 / 749] SafeDICoreTests-product
+[669 / 749] SafeDIToolLibrary
+[677 / 751] SafeDITool-product
+[681 / 752] SafeDIToolTestSupport
+[683 / 755]
+[686 / 755] SafeDICoreTests-product
+[688 / 755] SafeDITool-product
