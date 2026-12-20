@@ -65,6 +65,8 @@ final class SharedReach {
 		let property: Property
 		/// The field of a member's values the value stands in, where it stands in the struct the member is handed.
 		var field: Int?
+		/// The item of the body that binds it, where one does.
+		var item: Int?
 	}
 
 	struct Row {
@@ -77,6 +79,8 @@ final class SharedReach {
 		/// Whether every call that passes the lazy wrapper passes a `Sendable` one.
 		var isAlwaysSendable = true
 		var name = ""
+		/// The item of the root whose value every call of the body would pass, which the body then captures instead.
+		var capturedItem: Int?
 	}
 
 	/// One thing a type's body binds, in build order.
@@ -215,6 +219,7 @@ final class SharedReach {
 			try next()
 		}
 		try answerReads()
+		captureRootValues()
 		nameRows()
 	}
 
@@ -664,7 +669,7 @@ final class SharedReach {
 					if spot < body.items.count, item.loop >= 0, body.items[spot].loop == item.loop {
 						return .maker(index)
 					} else if index < spot {
-						return .binding(Binding(expression: item.property.label, property: item.property))
+						return .binding(Binding(expression: item.property.label, property: item.property, item: index))
 					} else if !isRequired {
 						if index == spot, case .alias = item.kind {
 							break
@@ -956,6 +961,79 @@ final class SharedReach {
 		}
 	}
 
+	/// Has each body capture, rather than take, a value the root makes that every call of it would pass: the one value, of
+	/// one item of the root, which no name of the body's own hides. A `@Sendable` function captures only a wrapper that is
+	/// known to be `Sendable`. Whatever else a body reads from above stays a parameter, which is always right.
+	private func captureRootValues() {
+		enum Origin: Equatable {
+			case item(Int)
+			case several
+		}
+		let root = bodies[0]
+		var firstOfLoop = [Int32: Int]()
+		for (index, item) in root.items.enumerated() where item.loop >= 0 && firstOfLoop[item.loop] == nil {
+			firstOfLoop[item.loop] = index
+		}
+		var origins = [[ReadKey: Origin]](repeating: [:], count: bodies.count)
+		var changed = true
+		while changed {
+			changed = false
+			for (index, body) in bodies.enumerated() {
+				for (spot, target) in body.calls {
+					for key in bodies[target].rowOrder {
+						guard case .value = key, let row = bodies[target].rows[key], row.exists, origins[target][key] != .several else { continue }
+						let origin: Origin? = switch lookup(key, at: spot, in: body, isRequired: row.isRequired) {
+						case let .binding(binding):
+							if index == 0, let item = binding.item, item < (root.items[spot].loop >= 0 ? firstOfLoop[root.items[spot].loop] ?? 0 : spot) {
+								.item(item)
+							} else {
+								.several
+							}
+						case .above: index == 0 ? .several : body.rows[key]?.exists == true ? origins[index][key] : .several
+						case .maker, .member, .absent, .notHandedOver: .several
+						}
+						guard let origin else { continue }
+						if origins[target][key] == nil {
+							origins[target][key] = origin
+							changed = true
+						} else if origins[target][key] != origin {
+							origins[target][key] = .several
+							changed = true
+						}
+					}
+				}
+			}
+		}
+		for (index, body) in bodies.enumerated() where index != 0 {
+			var names = Set(body.items.map(\.property.label) + body.forwarded.map(\.label))
+			if case .level = body.kind {
+				names.formUnion(namesTaken(in: body))
+			}
+			for (key, origin) in origins[index] {
+				guard case let .item(item) = origin else { continue }
+				let property = root.items[item].property
+				guard !names.contains(property.label), !body.isSendable || (property.propertyType.isSendable && !property.propertyType.isConstant) else { continue }
+				body.rows[key]?.capturedItem = item
+			}
+		}
+	}
+
+	/// The item of the root each function has to stand after: the last whose value it, or a function it calls, captures.
+	private func itemsBeforeFunctions() -> [Int] {
+		var last = bodies.map { $0.rows.values.compactMap(\.capturedItem).max() ?? -1 }
+		var changed = true
+		while changed {
+			changed = false
+			for (index, body) in bodies.enumerated() where index != 0 {
+				for (_, target) in body.calls where last[target] > last[index] {
+					last[index] = last[target]
+					changed = true
+				}
+			}
+		}
+		return last
+	}
+
 	private struct Source {
 		var expression = "nil"
 		var exists = false
@@ -1001,6 +1079,10 @@ final class SharedReach {
 				return Source(expression: builder.internalName, exists: true, mayBeNil: false)
 			}
 			guard let row = body.rows[key], row.exists else { return Source() }
+			if let item = row.capturedItem {
+				let property = bodies[0].items[item].property
+				return source(property, property.label)
+			}
 			return Source(expression: isMade(key, row) ? "\(row.name)()" : row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: row.isCaptured || row.isAlwaysSendable)
 		}
 	}
@@ -1033,8 +1115,16 @@ final class SharedReach {
 				taken.formUnion(namesTaken(in: body))
 				taken.remove("")
 			}
+			for item in body.rows.values.compactMap(\.capturedItem) {
+				taken.insert(bodies[0].items[item].property.label)
+			}
 			for key in body.rowOrder {
 				guard var row = body.rows[key] else { continue }
+				if let item = row.capturedItem {
+					row.name = bodies[0].items[item].property.label
+					body.rows[key] = row
+					continue
+				}
 				let stem: String = switch key {
 				case let .value(property, _):
 					property.label
@@ -1083,7 +1173,7 @@ final class SharedReach {
 
 	/// The parameter `row` of `body` is, or `nil` where no call has anything to pass.
 	private func parameter(_ key: ReadKey, of body: Body) -> Property? {
-		guard let row = body.rows[key], row.exists else { return nil }
+		guard let row = body.rows[key], row.exists, row.capturedItem == nil else { return nil }
 		switch key {
 		case let .value(property, _):
 			var type = property.typeDescription
@@ -1123,7 +1213,7 @@ final class SharedReach {
 	private func arguments(toCall target: Int, at spot: Int, in body: Body, replacingLevelsWith bound: [ReadKey: String] = [:]) -> [String] {
 		let called = bodies[target]
 		return called.rowOrder.compactMap { key in
-			guard let row = called.rows[key], row.exists else { return nil }
+			guard let row = called.rows[key], row.exists, row.capturedItem == nil else { return nil }
 			let label = row.name.spelledAsArgumentLabel
 			if let name = bound[key] {
 				return "\(label): \(name)"
@@ -1391,11 +1481,17 @@ final class SharedReach {
 		return mates
 	}
 
-	private func itemLines(of body: Body) throws -> [String] {
+	private func itemLines(of body: Body, functionsAfterItem: [Int: [String]] = [:]) throws -> [String] {
 		structNames = [:]
 		var lines = [String]()
 		var written = Set<Int>()
 		for spot in body.items.indices where !written.contains(spot) {
+			defer {
+				let loop = body.items[spot].loop
+				for item in body.items.indices where item == spot || loop >= 0 && body.items[item].loop == loop {
+					lines += functionsAfterItem[item] ?? []
+				}
+			}
 			let loop = body.items[spot].loop
 			if loop >= 0 {
 				let members = body.items.indices.filter { body.items[$0].loop == loop }
@@ -1553,10 +1649,17 @@ final class SharedReach {
 	/// The root's body: every function, then what the root binds.
 	func statements() throws -> [GeneratedCode] {
 		var lines = [String]()
-		for body in bodies.dropFirst() where !isBuiltInPlace(body) || isCalledByName(body) {
-			lines += try functionLines(body)
+		var functionsAfterItem = [Int: [String]]()
+		let itemsBefore = itemsBeforeFunctions()
+		for (index, body) in bodies.enumerated().dropFirst() where !isBuiltInPlace(body) || isCalledByName(body) {
+			let function = try functionLines(body)
+			if itemsBefore[index] < 0 {
+				lines += function
+			} else {
+				functionsAfterItem[itemsBefore[index], default: []] += function
+			}
 		}
-		lines += try functionLines(bodies[0])
+		lines += try itemLines(of: bodies[0], functionsAfterItem: functionsAfterItem)
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: ScopeGenerator.standardIndent + ScopeGenerator.standardIndent))]
 	}
 
