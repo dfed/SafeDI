@@ -185,6 +185,7 @@ final class SharedReach {
 	init(world: TypeFactsGraph, seamRoot: ScopeGenerator.SeamRoot?, seam: Instantiable?) throws {
 		self.world = world
 		self.seamRoot = seamRoot
+		declarationsAboveRoot = seam.flatMap { seamRoot?.captureDeclarations(of: $0) } ?? [:]
 		self.seam = seam
 		for declaration in 0..<DeclarationID(world.declarationCount) {
 			let scope = world.scope(of: declaration)
@@ -248,6 +249,8 @@ final class SharedReach {
 
 	private let world: TypeFactsGraph
 	private let seamRoot: ScopeGenerator.SeamRoot?
+	/// What a seam root’s initializer hands its body.
+	private let declarationsAboveRoot: [String: [CaptureFold.Declaration]]
 	private let seam: Instantiable?
 	private var declarationByRecord = [ObjectIdentifier: (declaration: DeclarationID, children: [Child])]()
 	fileprivate var typesDeclaredEscaping = Set<TypeDescription>()
@@ -938,7 +941,7 @@ final class SharedReach {
 			return DependencyTreeGenerator.DependencyTreeGeneratorError.fillFindings(findings)
 		}
 		var callPlaces = WorldCaptureFold.CallPlaces()
-		let captures = WorldCaptureFold.captures(in: world, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces)
+		let captures = WorldCaptureFold.captures(in: world, rootDeclarations: declarationsAboveRoot, mockBoundProperties: nil, callPlaces: &callPlaces)
 		if !captures.isEmpty {
 			return DependencyTreeGenerator.DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(captures)
 		}
