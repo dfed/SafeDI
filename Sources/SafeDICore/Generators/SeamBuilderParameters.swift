@@ -547,9 +547,12 @@ extension DependencyTreeGenerator {
 	/// them for a fill it writes inside its call; where a seam makes that call and passes the place up, or a fill makes it
 	/// again and passes itself on, the fill is written outside it.
 	static func forwardedDeclarations(ofCalledSeam calledSeam: Instantiable, notHandedTo hole: SeamSignature.Hole) -> [SeamSignature.Hole.UncarriedDeclaration] {
+		let forwardedDependencies = calledSeam.dependencies.filter { $0.source == .forwarded }
+		guard !forwardedDependencies.isEmpty else { return [] }
+		GenerationWork.record(forwardedDependencies.count, by: .judgingForwardedValuesAtPassedUpPlaces)
 		let labelsDeclaredNearer = Set(hole.fields.map(\.property.label) + hole.uncarriedDeclarations.map(\.property.label))
-		return calledSeam.dependencies.compactMap { dependency in
-			guard dependency.source == .forwarded, !labelsDeclaredNearer.contains(dependency.property.label) else { return nil }
+		return forwardedDependencies.compactMap { dependency in
+			guard !labelsDeclaredNearer.contains(dependency.property.label) else { return nil }
 			return SeamSignature.Hole.UncarriedDeclaration(property: dependency.property, declaringType: calledSeam.concreteInstantiable, declarationLocation: dependency.declarationLocation, builtAfter: nil, reason: .other)
 		}
 	}

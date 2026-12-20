@@ -450,6 +450,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.leavingOutFormsPlaceDeclares: Unit(of: .world, asserting: .noInteraction),
 		.findingReceivesOfOwnLabel: Unit(of: .record, asserting: .flatInRoots),
 		.gatheringFillReferences: Unit(of: .world, asserting: .noInteraction),
+		.judgingForwardedValuesAtPassedUpPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootWorldAnswers: Unit(of: .record, asserting: .flatInRoots),
 		.foldingSharedDeclarationParents: Unit(of: .module, asserting: .flatInRoots),
 		.answeringWorldParents: Unit(of: .world, asserting: .noInteraction),

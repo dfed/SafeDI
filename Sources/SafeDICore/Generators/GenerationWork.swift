@@ -723,6 +723,10 @@ public struct GenerationWork: Sendable {
 		/// (`FillReferences.of(call:fills:dispatchers:in:memo:)`): one element per declaration of a fill's tree
 		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
 		case gatheringFillReferences
+		/// Judging which values a seam forwards a place beneath a call of it is not handed
+		/// (`DependencyTreeGenerator.forwardedDeclarations(ofCalledSeam:notHandedTo:)`): one element per property the called seam
+		/// forwards, for each place each call passes up or a fill opens again.
+		case judgingForwardedValuesAtPassedUpPlaces
 		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.

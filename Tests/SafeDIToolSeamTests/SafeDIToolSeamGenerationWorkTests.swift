@@ -174,6 +174,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
+		// Judging a called seam's forwarded values runs where a seam passes such a call's places up: `SafeDIToolSeamFillForwardedValueTests`
+		// counts it (`generate_judgesForwardedValuesInWorkGrowingWithValuesTimesPlaces_whenAnotherSeamInstantiatesForwardingSeam`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -273,6 +275,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.joiningCapturesOfCalledFunctions,
 			.joiningCycleLabelsNoCallAnswers,
 			.leavingOutFormsPlaceDeclares,
+			.judgingForwardedValuesAtPassedUpPlaces,
 			.judgingPublicMockTierOmissionsFromPlaces,
 			.judgingSeamTierOmissionsFromPlaces,
 			.layingOutMockRootSendableNamesPerPath,

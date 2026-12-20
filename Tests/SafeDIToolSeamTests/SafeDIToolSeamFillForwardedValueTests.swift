@@ -217,6 +217,27 @@ struct SafeDIToolSeamFillForwardedValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [(valueCount: 2, placeCount: 4), (valueCount: 4, placeCount: 4), (valueCount: 8, placeCount: 4), (valueCount: 4, placeCount: 8), (valueCount: 4, placeCount: 16)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_judgesForwardedValuesInWorkGrowingWithValuesTimesPlaces_whenAnotherSeamInstantiatesForwardingSeam(valueCount: Int, placeCount: Int) async throws {
+		// `Home` passes up `Section`'s places from its call of `Screen`, which forwards values no place is handed. Each value is
+		// judged for each place in the pass that settles `Home`'s signature, and again in the one that confirms it in a test.
+		let feature = [
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Forwarded public let value\($0): Value\($0)" } + ["@Instantiated public let section: Section"]),
+			seamFixtureType(named: "Section", isSeam: true, isFinalClass: true, declarations: (0..<placeCount).map { #"@Instantiated(fulfilledByType: "Detail\#($0)") public let detail\#($0): any Detail"# }),
+			"public protocol Detail {}",
+		] + (0..<valueCount).map { "public struct Value\($0) { public init() {} }" }
+		let app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"])]
+			+ (0..<placeCount).map { seamFixtureType(named: "Detail\($0)", declarations: [], conformances: ", Detail") }
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		let work = workTotals.recorded.filter { $0.step == .judgingForwardedValuesAtPassedUpPlaces }.map(\.elementCount).reduce(0, +)
+		#expect(work == 2 * valueCount * placeCount)
+	}
+
 	// MARK: Private
 
 	private static let values = [
