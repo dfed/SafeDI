@@ -28,6 +28,9 @@ import Foundation
 enum SharedReachSwitch {
 	// safedi-source-rule: allow outsideRead — a throwaway's switch, read once.
 	static let isOn = ProcessInfo.processInfo.environment["SAFEDI_SHARED_REACH"] != "0"
+	/// Whether the run logs each type whose properties are built in another order than before the shared answer.
+	// safedi-source-rule: allow outsideRead — a throwaway's switch, read once.
+	static let logsMovedSiblings = ProcessInfo.processInfo.environment["SAFEDI_LOG_MOVED"] != nil
 }
 
 /// A shape the throwaway does not write yet, or a read nothing answers.
@@ -756,6 +759,10 @@ final class SharedReach {
 				}
 				for (index, field) in fields.enumerated().reversed() {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
+					if field.memoType != nil, read.propertyType.isLazilyInstantiated, !provides(field.property, read, acceptsOptional: acceptsOptional) {
+						// The library's own wrapper around a value it was handed is no declaration of the wrapper.
+						continue
+					}
 					if provides(property, read, acceptsOptional: acceptsOptional) {
 						let isInStruct = member.use.map { index < ($0.structEnd ?? 0) } ?? true
 						if isInStruct, case let .level(level, call) = body.kind, !isReadable(field, ofSeam: level.key.seamType, calledBy: call) {
@@ -783,11 +790,12 @@ final class SharedReach {
 						return .maker(index)
 					} else if index < spot {
 						return .binding(Binding(expression: item.property.label, property: item.property, item: index))
-					} else if !isRequired {
+					} else {
 						if index == spot, case .alias = item.kind {
 							break
 						}
-						return .absent
+						// The nearest declaration is still being built: a read never goes on to one further out.
+						return isRequired ? .notHandedOver(item.property) : .absent
 					}
 				}
 				for property in body.forwarded where provides(property, read, acceptsOptional: acceptsOptional) {

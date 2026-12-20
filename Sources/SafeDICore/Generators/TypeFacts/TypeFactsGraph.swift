@@ -444,7 +444,7 @@ struct TypeFactsGraph: Sendable {
 			let frontierTypesBeneath = receiveColumns.frontierTypesBeneath
 			aliasHiddenColumnCount = receiveColumns.aliasHiddenColumnCount
 
-			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
+			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, earlierSiblingOrderReceives: receiveColumns.earlierSiblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
 			let holesArePlaces = buildOrder.holesArePlaces
 			let casesBeneath = buildOrder.casesBeneath
 			let rootLoopMembersReadOutsideTheirLoop = buildOrder.rootLoopMembersReadOutsideTheirLoop

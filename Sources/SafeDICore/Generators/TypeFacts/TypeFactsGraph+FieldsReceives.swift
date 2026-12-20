@@ -34,6 +34,7 @@ extension TypeFactsGraph {
 		let aliasHiddenColumnCount: Int
 		let receives: TypeFactsReceives
 		let siblingOrderReceives: TypeFactsReceives
+		let earlierSiblingOrderReceives: TypeFactsReceives?
 		let rootLevelReceives: TypeFactsReceives?
 		let rootLevelSiblingOrderReceives: TypeFactsReceives?
 	}
@@ -444,7 +445,7 @@ extension TypeFactsGraph {
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		// What the fills’ callers read, by the rows of what each fill’s tree requires and receives only if available
 		// unwrapped.
-		func fillCallerReads(required requiredRows: BitRows, onlyIfAvailableUnwrapped: BitRows) -> (required: [[Int32]], onlyIfAvailableUnwrapped: [[Int32]]) {
+		func fillCallerReads(required requiredRows: BitRows, onlyIfAvailableUnwrapped: BitRows, countsReenteredFills: Bool) -> (required: [[Int32]], onlyIfAvailableUnwrapped: [[Int32]]) {
 			// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
 			// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:)`).
 			// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
@@ -456,7 +457,8 @@ extension TypeFactsGraph {
 			// A fill a call above every route to its call already takes is re-entered (`OrderedGraph.isReentered`): its tree reads
 			// what that outer call's caller declares, outside the fill, never a sibling of the call inside it, so it orders none
 			// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare).
-			for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
+			// The shared answer fills each call's places anew, so there the fill reads the nearest declaration and orders it.
+			for (edge, hole) in fillHoles where countsReenteredFills || !graph.isReentered(Int(edge)) {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
@@ -517,30 +519,36 @@ extension TypeFactsGraph {
 			}
 			return (fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped)
 		}
-		var (fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = fillCallerReads(required: requiredRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped)
-		let fillCallersReadNothing = fillCallerRequired.allSatisfy(\.isEmpty) && fillCallerOnlyIfAvailableUnwrapped.allSatisfy(\.isEmpty)
-		var siblingOrderReceives = receives
-		// A call inside a fill's tree adds what its own fills' callers read to that tree, and so to what the outer call's caller
-		// builds before the outer call (2.4.5's `Scope.callerReads(of:child:)` folds a nested call's fill reads into the outer
-		// fill's tree): the rows are made again until no fill's caller reads more. The rows only grow, so this ends.
-		while !fillCallersReadNothing {
-			siblingOrderReceives = TypeFactsGraph.receives(
-				addingRequired: fillCallerRequired,
-				addingOnlyIfAvailableUnwrapped: fillCallerOnlyIfAvailableUnwrapped,
-				to: receives,
-				ownRequired: ownRequired,
-				ownOnlyIfAvailableUnwrapped: ownOnlyIfAvailableUnwrapped,
-				onlyIfAvailableRows: onlyIfAvailableRows,
-				unwrapped: propertyFactsOfNodes.unwrapped,
-				graph: graph,
-				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
-				hiddenFromOnlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
-				followsEdge: followsEdge,
-			)
-			let reads = fillCallerReads(required: siblingOrderReceives.required, onlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped)
-			guard reads.required != fillCallerRequired || reads.onlyIfAvailableUnwrapped != fillCallerOnlyIfAvailableUnwrapped else { break }
-			(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
+		func siblingOrder(countsReenteredFills: Bool) -> (receives: TypeFactsReceives, fillCallersReadNothing: Bool) {
+			var (fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = fillCallerReads(required: requiredRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, countsReenteredFills: countsReenteredFills)
+			let fillCallersReadNothing = fillCallerRequired.allSatisfy(\.isEmpty) && fillCallerOnlyIfAvailableUnwrapped.allSatisfy(\.isEmpty)
+			var siblingOrderReceives = receives
+			// A call inside a fill's tree adds what its own fills' callers read to that tree, and so to what the outer call's caller
+			// builds before the outer call (2.4.5's `Scope.callerReads(of:child:)` folds a nested call's fill reads into the outer
+			// fill's tree): the rows are made again until no fill's caller reads more. The rows only grow, so this ends.
+			while !fillCallersReadNothing {
+				siblingOrderReceives = TypeFactsGraph.receives(
+					addingRequired: fillCallerRequired,
+					addingOnlyIfAvailableUnwrapped: fillCallerOnlyIfAvailableUnwrapped,
+					to: receives,
+					ownRequired: ownRequired,
+					ownOnlyIfAvailableUnwrapped: ownOnlyIfAvailableUnwrapped,
+					onlyIfAvailableRows: onlyIfAvailableRows,
+					unwrapped: propertyFactsOfNodes.unwrapped,
+					graph: graph,
+					hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
+					hiddenFromOnlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
+					followsEdge: followsEdge,
+				)
+				let reads = fillCallerReads(required: siblingOrderReceives.required, onlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped, countsReenteredFills: countsReenteredFills)
+				guard reads.required != fillCallerRequired || reads.onlyIfAvailableUnwrapped != fillCallerOnlyIfAvailableUnwrapped else { break }
+				(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
+			}
+			return (siblingOrderReceives, fillCallersReadNothing)
 		}
+		let (siblingOrderReceives, fillCallersReadNothing) = siblingOrder(countsReenteredFills: SharedReachSwitch.isOn && !forMockGeneration)
+		// What ordered siblings before the shared answer, which a run that logs the moved ones compares.
+		let earlierSiblingOrderReceives = SharedReachSwitch.logsMovedSiblings && !forMockGeneration ? siblingOrder(countsReenteredFills: false).receives : nil
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
 		func applyingRootLevelPins(to receives: TypeFactsReceives) -> TypeFactsReceives? {
@@ -564,7 +572,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, earlierSiblingOrderReceives: earlierSiblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

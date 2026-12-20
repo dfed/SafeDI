@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension TypeFactsGraph {
 	/// What `buildOrder(of:…)` finds of the order a world’s scopes build their children in.
 	struct BuildOrder {
@@ -46,6 +48,7 @@ extension TypeFactsGraph {
 		builtTypes: [Int32],
 		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
 		siblingOrderReceives: TypeFactsReceives,
+		earlierSiblingOrderReceives: TypeFactsReceives?,
 		rootLevelSiblingOrderReceives: TypeFactsReceives?,
 		propertyFactsOfNodes: TypeFactsPropertyFacts,
 		ids: inout TypeFactsWorldIDs,
@@ -104,6 +107,16 @@ extension TypeFactsGraph {
 				)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			if let earlierSiblingOrderReceives {
+				let earlier = SiblingOrder.order(of: children, receives: earlierSiblingOrderReceives, facts: propertyFactsOfNodes)
+				let hasNewEdge = earlier.loopByChild != order.loopByChild || SiblingOrder.siblingGraph(of: children, receives: earlierSiblingOrderReceives, facts: propertyFactsOfNodes).dependencies != SiblingOrder.siblingGraph(of: children, receives: siblingOrderReceives, facts: propertyFactsOfNodes).dependencies
+				if earlier.orderedIndices != order.orderedIndices || earlier.loopByChild != order.loopByChild {
+					func names(_ indices: [Int]) -> String {
+						indices.map { nodes[Int(children[$0].node)].property?.label ?? "-" }.joined(separator: " ")
+					}
+					FileHandle.standardError.write(Data("\(hasNewEdge ? "MOVED" : "UNSTABLE") \(nodes[index].scope.instantiable.concreteInstantiable.asSource): \(names(earlier.orderedIndices)) -> \(names(order.orderedIndices))\(earlier.loopByChild != order.loopByChild ? " LOOP" : "")\n".utf8))
+				}
+			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
