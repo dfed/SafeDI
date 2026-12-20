@@ -569,7 +569,14 @@ struct FilledCallRecords: Sendable {
 				builtClosures.append(builtClosure)
 				let dispatcherName = dispatcherNames[closure.rootDispatcherKey] ?? enclosing.functionNameByKey[closure.rootDispatcherKey] ?? ""
 				closureDispatcherNames.append(dispatcherName)
-				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherName, structNames: closure.carriedStructBindings))
+				var spelled = builtClosure.spelled(dispatcherName: dispatcherName, structNames: closure.carriedStructBindings)
+				if dispatcherByKey[closure.rootDispatcherKey] == nil, let values = enclosing.valueParametersByKey[closure.rootDispatcherKey], !values.isEmpty {
+					// The level function an enclosing call declares takes values: the caller's.
+					let names = ScopeGenerator.FillDispatcher.parameterNames(of: values)
+					let arguments = values.map { value in "\((names[value.property] ?? value.property.label).spelledAsArgumentLabel): \(callerArguments[value.property]?.spelled ?? callerSources.argument(reading: value.property, call: call, variant: variant).spelled)" }
+					spelled = "\(dispatcherName)(\((zip(closure.carriedStructs, closure.carriedStructBindings).map { "\($0.upName.spelledAsArgumentLabel): \($1)" } + arguments).joined(separator: ", ")))"
+				}
+				spelledClosureArguments.append(spelled)
 			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
 				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
@@ -762,6 +769,8 @@ struct EnclosingFilledCalls: Sendable {
 	private(set) var fillFunctionsTakingNoParameterByNode = [DeclarationID: (name: String, returnType: TypeDescription)]()
 	/// The structs each enclosing dispatcher's level functions take, by the dispatcher's key, where it takes any.
 	private(set) var carriedInnerScopesByKey = [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]]()
+	/// The values each enclosing dispatcher's level function takes after its structs, by the dispatcher's key.
+	private(set) var valueParametersByKey = [String: [SeamSignature.Hole.Field]]()
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
@@ -800,6 +809,16 @@ struct EnclosingFilledCalls: Sendable {
 			if !dispatcher.carriedInnerScopes.isEmpty {
 				enclosing.carriedInnerScopesByKey[dispatcher.key] = dispatcher.carriedInnerScopes
 			}
+		}
+		return enclosing
+	}
+
+	/// These, with the values the level functions of `dispatchers`, the nearest call's, take.
+	func taking(valuesOf dispatchers: [DispatcherRecord]) -> EnclosingFilledCalls {
+		var enclosing = self
+		for record in dispatchers {
+			let structNames = Set(record.dispatcher.carriedInnerScopes.map(\.name))
+			enclosing.valueParametersByKey[record.key] = record.parameters.filter { !structNames.contains($0.property.label) }
 		}
 		return enclosing
 	}
@@ -874,7 +893,7 @@ struct FilledCallRecordsMemo {
 							rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
 							sendableKeys: enclosingRecords.sendableKeys,
 							fillFunctionsTakingNoParameterByNode: enclosingRecords.fillFunctionsTakingNoParameterByNode,
-						)
+						).taking(valuesOf: enclosingRecords.dispatchers)
 					}
 				}
 			} else {

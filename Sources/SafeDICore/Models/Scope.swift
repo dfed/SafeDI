@@ -1151,7 +1151,8 @@ struct SeamHoles: Sendable {
 					if case let .nested(_, enumType, _) = member.valuesType, let scopeEnum = scopeEnumByType[enumType], let enumCase = scopeEnum.cases.first(where: { $0.name == step.caseName }), enumCase.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) {
 						if member.isCalledInsideFunction {
 							let handedDownName = "\(member.bindingName)_handedDown"
-							let boundType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: member.levelType)
+							let closure = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: member.levelType)
+							let boundType = scopeEnum.key.isSendable ? .attributed(closure, specifiers: [], attributes: ["Sendable"]) : closure
 							valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][handedDownName] = ValuesBinding(handingDown: enumCase, valuesType: member.valuesType, boundType: boundType, named: handedDownName, parentName: parentName)
 							binding.handedDownName = handedDownName
 						} else {
@@ -1207,14 +1208,15 @@ struct SeamHoles: Sendable {
 			   case let .inner(_, innerEnumType, _) = enumCase.kind
 			{
 				let parentName = parentStep?.innerScope?.name ?? parentMember?.bindingName ?? builderName
-				let bindingName = "\(parentName)_\(callRoute.caseName)_handedDown"
+				let bindingName = "\(parentName)_\(callRoute.caseName.spelledWithoutBackticks)_handedDown"
 				let built = switch builder.parameterType {
 				case let .simple(_, generics), let .nested(_, _, generics):
 					generics.last ?? .void(.tuple)
 				default:
 					TypeDescription.void(.tuple)
 				}
-				let boundType = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: ReservedName.levelType(ofEnum: innerEnumType, built: built))
+				let closure = TypeDescription.closure(arguments: [], isAsync: false, doesThrow: false, returnType: ReservedName.levelType(ofEnum: innerEnumType, built: built))
+				let boundType = scopeEnumByType[enumType]?.key.isSendable ?? false ? .attributed(closure, specifiers: [], attributes: ["Sendable"]) : closure
 				valuesBindingsByName[callRoute.sitePath, default: [:]][bindingName] = ValuesBinding(handingDown: enumCase, valuesType: memberValuesType, boundType: boundType, named: bindingName, parentName: parentName)
 				routeCaseIndexByCall[RouteCall(sitePath: callRoute.sitePath, innerKey: callRoute.innerKey)] = routeCases.count
 				routeCases.append(RouteCase(
@@ -1560,7 +1562,7 @@ struct SeamHoles: Sendable {
 				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))\(formsLevelAtOnce ? "()" : "")"
 			}
 			let payload = "\(type.asSource)(\(SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))"
+			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))\(formsLevelAtOnce ? "()" : "")"
 		}
 	}
 

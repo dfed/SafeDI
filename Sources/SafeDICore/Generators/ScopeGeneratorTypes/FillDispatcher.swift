@@ -99,6 +99,8 @@ struct FillDispatcher: Sendable {
 			/// takes (`FillDispatcher.carriedInnerScopes`): this call's level function hands it its own struct of each type
 			/// under the reused function's name for it. Empty for every other target.
 			var reusedCarriedInnerScopes = [CarriedInnerScope]()
+			/// The values such a level function takes after its structs.
+			var reusedValueParameters = [SeamSignature.Hole.Field]()
 		}
 	}
 
@@ -149,12 +151,12 @@ struct FillDispatcher: Sendable {
 	static func reusedTargetReads(of dispatchers: [FillDispatcher]) -> [String: [SeamSignature.Hole.Field]] {
 		var reads = [String: [SeamSignature.Hole.Field]]()
 		for dispatcher in dispatchers {
-			for target in dispatcher.cases.compactMap(\.target) where !target.reusedCarriedInnerScopes.isEmpty {
+			for target in dispatcher.cases.compactMap(\.target) where !target.reusedCarriedInnerScopes.isEmpty || !target.reusedValueParameters.isEmpty {
 				reads[target.key] = target.reusedCarriedInnerScopes.compactMap { reused in
 					dispatcher.carriedInnerScopes.first { $0.type == reused.type }.map { carried in
 						SeamSignature.Hole.Field(property: Property(label: carried.name, typeDescription: carried.type), access: .public, declaringType: carried.type, declarationLocation: nil)
 					}
-				}
+				} + target.reusedValueParameters
 			}
 		}
 		return reads

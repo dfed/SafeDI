@@ -467,7 +467,7 @@ struct FillDispatchers: Sendable {
 		var names = GeneratedNameAllocator(reserving: callNames.map { Set($0.reservedNames).union($0.fills.map(\.functionName)) } ?? [])
 		// A level an enclosing call declares a dispatcher of is that call's, which this call's cases call by name, handing it
 		// the structs it carries (`EnclosingFilledCalls`).
-		return ScopeGenerator.FillDispatcher.dispatchers(
+		let dispatchers = ScopeGenerator.FillDispatcher.dispatchers(
 			of: calledBuilders,
 			filledSites: filledSites,
 			enclosingDispatchers: enclosing.functionNameByKey,
@@ -479,5 +479,15 @@ struct FillDispatchers: Sendable {
 			// A call of another module's public mock decides per route, as `Scope` makes its dispatchers.
 			decidesPerRoute: scope.publicMockCall != nil,
 		)
+		let ownKeys = Set(dispatchers.map(\.key))
+		return dispatchers.map { dispatcher in
+			var dispatcher = dispatcher
+			for index in dispatcher.cases.indices {
+				if let key = dispatcher.cases[index].target?.key, !ownKeys.contains(key) {
+					dispatcher.cases[index].target?.reusedValueParameters = enclosing.valueParametersByKey[key] ?? []
+				}
+			}
+			return dispatcher
+		}
 	}
 }

@@ -180,7 +180,7 @@ extension ScopeGenerator.FillDispatcher {
 				let member = "\(carriedInnerScope.upName).\(dispatcherCase.name.spelledAsMemberReference)"
 				if dispatcherCase.handsDownValues {
 					// The caller's member is called with the values where the closure takes them, and what it returned beneath.
-					let boundName = "\(carriedInnerScope.upName)_\(dispatcherCase.name)"
+					let boundName = "\(carriedInnerScope.upName)_\(dispatcherCase.name.spelledWithoutBackticks)"
 					handedDownCaptures.append("\(boundName) = \(member)(\(memberArguments))")
 					return ("\(argumentLabel.spelledAsArgumentLabel): \(boundName)()", true)
 				}
