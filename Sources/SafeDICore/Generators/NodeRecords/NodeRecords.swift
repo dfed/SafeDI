@@ -275,7 +275,7 @@ struct NodeRecordParentChainAnswers: Sendable {
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
 /// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
-protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
+protocol NodeRecordMockLoopFacts: NodeRecordCallSources, NodeRecordLoopFacts, NodeRecordParentFacts, NodeRecordRootBody, NodeRecordVariantFacts, NodeRecordWorldCounts {
 	/// The members any variant of `declaration` makes again (`TypeFactsWorld.madeAgainByAnyVariant(from:)`).
 	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The strongly connected component of `declaration` over the world's edges (`TypeFactsWorld.component(of:)`): a
@@ -1092,6 +1092,7 @@ struct NodeRecords: Sendable {
 						rebindings: receivedFunction.rebindings,
 						isSendable: built.isSendable || built.property.propertyType.isSendable,
 						typesDeclaredEscaping: world.scope(of: declaration).typesDeclaredEscaping,
+						wrapperValueTriedFirst: built.wrapperValueTriedFirst,
 						in: world,
 					)
 				}
@@ -3436,7 +3437,7 @@ struct NodeRecords: Sendable {
 							return parameters.contains { labelsBodyDeclares.contains($0.property.label) }
 						} ?? false
 						if readsBodysDeclarations {
-							rebindings[index].wrapperValueTriedFirst = rebindings[index].property.label
+							rebindings[index].wrapperValueTriedFirst = ValueTriedFirst(name: rebindings[index].property.label)
 						}
 					}
 					// A call of a seam among the mates is made again through its own function, declared where its place is in the body.
@@ -3942,6 +3943,7 @@ struct NodeRecords: Sendable {
 						typesDeclaredEscaping: world.scope(of: world.declaration(of: callee)).typesDeclaredEscaping,
 						bindsNothing: bindsNothing,
 						returnsPropertyType: world.isMockWorld && Self.isMockErased(world.declaration(of: callee), in: world),
+						wrapperValueTriedFirst: call.wrapperValueTriedFirst,
 						in: world,
 					), by: indentation))
 					return
@@ -3986,6 +3988,7 @@ struct NodeRecords: Sendable {
 						isSendable: call.property.propertyType.isSendable,
 						typesDeclaredEscaping: world.scope(of: world.declaration(of: callee)).typesDeclaredEscaping,
 						returnsPropertyType: world.isMockWorld && Self.isMockErased(closedOnDeclaration, in: world),
+						wrapperValueTriedFirst: call.wrapperValueTriedFirst,
 						in: world,
 					), by: indentation))
 				} else {
@@ -4736,6 +4739,11 @@ struct NodeRecords: Sendable {
 		// it hands them (`closingRecord(closingOn:building:from:functionName:cycleArguments:in:enteredSlots:)`).
 		if let enteredSlots {
 			closer.passedArguments = mockCallArguments(to: declaration, labeled: property.label, from: .body(of: world.declaration(of: caller), slots: enteredSlots), bodyValues: cycleArguments, in: world).passed
+		}
+		// A child a public mock's root promotes reads the value `mock()` takes first in the root's body, whichever function
+		// the call is of, as a place there does (`mockConstructionRecord`).
+		if world.declaration(of: caller) == world.rootDeclaration {
+			closer.wrapperValueTriedFirst = promotedValueTriedFirst(for: property, in: world)
 		}
 		return .closer(closer)
 	}

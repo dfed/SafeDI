@@ -111,6 +111,18 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.isMockLoopMember(_:in:)`): one element per node asked. A world with no loop of builders asks
 		/// none, so the step grows with the nodes of worlds that have a loop, never with a module's roots alone.
 		case findingMockLoopMembers
+		/// Finding the members of a public mock's loop of builders that the root promotes and another level builds too
+		/// (`NodeRecords.mockLoopMembersReadFromMock(component:levelsByMember:home:in:)`): one element per member, one per parent
+		/// of each member, and one per mate each member makes again, until a member makes one of those found again. Asked once
+		/// for each loop, so the step grows with the loops' members and the places that build them, never with what else a
+		/// type that builds a member builds. It is done for each mock because the answer is that mock's: one promotes a label
+		/// that another over the same loop builds. Each member found is a name the mock then writes.
+		case findingMockLoopMembersReadFromMock
+		/// Finding the variants of such loops' members that a public mock's root enters
+		/// (`NodeRecords.mockLoopVariantsEnteredFromMock(members:in:)`): one element per call the root and the variants it enters
+		/// make. Asked once for a world that has such a loop, so the step grows with the calls the mock writes. It is done for each
+		/// mock because which variants a root enters is that root's alone.
+		case findingMockLoopVariantsEnteredFromMock
 		/// Walking a mock root's world from the root without entering a place of a member of the root's own loop of builders
 		/// (`NodeRecords.mockLoopDeclarationsReached(avoidingPlacesOf:component:in:)`): one element per declaration
 		/// reached. Only a member some level of a loop whose home is the mock root leaves out is walked, once where the

@@ -80,7 +80,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// (`changeFields`).
 	private var storage: BuiltPlaceRecordStorage
 
-	init(property: Property, isErased: Bool, concreteType: TypeDescription, isExtension: Bool, target: ConstructionTarget, arguments: [PlaceRead], forwardedProperties: [Property], cycleParameters: [Property], callCycleArguments: [PlaceRead], functionName: String, isSendable: Bool, typesDeclaredEscaping: Set<TypeDescription>, lineEnd: String, hasFunction: Bool, children: [GeneratedCode], node: PlanNode, sharingFields: PlaceSharingFields? = nil, callFields: CallFields? = nil, returnsPropertyType: Bool = false, functionAlwaysWritesReturn: Bool = false, wrapsCallOnOneLine: Bool = false, declaresOnlyItsFunction: Bool = false, returnsInsteadOfBindingItsWrapper: Bool = false, wrapperValueTriedFirst: String? = nil, row: Int32? = nil, labelsCallPassesNil: Set<String> = [], leadingLineBefore: String? = nil, omitsTargetLeadingLine: Bool = false) {
+	init(property: Property, isErased: Bool, concreteType: TypeDescription, isExtension: Bool, target: ConstructionTarget, arguments: [PlaceRead], forwardedProperties: [Property], cycleParameters: [Property], callCycleArguments: [PlaceRead], functionName: String, isSendable: Bool, typesDeclaredEscaping: Set<TypeDescription>, lineEnd: String, hasFunction: Bool, children: [GeneratedCode], node: PlanNode, sharingFields: PlaceSharingFields? = nil, callFields: CallFields? = nil, returnsPropertyType: Bool = false, functionAlwaysWritesReturn: Bool = false, wrapsCallOnOneLine: Bool = false, declaresOnlyItsFunction: Bool = false, returnsInsteadOfBindingItsWrapper: Bool = false, wrapperValueTriedFirst: ValueTriedFirst? = nil, row: Int32? = nil, labelsCallPassesNil: Set<String> = [], leadingLineBefore: String? = nil, omitsTargetLeadingLine: Bool = false) {
 		storage = BuiltPlaceRecordStorage(BuiltPlaceRecordFields(property: property, isErased: isErased, concreteType: concreteType, isExtension: isExtension, target: target, forwardedProperties: forwardedProperties, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments, functionName: functionName, isSendable: isSendable, typesDeclaredEscaping: typesDeclaredEscaping, lineEnd: lineEnd, hasFunction: hasFunction, children: children, node: node, sharingFields: sharingFields, callFields: callFields, wrapperValueTriedFirst: wrapperValueTriedFirst, row: row, labelsCallPassesNil: labelsCallPassesNil, leadingLineBefore: leadingLineBefore))
 		self.arguments = arguments
 		self.returnsPropertyType = returnsPropertyType
@@ -211,7 +211,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
 	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
 	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
-	var wrapperValueTriedFirst: String? {
+	var wrapperValueTriedFirst: ValueTriedFirst? {
 		get { storage.fields.wrapperValueTriedFirst }
 		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
 	}
@@ -323,7 +323,7 @@ private struct BuiltPlaceRecordFields: Sendable {
 	var node: PlanNode
 	var sharingFields: PlaceSharingFields?
 	var callFields: CallFields?
-	var wrapperValueTriedFirst: String?
+	var wrapperValueTriedFirst: ValueTriedFirst?
 	var row: Int32?
 	var labelsCallPassesNil: Set<String>
 	var leadingLineBefore: String?
@@ -373,7 +373,7 @@ struct ClosingPlaceRecord: Sendable {
 	/// (`changeFields`).
 	private var storage: ClosingPlaceRecordStorage
 
-	init(property: Property, isErased: Bool, isExtension: Bool, closedOnFunctionName: String, forwardedProperties: [Property], cycleArguments: [PlaceRead], passedArguments: [PassedArgument] = [], targetVariant: Int? = nil, rebindsLoopMember: Bool = false, callsFunctionDeclaredWhereItsPlaceIs: Bool = false, rebindsRenameAs: Property? = nil, wrapperValueTriedFirst: String? = nil) {
+	init(property: Property, isErased: Bool, isExtension: Bool, closedOnFunctionName: String, forwardedProperties: [Property], cycleArguments: [PlaceRead], passedArguments: [PassedArgument] = [], targetVariant: Int? = nil, rebindsLoopMember: Bool = false, callsFunctionDeclaredWhereItsPlaceIs: Bool = false, rebindsRenameAs: Property? = nil, wrapperValueTriedFirst: ValueTriedFirst? = nil) {
 		storage = ClosingPlaceRecordStorage(ClosingPlaceRecordFields(property: property, isErased: isErased, isExtension: isExtension, closedOnFunctionName: closedOnFunctionName, forwardedProperties: forwardedProperties, cycleArguments: cycleArguments, targetVariant: targetVariant, rebindsRenameAs: rebindsRenameAs, wrapperValueTriedFirst: wrapperValueTriedFirst))
 		self.passedArguments = passedArguments
 		self.rebindsLoopMember = rebindsLoopMember
@@ -439,8 +439,9 @@ struct ClosingPlaceRecord: Sendable {
 
 	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
 	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
-	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
-	var wrapperValueTriedFirst: String? {
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`): where the loop is entered from the root's body
+	/// (`ValueTriedFirst.condition`). `nil` for every other place.
+	var wrapperValueTriedFirst: ValueTriedFirst? {
 		get { storage.fields.wrapperValueTriedFirst }
 		set { changeFields { $0.wrapperValueTriedFirst = newValue } }
 	}
@@ -476,7 +477,7 @@ private struct ClosingPlaceRecordFields: Sendable {
 	var cycleArguments: [PlaceRead]
 	var targetVariant: Int?
 	var rebindsRenameAs: Property?
-	var wrapperValueTriedFirst: String?
+	var wrapperValueTriedFirst: ValueTriedFirst?
 	var reentryUse: ReentryUse?
 }
 
@@ -756,6 +757,9 @@ final class CallingFunction: Sendable {
 	/// after `parameters`, and is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`).
 	/// The binding passes each its value, read where the place is, and a mate's rebinding what its own function holds.
 	let bindingArguments: [PassedArgument]
+	/// The value `mock()` takes for the member that the place's binding reads first
+	/// (`BuiltPlaceRecord.wrapperValueTriedFirst`), which only the mock root's body does.
+	let wrapperValueTriedFirst: ValueTriedFirst?
 
 	/// Whether the function is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`): it
 	/// takes what its binding hands it as parameters (`bindingArguments`), or reads nothing of the body its statement is
@@ -785,7 +789,7 @@ final class CallingFunction: Sendable {
 		bindingArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) }
 	}
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool, bindingArguments: [PassedArgument] = []) {
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool, bindingArguments: [PassedArgument] = [], wrapperValueTriedFirst: ValueTriedFirst? = nil) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
@@ -795,6 +799,32 @@ final class CallingFunction: Sendable {
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
 		self.bindingArguments = bindingArguments
+		self.wrapperValueTriedFirst = wrapperValueTriedFirst
+	}
+}
+
+/// An optional value a place's binding reads before the one it builds, `if let <name> { <name> } else { <value> }`: the
+/// one a public mock's caller passes for a property its root promotes.
+struct ValueTriedFirst: Hashable, Sendable {
+	/// The value's name.
+	let name: String
+	/// What must hold for the value to be read; `nil` where it always is.
+	var condition: Condition?
+
+	/// A member of what the function around the binding is handed that says whether its loop was entered from the mock
+	/// root's body, where the value is the label's nearest declaration, or from a type that declares the label again, whose
+	/// own is (`NodeRecords.SendableLoopStruct.entriesFromMock`).
+	struct Condition: Hashable, Sendable {
+		/// The parameter of the function that the member is of.
+		let parameterName: String
+		/// The member's name.
+		let memberName: String
+	}
+
+	/// The value where it is passed and read here, and otherwise `construction`.
+	func spelled(orBuilding construction: String) -> String {
+		let condition = condition.map { "\($0.parameterName).\($0.memberName), " } ?? ""
+		return "if \(condition)let \(name) { \(name) } else { \(construction) }"
 	}
 }
 
