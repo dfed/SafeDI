@@ -1897,7 +1897,8 @@ final class SharedReach {
 		var lines = [String]()
 		var functionsAfterItem = [Int: [String]]()
 		let itemsBefore = itemsBeforeFunctions()
-		for (index, body) in bodies.enumerated().dropFirst() where !isBuiltInPlace(body) || isCalledByName(body) {
+		let calledByName = bodiesCalledByName()
+		for (index, body) in bodies.enumerated().dropFirst() where !isBuiltInPlace(body) || calledByName.contains(index) {
 			let function = try functionLines(body)
 			if itemsBefore[index] < 0 {
 				lines += function
@@ -1922,23 +1923,22 @@ final class SharedReach {
 		return (0..<world.variantCount).map { parameters[ObjectIdentifier(world.scope(of: world.declaration(of: VariantID($0))).identity)] ?? [] }
 	}
 
-	private func isCalledByName(_ body: Body) -> Bool {
-		guard let index = bodies.firstIndex(where: { $0 === body }) else { return true }
-		return bodies.contains { caller in
-			caller.items.contains { item in
-				if case let .built(target, _) = item.kind {
-					target == index && !item.property.propertyType.isConstant
-				} else {
-					false
+	/// The bodies something calls by name rather than writes in place.
+	private func bodiesCalledByName() -> Set<Int> {
+		var called = Set<Int>()
+		for caller in bodies {
+			for item in caller.items {
+				if case let .built(target, _) = item.kind, !item.property.propertyType.isConstant {
+					called.insert(target)
 				}
-			} || caller.members.contains { member in
-				if case let .fill(target, hole) = member.kind {
-					target == index && hole.property.propertyType.isAnyInstantiator
-				} else {
-					false
+			}
+			for member in caller.members {
+				if case let .fill(target, hole) = member.kind, hole.property.propertyType.isAnyInstantiator {
+					called.insert(target)
 				}
 			}
 		}
+		return called
 	}
 }
 
