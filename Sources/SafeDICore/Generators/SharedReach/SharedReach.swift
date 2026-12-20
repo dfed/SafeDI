@@ -264,6 +264,7 @@ final class SharedReach {
 	private var bodyByKey = [BodyKey: Int]()
 	private var pending = [() throws -> Void]()
 	private var takenNames = Set<String>()
+	private var nextSuffixByName = [String: Int]()
 
 	private func insert(_ value: Carried, hasInnerScope: Bool) -> Bool {
 		hasInnerScope ? carried.insert(value).inserted : carriedApart.insert(value).inserted
@@ -323,11 +324,13 @@ final class SharedReach {
 
 	private func uniqueName(_ name: String) -> String {
 		var unique = name
-		var suffix = 2
+		var suffix = nextSuffixByName[name] ?? 2
 		while !takenNames.insert(unique).inserted {
 			unique = "\(name)_\(suffix)".spelledAsJoinedIdentifier
 			suffix += 1
 		}
+		// The next one of the name starts where this one ended, or an app of functions of one name takes the square of their number.
+		nextSuffixByName[name] = suffix
 		return unique
 	}
 
@@ -1256,7 +1259,8 @@ final class SharedReach {
 		var changed = true
 		while changed {
 			changed = false
-			for (index, body) in bodies.enumerated() where index != 0 {
+			// What is called first, which its callers follow.
+			for (index, body) in bodies.enumerated().reversed() where index != 0 {
 				for (_, target) in body.calls where last[target] > last[index] {
 					last[index] = last[target]
 					changed = true
