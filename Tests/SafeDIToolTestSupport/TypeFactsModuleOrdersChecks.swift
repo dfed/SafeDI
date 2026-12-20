@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 import SafeDICore
-import SafeDICore
 import Testing
 
 /// Checks that every production world that reads the module's order of a declaration's children sorts them alike itself

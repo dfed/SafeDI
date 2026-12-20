@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The order each declaration of a module's production worlds builds its children in, and the loops of builders among
 /// them, once per declaration for the module: `SiblingOrder.order` reads only what each child is and what its subtree
 /// receives from above, which the declarations beneath it settle alone wherever none of them is filled by a caller. So
