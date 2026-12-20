@@ -5466,9 +5466,13 @@ extension NodeRecords {
 		return labelsPassedNil
 	}
 
-	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).
+	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record). A place that
+	/// follows the locals its function reads is one piece of a sequence, whose other pieces are kept.
 	static func withoutPromotedValue(_ place: GeneratedCode) -> GeneratedCode {
-		guard case let .place(plan) = place.node else { return place }
+		if let pieces = place.sequencePieces {
+			return .sequence(pieces.map(withoutPromotedValue))
+		}
+		guard case let .place(plan) = place.node, triesPromotedValueFirst(plan.record) else { return place }
 		return .place(plan.with(record: withoutPromotedValue(plan.record)))
 	}
 

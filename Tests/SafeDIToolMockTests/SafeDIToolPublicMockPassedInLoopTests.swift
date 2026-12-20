@@ -367,6 +367,64 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 		], reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsStoresOwnRow_whenStoreBuildsPassedSendableBuilderItself(reversed: Bool) async throws {
+		// `Panel` receives a `rowBuilder` that its `Store` builds itself, whose function reads its overrides from locals the body
+		// around it binds.
+		try await expect("panel’s true, store’s false, store’s cell’s false", from: """
+		public func probe() -> String {
+			let passed = Row(cellBuilder: Instantiator { fatalError() })
+			let panel = Panel.mock(rowBuilder: SendableInstantiator { passed })
+			let storesRow = panel.store.rowBuilder.instantiate()
+			return "panel’s \\(panel.rowBuilder.instantiate() === passed), store’s \\(storesRow === passed), store’s cell’s \\(storesRow.cellBuilder.instantiate().rowBuilder.instantiate() === passed)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+				public init(rowBuilder: SendableInstantiator<Row>, store: Store) {
+					self.rowBuilder = rowBuilder
+					self.store = store
+				}
+
+				@Received let rowBuilder: SendableInstantiator<Row>
+				@Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Store: Instantiable {
+				public init(rowBuilder: SendableInstantiator<Row>) {
+					self.rowBuilder = rowBuilder
+				}
+
+				@Instantiated let rowBuilder: SendableInstantiator<Row>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+				public init(cellBuilder: Instantiator<Cell>) {
+					self.cellBuilder = cellBuilder
+				}
+
+				@Instantiated let cellBuilder: Instantiator<Cell>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Cell: Instantiable {
+				public init(rowBuilder: SendableInstantiator<Row>) {
+					self.rowBuilder = rowBuilder
+				}
+
+				@Received let rowBuilder: SendableInstantiator<Row>
+			}
+			""",
+		], reversed: reversed)
+	}
+
 	// MARK: Tests – another module’s types
 
 	@Test(arguments: [false, true])
