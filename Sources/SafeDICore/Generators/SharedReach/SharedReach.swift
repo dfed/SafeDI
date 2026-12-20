@@ -85,6 +85,8 @@ final class SharedReach {
 		var isAlwaysSendable = true
 		/// Whether a plain `LazilyInstantiated` the user declares reaches it.
 		var isDeclaredLazy = false
+		/// Whether the body takes the instance of a lazy wrapper, which its `@Sendable` functions could not capture.
+		var isHeldInstance = false
 		var name = ""
 		/// The item of the root whose value every call of the body would pass, which the body then captures instead.
 		var capturedItem: Int?
@@ -249,6 +251,7 @@ final class SharedReach {
 	private var structNames = [String: String]()
 	private var structLines = [String]()
 	private var bindsStructs = false
+	private var minimumBoundStructEnd = 0
 	private var ownEnums = [SeamSignature.ScopeEnum]()
 	private var calledEnums = [SeamSignature.ScopeEnum]()
 	private var carried = Set<Carried>()
@@ -831,10 +834,18 @@ final class SharedReach {
 	/// A value a `LazilyInstantiated` holds is not handed into a `@Sendable` function: the wrapper cannot go there, and its
 	/// instance would be made before anything reads it.
 	private func refuseCapturedLazyValues() throws {
+		func refuse(_ property: Property, in body: Body) throws {
+			throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree from a `LazilyInstantiated`, which is not `Sendable`.")
+		}
 		for body in bodies {
+			for (position, (spot, key, isRequired)) in body.reads.enumerated() where body.readsInAutoclosure.contains(position) {
+				// The library takes it in a `@Sendable` closure, which cannot capture the wrapper either.
+				guard case let .value(property, _) = key, source(of: key, at: spot, in: body, isRequired: isRequired).isDeclaredLazy else { continue }
+				try refuse(property, in: body)
+			}
 			for (spot, target) in body.calls {
 				for key in bodies[target].rowOrder {
-					guard case let .value(property, _) = key, let row = bodies[target].rows[key], row.exists, row.isCaptured || capturesInSendable(at: spot, in: body) else { continue }
+					guard case let .value(property, _) = key, let row = bodies[target].rows[key], row.exists, row.isCaptured && row.isLazy || capturesInSendable(at: spot, in: body) else { continue }
 					let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
 					// Where SafeDI made the wrapper for a parameter, its instance is read where the function is made, as on 2.4.6.
 					if case let .level(_, call) = body.kind {
@@ -842,7 +853,7 @@ final class SharedReach {
 					} else {
 						guard source.isDeclaredLazy else { continue }
 					}
-					throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(bodies[target].scope.instantiable.concreteInstantiable.asSource)`’s tree from a `LazilyInstantiated`, which is not `Sendable`.")
+					try refuse(property, in: bodies[target])
 				}
 			}
 		}
@@ -962,7 +973,23 @@ final class SharedReach {
 				}
 			}
 		}
+		holdInstancesReadOnlyIfAvailable()
 		try refuseCapturedLazyValues()
+	}
+
+	/// Where a `@Sendable` function reads a value only if available that a plain `LazilyInstantiated` of a caller's holds,
+	/// the function that makes the `@Sendable` one takes the instance, as on 2.4.6.
+	private func holdInstancesReadOnlyIfAvailable() {
+		for body in bodies {
+			for (spot, target) in body.calls where capturesInSendable(at: spot, in: body) {
+				for key in bodies[target].rowOrder {
+					guard case .value = key, let row = bodies[target].rows[key], row.exists, !row.isRequired, let above = body.rows[key], above.isDeclaredLazy, !above.isAlwaysSendable, case .above = lookup(key, at: spot, in: body, isRequired: false) else { continue }
+					body.rows[key]?.isLazy = false
+					body.rows[key]?.isDeclaredLazy = false
+					body.rows[key]?.isHeldInstance = true
+				}
+			}
+		}
 	}
 
 	/// Whether what `body` writes at `spot` stands in a `@Sendable` closure or local function of the body.
@@ -1099,7 +1126,7 @@ final class SharedReach {
 		for (index, item) in root.items.enumerated() where item.loop >= 0 && firstOfLoop[item.loop] == nil {
 			firstOfLoop[item.loop] = index
 		}
-		var origins = [[ReadKey: Origin]](repeating: [:], count: bodies.count)
+		var origins = bodies.map { $0.rows.filter(\.value.isHeldInstance).mapValues { _ in Origin.several } }
 		var changed = true
 		while changed {
 			changed = false
@@ -1354,7 +1381,7 @@ final class SharedReach {
 			if row.isLazy, case let .value(property, _) = key {
 				return "\(label): \(wrapped(source, of: property.typeDescription, mayBeNil: row.mayBeNil, isSendable: row.isCaptured || row.isAlwaysSendable))"
 			}
-			return "\(label): \(source.expression)"
+			return "\(label): \(source.value)"
 		}
 	}
 
@@ -1394,7 +1421,7 @@ final class SharedReach {
 			for runEnd in use.ends where runEnd <= end {
 				let parts = (previous.map { ["\(SeamCarrierValues.previousName): \($0)"] } ?? []) + fields[start..<runEnd].map { "\($0.property.label.spelledAsArgumentLabel): \(fieldValue($0))" }
 				let made = "\(SeamCarrierValues.structType(ofLevel: levelName, end: runEnd, qualifiedBy: nil).asSource)(\(parts.joined(separator: ", ")))"
-				if bindsStructs {
+				if bindsStructs, end >= minimumBoundStructEnd {
 					if structNames[made] == nil {
 						structNames[made] = "__safeDI__values\(structNames.count)"
 						structLines.append("let \(structNames[made] ?? "") = \(made)")
@@ -1468,8 +1495,15 @@ final class SharedReach {
 				name = "\(stem)_\(suffix)".spelledAsJoinedIdentifier
 				suffix += 1
 			}
+			// Each struct of values is made once, so that a member's call does not write every value declared above it again.
+			structLines = []
+			bindsStructs = body.items[spot].loop < 0
+			minimumBoundStructEnd = 4
 			let expression = source(of: key, at: spot, in: body, isRequired: true).expression
+			bindsStructs = false
+			minimumBoundStructEnd = 0
 			guard !expression.contains("$0") else { continue }
+			lines += structLines
 			let line = "let \(name) = \(expression)"
 			lines.append(line)
 			if !level.key.isSendable {
