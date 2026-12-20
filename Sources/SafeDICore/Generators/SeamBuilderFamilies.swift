@@ -643,6 +643,7 @@ extension DependencyTreeGenerator {
 			// The fills that read a struct from outside them.
 			var fillsReadingOutside = Set<Fill>()
 			for route in routes {
+				GenerationWork.record(route.steps.count, by: .findingReenteredFillLevels)
 				var handedOnRoute = Set<HandedLevel>()
 				var enteredOnRoute = Set<Fill>()
 				for (index, (step, member)) in zip(route.steps, route.members).enumerated() where step.leadsIntoFill {
@@ -665,6 +666,7 @@ extension DependencyTreeGenerator {
 			var levelByMemberByLabel = [String: [ValuesBindingKey: TypeDescription]]()
 			if !fillsReadingOutside.isEmpty {
 				for route in routes {
+					GenerationWork.record(route.steps.count, by: .findingReenteredFillLevels)
 					for (step, member) in zip(route.steps, route.members) where step.leadsIntoFill && step.innerScope == nil {
 						guard let member, fillsReadingOutside.contains(Fill(holeType: route.holeType, level: member.levelType)) else { continue }
 						levelByMemberByLabel[route.builderLabel, default: [:]][ValuesBindingKey(path: member.bindingPath(onRouteTo: route.sitePath), caseName: step.caseName)] = member.levelType

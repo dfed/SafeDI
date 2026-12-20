@@ -221,10 +221,11 @@ struct SeamCallRoutes: Sendable {
 		var callsInWalkOrder = [Call]()
 		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
 		var nestedCalls = Set<Call>()
+		var follower = SitePathFollower(world: world)
 		for callRoute in callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property, or
 			// the fill of a call whose site's path inside the called seam, then the hole's property, the path names next.
-			guard let declaration = Self.declaration(at: callRoute.sitePath, in: world), declaration != world.rootDeclaration,
+			guard let declaration = follower.follow(callRoute.sitePath)?.declaration, declaration != world.rootDeclaration,
 			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
@@ -282,7 +283,7 @@ struct SeamCallRoutes: Sendable {
 			let isReachedOnCountedPaths = readsByPath.count == pathCounts[Int(call.declaration)]
 			if isReachedOnCountedPaths, readsByPath.count == 1 || !nestedCalls.contains(call) && reads.allSatisfy({ $0 == firstRead }) {
 				readsByCall[call] = firstRead
-			} else if !isReachedOnCountedPaths || Self.fillsPlaces(call.declaration, in: world), let readsByParent = Self.readsByParent(of: call.declaration, readsByPath: readsByPath, in: world) {
+			} else if !isReachedOnCountedPaths || Self.fillsPlaces(call.declaration, in: world), let readsByParent = Self.readsByParent(of: call.declaration, readsByPath: readsByPath, following: &follower, in: world) {
 				// Where cycles reach the node on more paths than the world counts, since the tree closes a cycle only on a type
 				// above it on that path, the node's one place cannot be placed once for each path. Each path's struct is its last
 				// edge's, the parent's own: each parent binds it before the node's place (`passedUpPlacesOnEdge(to:from:in:routes:)`).
@@ -323,10 +324,10 @@ struct SeamCallRoutes: Sendable {
 
 	/// The struct each parent of `declaration` hands the call along every route through its edge to it, where every parent
 	/// of the world has routes through its edge and they read one struct; `nil` otherwise.
-	private static func readsByParent(of declaration: DeclarationID, readsByPath: [[Property]: PassedUp?], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> [DeclarationID: PassedUp]? {
+	private static func readsByParent<World: NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld>(of declaration: DeclarationID, readsByPath: [[Property]: PassedUp?], following follower: inout SitePathFollower<World>, in world: World) -> [DeclarationID: PassedUp]? {
 		var readsByParent = [DeclarationID: PassedUp]()
 		for (sitePath, read) in readsByPath {
-			guard let read, let last = sitePath.last, let parent = walk(Array(sitePath.dropLast()), in: world)?.declaration,
+			guard let read, let last = sitePath.last, let parent = follower.follow(Array(sitePath.dropLast()))?.declaration,
 			      world.edges(from: parent).contains(where: { $0 == declaration && world.property(of: $0) == last })
 			else { return nil }
 			if let earlier = readsByParent[parent] {
@@ -352,49 +353,132 @@ struct SeamCallRoutes: Sendable {
 		}
 	}
 
-	/// The node of `world` that `sitePath`, a call route's path from the seam's root, ends on, or `nil` where it names no
-	/// node's way (`walk(_:in:)`).
-	private static func declaration(at sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> DeclarationID? {
-		walk(sitePath, in: world)?.declaration
-	}
+	/// Follows call routes' paths from the root of `world`, each node's edges read once for all of them: the paths of one seam
+	/// lead through the same calls, so a scan of a call's edges for each would grow with the calls times their places.
+	private struct SitePathFollower<World: NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld> {
+		init(world: World) {
+			self.world = world
+		}
 
-	/// The node `sitePath`, a call route's path from the seam's root, ends on, and each fill's node the way passes through,
-	/// with how many of the path's properties lead to the call that passes the fill; `nil` where the path names no node's
-	/// way, and whether the way enters a fill that a call above it on the way already took by one of its own. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the fill's call
-	/// calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as; else
-	/// an edge's property.
-	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)], reentersFill: Bool)? {
-		var declaration: DeclarationID? = world.rootDeclaration
-		var position = sitePath.startIndex
-		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
-		var keysOfFillsAbove = Set<Int32>()
-		var reentersFill = false
-		while let node = declaration, position < sitePath.endIndex {
-			let edges = world.edges(from: node)
-			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names. Where two fills'
-			// whole ways both match, the fill with the lower index is taken, an order the world fixes.
-			if let (child, length, key) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int, Int32)? in
-				let fill = world.fill(index)
-				let child = edges[Int(fill.edge)]
-				let labels = world.sitePathLabels(ofFill: index)
-				let length = labels.count + 1
-				guard sitePath.endIndex - position >= length,
-				      zip(labels, sitePath[position...]).allSatisfy({ $0.0 == $0.1.label }),
-				      world.property(of: child) == sitePath[position + labels.count]
-				else { return nil }
-				return (child, length, fill.key)
-			}).first {
-				fillsEntered.append((child, position - sitePath.startIndex))
-				reentersFill = reentersFill || keysOfFillsAbove.contains(key)
-				keysOfFillsAbove.formUnion(world.fillIndices(ofEdgesIn: edges.indices).map { world.fill($0).key })
-				declaration = child
-				position += length
+		/// The node `sitePath`, a call route's path from the seam's root, ends on, each fill's node the way passes through, with
+		/// its key, the call that passes it and how many of the path's properties lead to that call; `nil` where the path names
+		/// no node's way. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the
+		/// fill's call calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is
+		/// built as; else an edge's property.
+		mutating func follow(_ sitePath: [Property]) -> (declaration: DeclarationID, fillsEntered: [EnteredFill])? {
+			var declaration = world.rootDeclaration
+			var position = sitePath.startIndex
+			var fillsEntered = [EnteredFill]()
+			while position < sitePath.endIndex {
+				let edges = edges(from: declaration)
+				let fill = edges.fillsByFirstLabel[sitePath[position].label]?.first { fill in
+					sitePath.endIndex - position > fill.labels.count
+						&& zip(fill.labels, sitePath[position...]).allSatisfy { $0.0 == $0.1.label }
+						&& fill.property == sitePath[position + fill.labels.count]
+				}
+				if let fill {
+					fillsEntered.append(EnteredFill(fill: fill.node, key: fill.key, call: declaration, callPathLength: position - sitePath.startIndex))
+					declaration = fill.node
+					position += fill.labels.count + 1
+				} else {
+					guard let child = edges.childByProperty[sitePath[position]] else { return nil }
+					declaration = child
+					position += 1
+				}
+			}
+			GenerationWork.record(sitePath.count, by: .followingSitePathsOfCalls)
+			return (declaration, fillsEntered)
+		}
+
+		/// Whether the way of `sitePath` enters a fill that a call above it on the way already declares under the same key. The
+		/// keys the calls on a way pass are gathered once for every path that begins with those calls.
+		mutating func reentersFill(_ sitePath: [Property]) -> Bool {
+			var keysAbove = 0
+			for entered in follow(sitePath)?.fillsEntered ?? [] {
+				if gatheredKeys[keysAbove].contains(entered.key) {
+					return true
+				} else {
+					keysAbove = gather(keysAbove, andThoseOf: entered.call)
+				}
+			}
+			return false
+		}
+
+		/// A fill on a path's way.
+		struct EnteredFill {
+			let fill: DeclarationID
+			let key: Int32
+			let call: DeclarationID
+			let callPathLength: Int
+		}
+
+		private struct Gathering: Hashable {
+			let keysAbove: Int
+			let call: DeclarationID
+		}
+
+		private struct Fill {
+			let node: DeclarationID
+			let key: Int32
+			let labels: [String]
+			let property: Property
+		}
+
+		private struct Edges {
+			/// The first child built as each property.
+			var childByProperty = [Property: DeclarationID]()
+			/// The fills of the node's call by the first label of their ways, each label's in the order of the world's fills:
+			/// where two fills' whole ways both match, the fill with the lower index is taken, an order the world fixes.
+			var fillsByFirstLabel = [String: [Fill]]()
+		}
+
+		private let world: World
+		private var edgesByDeclaration = [DeclarationID: Edges]()
+		/// The keys of the fills of the calls on a way, none first.
+		private var gatheredKeys: [Set<Int32>] = [[]]
+		private var gatheredKeysByGathering = [Gathering: Int]()
+
+		/// The position in `gatheredKeys` of the keys at `keysAbove` with those of the fills `call` passes.
+		private mutating func gather(_ keysAbove: Int, andThoseOf call: DeclarationID) -> Int {
+			let gathering = Gathering(keysAbove: keysAbove, call: call)
+			if let gathered = gatheredKeysByGathering[gathering] {
+				return gathered
 			} else {
-				declaration = edges.first { world.property(of: $0) == sitePath[position] }
-				position += 1
+				let keys = world.fillIndices(ofEdgesIn: world.edges(from: call).indices).map { world.fill($0).key }
+				gatheredKeys.append(gatheredKeys[keysAbove].union(keys))
+				GenerationWork.record(gatheredKeys[gatheredKeys.count - 1].count, by: .followingSitePathsOfCalls)
+				gatheredKeysByGathering[gathering] = gatheredKeys.count - 1
+				return gatheredKeys.count - 1
 			}
 		}
-		return declaration.map { ($0, fillsEntered, reentersFill) }
+
+		private mutating func edges(from declaration: DeclarationID) -> Edges {
+			if let edges = edgesByDeclaration[declaration] {
+				return edges
+			} else {
+				return readEdges(from: declaration)
+			}
+		}
+
+		private mutating func readEdges(from declaration: DeclarationID) -> Edges {
+			let targets = world.edges(from: declaration)
+			var edges = Edges()
+			for child in targets {
+				guard let property = world.property(of: child), edges.childByProperty[property] == nil else { continue }
+				edges.childByProperty[property] = child
+			}
+			// `targets` holds the node's edges at their positions among the world's, which a fill's edge names.
+			for index in world.fillIndices(ofEdgesIn: targets.indices) {
+				let fill = world.fill(index)
+				let node = targets[Int(fill.edge)]
+				let labels = world.sitePathLabels(ofFill: index)
+				guard let property = world.property(of: node) else { continue }
+				edges.fillsByFirstLabel[labels.first ?? property.label, default: []].append(Fill(node: node, key: fill.key, labels: labels, property: property))
+			}
+			GenerationWork.record(targets.count, by: .followingSitePathsOfCalls)
+			edgesByDeclaration[declaration] = edges
+			return edges
+		}
 	}
 
 	/// The paths of the places and calls of `seamRoot`'s signature whose routes enter a fill that a call above it on the
@@ -413,8 +497,8 @@ struct SeamCallRoutes: Sendable {
 		let sitePaths = seamRoot.callRoutes.filter { !$0.reentersEnclosingFill && entersTwoFills($0.route) }.map(\.sitePath)
 			+ seamRoot.signature.holes.filter { $0.innerSeamType == nil && ($0.enumPlace.map { entersTwoFills($0.route) } ?? false) }.map(\.sitePath)
 		guard !sitePaths.isEmpty else { return [] }
-		let world = makeWorld()
-		return Set(sitePaths.filter { walk($0, in: world)?.reentersFill == true })
+		var follower = SitePathFollower(world: makeWorld())
+		return Set(sitePaths.filter { follower.reentersFill($0) })
 	}
 
 	/// A route of the seam's calls that passes through a fill's node: its index among the seam's call routes, and how many
@@ -428,9 +512,10 @@ struct SeamCallRoutes: Sendable {
 	/// walk per route, made once for the world.
 	static func callRoutesThroughFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) -> [DeclarationID: [RouteThroughFill]] {
 		var routesByFill = [DeclarationID: [RouteThroughFill]]()
+		var follower = SitePathFollower(world: world)
 		for (routeIndex, callRoute) in seamTree.callRoutes.enumerated() where !callRoute.reentersEnclosingFill {
-			for (fill, callPathLength) in walk(callRoute.sitePath, in: world)?.fillsEntered ?? [] {
-				routesByFill[fill, default: []].append(RouteThroughFill(routeIndex: routeIndex, callPathLength: callPathLength))
+			for entered in follower.follow(callRoute.sitePath)?.fillsEntered ?? [] {
+				routesByFill[entered.fill, default: []].append(RouteThroughFill(routeIndex: routeIndex, callPathLength: entered.callPathLength))
 			}
 		}
 		return routesByFill
@@ -582,6 +667,7 @@ struct SeamCallRoutes: Sendable {
 				}
 			}
 			guard holes.count > 1 else { continue }
+			GenerationWork.record(holes.count, by: .findingFillsOfGeneratedCases)
 			// A call's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
 			let propertyEdgeCount = world.edges(from: declaration).count - holes.count
 			var generatedCases = Set<String>()

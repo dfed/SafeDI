@@ -66,6 +66,33 @@ public struct GenerationWork: Sendable {
 		/// one element per call between. A label's calls are walked together, each once, so the step grows with the calls that
 		/// read such a label from above, never with the labels times the world.
 		case walkingRoutesOfLabelsAnsweredApart
+		/// Following the paths of a seam's calls and places down its world (`SeamCallRoutes`): one element per property of a
+		/// path and one per edge of a node some path leads through, which one pass over the paths reads once. The step grows
+		/// with the paths the seam's signature holds, never with those paths times the places of a call.
+		case followingSitePathsOfCalls
+		/// Reading the steps of the routes of a seam's calls and places for the fills they enter again
+		/// (`ReenteredFillLevels.init(of:)`): one element per step of a route.
+		case findingReenteredFillLevels
+		/// Naming the bindings of such a level alike (`DependencyTreeGenerator.memberBindingNames(of:namingAlike:reservedNames:)`):
+		/// one element per member call that returns its struct.
+		case namingReenteredFillLevelsAlike
+		/// Reading the fills of each call of a world where some call enters a fill again, for the calls that build nothing of a
+		/// fill they pass (`NodeRecords.parentsThatOnlyReenter(in:)`): one element per fill of a call.
+		case findingParentsThatReenterFill
+		/// Reading the fills of each call for those whose case an earlier fill of the call generates
+		/// (`SeamCallRoutes.init(world:callRoutes:seamHoles:)`): one element per fill of a call that fills more than one place.
+		case findingFillsOfGeneratedCases
+		/// Reading the calls that fill a place for the labels their callers answer apart (`FillCallerSources`): one element per
+		/// edge of such a call and per label its subtree reads.
+		case findingLabelsAnsweredApart
+		/// Listing the callers of each variant, where some label is answered apart (`FillCallerSources`): one element per call.
+		case gatheringCallersOfVariants
+		/// Going down the calls `walkingRoutesOfLabelsAnsweredApart` met from those that declare the label, for the declaration
+		/// nearest to each reader: one element per call.
+		case findingNearestDeclarationsOnRoutes
+		/// Going down the calls `walkingRoutesOfLabelsAnsweredApart` met from the root, as far as nothing declares the label: one
+		/// element per call.
+		case findingRoutesNothingDeclaresLabelOn
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value

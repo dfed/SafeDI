@@ -1134,19 +1134,37 @@ struct SeamHoles: Sendable {
 			guard case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil, let scopeEnum = scopeEnumByType[enumType] else { return false }
 			return scopeEnum.cases.first { $0.name == caseName }?.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) ?? false
 		}
+		// The steps of a route from after a fill whose level is bound outside it up to a call that enters the fill again: the
+		// fill reads the struct its first call bound, under the same name, so nothing reads what the steps between bind.
+		func stepsAroundReenteredFills(of route: [SeamSignature.Hole.RouteStep], members: [SeamSignature.Hole.RouteStep.Member?]) -> Set<Int> {
+			var stepsNothingReads = Set<Int>()
+			var stepByLevelName = [String: Int]()
+			for (index, (step, member)) in zip(route, members).enumerated() where step.leadsIntoFill && step.innerScope == nil {
+				guard let member else { continue }
+				if let firstStep = stepByLevelName[member.bindingName] {
+					stepsNothingReads.formUnion((firstStep + 1)...index)
+				} else {
+					stepByLevelName[member.bindingName] = index
+				}
+			}
+			return stepsNothingReads
+		}
 		// Where the enums declare builder structs, each case on a route is a member call on the struct the step before it
 		// returned, the root's builder's for the first, bound before the step's property, or at the top of its builder
 		// function (`RouteStep.Member`). A route's steps lead to one place, so each step's parent is a fact of its path.
 		func bindValues(of route: [SeamSignature.Hole.RouteStep], members: [SeamSignature.Hole.RouteStep.Member?], onRouteTo sitePath: [Property], rootBuilderName: String) {
 			var parentName = rootBuilderName
-			for (step, member) in zip(route, members) {
+			let stepsNothingReads = stepsAroundReenteredFills(of: route, members: members)
+			for (index, (step, member)) in zip(route, members).enumerated() {
 				// Each scope value the call hands, once: a seam's struct of the fill's own level per hole type and family whose places
 				// the fill holds, or a public mock's one inner scope.
 				let routeCall = step.innerScope.map { RouteCall(sitePath: $0.callPath(onRouteTo: sitePath), innerKey: $0.innerKey) }
 				if let innerScope = step.innerScope, let routeCall, !innerScopesByCall[routeCall, default: []].contains(where: { $0.name == innerScope.name }) {
 					innerScopesByCall[routeCall, default: []].append(innerScope)
 				}
-				if let member {
+				if let member, stepsNothingReads.contains(index) {
+					parentName = member.bindingName
+				} else if let member {
 					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
 					parentName = member.bindingName
 					// A call's case for a builder it fills returns the called seam's struct, which the call's level functions are

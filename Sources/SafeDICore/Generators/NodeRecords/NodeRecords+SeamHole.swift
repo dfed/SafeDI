@@ -150,6 +150,7 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
+		parentsThatOnlyReenter: Set<FillParent>,
 	) throws(NodeRecordRefusal) -> (places: [GeneratedCode], readsLevelsWrittenByEachParent: Bool) {
 		guard seamHoles.makesMemberCallsInsideFunctions else { return ([], false) }
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
@@ -165,7 +166,7 @@ extension NodeRecords {
 		// function the call above it declares.
 		let names = bindings.map(\.bindingName)
 		let lines = bindings.map { $0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties) }
-		let parentRoutes = parents.filter { !onlyReenters(declaration, from: $0, in: world) }.map { parent in
+		let parentRoutes = parents.filter { !parentsThatOnlyReenter.contains(FillParent(fill: declaration, parent: $0)) }.map { parent in
 			let (parentPath, parentInstances) = pathFacts(of: declaration, under: parent, in: world, heldInstanceProperties: heldInstanceProperties)
 			let parentBindings = seamHoles.memberCallsInsideFunction(at: parentPath)
 			return (names: parentBindings.map(\.bindingName), lines: parentBindings.map { $0.line(readingInstancesOf: parentInstances) })
@@ -199,12 +200,34 @@ extension NodeRecords {
 		return (places, true)
 	}
 
-	/// Whether every edge of `parent` to `declaration` is a fill a call above every route to it already takes by name.
-	private static func onlyReenters(_ declaration: DeclarationID, from parent: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		guard let world = world.wholeWorld, world.holdsReenteredFill else { return false }
-		return world.edges(from: parent).enumerated().allSatisfy { index, child in
-			child != declaration || world.isReenteredFill(from: parent, edgeIndex: index)
+	/// A fill's node and a call that passes it.
+	struct FillParent: Hashable {
+		let fill: DeclarationID
+		let parent: DeclarationID
+	}
+
+	/// Each fill of `world` with each call that only passes it by name, as a call above every route to it declares it: such a
+	/// call builds nothing of the fill (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:parentsThatOnlyReenter:)`).
+	/// One pass over the calls' fills.
+	static func parentsThatOnlyReenter(in world: some NodeRecordSources) -> Set<FillParent> {
+		guard let world = world.wholeWorld, world.holdsReenteredFill else { return [] }
+		var reentering = Set<FillParent>()
+		var declaring = Set<FillParent>()
+		for parent in 0..<Int32(world.declarationCount) {
+			let edges = world.edges(from: parent)
+			let fills = world.fillIndices(ofEdgesIn: edges.indices)
+			GenerationWork.record(fills.count, by: .findingParentsThatReenterFill)
+			for index in fills {
+				let edge = Int(world.fill(index).edge)
+				let pair = FillParent(fill: edges[edge], parent: parent)
+				if world.isReenteredFill(from: parent, edgeIndex: edge - edges.startIndex) {
+					reentering.insert(pair)
+				} else {
+					declaring.insert(pair)
+				}
+			}
 		}
+		return reentering.subtracting(declaring)
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of a public mock that more than one parent calls: the mock

@@ -1197,6 +1197,7 @@ struct FillCallerSources {
 		guard !variantsAnsweredApart.isEmpty else { return }
 		var callersByVariant = [[VariantID]](repeating: [], count: world.variantCount)
 		for caller in 0..<VariantID(world.variantCount) {
+			GenerationWork.record(world.calls(of: caller).count, by: .gatheringCallersOfVariants)
 			for callee in world.calls(of: caller) {
 				callersByVariant[Int(callee)].append(caller)
 			}
@@ -1318,6 +1319,7 @@ struct FillCallerSources {
 		guard !world.isMockWorld else { return [:] }
 		var variantsByLabel = [String: [VariantID]]()
 		for variant in 0..<Int32(world.variantCount) where world.construction(of: world.declaration(of: variant)) == .seamCall && world.edges(from: world.declaration(of: variant)).contains(where: { world.construction(of: $0) == .fill }) {
+			GenerationWork.record(world.edges(from: world.declaration(of: variant)).count + world.reads(of: world.declaration(of: variant)).count, by: .findingLabelsAnsweredApart)
 			for (position, read) in world.reads(of: world.declaration(of: variant)).enumerated() where world.read(read).channel == .optionalValue {
 				let answers = world.callAnswers(of: variant, at: position)
 				guard answers.contains(.nilValue), answers.contains(.declaration) else { continue }
@@ -1368,7 +1370,9 @@ struct FillCallerSources {
 		while next < declaring.count {
 			let caller = declaring[next]
 			next += 1
-			for callee in calleesByCaller[caller, default: []].sorted() where nearestAbove[callee] == nil {
+			let callees = calleesByCaller[caller, default: []].sorted()
+			GenerationWork.record(callees.count, by: .findingNearestDeclarationsOnRoutes)
+			for callee in callees where nearestAbove[callee] == nil {
 				nearestAbove[callee] = declaredByVariant[caller].flatMap(\.self) ?? nearestAbove[caller]
 				if declaredByVariant[callee] == .some(nil) {
 					declaring.append(callee)
@@ -1378,7 +1382,9 @@ struct FillCallerSources {
 		var isUndeclaredOnSomeRoute = Set<VariantID>()
 		pending = rootDeclarations.contains { $0.label == label } ? [] : declaredByVariant.keys.filter { world.declaration(of: $0) == world.rootDeclaration && declaredByVariant[$0] == .some(nil) }
 		while let caller = pending.popLast() {
-			for callee in calleesByCaller[caller, default: []] where isUndeclaredOnSomeRoute.insert(callee).inserted && declaredByVariant[callee] == .some(nil) {
+			let callees = calleesByCaller[caller, default: []]
+			GenerationWork.record(callees.count, by: .findingRoutesNothingDeclaresLabelOn)
+			for callee in callees where isUndeclaredOnSomeRoute.insert(callee).inserted && declaredByVariant[callee] == .some(nil) {
 				pending.append(callee)
 			}
 		}

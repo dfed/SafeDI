@@ -500,6 +500,399 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsCallMadeAgainTheBuilderOfItsOwnRound_whenPlainFillOfSendablePlaceIsBuiltAtRootToo() async throws {
+		// The place in `Screen` takes `Sendable` code, while `Feature` also opens `ScreenPanel` by a plain builder: that builder’s
+		// function stays plain, as the fill calls a copy of its own.
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Badge: Sendable {}
+
+			public protocol Panel: Sendable {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(badge: (any Badge)?, panelBuilder: SendableErasedInstantiator<(), any Panel>) { self.badge = badge; self.panelBuilder = panelBuilder }
+			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: SendableErasedInstantiator<(), any Panel>
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import Kit
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Feature: Instantiable {
+			    public init(screen: Screen, panelBuilder: Instantiator<ScreenPanel>) { self.screen = screen; self.panelBuilder = panelBuilder }
+			    @Instantiated public let screen: Screen
+			    @Instantiated public let panelBuilder: Instantiator<ScreenPanel>
+			}
+
+			@Instantiable
+			public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Feature
+			import Kit
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Badge.self])
+			public final class GoldBadge: Instantiable, Badge, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(feature: Feature) { self.feature = feature }
+			    @Instantiated public let feature: Feature
+			}
+			"""], dependencies: ["Feature", "Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Feature {
+		    nonisolated public enum SafeDIScope_BadgeOptional {
+		        nonisolated public struct screen_Values: Sendable {}
+
+		        nonisolated public struct panelBuilder_Values {
+		            public let screen: Screen
+		        }
+
+		        nonisolated public enum ScreenPanel_Scope {
+		            nonisolated public struct screenBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let screenBuilder: (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>
+
+		                public init(screenBuilder: @escaping (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>) {
+		                    self.screenBuilder = screenBuilder
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let screen: (screen_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>
+		            public let panelBuilder: (panelBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(screen: @escaping (screen_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>, panelBuilder: @escaping (panelBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.screen = screen
+		                self.panelBuilder = panelBuilder
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_BadgeOptional {
+		        nonisolated public struct screen_screenPanel_PanelSendableBuilder_Values: Sendable {}
+
+		        nonisolated public struct screen_screenPanel_PanelSendableBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public struct panelBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum ScreenPanel_Scope {
+		            nonisolated public struct screenBuilder_screenPanel_PanelSendableBuilder_Values: Sendable {}
+
+		            nonisolated public struct screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let screenBuilder_screenPanel_PanelSendableBuilder: @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let screenBuilder_screenPanel_PanelSendableBuilder_Sendable: @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(screenBuilder_screenPanel_PanelSendableBuilder: @escaping @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screenBuilder_screenPanel_PanelSendableBuilder_Sendable: @escaping @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.screenBuilder_screenPanel_PanelSendableBuilder = screenBuilder_screenPanel_PanelSendableBuilder
+		                    self.screenBuilder_screenPanel_PanelSendableBuilder_Sendable = screenBuilder_screenPanel_PanelSendableBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let screen_screenPanel_PanelSendableBuilder: @Sendable (screen_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let screen_screenPanel_PanelSendableBuilder_Sendable: @Sendable (screen_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let panelBuilder_Sendable: @Sendable (panelBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(screen_screenPanel_PanelSendableBuilder: @escaping @Sendable (screen_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screen_screenPanel_PanelSendableBuilder_Sendable: @escaping @Sendable (screen_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, panelBuilder_Sendable: @escaping @Sendable (panelBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.screen_screenPanel_PanelSendableBuilder = screen_screenPanel_PanelSendableBuilder
+		                self.screen_screenPanel_PanelSendableBuilder_Sendable = screen_screenPanel_PanelSendableBuilder_Sendable
+		                self.panelBuilder_Sendable = panelBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badgeOptionalBuilder: SafeDIScope_BadgeOptional.__safeDI_Builder<(any Badge)?>, __safeDI_badgeOptionalSendableBuilder: SafeDISendableScope_BadgeOptional.__safeDI_Builder<(any Badge)?>) {
+		        @inline(never) func __safeDI_screen() -> Screen {
+		            let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level = { @Sendable in __safeDI_badgeOptionalSendableBuilder.screen_screenPanel_PanelSendableBuilder(.init()) }
+		            _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() -> SendableErasedInstantiator<(), any Panel>.Builder {
+		                @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> ScreenPanel {
+		                    let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder = __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level()
+		                    let __safeDI_badgeOptionalBuilder_screenBuilder_passedUp = { __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()) }
+		                    @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                        _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_screenBuilder_passedUp(), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return ScreenPanel(screenBuilder: screenBuilder)
+		                }
+		                return { _ in __safeDI_panelBuilder() }
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen() -> Screen.__safeDI_ScreenPanel_PanelSendableCarrier<any Panel> {
+		                .init(panelBuilder: { __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() })
+		            }
+		            return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder.screen(SafeDIScope_BadgeOptional.screen_Values()), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        let __safeDI_badgeOptionalBuilder_panelBuilder = __safeDI_badgeOptionalBuilder.panelBuilder(SafeDIScope_BadgeOptional.panelBuilder_Values(screen: screen))
+		        let __safeDI_badgeOptionalSendableBuilder_panelBuilder_Sendable = __safeDI_badgeOptionalSendableBuilder.panelBuilder_Sendable(SafeDISendableScope_BadgeOptional.panelBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_panelBuilder() -> ScreenPanel {
+		            @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level = { @Sendable in __safeDI_badgeOptionalSendableBuilder_panelBuilder_Sendable.screenBuilder_screenPanel_PanelSendableBuilder(.init()) }
+		                _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() -> SendableErasedInstantiator<(), any Panel>.Builder {
+		                    @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> ScreenPanel {
+		                        let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder = __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level()
+		                        let __safeDI_badgeOptionalBuilder_screenBuilder_passedUp = { __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()) }
+		                        @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                            _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_screenBuilder_passedUp(), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		                        }
+		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                        return ScreenPanel(screenBuilder: screenBuilder)
+		                    }
+		                    return { _ in __safeDI_panelBuilder() }
+		                }
+		                @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen() -> Screen.__safeDI_ScreenPanel_PanelSendableCarrier<any Panel> {
+		                    .init(panelBuilder: { __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() })
+		                }
+		                return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_panelBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		            }
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return ScreenPanel(screenBuilder: screenBuilder)
+		        }
+		        let panelBuilder = Instantiator<ScreenPanel>(__safeDI_panelBuilder)
+		        self.init(screen: screen, panelBuilder: panelBuilder)
+		    }
+		}
+
+		extension Feature {
+		    public enum __safeDI_Feature_35270E91F1AB7BA6 {}
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, builtBeside: "(root, (root.feature.screen.panelBuilder.instantiate() as! ScreenPanel).screenBuilder.instantiate(), root.feature.panelBuilder.instantiate().screenBuilder.instantiate(), (root.feature.panelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate() as! ScreenPanel).screenBuilder.instantiate())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsCallMadeAgainTheBuilderOfItsOwnRound_whenPlainFillOfSendablePlaceIsBuiltAtRootFirst() async throws {
+		// As above, where `Feature` declares the builder before `screen`: the order decides nothing.
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Badge: Sendable {}
+
+			public protocol Panel: Sendable {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    public init(badge: (any Badge)?, panelBuilder: SendableErasedInstantiator<(), any Panel>) { self.badge = badge; self.panelBuilder = panelBuilder }
+			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: SendableErasedInstantiator<(), any Panel>
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import Kit
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Feature: Instantiable {
+			    public init(panelBuilder: Instantiator<ScreenPanel>, screen: Screen) { self.panelBuilder = panelBuilder; self.screen = screen }
+			    @Instantiated public let panelBuilder: Instantiator<ScreenPanel>
+			    @Instantiated public let screen: Screen
+			}
+
+			@Instantiable
+			public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated public let screenBuilder: Instantiator<Screen>
+			}
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Feature
+			import Kit
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Badge.self])
+			public final class GoldBadge: Instantiable, Badge, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(feature: Feature) { self.feature = feature }
+			    @Instantiated public let feature: Feature
+			}
+			"""], dependencies: ["Feature", "Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Feature {
+		    nonisolated public enum SafeDIScope_BadgeOptional {
+		        nonisolated public struct panelBuilder_Values {}
+
+		        nonisolated public struct screen_Values: Sendable {}
+
+		        nonisolated public enum ScreenPanel_Scope {
+		            nonisolated public struct screenBuilder_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let screenBuilder: (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>
+
+		                public init(screenBuilder: @escaping (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>) {
+		                    self.screenBuilder = screenBuilder
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let panelBuilder: (panelBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let screen: (screen_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>
+
+		            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screen: @escaping (screen_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>) {
+		                self.panelBuilder = panelBuilder
+		                self.screen = screen
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_BadgeOptional {
+		        nonisolated public struct panelBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public struct screen_screenPanel_PanelSendableBuilder_Values: Sendable {}
+
+		        nonisolated public struct screen_screenPanel_PanelSendableBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum ScreenPanel_Scope {
+		            nonisolated public struct screenBuilder_screenPanel_PanelSendableBuilder_Values: Sendable {}
+
+		            nonisolated public struct screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let screenBuilder_screenPanel_PanelSendableBuilder: @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		                public let screenBuilder_screenPanel_PanelSendableBuilder_Sendable: @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(screenBuilder_screenPanel_PanelSendableBuilder: @escaping @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screenBuilder_screenPanel_PanelSendableBuilder_Sendable: @escaping @Sendable (screenBuilder_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.screenBuilder_screenPanel_PanelSendableBuilder = screenBuilder_screenPanel_PanelSendableBuilder
+		                    self.screenBuilder_screenPanel_PanelSendableBuilder_Sendable = screenBuilder_screenPanel_PanelSendableBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let panelBuilder_Sendable: @Sendable (panelBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let screen_screenPanel_PanelSendableBuilder: @Sendable (screen_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let screen_screenPanel_PanelSendableBuilder_Sendable: @Sendable (screen_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(panelBuilder_Sendable: @escaping @Sendable (panelBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screen_screenPanel_PanelSendableBuilder: @escaping @Sendable (screen_screenPanel_PanelSendableBuilder_Values) -> SafeDIScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>, screen_screenPanel_PanelSendableBuilder_Sendable: @escaping @Sendable (screen_screenPanel_PanelSendableBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.ScreenPanel_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.panelBuilder_Sendable = panelBuilder_Sendable
+		                self.screen_screenPanel_PanelSendableBuilder = screen_screenPanel_PanelSendableBuilder
+		                self.screen_screenPanel_PanelSendableBuilder_Sendable = screen_screenPanel_PanelSendableBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badgeOptionalBuilder: SafeDIScope_BadgeOptional.__safeDI_Builder<(any Badge)?>, __safeDI_badgeOptionalSendableBuilder: SafeDISendableScope_BadgeOptional.__safeDI_Builder<(any Badge)?>) {
+		        let __safeDI_badgeOptionalBuilder_panelBuilder = __safeDI_badgeOptionalBuilder.panelBuilder(SafeDIScope_BadgeOptional.panelBuilder_Values())
+		        let __safeDI_badgeOptionalSendableBuilder_panelBuilder_Sendable = __safeDI_badgeOptionalSendableBuilder.panelBuilder_Sendable(SafeDISendableScope_BadgeOptional.panelBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_panelBuilder() -> ScreenPanel {
+		            @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level = { @Sendable in __safeDI_badgeOptionalSendableBuilder_panelBuilder_Sendable.screenBuilder_screenPanel_PanelSendableBuilder(.init()) }
+		                _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() -> SendableErasedInstantiator<(), any Panel>.Builder {
+		                    @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> ScreenPanel {
+		                        let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder = __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level()
+		                        let __safeDI_badgeOptionalBuilder_screenBuilder_passedUp = { __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()) }
+		                        @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                            _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                            return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_screenBuilder_passedUp(), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		                        }
+		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                        return ScreenPanel(screenBuilder: screenBuilder)
+		                    }
+		                    return { _ in __safeDI_panelBuilder() }
+		                }
+		                @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen() -> Screen.__safeDI_ScreenPanel_PanelSendableCarrier<any Panel> {
+		                    .init(panelBuilder: { __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() })
+		                }
+		                return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_panelBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		            }
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return ScreenPanel(screenBuilder: screenBuilder)
+		        }
+		        let panelBuilder = Instantiator<ScreenPanel>(__safeDI_panelBuilder)
+		        @inline(never) func __safeDI_screen() -> Screen {
+		            let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level = { @Sendable in __safeDI_badgeOptionalSendableBuilder.screen_screenPanel_PanelSendableBuilder(.init()) }
+		            _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() -> SendableErasedInstantiator<(), any Panel>.Builder {
+		                @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> ScreenPanel {
+		                    let __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder = __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder_level()
+		                    let __safeDI_badgeOptionalBuilder_screenBuilder_passedUp = { __safeDI_badgeOptionalSendableBuilder_screen_screenPanel_PanelSendableBuilder.screenBuilder(SafeDIScope_BadgeOptional.ScreenPanel_Scope.screenBuilder_Values()) }
+		                    @inline(never) func __safeDI_screenBuilder() -> Screen {
+		                        _ = Screen.__safeDI_Screen_83D95D938E394650.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder_screenBuilder_passedUp(), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		                    }
+		                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		                    return ScreenPanel(screenBuilder: screenBuilder)
+		                }
+		                return { _ in __safeDI_panelBuilder() }
+		            }
+		            @inline(never) @Sendable nonisolated func __safeDI_screenPanel_PanelSendableBuilder_Screen() -> Screen.__safeDI_ScreenPanel_PanelSendableCarrier<any Panel> {
+		                .init(panelBuilder: { __safeDI_screenPanel_PanelSendableBuilder_Screen_panelBuilder() })
+		            }
+		            return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalBuilder.screen(SafeDIScope_BadgeOptional.screen_Values()), __safeDI_screenPanel_PanelSendableBuilder: __safeDI_screenPanel_PanelSendableBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(panelBuilder: panelBuilder, screen: screen)
+		    }
+		}
+
+		extension Feature {
+		    public enum __safeDI_Feature_4E6E5B558C477605 {}
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, builtBeside: "(root, (root.feature.screen.panelBuilder.instantiate() as! ScreenPanel).screenBuilder.instantiate(), root.feature.panelBuilder.instantiate().screenBuilder.instantiate(), (root.feature.panelBuilder.instantiate().screenBuilder.instantiate().panelBuilder.instantiate() as! ScreenPanel).screenBuilder.instantiate())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesLevelOfReenteredFillAlike_whenSeamAndItsFillAreBothBuiltAtRoot() async throws {
 		// `Feature` opens `ScreenPanel` through `Screen` and by itself: the one body of the fill reads its level under one name,
 		// whichever call opens it.
@@ -1009,6 +1402,152 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsCallMadeAgainTheBuilderOfItsOwnRound_whenOneTypeFillsTwoPlacesOfSeam() async throws {
+		// `ScreenPanel` fills a value and a lazy place of `Screen`, and `Feature` a place of `ScreenPanel`: both places are one case
+		// of `Feature`’s structs, so `Feature` is made again on one route and reads that route’s struct.
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Badge: Sendable {}
+
+			public protocol Footer {}
+
+			public protocol Panel: AnyObject {}
+
+			@Instantiable
+			public final class Header: Instantiable, @unchecked Sendable {
+			    public init(badge: (any Badge)?) { self.badge = badge }
+			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+			    public init(panel: any Panel, headerBuilder: Instantiator<Header>, lazyPanel: LazilyInstantiated<any Panel>) { self.panel = panel; self.headerBuilder = headerBuilder; self.lazyPanel = lazyPanel }
+			    @Instantiated(fulfilledByType: "ScreenPanel") public let panel: any Panel
+			    @Instantiated public let headerBuilder: Instantiator<Header>
+			    @Instantiated(fulfilledByType: "ScreenPanel") public let lazyPanel: LazilyInstantiated<any Panel>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Panel.self])
+			public final class ScreenPanel: Instantiable, Panel {
+			    public init(footerBuilder: ErasedInstantiator<(), any Footer>) { self.footerBuilder = footerBuilder }
+			    @Instantiated(fulfilledByType: "Feature") public let footerBuilder: ErasedInstantiator<(), any Footer>
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
+			import Kit
+			import SafeDI
+
+			@Instantiable
+			public final class Coordinator: Instantiable, @unchecked Sendable {
+			    public init(screenBuilder: SendableInstantiator<Screen>) { self.screenBuilder = screenBuilder }
+			    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Feature: Instantiable, Footer {
+			    public init(coordinatorBuilder: Instantiator<Coordinator>) { self.coordinatorBuilder = coordinatorBuilder }
+			    @Instantiated public let coordinatorBuilder: Instantiator<Coordinator>
+			}
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import Feature
+			import Kit
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Badge.self])
+			public final class GoldBadge: Instantiable, Badge, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(feature: Feature) { self.feature = feature }
+			    @Instantiated public let feature: Feature
+			}
+			"""], dependencies: ["Feature", "Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Feature {
+		    nonisolated public enum SafeDISendableScope_BadgeOptional {
+		        nonisolated public struct coordinatorBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum Coordinator_Scope {
+		            nonisolated public struct screenBuilder_Values: Sendable {}
+
+		            nonisolated public struct screenBuilder_feature_FooterBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let screenBuilder: @Sendable (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>
+		                public let screenBuilder_feature_FooterBuilder_Sendable: @Sendable (screenBuilder_feature_FooterBuilder_Sendable_Values) -> Feature.SafeDISendableScope_BadgeOptional.__safeDI_Builder<__safeDI_Built>
+
+		                public init(screenBuilder: @escaping @Sendable (screenBuilder_Values) -> Screen.__safeDI_BadgeOptionalCarrier<__safeDI_Built>, screenBuilder_feature_FooterBuilder_Sendable: @escaping @Sendable (screenBuilder_feature_FooterBuilder_Sendable_Values) -> Feature.SafeDISendableScope_BadgeOptional.__safeDI_Builder<__safeDI_Built>) {
+		                    self.screenBuilder = screenBuilder
+		                    self.screenBuilder_feature_FooterBuilder_Sendable = screenBuilder_feature_FooterBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let coordinatorBuilder_Sendable: @Sendable (coordinatorBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.Coordinator_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(coordinatorBuilder_Sendable: @escaping @Sendable (coordinatorBuilder_Sendable_Values) -> SafeDISendableScope_BadgeOptional.Coordinator_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.coordinatorBuilder_Sendable = coordinatorBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badgeOptionalSendableBuilder: SafeDISendableScope_BadgeOptional.__safeDI_Builder<(any Badge)?>) {
+		        let __safeDI_badgeOptionalSendableBuilder_coordinatorBuilder_Sendable = __safeDI_badgeOptionalSendableBuilder.coordinatorBuilder_Sendable(SafeDISendableScope_BadgeOptional.coordinatorBuilder_Sendable_Values())
+		        @inline(never) func __safeDI_coordinatorBuilder() -> Coordinator {
+		            @inline(never) @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		                _ = Screen.__safeDI_Screen_1FBFB0497C0DD6C2.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                @inline(never) func __safeDI_feature_FooterBuilder_Screen_ScreenPanel_Scope_footerBuilder() -> ErasedInstantiator<(), any Footer>.Builder {
+		                    @inline(never) func __safeDI_footerBuilder() -> Feature {
+		                        let __safeDI_badgeOptionalSendableBuilder_screenBuilder_feature_FooterBuilder_Sendable = __safeDI_badgeOptionalSendableBuilder_coordinatorBuilder_Sendable.screenBuilder_feature_FooterBuilder_Sendable(SafeDISendableScope_BadgeOptional.Coordinator_Scope.screenBuilder_feature_FooterBuilder_Sendable_Values())
+		                        _ = Feature.__safeDI_Feature_FD8F3992BB6CCC56.self
+		                        return Feature(__safeDI_badgeOptionalSendableBuilder: __safeDI_badgeOptionalSendableBuilder_screenBuilder_feature_FooterBuilder_Sendable)
+		                    }
+		                    return { _ in __safeDI_footerBuilder() }
+		                }
+		                @inline(never) func __safeDI_feature_FooterBuilder_Screen() -> Screen.__safeDI_Feature_FooterCarrier<any Footer> {
+		                    .init(panel: __safeDI_feature_FooterBuilder_Screen_ScreenPanel_Scope(), lazyPanel: { values_panel, values_headerBuilder in __safeDI_feature_FooterBuilder_Screen_ScreenPanel_Scope() })
+		                }
+		                @inline(never) func __safeDI_feature_FooterBuilder_Screen_ScreenPanel_Scope() -> Screen.__safeDI_Feature_FooterCarrier_ScreenPanel<any Footer> {
+		                    .init(footerBuilder: { __safeDI_feature_FooterBuilder_Screen_ScreenPanel_Scope_footerBuilder() })
+		                }
+		                return Screen(__safeDI_badgeOptionalBuilder: __safeDI_badgeOptionalSendableBuilder_coordinatorBuilder_Sendable.screenBuilder(SafeDISendableScope_BadgeOptional.Coordinator_Scope.screenBuilder_Values()), __safeDI_feature_FooterBuilder: __safeDI_feature_FooterBuilder_Screen())
+		            }
+		            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		            return Coordinator(screenBuilder: screenBuilder)
+		        }
+		        let coordinatorBuilder = Instantiator<Coordinator>(__safeDI_coordinatorBuilder)
+		        self.init(coordinatorBuilder: coordinatorBuilder)
+		    }
+		}
+
+		extension Feature {
+		    public enum __safeDI_Feature_FD8F3992BB6CCC56 {}
+		}
+		"""])
+		try await expectValues(of: output, modules: modules, builtBeside: "(root, root.feature.coordinatorBuilder.instantiate().screenBuilder.instantiate().headerBuilder.instantiate(), ((root.feature.coordinatorBuilder.instantiate().screenBuilder.instantiate().panel as! ScreenPanel).footerBuilder.instantiate() as! Feature).coordinatorBuilder.instantiate().screenBuilder.instantiate().headerBuilder.instantiate(), ((root.feature.coordinatorBuilder.instantiate().screenBuilder.instantiate().lazyPanel.instance as! ScreenPanel).footerBuilder.instantiate() as! Feature).coordinatorBuilder.instantiate().screenBuilder.instantiate().headerBuilder.instantiate())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsValueOfItsOwnCaller_whenTypeInLoopBesideSeamReceivesItOnSomeRoutes() async throws {
 		// `Courier` receives `note` only if available: beneath `Holder` it is there on every lap, and beneath `Root` on none. Both
 		// calls of `Widget` share the function that fills the place, which reads the value of the call it is made in.
@@ -1353,88 +1892,51 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorAtSeam_whenRoutesHandOneCallStructsOfDifferentRounds() async {
-		// `Feature` opens `ScreenPanel` through `Screen` and by a plain builder, while the place in `Screen` takes `Sendable` code: the
-		// one body of the call the fill makes again would have to read the struct of `Feature` on one route and the struct of the
-		// fill’s own level on the other. SafeDI says so rather than hand one route `nil`, or the builder of another round.
-		let modules = [
-			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["""
-			import SafeDI
-
-			public protocol Badge: Sendable {}
-
-			public protocol Panel: Sendable {}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Screen: Instantiable, @unchecked Sendable {
-			    public init(badge: (any Badge)?, panelBuilder: SendableErasedInstantiator<(), any Panel>) { self.badge = badge; self.panelBuilder = panelBuilder }
-			    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
-			    @Instantiated(fulfilledByType: "ScreenPanel") public let panelBuilder: SendableErasedInstantiator<(), any Panel>
-			}
-			"""]),
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["""
-			import Kit
-			import SafeDI
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Feature: Instantiable {
-			    public init(screen: Screen, panelBuilder: Instantiator<ScreenPanel>) { self.screen = screen; self.panelBuilder = panelBuilder }
-			    @Instantiated public let screen: Screen
-			    @Instantiated public let panelBuilder: Instantiator<ScreenPanel>
-			}
-
-			@Instantiable
-			public final class ScreenPanel: Instantiable, Panel, @unchecked Sendable {
-			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-			}
-			"""], dependencies: ["Kit"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
-			import Feature
-			import Kit
-			import SafeDI
-
-			@Instantiable(fulfillingAdditionalTypes: [Badge.self])
-			public final class GoldBadge: Instantiable, Badge, @unchecked Sendable {
-			    public init() {}
-			}
-
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-			    public init(feature: Feature) { self.feature = feature }
-			    @Instantiated public let feature: Feature
-			}
-			"""], dependencies: ["Feature", "Kit"]),
-		]
-		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in "\(fixtures["Feature"]!["Feature.swift"]):4:1: error: SafeDI cannot yet generate code for `Feature`: seam own root tree (fillHoldsCall). Please file an issue with this graph." }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksRoutesOfLabelsAnsweredApartInWorkLinearInLoops_whenEachLoopReadsLabelOfItsOwn() async throws {
+	mutating func generate_findsLabelsAnsweredApartInWorkLinearInLoops_whenEachLoopReadsLabelOfItsOwn() async throws {
 		// Four, eight and sixteen copies of the loop beside a seam above, each with a label of its own: a label’s walk reads only
 		// the calls of its own loop, so the work grows with the loops and not with the loops times the labels.
-		var work = [Int]()
-		for loops in [4, 8, 16] {
-			try await work.append(routesWalked(app: (0..<loops).map { Self.loopBesideSeam(suffix: "\($0)", notes: 1) }.joined(separator: "\n\n") + "\n\n" + Self.root(loops: loops), loops: loops))
+		try await expectWorkGrowsLinearly(in: Self.stepsOfLabelsAnsweredApart) { loops in
+			Self.modules(loopsBesideSeams: (0..<loops).map { Self.loopBesideSeam(suffix: "\($0)", notes: 1) }.joined(separator: "\n\n"), loops: loops)
 		}
-		#expect(work[0] > 0)
-		#expect(work == [work[0], 2 * work[0], 4 * work[0]])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksRoutesOfLabelsAnsweredApartInWorkLinearInLabels_whenOneLoopReadsMoreLabels() async throws {
+	mutating func generate_findsLabelsAnsweredApartInWorkLinearInLabels_whenOneLoopReadsMoreLabels() async throws {
 		// One loop whose `Courier` receives four, eight and sixteen labels only if available: each is walked once.
-		var work = [Int]()
-		for notes in [4, 8, 16] {
-			try await work.append(routesWalked(app: Self.loopBesideSeam(suffix: "0", notes: notes) + "\n\n" + Self.root(loops: 1), loops: 1))
+		try await expectWorkGrowsLinearly(in: Self.stepsOfLabelsAnsweredApart.subtracting([.gatheringCallersOfVariants])) { notes in
+			Self.modules(loopsBesideSeams: Self.loopBesideSeam(suffix: "0", notes: notes), loops: 1)
 		}
-		#expect(work[0] > 0)
-		#expect(work == [work[0], 2 * work[0], 4 * work[0]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReenteredFillLevelsInWorkLinearInCalls_whenRootOpensMoreSeamsThatAreOpenedAgain() async throws {
+		// `Feature` opens four, eight and sixteen seams, each filled by a type that opens its seam again and that `Feature`
+		// builds too: each call is read once, whatever the others.
+		try await expectWorkGrowsLinearly(in: Self.stepsOfReenteredFills) { Self.modules(seamsOpenedAgain: $0, placesEach: 1) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReenteredFillLevelsInWorkOfRoutesOfSignature_whenOneTypeFillsMorePlaces() async throws {
+		// One seam with four, eight and sixteen places that one type fills, which opens the seam again: from each place a route
+		// leads to each. The fills of the call are read once, and the routes in step with the signature’s pass over their places.
+		var counts = [[GenerationWork.Step: Int]]()
+		for places in [4, 8, 16] {
+			try await counts.append(work(of: Self.modules(seamsOpenedAgain: 1, placesEach: places)))
+		}
+		for step in [GenerationWork.Step.findingFillsOfGeneratedCases, .findingParentsThatReenterFill] {
+			let work = counts.map { $0[step, default: 0] }
+			#expect(work[0] > 0, "\(step)")
+			#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(step): \(work)")
+		}
+		for step in [GenerationWork.Step.findingReenteredFillLevels, .followingSitePathsOfCalls, .namingReenteredFillLevelsAlike] {
+			let workPerPlace = counts.map { Double($0[step, default: 0]) / Double($0[.readingPlacesOfEveryHoleType, default: 0]) }
+			#expect(workPerPlace[0] > 0, "\(step)")
+			#expect(workPerPlace[2] < 1.3 * workPerPlace[0], "\(step): \(workPerPlace)")
+		}
 	}
 
 	// MARK: Private
@@ -1460,10 +1962,42 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 		)
 	}
 
-	/// The elements the walks of labels answered apart read (`GenerationWork.Step.walkingRoutesOfLabelsAnsweredApart`) in a run
-	/// of `app`, a module that calls `loops` seams.
+	/// What finding the declarations of the labels a call’s callers answer apart counts.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func routesWalked(app: String, loops: Int) async throws -> Int {
+	private static let stepsOfLabelsAnsweredApart: Set<GenerationWork.Step> = [.findingLabelsAnsweredApart, .findingNearestDeclarationsOnRoutes, .findingRoutesNothingDeclaresLabelOn, .gatheringCallersOfVariants, .walkingRoutesOfLabelsAnsweredApart]
+
+	/// What finding the fills that a call beneath them enters again counts.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private static let stepsOfReenteredFills: Set<GenerationWork.Step> = [.findingReenteredFillLevels, .followingSitePathsOfCalls, .namingReenteredFillLevelsAlike]
+
+	/// Expects each of `steps` to count work in the runs of `modules(4)`, `modules(8)` and `modules(16)`, and to grow by the
+	/// same count for each unit added: a count that grew with a product or a power would add more from eight to sixteen than
+	/// twice what it adds from four to eight.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func expectWorkGrowsLinearly(in steps: Set<GenerationWork.Step>, _ modules: (Int) -> [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		var counts = [[GenerationWork.Step: Int]]()
+		for size in [4, 8, 16] {
+			try await counts.append(work(of: modules(size)))
+		}
+		for step in steps {
+			let work = counts.map { $0[step, default: 0] }
+			#expect(work[0] > 0, "\(step)", sourceLocation: sourceLocation)
+			#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(step): \(work)", sourceLocation: sourceLocation)
+		}
+	}
+
+	/// The elements each step counts in a run of `modules`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+		let workTotals = GenerationWorkTotals()
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		return workTotals.recorded.reduce(into: [:]) { $0[$1.step, default: 0] += $1.elementCount }
+	}
+
+	/// A library of the seams the loops of `app` call (`loopBesideSeam(suffix:notes:)`), and an app that opens the loops.
+	private static func modules(loopsBesideSeams app: String, loops: Int) -> [ModuleFixture] {
 		let seams = (0..<loops).map { """
 		@Instantiable(generateDependencyTree: true)
 		public final class Screen\($0): Instantiable {
@@ -1471,19 +2005,43 @@ struct SafeDIToolSeamLaterRoundTests: ~Copyable {
 		    @Instantiated(fulfilledByType: "Widget\($0)") public let panelBuilder: ErasedInstantiator<(), any Panel>
 		}
 		""" }
-		let workTotals = GenerationWorkTotals()
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Panel: Sendable {}\n\n" + seams.joined(separator: "\n\n")]),
-					ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + app], dependencies: ["Kit"]),
-				],
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Panel: Sendable {}\n\n" + seams.joined(separator: "\n\n")]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + app + "\n\n" + root(loops: loops)], dependencies: ["Kit"]),
+		]
+	}
+
+	/// A library of `seams` seams, each with `placesEach` places that one type of the second module fills, and a seam of the
+	/// second module that opens each and builds that type, which opens its seam again.
+	private static func modules(seamsOpenedAgain seams: Int, placesEach: Int) -> [ModuleFixture] {
+		let places = (0..<placesEach).map { "panelBuilder\($0)" }
+		let kit = (0..<seams).map { seam in """
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen\(seam): Instantiable, @unchecked Sendable {
+		    public init(badge: (any Badge)?, \(places.map { "\($0): SendableErasedInstantiator<(), any Panel>" }.joined(separator: ", "))) { self.badge = badge; \(places.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+		    @Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		    \(places.map { "@Instantiated(fulfilledByType: \"ScreenPanel\(seam)\") public let \($0): SendableErasedInstantiator<(), any Panel>" }.joined(separator: "\n    "))
 		}
-		return workTotals.recorded.filter { $0.step == .walkingRoutesOfLabelsAnsweredApart }.map(\.elementCount).reduce(0, +)
+		""" }
+		let panels = (0..<seams).map { seam in """
+		@Instantiable
+		public final class ScreenPanel\(seam): Instantiable, Panel, @unchecked Sendable {
+		    public init(screenBuilder\(seam): Instantiator<Screen\(seam)>) { self.screenBuilder\(seam) = screenBuilder\(seam) }
+		    @Instantiated public let screenBuilder\(seam): Instantiator<Screen\(seam)>
+		}
+		""" }
+		let properties = (0..<seams).flatMap { [(name: "screen\($0)", type: "Screen\($0)"), (name: "openedPanelBuilder\($0)", type: "Instantiator<ScreenPanel\($0)>")] }
+		let feature = """
+		@Instantiable(generateDependencyTree: true)
+		public final class Feature: Instantiable {
+		    public init(\(properties.map { "\($0.name): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.name) = \($0.name)" }.joined(separator: "; ")) }
+		    \(properties.map { "@Instantiated public let \($0.name): \($0.type)" }.joined(separator: "\n    "))
+		}
+		"""
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["import SafeDI\n\npublic protocol Badge: Sendable {}\n\npublic protocol Panel: Sendable {}\n\n" + kit.joined(separator: "\n\n")]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Kit\nimport SafeDI\n\n" + ([feature] + panels).joined(separator: "\n\n")], dependencies: ["Kit"]),
+		]
 	}
 
 	/// The types of a loop beside the seam `Screen<suffix>`, whose `Courier<suffix>` receives `notes` values only if available:

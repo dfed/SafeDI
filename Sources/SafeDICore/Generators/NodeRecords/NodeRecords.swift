@@ -985,6 +985,7 @@ struct NodeRecords: Sendable {
 		}
 		// The variants whose functions make a builder value at their top, of one a caller holds.
 		var variantsMakingMemberCalls = Set<VariantID>()
+		let parentsThatOnlyReenter = seamHoles == nil ? [] : Self.parentsThatOnlyReenter(in: world)
 		// The member calls `makePlace` writes before a place's construction, in a function of its own, so that none of its
 		// locals is on the stack while the record is made.
 		func madeMemberCallPlaces(of variant: VariantID, declaration: DeclarationID, path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)?) throws -> [GeneratedCode] {
@@ -994,7 +995,7 @@ struct NodeRecords: Sendable {
 			} else if let path, let seamHoles, !Self.isOneSendableFunctionOfEveryPath(declaration, in: world) {
 				memberCallPlaces = Self.memberCallPlaces(seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
 			} else if let seamHoles {
-				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				let made = try Self.memberCallPlaces(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties, parentsThatOnlyReenter: parentsThatOnlyReenter)
 				memberCallPlaces = made.places
 				if made.readsLevelsWrittenByEachParent {
 					memberLevelsWrittenByEachParent.insert(variant)
