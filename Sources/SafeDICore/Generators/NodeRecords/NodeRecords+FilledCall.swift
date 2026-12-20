@@ -780,7 +780,34 @@ struct EnclosingFilledCalls: Sendable {
 		var keys = Set<String>()
 		var labels = Set<String>()
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .seamCall {
-			for scopeEnum in world.scope(of: declaration).calledBuilders?.scopeEnums ?? [] {
+			let scopeEnums = world.scope(of: declaration).calledBuilders?.scopeEnums ?? []
+			// A case of the called seam's own level that carries what the seam is forwarded to the level of a type of its tree, a
+			// call of which passes a place up beneath it.
+			let forwardedLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+			if !forwardedLabels.isEmpty {
+				let carried = Set(scopeEnums.filter { $0.key.describedType == nil }.flatMap(\.cases).filter {
+					if case .nested = $0.kind {
+						true
+					} else {
+						false
+					}
+				}.flatMap { $0.values?.fields.map(\.property.label) ?? [] }).intersection(forwardedLabels)
+				let innerKeys = scopeEnums.flatMap(\.cases).compactMap { enumCase -> SeamSignature.ScopeEnum.Key? in
+					if case let .inner(key, _, _) = enumCase.kind {
+						key
+					} else {
+						nil
+					}
+				}
+				if !carried.isEmpty, !innerKeys.isEmpty {
+					labels.formUnion(carried)
+					for key in innerKeys {
+						keys.insert(ScopeGenerator.FillDispatcher.key(of: key))
+						keys.insert(ScopeGenerator.FillDispatcher.key(of: key, returnsBuilderStruct: true))
+					}
+				}
+			}
+			for scopeEnum in scopeEnums {
 				for enumCase in scopeEnum.cases where enumCase.handsDownValues(inSendableEnum: scopeEnum.key.isSendable) {
 					guard case let .inner(key, _, _) = enumCase.kind else { continue }
 					labels.formUnion(enumCase.values?.fields.map(\.property.label) ?? [])

@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+
 /// What one fill of a root's seam call binds, takes and reads, made from the world's facts alone (step 3, row 2): its
 /// identity, the case values it binds, what it takes after them, what it reads of the caller's scope, and whether its body
 /// declares a function. Keyed by the fill's key, never by a name.
@@ -370,9 +371,12 @@ struct FillFacts: Sendable {
 	private static func labelsUndeclaredAtCallsReentering(_ call: DeclarationID, beneath node: DeclarationID, among labels: Set<String>, in world: TypeFactsGraph) -> Set<String> {
 		var undeclared = Set<String>()
 		var pending = [(declaration: node, declaredLabels: Set<String>())]
-		var visited = Set<DeclarationID>()
-		while let (declaration, declaredLabels) = pending.popLast() {
-			guard visited.insert(declaration).inserted else { continue }
+		// The labels declared on every route walked so far: a declaration is walked again only where a route lacks one more of them.
+		var declaredOnEveryRoute = [DeclarationID: Set<String>]()
+		while let (declaration, routeLabels) = pending.popLast() {
+			let declaredLabels = declaredOnEveryRoute[declaration].map { $0.intersection(routeLabels) } ?? routeLabels
+			guard declaredOnEveryRoute[declaration] != declaredLabels else { continue }
+			declaredOnEveryRoute[declaration] = declaredLabels
 			let childDeclaredLabels = declaredLabels.union(NodeRecords.labelsDeclared(by: declaration, in: world)).intersection(labels)
 			if world.construction(of: declaration) == .seamCall, FillInnerScopes.reentersEnclosingCall(declaration, ancestors: [call], in: world) {
 				let handedDown = Set((world.scope(of: declaration).calledBuilders?.scopeEnums ?? []).flatMap { scopeEnum in

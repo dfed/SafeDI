@@ -529,6 +529,14 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		if !readsHandedByOtherCalls.isEmpty {
 			for (caseKey, places) in placesByCaseKey {
 				guard var caseFields = caseFieldsByCaseKey[caseKey], let firstPlace = places.first, let reads = readsHandedByOtherCalls[caseKey] else { continue }
+				// A value no place of the case carries is taken in the form the fills read it in, optional where every read is: two
+				// calls whose fills hold one call then declare the function that call names alike.
+				let carriedLabels = Set(places.flatMap { $0.enumPlace?.values.map(\.property.label) ?? [] })
+				caseFields.fields = caseFields.fields.map { field in
+					let forms = reads.filter { $0.label == field.property.label }
+					guard !carriedLabels.contains(field.property.label), !forms.contains(field.property) else { return field }
+					return Self.parameterField(of: [field], reading: forms) ?? field
+				}
 				let fieldLabels = Set(caseFields.fields.map(\.property.label))
 				let formsByLabel = Dictionary(grouping: reads.filter { !fieldLabels.contains($0.label) }, by: \.label)
 				for label in formsByLabel.keys.sorted() {
