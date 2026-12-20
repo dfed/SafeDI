@@ -51,6 +51,11 @@ final class SharedReach {
 			case let .over(_, built): built
 			}
 		}
+
+		/// This level with `further` beneath its innermost.
+		func over(_ further: LevelRef) -> LevelRef {
+			.over(key, built?.over(further) ?? further)
+		}
 	}
 
 	enum ReadKey: Hashable {
@@ -235,7 +240,7 @@ final class SharedReach {
 	private let seamRoot: ScopeGenerator.SeamRoot?
 	private let seam: Instantiable?
 	private var declarationByRecord = [ObjectIdentifier: (declaration: DeclarationID, children: [Child])]()
-	private var typesDeclaredEscaping = Set<TypeDescription>()
+	fileprivate var typesDeclaredEscaping = Set<TypeDescription>()
 	private var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
 	private var spelledBuiltTypes = [TypeDescription: TypeDescription]()
 	/// The structs of values a body's constants are handed, each bound once and handed on in the next.
@@ -314,7 +319,7 @@ final class SharedReach {
 		var unique = name
 		var suffix = 2
 		while !takenNames.insert(unique).inserted {
-			unique = "\(name)_\(suffix)"
+			unique = "\(name)_\(suffix)".spelledAsJoinedIdentifier
 			suffix += 1
 		}
 		return unique
@@ -653,6 +658,10 @@ final class SharedReach {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 					if provides(property, read, acceptsOptional: acceptsOptional) {
 						let isInStruct = member.use.map { index < ($0.structEnd ?? 0) } ?? true
+						if isInStruct, case let .level(level, call) = body.kind, !isReadable(field, ofSeam: level.key.seamType, calledBy: call) {
+							// The library's struct holds it for itself alone: it hands nothing over, and hides what is further out.
+							return .notHandedOver(property)
+						}
 						return .binding(Binding(expression: isInStruct ? capturedFields?[index]?.name ?? fieldPath(index, of: member) : fieldPath(index, of: member), property: property, field: isInStruct ? index : nil))
 					}
 				}
@@ -698,8 +707,15 @@ final class SharedReach {
 				if case .place = enumCase.kind, own.built == nil, carried.contains(Carried(seam: own.key.seamType, describedType: own.key.describedType, holeType: own.key.holeType, isSendable: own.key.isSendable, fill: level.key)) {
 					return .member(of: .over(own.key, level), enumCase)
 				}
-				if own.built == nil, let built = level.built, let held = SeamSignature.ScopeEnum.heldKey(of: enumCase), held == level.key {
-					return .member(of: .over(own.key, built), enumCase)
+				// The member's own level over a further one the caller was handed: what the member returns, or what stands at a
+				// place of it, is the level asked for.
+				var further = level.built
+				while let built = further {
+					let handed = own.over(built)
+					if held(by: enumCase, of: handed) == level {
+						return .member(of: handed, enumCase)
+					}
+					further = built.built
 				}
 				return .above
 			}
@@ -710,6 +726,22 @@ final class SharedReach {
 			}
 			return .above
 		}
+	}
+
+	/// Whether this module can read `field` of the values struct `seam` declares.
+	private func isReadable(_ field: SeamSignature.Hole.Field, ofSeam seam: TypeDescription, calledBy call: ConstructionScope) -> Bool {
+		guard field.access < .public else { return true }
+		let root = world.scope(of: world.rootDeclaration).instantiable
+		var module: ModuleIdentity?
+		for argument in call.holeArguments where module == nil {
+			switch argument {
+			case let .fill(hole, _, _) where hole.scopeSeamType == seam: module = hole.scopeSeamModule
+			case let .passUp(hole) where hole.scopeSeamType == seam: module = hole.scopeSeamModule
+			case .fill, .passUp: break
+			}
+		}
+		guard let module else { return true }
+		return field.access.satisfies(AccessLevel.required(toConstructFrom: ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName), declaredIn: module, isOwnFile: false))
 	}
 
 	private func isRootLevel(_ level: LevelRef, of body: Body) -> SeamSignature.Builder? {
@@ -746,6 +778,16 @@ final class SharedReach {
 	private func refuseReadsNotHandedOver() throws {
 		guard let (property, body) = readsNotHandedOver.first else { return }
 		throw refusal("`\(property.asSource)`, which `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree declares, is received beneath a place of that tree that is not handed it.")
+	}
+
+	/// No `@Sendable` closure captures a builder that is not `Sendable`: written, the code would not compile.
+	private func refuseCapturedBuilders() throws {
+		for body in bodies {
+			for key in body.rowOrder {
+				guard case let .value(property, _) = key, let row = body.rows[key], row.isCaptured, row.exists, property.propertyType.isAnyInstantiator, !property.propertyType.isSendable else { continue }
+				throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree, and is not `Sendable`.")
+			}
+		}
 	}
 
 	private func answerReads() throws {
@@ -822,6 +864,7 @@ final class SharedReach {
 		}
 		try refuseReadsNotHandedOver()
 		markCaptured()
+		try refuseCapturedBuilders()
 		changed = true
 		while changed {
 			changed = false
@@ -1505,6 +1548,12 @@ final class SharedReach {
 	}
 
 	private func functionLines(_ body: Body) throws -> [String] {
+		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
+		// spells is what that type takes and hands on. A level belongs to no one type.
+		let typesDeclaredEscaping = switch body.kind {
+		case .type, .call: body.scope.typesDeclaredEscaping
+		case .root, .level: typesDeclaredEscaping
+		}
 		let rows = body.rowOrder.compactMap { key -> String? in
 			guard let parameter = parameter(key, of: body) else { return nil }
 			if let row = body.rows[key], isMade(key, row) {
@@ -1724,7 +1773,7 @@ extension DependencyTreeGenerator {
 				seamRoot: seamRoot,
 				narrowestTierStatements: statements,
 				unavailableProperties: [],
-				typesDeclaredEscaping: world.scope(of: world.rootDeclaration).typesDeclaredEscaping,
+				typesDeclaredEscaping: sharedReach.typesDeclaredEscaping,
 				loopLevelsTypesInTree: [:],
 			)), functionParametersByVariant: sharedReach.functionParametersByVariant())
 		}
