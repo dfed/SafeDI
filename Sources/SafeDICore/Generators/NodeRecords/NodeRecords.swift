@@ -3269,6 +3269,8 @@ struct NodeRecords: Sendable {
 			let labels = Set(cycleParameters(of: variant).map(\.property.label))
 			return try Self.receivedFunctionRebindings(
 				of: zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) },
+				byFunctionOf: world.declaration(of: variant),
+				inBodyOf: world.declaration(of: parent),
 				named: receivedFunctionNames[parent] ?? [:],
 				in: world,
 			)
@@ -3285,6 +3287,8 @@ struct NodeRecords: Sendable {
 				}
 				var rebindings = try Self.receivedFunctionRebindings(
 					of: madeAgain,
+					byFunctionOf: closer.declaration,
+					inBodyOf: world.declaration(of: closer.parent),
 					named: receivedFunctionNames[closer.parent] ?? [:],
 					in: world,
 				)
@@ -3418,7 +3422,7 @@ struct NodeRecords: Sendable {
 					// the root's builders again at its top (graph fuzzer seed 30000495). Only a mate whose label no other
 					// type declares on a chain down to the body: a chain beneath another declaration of it makes that
 					// declaration's mates again, which the root's function would not (`rootReceivedFunctionNames(of:madeAgainIn:)`).
-					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
+					var rebindings = try Self.receivedFunctionRebindings(of: madeAgain, byFunctionOf: declaration, inBodyOf: parentDeclaration, named: (makesMatesThroughRootFunctions ? try rootReceivedFunctionNames(of: madeAgain, madeAgainIn: parent) : [:]).merging(receivedFunctionNames[parent] ?? [:]) { $1 }, in: world)
 					// Only where the mate's function takes a label the body declares: then the `_received` function reads the body's
 					// declarations, so it is declared inside the body's function, which holds what its caller handed. A mate that
 					// reads nothing of the body is made again from above alike, and its `_received` function may be declared above
@@ -3429,7 +3433,7 @@ struct NodeRecords: Sendable {
 					// A renamed mate (`rebindsRenameAs`) is left out, a deliberate gap: it binds the label the body renames, and no
 					// graph of the loop mates draws or their sets has a body that receives a renamed mate only if available, so
 					// whether it needs what the caller handed tried first is not shown. Stated also where
-					// `receivedFunctionRebindings(of:named:in:)` sets the rename.
+					// `receivedFunctionRebindings(of:byFunctionOf:inBodyOf:named:in:)` sets the rename.
 					for (index, (member, _)) in madeAgain.enumerated() where rebindings[index].rebindsRenameAs == nil && matesTriedFirst.contains(rebindings[index].property) {
 						let readsBodysDeclarations = cycleVariantsByConcreteType[world.scope(of: member).instantiable.concreteInstantiable]?.first.map { variant in
 							let parameters = twoWaysParameters(of: variant)

@@ -425,6 +425,69 @@ struct SafeDIToolPublicMockPassedInLoopTests: ~Copyable {
 		], reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedBuilderToCell_whenCellsStoreBuildsCellLazily(reversed: Bool) async throws {
+		// `Panel` receives both builders of the loop. Its own `cellBuilder` calls a function that makes `rowBuilder` again, since
+		// the `Store` a `Cell` builds holds the `Cell` lazily.
+		try await expect("cell’s true, row’s cell’s true", from: """
+		public func probe() -> String {
+			let passedRow = Row(cellBuilder: Instantiator { fatalError() })
+			let cellsRow = Panel.mock(rowBuilder: Instantiator { passedRow }).cellBuilder.instantiate().rowBuilder.instantiate()
+			let passedCell = Cell(rowBuilder: Instantiator { fatalError() }, storeBuilder: Instantiator { fatalError() })
+			let rowsCell = Panel.mock(cellBuilder: Instantiator { passedCell }).rowBuilder.instantiate().cellBuilder.instantiate()
+			return "cell’s \\(cellsRow === passedRow), row’s cell’s \\(rowsCell === passedCell)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+				public init(cellBuilder: Instantiator<Cell>, rowBuilder: Instantiator<Row>, store: Store) {
+					self.cellBuilder = cellBuilder
+					self.rowBuilder = rowBuilder
+					self.store = store
+				}
+
+				@Received let cellBuilder: Instantiator<Cell>
+				@Received let rowBuilder: Instantiator<Row>
+				@Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Store: Instantiable {
+				public init(lazyCell: LazilyInstantiated<Cell>) {
+					self.lazyCell = lazyCell
+				}
+
+				@Instantiated let lazyCell: LazilyInstantiated<Cell>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+				public init(cellBuilder: Instantiator<Cell>) {
+					self.cellBuilder = cellBuilder
+				}
+
+				@Received let cellBuilder: Instantiator<Cell>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Cell: Instantiable {
+				public init(rowBuilder: Instantiator<Row>, storeBuilder: Instantiator<Store>) {
+					self.rowBuilder = rowBuilder
+					self.storeBuilder = storeBuilder
+				}
+
+				@Received let rowBuilder: Instantiator<Row>
+				@Instantiated let storeBuilder: Instantiator<Store>
+			}
+			""",
+		], reversed: reversed)
+	}
+
 	// MARK: Tests – another module’s types
 
 	@Test(arguments: [false, true])

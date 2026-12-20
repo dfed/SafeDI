@@ -1452,7 +1452,7 @@ extension NodeRecords {
 	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
 	/// - Parameter labelsTakenAsParameters: The labels a variant of the per-type plan takes as parameters, which its
-	///   `_received` function makes again (`NodeRecords.receivedFunctionRebindings(of:named:in:)`).
+	///   `_received` function makes again (`NodeRecords.receivedFunctionRebindings(of:byFunctionOf:inBodyOf:named:in:)`).
 	static func loopRebindings(
 		of variant: VariantID,
 		functionName: String?,
@@ -1530,9 +1530,11 @@ extension NodeRecords {
 		}
 	}
 
-	/// The rebindings a `_received` function begins with: each member of `madeAgain`, rebound as its property, a call of
-	/// the member's own `_received` function, named among `names` by its declaration.
-	static func receivedFunctionRebindings(of madeAgain: [(member: DeclarationID, rebound: Property)], named names: [DeclarationID: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) throws(NodeRecordRefusal) -> [ClosingPlaceRecord] {
+	/// The rebindings the `_received` function of `declaration` that the body of `parent` declares begins with: each member
+	/// of `madeAgain`, rebound as its property, a call of the member's own `_received` function, named among `names` by its
+	/// declaration. A mate a public mock's root promotes reads first the wrapper `mock()` takes where the root's body
+	/// declares the function, as the root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+	static func receivedFunctionRebindings(of madeAgain: [(member: DeclarationID, rebound: Property)], byFunctionOf declaration: DeclarationID, inBodyOf parent: DeclarationID, named names: [DeclarationID: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) throws(NodeRecordRefusal) -> [ClosingPlaceRecord] {
 		var rebindings = [ClosingPlaceRecord]()
 		for (member, rebound) in madeAgain {
 			guard let property = world.property(of: member) else { throw .cycleMemberBuiltTwoWays }
@@ -1543,6 +1545,9 @@ extension NodeRecords {
 			// a mate the body receives only if available is in `wrapMatesMadeAgainThroughReceivedFunctions`: a deliberate gap,
 			// stated at both sites, since no graph of the loop mates draws or their sets receives a renamed mate only if available.
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			if parent == world.rootDeclaration, member != declaration, world.edges(from: parent).contains(member) {
+				rebinding.wrapperValueTriedFirst = promotedValueTriedFirst(for: property, in: world)
+			}
 			rebindings.append(rebinding)
 		}
 		return rebindings
