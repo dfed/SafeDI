@@ -133,7 +133,8 @@ struct NodeRecordsLayout: Sendable {
 		rootBody = []
 		recordCount = 0
 		isLaidOutFromCyclePlan = false
-		seamCallOmitsProvidedValue = false
+		// The check itself finds whether a call does (`seamTierOmissionsFromWorld`).
+		seamCallOmitsProvidedValue = true
 		self.functionParametersByVariant = functionParametersByVariant
 	}
 

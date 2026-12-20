@@ -83,6 +83,8 @@ final class SharedReach {
 		var isCaptured = false
 		/// Whether every call that passes the lazy wrapper passes a `Sendable` one.
 		var isAlwaysSendable = true
+		/// Whether a plain `LazilyInstantiated` the user declares reaches it.
+		var isDeclaredLazy = false
 		var name = ""
 		/// The item of the root whose value every call of the body would pass, which the body then captures instead.
 		var capturedItem: Int?
@@ -510,7 +512,7 @@ final class SharedReach {
 				passedUp.insert(ScopeGenerator.fillCaseKey(of: hole))
 			}
 		}
-		let arguments = CallArguments(fills: fills, scopes: scopes, passedUp: passedUp)
+		let arguments = CallArguments(fills: fills, scopes: scopes, passedUp: passedUp, levels: calledBuilders.builders.flatMap { reachedLevels(from: $0.enumKey) })
 		for builder in calledBuilders.builders {
 			let keys = reachedCaseKeys(from: builder.enumKey)
 			if keys.contains(where: { fills[$0] != nil }) {
@@ -534,6 +536,8 @@ final class SharedReach {
 		let fills: [String: SeamSignature.Hole]
 		let scopes: [String: ConstructionScope]
 		let passedUp: Set<String>
+		/// Every level the call's builders reach.
+		var levels = [SeamSignature.ScopeEnum]()
 	}
 
 	private func caseKey(_ scopeEnum: SeamSignature.ScopeEnum, _ enumCase: SeamSignature.ScopeEnum.Case) -> String {
@@ -543,6 +547,25 @@ final class SharedReach {
 			.simple(name: scopeEnum.typeName, generics: [])
 		}
 		return "\(scopeEnum.key.seamType.asSource) \(enumType.asSource) \(enumCase.name)"
+	}
+
+	private func reachedLevels(from key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum] {
+		var visited = Set<SeamSignature.ScopeEnum.Key>()
+		var toVisit = [key]
+		var levels = [SeamSignature.ScopeEnum]()
+		while let key = toVisit.popLast() {
+			guard visited.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
+			levels.append(scopeEnum)
+			for enumCase in scopeEnum.cases {
+				if case let .fill(innerKey, _, _, _, _) = enumCase.kind {
+					toVisit.append(innerKey)
+				}
+				if let held = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
+					toVisit.append(held)
+				}
+			}
+		}
+		return levels
 	}
 
 	/// The keys of the cases of places the level of `key` reaches.
@@ -626,7 +649,7 @@ final class SharedReach {
 				body.calls.append((spot, target))
 				kind = .level(held, target)
 			}
-			body.members.append(Member(enumCase: enumCase, use: use, kind: kind, declaredAboveFills: declaredAboveFills(by: enumCase, of: scopeEnum, arguments: arguments)))
+			body.members.append(Member(enumCase: enumCase, use: use, kind: kind, declaredAboveFills: declaredAboveFills(by: enumCase, of: level, arguments: arguments)))
 		}
 		return index
 	}
@@ -749,17 +772,42 @@ final class SharedReach {
 		return seamRoot?.signature.builders.first { $0.enumKey == level.key }
 	}
 
-	/// What the places beneath `enumCase` name as declared above them and not carried by their own values: at the place, or,
-	/// where a library that passes the place up declares it, at the level of the type that does, whose values may carry it.
-	private func declaredAboveFills(by enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum, arguments: CallArguments) -> [Property] {
-		if case .place = enumCase.kind {
-			return arguments.fills[caseKey(scopeEnum, enumCase)]?.uncarriedDeclarations.filter { $0.passingUpSeam == nil && !$0.isBoundFromCallersArgument }.map(\.property) ?? []
+	/// What a library declares above a place a call fills, and may not hand over there.
+	private struct DeclaredAbove {
+		let property: Property
+		let declaringType: TypeDescription
+		/// The library whose level describes the declaring type, where the signature says which.
+		var seam: TypeDescription?
+		/// Whether the place is where it is missing, whatever the levels above it carry.
+		var isJudgedAtPlace = false
+
+		func isDeclared(by scopeEnum: SeamSignature.ScopeEnum) -> Bool {
+			(scopeEnum.key.describedType ?? scopeEnum.key.seamType) == declaringType && (seam == nil || seam == scopeEnum.key.seamType)
 		}
-		guard let held = SeamSignature.ScopeEnum.heldKey(of: enumCase) else { return [] }
-		let describedType = scopeEnum.key.describedType ?? scopeEnum.key.seamType
-		return reachedCaseKeys(from: held).compactMap { arguments.fills[$0] }.flatMap(\.uncarriedDeclarations).filter { declaration in
-			declaration.passingUpSeam == scopeEnum.key.seamType && declaration.declaringType == describedType && !declaration.isBoundFromCallersArgument
-		}.map(\.property)
+	}
+
+	private func declaredAbove(_ hole: SeamSignature.Hole) -> [DeclaredAbove] {
+		hole.uncarriedDeclarations.filter { !$0.isBoundFromCallersArgument }.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType, seam: $0.passingUpSeam, isJudgedAtPlace: $0.passingUpSeam == nil) }
+			+ hole.reenteringCallDeclarations.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
+			+ hole.reenteringPlaceFields.map { DeclaredAbove(property: $0.carried.field.property, declaringType: $0.carried.field.declaringType) }
+			+ hole.declarationsHiddenByFields.map { DeclaredAbove(property: $0.property, declaringType: $0.declaringType) }
+	}
+
+	/// What the places beneath `enumCase` name as declared above them and not carried by their own values: at the level of
+	/// the type that declares it, whose values may carry it, or at the place, where no level on the way is that type's.
+	private func declaredAboveFills(by enumCase: SeamSignature.ScopeEnum.Case, of level: LevelRef, arguments: CallArguments) -> [Property] {
+		guard let scopeEnum = enumsByKey[level.key] else { return [] }
+		if case .place = enumCase.kind, level.built == nil {
+			guard let hole = arguments.fills[caseKey(scopeEnum, enumCase)] else { return [] }
+			return declaredAbove(hole).filter { declared in declared.isJudgedAtPlace || !arguments.levels.contains(where: declared.isDeclared) }.map(\.property)
+		}
+		var further = held(by: enumCase, of: level)
+		var keys = [String]()
+		while let held = further {
+			keys += reachedCaseKeys(from: held.key)
+			further = held.built
+		}
+		return keys.compactMap { arguments.fills[$0] }.flatMap(declaredAbove).filter { !$0.isJudgedAtPlace && $0.isDeclared(by: scopeEnum) }.map(\.property)
 	}
 
 	/// The reads that found what a library declares and does not hand over, by the member they reached.
@@ -778,6 +826,38 @@ final class SharedReach {
 	private func refuseReadsNotHandedOver() throws {
 		guard let (property, body) = readsNotHandedOver.first else { return }
 		throw refusal("`\(property.asSource)`, which `\(body.scope.instantiable.concreteInstantiable.asSource)`’s tree declares, is received beneath a place of that tree that is not handed it.")
+	}
+
+	/// A value a `LazilyInstantiated` holds is not handed into a `@Sendable` function: the wrapper cannot go there, and its
+	/// instance would be made before anything reads it.
+	private func refuseCapturedLazyValues() throws {
+		for body in bodies {
+			for (spot, target) in body.calls {
+				for key in bodies[target].rowOrder {
+					guard case let .value(property, _) = key, let row = bodies[target].rows[key], row.exists, row.isCaptured || capturesInSendable(at: spot, in: body) else { continue }
+					let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
+					// Where SafeDI made the wrapper for a parameter, its instance is read where the function is made, as on 2.4.6.
+					if case let .level(_, call) = body.kind {
+						guard source.isDeclaredLazy || source.isLazy && isHandedPlainLazyValue(key, by: call) else { continue }
+					} else {
+						guard source.isDeclaredLazy else { continue }
+					}
+					throw refusal("`\(property.asSource)` is received inside a `@Sendable` function of `\(bodies[target].scope.instantiable.concreteInstantiable.asSource)`’s tree from a `LazilyInstantiated`, which is not `Sendable`.")
+				}
+			}
+		}
+	}
+
+	/// Whether what a library's call is handed for `key` is what a plain `LazilyInstantiated` of the caller's holds.
+	private func isHandedPlainLazyValue(_ key: ReadKey, by call: ConstructionScope) -> Bool {
+		bodies.contains { body in
+			guard case .call = body.kind, body.scope.identity === call.identity else { return false }
+			return body.reads.contains { read in
+				guard read.key == key else { return false }
+				let source = source(of: key, at: read.spot, in: body, isRequired: read.isRequired)
+				return source.isDeclaredLazy
+			}
+		}
 	}
 
 	/// No `@Sendable` closure captures a builder that is not `Sendable`: written, the code would not compile.
@@ -850,11 +930,12 @@ final class SharedReach {
 					for key in called.rowOrder {
 						guard var row = called.rows[key] else { continue }
 						let source = source(of: key, at: spot, in: body, isRequired: row.isRequired)
-						let before = (row.exists, row.mayBeNil, row.isLazy)
+						let before = (row.exists, row.mayBeNil, row.isLazy, row.isDeclaredLazy)
 						row.exists = row.exists || source.exists
 						row.mayBeNil = row.mayBeNil || source.mayBeNil
 						row.isLazy = row.isLazy || source.isLazy
-						if before != (row.exists, row.mayBeNil, row.isLazy) {
+						row.isDeclaredLazy = row.isDeclaredLazy || source.isDeclaredLazy
+						if before != (row.exists, row.mayBeNil, row.isLazy, row.isDeclaredLazy) {
 							called.rows[key] = row
 							changed = true
 						}
@@ -881,6 +962,7 @@ final class SharedReach {
 				}
 			}
 		}
+		try refuseCapturedLazyValues()
 	}
 
 	/// Whether what `body` writes at `spot` stands in a `@Sendable` closure or local function of the body.
@@ -1083,6 +1165,7 @@ final class SharedReach {
 		var mayBeNil = true
 		var isLazy = false
 		var isSendableWrapper = false
+		var isDeclaredLazy = false
 		/// The field of a member's values it stands in, where a closure would capture the whole struct for it.
 		var field: Int?
 
@@ -1098,19 +1181,19 @@ final class SharedReach {
 
 	/// What a call or a read at `spot` finds for `key`.
 	private func source(of key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) -> Source {
-		func source(_ declared: Property, _ expression: String, field: Int? = nil) -> Source {
+		func source(_ declared: Property, _ expression: String, field: Int? = nil, isDeclaredHere: Bool = true) -> Source {
 			guard case let .value(read, _) = key else { return Source() }
 			let isLazy = isLazy(declared, readAs: read)
 			// What a lazy wrapper of an optional holds may be `nil`, and the wrapper itself never is.
 			let mayBeNil = isLazy ? declared.typeDescription.lazilyInstantiatedInstanceType?.isOptional == true : declared.typeDescription.isOptional
-			return Source(expression: expression, exists: true, mayBeNil: mayBeNil, isLazy: isLazy, isSendableWrapper: declared.propertyType.isSendable, field: field)
+			return Source(expression: expression, exists: true, mayBeNil: mayBeNil, isLazy: isLazy, isSendableWrapper: declared.propertyType.isSendable, isDeclaredLazy: isDeclaredHere && isLazy && !declared.propertyType.isSendable, field: field)
 		}
 		switch lookup(key, at: spot, in: body, isRequired: isRequired) {
 		case let .binding(binding):
 			if let field = binding.field {
 				capturedFields?[field]?.isRead = true
 			}
-			return source(binding.property, binding.expression, field: binding.field)
+			return source(binding.property, binding.expression, field: binding.field, isDeclaredHere: binding.item != nil)
 		case let .maker(index):
 			return source(body.items[index].property, "\(makerName(of: index, in: body))()")
 		case .absent, .notHandedOver:
@@ -1126,7 +1209,7 @@ final class SharedReach {
 				let property = bodies[0].items[item].property
 				return source(property, property.label)
 			}
-			return Source(expression: isMade(key, row) ? "\(row.name)()" : row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: row.isCaptured || row.isAlwaysSendable)
+			return Source(expression: isMade(key, row) ? "\(row.name)()" : row.name, exists: true, mayBeNil: row.mayBeNil, isLazy: row.isLazy, isSendableWrapper: row.isCaptured || row.isAlwaysSendable, isDeclaredLazy: row.isDeclaredLazy)
 		}
 	}
 
