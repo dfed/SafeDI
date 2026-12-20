@@ -153,8 +153,17 @@ final class SharedReach {
 		self.seam = seam
 		for declaration in 0..<DeclarationID(world.declarationCount) {
 			let scope = world.scope(of: declaration)
-			if world.graph.nodes[Int(declaration)].key.leaf == .none, declarationByRecord[ObjectIdentifier(scope.identity)] == nil {
-				declarationByRecord[ObjectIdentifier(scope.identity)] = declaration
+			if world.graph.nodes[Int(declaration)].key.leaf == .none {
+				// A type is a node for each property it is built as and for each form of it. A node's children are its record's,
+				// which the record alone holds, so every node of a record has the same body: a difference stops the generation.
+				let children = children(of: declaration)
+				if let earlier = declarationByRecord[ObjectIdentifier(scope.identity)] {
+					guard earlier.children == children else {
+						throw SharedReachRefusal(description: "two bodies of \(scope.instantiable.concreteInstantiable.asSource): \(earlier.children.map(\.text)) and \(children.map(\.text))")
+					}
+				} else {
+					declarationByRecord[ObjectIdentifier(scope.identity)] = (declaration, children)
+				}
 			}
 			typesDeclaredEscaping.formUnion(scope.typesDeclaredEscaping)
 			if let call = scope.seamCall {
@@ -197,7 +206,7 @@ final class SharedReach {
 	private let world: TypeFactsGraph
 	private let seamRoot: ScopeGenerator.SeamRoot?
 	private let seam: Instantiable?
-	private var declarationByRecord = [ObjectIdentifier: DeclarationID]()
+	private var declarationByRecord = [ObjectIdentifier: (declaration: DeclarationID, children: [Child])]()
 	private var typesDeclaredEscaping = Set<TypeDescription>()
 	private var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
 	private var ownEnums = [SeamSignature.ScopeEnum]()
@@ -217,6 +226,39 @@ final class SharedReach {
 	}
 
 	// MARK: Bodies
+
+	/// What a body binds for one edge of a node: all `buildType` reads of it.
+	private struct Child: Equatable {
+		let record: ObjectIdentifier
+		let property: Property?
+		let isErased: Bool
+		let isFill: Bool
+		let leaf: String
+		let alias: Property?
+		let isOnlyIfAvailable: Bool
+		let isUnavailable: Bool
+		/// The loop of builders the edge is of, by the position of the loop's first edge.
+		let loop: Int?
+
+		var text: String {
+			"\(property?.asSource ?? "-") \(leaf) \(isErased) \(isFill) \(isUnavailable) \(loop ?? -1) \(record)"
+		}
+	}
+
+	/// The children of `declaration` in build order.
+	private func children(of declaration: DeclarationID) -> [Child] {
+		let edges = Array(world.edges(from: declaration))
+		let facts = Array(world.edgeFacts(from: declaration))
+		var firstOfLoop = [Int32: Int]()
+		return edges.indices.sorted { (facts[$0].buildPosition, $0) < (facts[$1].buildPosition, $1) }.enumerated().map { position, edge in
+			let node = world.graph.nodes[Int(edges[edge])]
+			let loop = facts[edge].loop
+			if loop >= 0, firstOfLoop[loop] == nil {
+				firstOfLoop[loop] = position
+			}
+			return Child(record: ObjectIdentifier(node.scope.identity), property: node.property, isErased: node.key.erasedToConcreteExistential, isFill: node.key.isFill, leaf: "\(node.key.leaf)", alias: node.alias?.fulfillingProperty, isOnlyIfAvailable: node.isOnlyIfAvailableAlias, isUnavailable: node.scope.isUnavailableDependency, loop: firstOfLoop[loop])
+		}
+	}
 
 	private func uniqueName(_ name: String) -> String {
 		var unique = name
@@ -251,7 +293,7 @@ final class SharedReach {
 
 	private func buildType(_ body: Body) throws {
 		let scope = body.scope
-		guard let declaration = declarationByRecord[ObjectIdentifier(scope.identity)] else {
+		guard let declaration = declarationByRecord[ObjectIdentifier(scope.identity)]?.declaration else {
 			throw SharedReachRefusal(description: "no declaration of \(scope.instantiable.concreteInstantiable.asSource)")
 		}
 		let edges = Array(world.edges(from: declaration))
@@ -276,7 +318,7 @@ final class SharedReach {
 			let spot = body.items.count
 			switch node.key.leaf {
 			case .hole:
-				let level = try ownLevel(of: body, at: property) { enumCase, _ in
+				let level = ownLevel(of: body, at: property) { enumCase, _ in
 					if case let .place(sites) = enumCase.kind {
 						sites.contains { $0.path.last == property }
 					} else {
@@ -335,15 +377,17 @@ final class SharedReach {
 		if case .root = body.kind {
 			scopeEnum.key.describedType == nil
 		} else {
-			scopeEnum.key.describedType == body.scope.instantiable.concreteInstantiable && scopeEnum.key.isSendable == body.isSendable
+			scopeEnum.key.describedType == body.scope.instantiable.concreteInstantiable
 		}
 	}
 
 	/// The level of the body's own type whose case at `property` `matches`, and the case.
-	private func ownLevel(of body: Body, at property: Property, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) throws -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
+	private func ownLevel(of body: Body, at property: Property, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
 		let label = property.label.spelledWithoutBackticks
 		var prefixed: (LevelRef, SeamSignature.ScopeEnum.Case)?
-		for scopeEnum in ownEnums where isEnum(scopeEnum, ofBody: body) {
+		// A seam declares one level of a type where both copies of it read the same places, `@Sendable` if either is.
+		let candidates = ownEnums.filter { isEnum($0, ofBody: body) }
+		for scopeEnum in candidates.filter({ $0.key.isSendable == body.isSendable }) + candidates.filter({ $0.key.isSendable != body.isSendable }) {
 			let level = LevelRef.over(scopeEnum.key, nil)
 			for enumCase in scopeEnum.cases where matches(enumCase, level) {
 				let name = enumCase.name.spelledWithoutBackticks
@@ -569,7 +613,7 @@ final class SharedReach {
 			}
 			guard spot < body.items.count else { return .above }
 			let property = body.items[spot].property
-			if let own = try? ownLevel(of: body, at: property, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
+			if let own = ownLevel(of: body, at: property, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
 				return .member(of: own.0, own.1)
 			}
 			return .above
@@ -698,8 +742,14 @@ final class SharedReach {
 
 	private func describeEnums() -> String {
 		ownEnums.map { scopeEnum in
-			"\n\(scopeEnum.type.asSource) described \(scopeEnum.key.describedType?.asSource ?? "-") sendable \(scopeEnum.key.isSendable) hole \(scopeEnum.key.holeType.builtType.asSource): " + scopeEnum.cases.map { enumCase in
-				"\(enumCase.name) \(enumCase.kind)".prefix(300)
+			"\nENUM \(describe(.level(.over(scopeEnum.key, nil)))) \(scopeEnum.type.asSource) hole \(scopeEnum.key.holeType.builtType.asSource): " + scopeEnum.cases.map { enumCase in
+				let kind = switch enumCase.kind {
+				case let .place(sites): "place " + sites.map { site in site.path.map(\.asSource).joined(separator: "/") }.joined(separator: " | ")
+				case let .nested(key, _, _): "nested " + describe(.level(.over(key, nil)))
+				case let .inner(key, _, _): "inner " + describe(.level(.over(key, nil)))
+				case let .fill(inner, type, key, _, _): "fill " + describe(.level(.over(inner, nil))) + (type == nil ? " flat" : "") + " over " + describe(.level(.over(key, nil)))
+				}
+				return "\(enumCase.name) \(kind)"
 			}.joined(separator: " ; ")
 		}.joined()
 	}
@@ -824,6 +874,9 @@ final class SharedReach {
 			let source = source(of: key(reading: field.property, onlyIfAvailable: field.isReceivedOnlyIfAvailable), at: spot, in: body, isRequired: !field.isReceivedOnlyIfAvailable)
 			if field.memoType != nil {
 				let isSendable = field.memoType?.propertyType.isSendable == true
+				if let memoType = field.memoType, !memoType.isOptional {
+					return "\(memoType.asSource)({ \(value(source)) })"
+				}
 				return wrapped(source, of: field.property.typeDescription.unwrapped, isSendable: isSendable)
 			}
 			return value(source)
@@ -893,6 +946,8 @@ final class SharedReach {
 		var names = [ReadKey: String]()
 		for key in bodies[target].rowOrder {
 			guard case let .level(level) = key, case .member = lookup(key, at: spot, in: body, isRequired: true) else { continue }
+			// A `@Sendable` builder cannot capture a level that is not `Sendable`, so each call of it has its own.
+			guard level.key.isSendable || !body.items[spot].property.propertyType.isSendable else { continue }
 			let name = "\(levelName(level))_\(body.items[spot].property.label)".spelledAsJoinedIdentifier
 			lines.append("let \(name) = \(source(of: key, at: spot, in: body, isRequired: true).expression)")
 			names[key] = name
@@ -910,7 +965,7 @@ final class SharedReach {
 		case let .alias(fulfilling, _, onlyIfAvailable, _):
 			return ([], value(source(of: key(reading: fulfilling, onlyIfAvailable: onlyIfAvailable), at: spot, in: body, isRequired: !onlyIfAvailable)), false)
 		case .hole:
-			guard let (level, enumCase) = try ownLevel(of: body, at: property, matching: { enumCase, _ in
+			guard let (level, enumCase) = ownLevel(of: body, at: property, matching: { enumCase, _ in
 				if case let .place(sites) = enumCase.kind {
 					sites.contains { $0.path.last == property }
 				} else {
