@@ -6470,9 +6470,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsCaptureError_whenSendableBuilderInClosedOnFunctionsBodyReceivesParameterDeclaringScopeBuildsAfterCallingFunction() async {
-		// `Root` builds its `yBuilder` after `aBuilder`, since `Y` receives `aBuilder`, so it passes the function the cycle
-		// closes on `nil`, and `Mid`'s cycle-closing scope passes its own `yBuilder`: `Z`'s `@Sendable` builder function, inside
-		// the function's body, captures the parameter whichever scope declares a `yBuilder` later.
+		// `Root`'s `aBuilder` and `yBuilder` receive each other, so `A`'s function is passed `Root`'s `yBuilder`, and `Mid`'s
+		// inside `Mid`'s function: `Z`'s `@Sendable` builder function captures both, and the remedy names both declarations.
 		let fixture = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let yBuilder: Instantiator<Y>"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
@@ -6482,7 +6481,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Z.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> A -> Z. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `A` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>?`, which the tree of `Root` receives from outside it, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` as `SendableInstantiator<Y>` where it is declared and where it is received as `Instantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["Z.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> A -> Z. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `A` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `Root`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `Mid` and `Root`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["Root.swift"]):9:5: note: `yBuilder: Instantiator<Y>` is declared here
 			"""
 		}) {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)

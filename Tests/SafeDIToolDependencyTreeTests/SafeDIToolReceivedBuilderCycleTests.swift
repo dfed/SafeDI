@@ -1091,26 +1091,59 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_throwsSendableCaptureError_whenTypeReceivingItsOwnBuilderIsBuiltAgainInsideSendableBuilderOfItsTree() async {
-		// `A` is built at the root and again inside `B`, whose `SendableInstantiator` `A` declares, so `A`'s one function is
-		// `@Sendable`. `A` receives its own builder, which a loop of one makes again at the top of that function: the tree
-		// reports the receive as a capture of the builder declared above it, and so must a root its records would lay out. The
-		// records lay out `A`'s one function beside the root's builder, which it captures on every path, so the capture of
-		// the builder `B` declares, which the tree reports too, is not made.
-		await assertThrowsError(
-			diagnostics: { fixtures in
-				"""
-				\(fixtures["A.swift"]):9:5: error: @Received property `aBuilder: Instantiator<A>` cannot be received inside a `@Sendable` function in chain: Root -> A. SafeDI builds `aBuilder: Instantiator<A>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `A` builds it again), which cannot capture `aBuilder: Instantiator<A>` on `Root`, because `Instantiator<A>` is not `Sendable`. Declare `aBuilder` on `B` and `Root`, and this property, as `SendableInstantiator<A>` to fix. `SendableInstantiator<A>` builds `A` in a `@Sendable` function, so what the tree of `A` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):8:5: note: `aBuilder: Instantiator<A>` is declared here
-				"""
-			},
-		) {
-			try await executeSafeDIToolTest(swiftFileContent: [
-				Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
-				Self.type("A", "@Instantiated let bBuilder: SendableInstantiator<B>", "@Received let aBuilder: Instantiator<A>", conformances: ", Sendable"),
-				Self.type("B", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", conformances: ", Sendable"),
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_buildsTypeOutsideAndInsideSendableBuilder_whenTypeReceivingItsOwnBuilderIsBuiltAgainInsideSendableBuilderOfItsTree() async throws {
+		// `A` is built at the root and again inside `B`, whose `SendableInstantiator` `A` declares. The function that builds
+		// `A` inside `bBuilder` receives the builder `B` declares there, and the one outside it receives the builder declared
+		// above it, so no `@Sendable` function captures an `Instantiator`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
+			Self.type("A", "@Instantiated let bBuilder: SendableInstantiator<B>", "@Received let aBuilder: Instantiator<A>", conformances: ", @unchecked Sendable"),
+			Self.type("B", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let aBuilder: Instantiator<A>", conformances: ", @unchecked Sendable"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(bBuilder: bBuilder, aBuilder: aBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			            func __safeDI_make_aBuilder_() -> Instantiator<A> {
+			                Instantiator<A> {
+			                    __safeDI_aBuilder_(aBuilder: __safeDI_make_aBuilder_())
+			                }
+			            }
+			            let aBuilder = __safeDI_make_aBuilder_()
+			            return B(bBuilder: bBuilder, aBuilder: aBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder_(aBuilder: Instantiator<A>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(bBuilder: bBuilder, aBuilder: aBuilder)
+			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        func __safeDI_bBuilder_() -> B {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_)
+			            func __safeDI_make_aBuilder__() -> Instantiator<A> {
+			                Instantiator<A> {
+			                    __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder__())
+			                }
+			            }
+			            let aBuilder = __safeDI_make_aBuilder__()
+			            return B(bBuilder: bBuilder, aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_)
+			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
+			    }
+			}
+			""",
+		])
 	}
 
 	// MARK: Tests – Receives only if available

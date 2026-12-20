@@ -93,8 +93,7 @@ extension DependencyTreeGenerator {
 		let statements = try RootCode(of: reads, in: bodies).statements()
 		return try NodeRecordsLayout(
 			code: ScopeGenerator.rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty,
-			reads: reads,
-			functionParametersByVariant: reads.capturesNonSendableWrapper ? reads.functionParametersByVariant(of: world, in: bodies) : [],
+			captures: reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
 		)
 	}
 

@@ -231,10 +231,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	mutating func generate_refusesNodeForItsOtherKind_whenAKindClaimsIt() async {
 		// No declaration fulfills `Analytics`, so `Root`'s property is a node that is always `nil` and that no initializer
 		// builds: two kinds stage 1 does not make. A claim that discharges the first leaves the world refused for the second,
-		// which the module reports as the kind that refused the root: a root whose records are refused is not generated.
+		// which the module reports as the kind that refused the root: a root whose records are refused is not generated. The
+		// module holds a library type, so its roots are laid out from node records.
 		await assertThrowsError(
 			diagnostics: { fixtures in
-				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind noInitializer). Please file an issue with this graph."
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: seam-world root tree (kind noInitializer). Please file an issue with this graph."
 			},
 		) {
 			try await NodeRecordsObservation.$claimsForTesting.withValue(["Analytics": ["unavailableOrInlineSeam"]]) {
@@ -253,6 +254,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 							""",
 							"""
 							public struct Analytics {}
+							""",
+							"""
+							@Instantiable(generateDependencyTree: true)
+							public struct Library: Instantiable {
+							    public init() {}
+							}
 							""",
 						], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 					}

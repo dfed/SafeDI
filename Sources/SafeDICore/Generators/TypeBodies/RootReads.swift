@@ -64,8 +64,9 @@ struct RootReads {
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
-	/// Whether a `@Sendable` function would capture a wrapper that is not `Sendable`, which the root's build refuses.
-	private(set) var capturesNonSendableWrapper = false
+	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
+	/// (`RootCaptures`).
+	private(set) var mayCaptureNonSendableWrapper = false
 	/// The first value the root's tree needs and nothing gives it, by the module's index of the value.
 	private(set) var missingValue: Int32?
 
@@ -102,7 +103,7 @@ struct RootReads {
 		missingValue = bodies[root].rows.first(where: \.isRequired)?.value ?? functions.lazy.compactMap { module.bodies[$0.body].valueReadBeforeBound }.first
 		answerRows()
 		holdInstancesReadOnlyIfAvailable()
-		capturesNonSendableWrapper = findCapturesOfNonSendableWrappers()
+		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootItems()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
@@ -178,7 +179,10 @@ struct RootReads {
 		}
 		guard rows.contains(where: { $0.form.contains(.isLazy) }) else { return }
 		settle { reads, caller, call, row, called in
-			guard !reads.rows[called].form.contains(.mayBeNil), reads.form(of: call.answers[row], given: call.forms[row], in: caller).contains(.mayBeNil) else { return false }
+			guard reads.rows[called].exists, !reads.rows[called].form.contains(.mayBeNil) else { return false }
+			// A call without the value hands `nil`.
+			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller)
+			guard form.contains(.mayBeNil) || !form.contains(.exists) else { return false }
 			reads.rows[called].form.insert(.mayBeNil)
 			return true
 		}
@@ -315,20 +319,5 @@ struct RootReads {
 				rows[row].capturedItem = item
 			}
 		}
-	}
-
-	/// What the functions of each of `world`'s variants take, which the check of what `@Sendable` functions capture reads.
-	func functionParametersByVariant(of world: TypeFactsGraph, in module: TypeBodies) -> [[Property]] {
-		var parametersByRecord = [ObjectIdentifier: [Property]]()
-		for function in functions {
-			let body = module.bodies[function.body]
-			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].exists {
-				let property = module.spellings[Int(held.spelling)]
-				if parametersByRecord[ObjectIdentifier(body.scope.identity)]?.contains(where: { $0.label == property.label }) != true {
-					parametersByRecord[ObjectIdentifier(body.scope.identity), default: []].append(property)
-				}
-			}
-		}
-		return (0..<world.variantCount).map { parametersByRecord[ObjectIdentifier(world.scope(of: world.declaration(of: VariantID($0))).identity)] ?? [] }
 	}
 }

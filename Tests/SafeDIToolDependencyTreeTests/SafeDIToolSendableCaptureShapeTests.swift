@@ -476,14 +476,13 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsCaptureOnceForOneFunctionPerMember_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart() async {
 		// `Tray` is built by `Root` and by `Tile`. Below `Tab`'s `@Sendable` `tileBuilder`, the cycle closes on `Tile`'s
-		// `trayBuilder` on the path through `Tile` and on `Tray`'s `tabBuilder` on the path from `Root`. The records lay the
-		// cycle out as one function per member, `@Sendable` once any call builds it inside one, so the capture is reported
-		// once, through its first chain; the tree, which wrote each path's function apart, also reported `Root -> Tray -> Tab`'s.
-		// Both reports named one remedy.
+		// `trayBuilder` on the path through `Tile` and on `Tray`'s `tabBuilder` on the path from `Root`. Each member has one
+		// function for the calls outside `tileBuilder` and one `@Sendable` function for the calls inside it, so the capture is
+		// reported once, through the shortest chain that enters `tileBuilder`.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tile -> Tray -> Tab. SafeDI builds `trayBuilder: Instantiator<Tray>` on `Tile` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Tray` builds it again), which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
+				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tray -> Tab -> Tile -> Tray -> Tab. SafeDI builds `tileBuilder: SendableInstantiator<Tile>` on `Tab` in a `@Sendable` function, which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `tagBuilder: Instantiator<Tag>` is declared here
 				"""
 			},
@@ -626,15 +625,13 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReadOfEachCallOfCycleParameter_whenCallsOfOneTypeOnCyclePassItApart() async {
-		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own. The read of
-		// `Root`'s side is reported once; the tree, which closed the cycle on each path, also reported `Slot`'s. The layout of
-		// the function `anySheetBuilder` closes on is refused, since its `@Sendable` call would pass the `LazilyInstantiated`
-		// `Slot` holds, which does not compile, so the read is reported through the chain the capture walk reaches first,
-		// one lap longer than the layout's.
+		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own: the `@Sendable`
+		// function of `anySheetBuilder` captures `Slot`'s, so the error names that declaration.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>?`, which the tree of `Root` receives from outside it, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` as `SendableLazilyInstantiated<Stamp>` where it is declared and where it is received as `LazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
+				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>` on `Slot`, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` on `Slot`, and this property, as `SendableLazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
+				\(fixtures["Slot.swift"]):7:5: note: `lazyStamp: LazilyInstantiated<Stamp>` is declared here
 				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot. SafeDI builds `slotBuilder: SendableInstantiator<Slot>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `stampBuilder: Instantiator<Stamp>` is declared here
 				"""
@@ -1216,7 +1213,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Row.swift"]):4:5: error: @Received property `item: LazilyInstantiated<Item>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Row. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root`, and this property, as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`.
+				\(fixtures["Row.swift"]):4:5: error: @Received property `item: Item?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Row. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root` as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`.
 				\(fixtures["Root.swift"]):4:5: note: `item: LazilyInstantiated<Item>` is declared here
 				"""
 			},
