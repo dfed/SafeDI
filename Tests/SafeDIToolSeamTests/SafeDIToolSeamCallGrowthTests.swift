@@ -216,6 +216,40 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
+	/// hold the places, so it grows by as much for every two layers.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchForEachFurtherLayer_whenManyWaysLeadToTheLibrarysPlaces() async throws {
+		var counts = [AppCodeCount]()
+		for layers in [6, 8, 10, 12] {
+			try await counts.append(appCodeCount(of: Self.libraryOfLayers(layers)))
+		}
+		// The ways reach all four screens of a layer only from the sixth layer on, so the first step is not compared.
+		#expect(counts[3].names - counts[2].names == counts[2].names - counts[1].names)
+		#expect(counts[3].functions - counts[2].functions == counts[2].functions - counts[1].functions)
+	}
+
+	/// What a library declares above a place follows the place's type, not the ways there, so the app's work grows with the
+	/// layers.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToTheLibrarysPlaces() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		for layers in [6, 8, 10, 12] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
+		}
+		withKnownIssue("An app reads a library’s places once for each way there, until what stands above a place is a row of its type (piece 2 of the generator’s rewrite).") {
+			#expect(stepsThatGrowFaster == [])
+		}
+	}
+
 	// MARK: Shapes
 
 	/// Levels of places whose ways multiply while the declarations do not.
@@ -349,6 +383,26 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			paths = paths.flatMap { path in (0..<places).map { "\(path)x\($0)" } }
 		}
 		return [module("Lib", library), module("App", app + [root("Root", ["@Instantiated let hallBuilder: Instantiator<Hall>"])], importing: ["Lib"])]
+	}
+
+	/// A library type over `count` layers of four screens, each holding a place, and a builder of one screen of the next layer or, in every
+	/// second layer, of two.
+	private static func libraryOfLayers(_ count: Int) -> [ModuleFixture] {
+		let screens = (0..<count).flatMap { layer in
+			(0..<4).map { position in
+				let next = layer + 1 < count ? (0..<(layer % 2 + 1)).map { "\(layer + 1)x\((position + $0) % 4)" } : []
+				return seamFixtureType(
+					named: "Screen\(layer)x\(position)",
+					isSeam: layer == 0 && position == 0,
+					isFinalClass: true,
+					declarations: ["@Instantiated let place: any Place", "@Received let service: Service"] + next.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
+				)
+			}
+		}
+		return [
+			module("Lib", [placeProtocol("Place"), finalClass("Service")] + screens),
+			module("App", [fill("Fill", of: "Place", ["@Received let service: Service"]), root("Root", ["@Instantiated let service: Service", "@Instantiated let screen: Screen0x0"])], importing: ["Lib"]),
+		]
 	}
 
 	private static func libraryHandingValues(values: Int, places: Int) -> [ModuleFixture] {
