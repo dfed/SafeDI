@@ -32,6 +32,7 @@ import Foundation
 /// its own type with the values in reach there, and each builder's closure holds the whole tree beneath it, down to
 /// `depth` calls. What a place reads is the nearest declaration above it, or `nil` where a receive only if available
 /// finds none. A builder read again beneath itself is written out again, which no reader can tell from the same builder.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 struct UnrolledProductionTree {
 	struct Property {
 		enum Source { case instantiated, received, forwarded }
