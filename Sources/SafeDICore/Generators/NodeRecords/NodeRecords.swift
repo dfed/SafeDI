@@ -3975,6 +3975,12 @@ struct NodeRecords: Sendable {
 					record.passedArguments.append(level)
 					closer = .closer(record)
 				}
+				// A call made again inside a fill reads the struct this body hands it by the name each parent of the call binds.
+				if seamCallRoutes.isReadByEachParent(builtDeclaration) {
+					for place in Self.passedUpPlacesOnEdge(to: builtDeclaration, from: world.declaration(of: variant), in: world, routes: seamCallRoutes) {
+						children.append(.indented(place, by: indentation))
+					}
+				}
 				// A call wrapped through a `_received` function of the body's, which a mate placed in the body makes again by
 				// that function's name (`rebindingCalls(of:)`), is that function's returned call: the function makes again first
 				// the mates whose labels the closed-on function takes (`closersWrappedThroughReceivedFunctions`). A call no mate

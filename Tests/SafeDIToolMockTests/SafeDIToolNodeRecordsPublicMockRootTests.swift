@@ -1743,19 +1743,19 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
 		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_first(__safeDI_holeSendableBuilder_first_Sendable: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail_level = __safeDI_holeSendableBuilder_first_Sendable
+		            let __safeDI_holeSendableBuilder_detail_level = { @Sendable in __safeDI_holeSendableBuilder_first_Sendable.detail(.init()) }
 		            let detail = SendableLazilyInstantiated<Detail> {
 		                __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: __safeDI_holeSendableBuilder_detail_level, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder)
 		            }
 		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: (@Sendable (Hole) -> Detail)?) -> Detail {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_detail_level.detail(.init())
+		        @Sendable nonisolated func __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: @escaping @Sendable () -> SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIOverrides: (@Sendable (Hole) -> Detail)?) -> Detail {
+		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_detail_level()
 		            let hole: Hole = __safeDI_holeSendableBuilder_detail.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
 		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(hole) } else { Detail(hole: hole) }
 		        }
 		        @Sendable nonisolated func __safeDI_second(__safeDI_holeSendableBuilder_second_Sendable: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail_level = __safeDI_holeSendableBuilder_second_Sendable
+		            let __safeDI_holeSendableBuilder_detail_level = { @Sendable in __safeDI_holeSendableBuilder_second_Sendable.detail(.init()) }
 		            let detail = SendableLazilyInstantiated<Detail> {
 		                __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: __safeDI_holeSendableBuilder_detail_level, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder)
 		            }

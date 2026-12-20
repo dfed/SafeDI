@@ -70,6 +70,9 @@ public struct GenerationWork: Sendable {
 		/// path and one per edge of a node some path leads through, which one pass over the paths reads once. The step grows
 		/// with the paths the seam's signature holds, never with those paths times the places of a call.
 		case followingSitePathsOfCalls
+		/// Joining the calls of a seam that close on one another (`SeamCallRoutes`): one element per call and per call a path
+		/// to it enters a fill of that is built alike.
+		case joiningReadsOfCallsClosedOn
 		/// Reading the steps of the routes of a seam's calls and places for the fills they enter again
 		/// (`ReenteredFillLevels.init(of:)`): one element per step of a route.
 		case findingReenteredFillLevels

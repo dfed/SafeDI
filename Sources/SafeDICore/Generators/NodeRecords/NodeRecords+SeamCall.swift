@@ -221,11 +221,13 @@ struct SeamCallRoutes: Sendable {
 		var callsInWalkOrder = [Call]()
 		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
 		var nestedCalls = Set<Call>()
+		var callsClosedOnByCall = [Call: Set<Call>]()
+		let holdsCycle = (0..<DeclarationID(world.declarationCount)).contains(where: world.isOnCycle)
 		var follower = SitePathFollower(world: world)
 		for callRoute in callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property, or
 			// the fill of a call whose site's path inside the called seam, then the hole's property, the path names next.
-			guard let declaration = follower.follow(callRoute.sitePath)?.declaration, declaration != world.rootDeclaration,
+			guard let (declaration, fillsEntered) = follower.follow(callRoute.sitePath), declaration != world.rootDeclaration,
 			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
@@ -259,6 +261,11 @@ struct SeamCallRoutes: Sendable {
 				callsInWalkOrder.append(call)
 			}
 			readsByPathByCall[call, default: [:]][callRoute.sitePath] = read
+			// A call inside a fill of a call that is built alike closes on that call, whose record it is written from, where the
+			// world holds a cycle (`NodeRecords.TwinsOnPath`).
+			for entered in fillsEntered where holdsCycle && entered.call != declaration && world.cycle(of: entered.call) == world.cycle(of: declaration) {
+				callsClosedOnByCall[call, default: []].insert(Call(declaration: entered.call, innerKey: callRoute.innerKey))
+			}
 		}
 		// Reads stand for the node only where a route with a read reaches it along every path from the root. One read stands
 		// for every path where each path passes the same struct and the call's case is nested in no other's. Otherwise the
@@ -301,6 +308,13 @@ struct SeamCallRoutes: Sendable {
 				callsPassingUpUnreadStructs.insert(call)
 			}
 		}
+		let callsReadByParents = Self.callsReadByParentsForCallsClosingOnThem(callsClosedOnByCall: callsClosedOnByCall, readsByCall: readsByCall)
+		for call in callsInWalkOrder where callsReadByParents.contains(call) && readsByCall[call] != nil {
+			if let readsByParent = Self.readsByParent(of: call.declaration, readsByPath: readsByPathByCall[call, default: [:]], following: &follower, in: world) {
+				readsByCall[call] = nil
+				readsByParentByCall[call] = readsByParent
+			}
+		}
 		self.callsPassingUpUnreadStructs = callsPassingUpUnreadStructs
 		self.readsByCall = readsByCall
 		self.readsByCallPath = readsByCallPath
@@ -308,6 +322,32 @@ struct SeamCallRoutes: Sendable {
 		self.readsByParentByCall = readsByParentByCall
 		callsReadByEachParent = Set(readsByParentByCall.keys.map(\.declaration))
 		self.firstReadByFilledCallPlacedPerPath = firstReadByFilledCallPlacedPerPath
+	}
+
+	/// The calls that close on one another (`callsClosedOnByCall`) and are handed different structs. A call that closes on
+	/// another is written from that call's record, so each parent binds its own struct's member before the call's place
+	/// (`passedUpPlacesOnEdge(to:from:in:routes:)`), and the one record reads the name each binds. A call joined to one of
+	/// them through another reads that name too. Each pair is read once from either call.
+	private static func callsReadByParentsForCallsClosingOnThem(callsClosedOnByCall: [Call: Set<Call>], readsByCall: [Call: PassedUp]) -> Set<Call> {
+		var callsJoinedByCall = [Call: Set<Call>]()
+		var callsReadByParents = Set<Call>()
+		for (call, callsClosedOn) in callsClosedOnByCall {
+			GenerationWork.record(callsClosedOn.count, by: .joiningReadsOfCallsClosedOn)
+			for closedOn in callsClosedOn {
+				callsJoinedByCall[call, default: []].insert(closedOn)
+				callsJoinedByCall[closedOn, default: []].insert(call)
+				if readsByCall[call] != readsByCall[closedOn] {
+					callsReadByParents.formUnion([call, closedOn])
+				}
+			}
+		}
+		var pending = Array(callsReadByParents)
+		while let call = pending.popLast() {
+			for joined in callsJoinedByCall[call, default: []] where callsReadByParents.insert(joined).inserted {
+				pending.append(joined)
+			}
+		}
+		return callsReadByParents
 	}
 
 	/// Whether the call `declaration` makes fills some place of the seam it calls.

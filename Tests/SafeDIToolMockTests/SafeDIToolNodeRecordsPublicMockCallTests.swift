@@ -19750,9 +19750,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = __safeDI_meterSendableBuilder
+		        let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = { @Sendable in __safeDI_meterSendableBuilder.cardBuilder_sourceBuilder(.init()) }
 		        @Sendable nonisolated func __safeDI_cardBuilder() -> Card {
-		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level.cardBuilder_sourceBuilder(.init())
+		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level()
 		            func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_cardBuilder_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
 		                func __safeDI_source() -> DefaultSource {
 		                    let meter: any Meter = __safeDI_cardBuilder_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
@@ -19771,9 +19771,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let __safeDI_midBuilder__safeDIBuilder = safeDIOverrides.midBuilder.safeDIBuilder
 		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
 		            let __safeDI_meterSendableBuilder_midBuilder_Sendable = __safeDI_meterSendableBuilder.midBuilder_Sendable(SafeDISendableMockScope_Meter.midBuilder_Sendable_Values())
-		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = __safeDI_meterSendableBuilder_midBuilder_Sendable
+		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = { @Sendable in __safeDI_meterSendableBuilder_midBuilder_Sendable.cardBuilder_sourceBuilder(.init()) }
 		            @Sendable nonisolated func __safeDI_cardBuilder() -> Card {
-		                let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level.cardBuilder_sourceBuilder(.init())
+		                let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level()
 		                func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_cardBuilder_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
 		                    func __safeDI_source() -> DefaultSource {
 		                        let meter: any Meter = __safeDI_cardBuilder_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())

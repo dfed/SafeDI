@@ -266,6 +266,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingTwoWaysParameters,
 			.foldingWorldCaptures,
 			.followingSitePathsOfCalls,
+			.joiningReadsOfCallsClosedOn,
 			.gatheringCallersOfVariants,
 			.gatheringFillsOfACall,
 			.givingWorldIDs,

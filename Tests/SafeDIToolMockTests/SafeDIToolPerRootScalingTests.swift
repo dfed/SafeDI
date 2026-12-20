@@ -293,6 +293,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.findingReenteredFillLevels: Unit(of: .seam, asserting: .noInteraction),
 		.followingSitePathsOfCalls: Unit(of: .seam, asserting: .noInteraction),
+		.joiningReadsOfCallsClosedOn: Unit(of: .seam, asserting: .noInteraction),
 		.namingReenteredFillLevelsAlike: Unit(of: .seam, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
