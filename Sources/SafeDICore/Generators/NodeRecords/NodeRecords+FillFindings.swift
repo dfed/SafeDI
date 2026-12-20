@@ -262,6 +262,7 @@ enum FillFindingFacts {
 				}
 			}
 		}
+		GenerationWork.record(visited.count, by: .readingFormsBeneathFill)
 		return (forms, receivesOwnBuilder)
 	}
 }

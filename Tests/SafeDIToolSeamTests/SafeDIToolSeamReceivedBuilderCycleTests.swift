@@ -1706,6 +1706,40 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsFormsBeneathFillInWorkGrowingWithItsTypes_whenEachTypeIsReachedBesideAndBeneathAnotherInstantiatorOfTheHolesLabel() async throws {
+		// `DefaultDetail` fills `Screen`'s `detailBuilder` and leads to a chain of types directly and through `Row`, which
+		// instantiates a `detailBuilder` of its own. Whether a type may receive the seam's instantiator differs between the
+		// two routes, so each type of the chain is visited for both, and for nothing else.
+		let feature = [
+			"public protocol Detail {}",
+			seamFixtureType(named: "Screen", isSeam: true, declarations: [#"@Instantiated(fulfilledByType: "DefaultDetail") public let detailBuilder: ErasedInstantiator<(), any Detail>"#]),
+		]
+		var work = [Int]()
+		for chainLength in [8, 16, 32] {
+			let steps = (0..<chainLength).map { index in
+				seamFixtureType(named: "Step\(index)", declarations: index < chainLength - 1 ? ["@Instantiated public let step\(index + 1): Step\(index + 1)"] : [])
+			}
+			let app = [
+				seamFixtureType(named: "DefaultDetail", declarations: ["@Instantiated public let row: Row", "@Instantiated public let step0: Step0"], conformances: ", Detail"),
+				seamFixtureType(named: "Row", declarations: [
+					#"@Instantiated(fulfilledByType: "PlainDetail") public let detailBuilder: ErasedInstantiator<(), any Detail>"#,
+					"@Instantiated public let step0: Step0",
+				]),
+				seamFixtureType(named: "PlainDetail", declarations: [], conformances: ", Detail"),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+			]
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: app + steps), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append(workTotals.recorded.filter { $0.step == .readingFormsBeneathFill }.map(\.elementCount).reduce(0, +))
+		}
+		// `DefaultDetail`, `Row` and `PlainDetail` once each, and each step of the chain twice.
+		#expect(work == [8, 16, 32].map { 3 + 2 * $0 })
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNearestInstantiator_whenFillOfPassedUpHoleBindsDeferredParameterAndHoldsFilledSeam() async throws {
 		// `DefaultDetail` instantiates a `detailBuilder` of its own, which `Badge` receives only if available. `Screen`
