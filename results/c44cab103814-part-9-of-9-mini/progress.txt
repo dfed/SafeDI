@@ -1,6 +1,0 @@
-01:53:26Z taken: waiting for the shared build of c44cab1038146b907851f071cc948fb05a4343fb
-01:53:26Z building
-01:53:33Z started: 40 suites
-01:54:33Z suites finished: 2 of 40
-01:55:33Z suites finished: 27 of 40
-01:56:33Z suites finished: 35 of 40
