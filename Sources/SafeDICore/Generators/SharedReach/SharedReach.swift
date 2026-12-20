@@ -741,6 +741,10 @@ final class SharedReach {
 				guard body.members.indices.contains(spot) else { return .above }
 				let member = body.members[spot]
 				let fields = member.enumCase.values?.fields ?? []
+				if case let .fill(_, hole) = member.kind, let declared = hole.cycleReentryDeclarations.first(where: { provides($0.property, read, acceptsOptional: acceptsOptional) }) {
+					// A loop of the library declares it again: whatever the member hands, or stands further out, is the first round's.
+					return .notHandedOver(declared.property)
+				}
 				for (index, field) in fields.enumerated().reversed() {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 					if provides(property, read, acceptsOptional: acceptsOptional) {
@@ -751,6 +755,10 @@ final class SharedReach {
 						}
 						return .binding(Binding(expression: isInStruct ? capturedFields?[index]?.name ?? fieldPath(index, of: member) : fieldPath(index, of: member), property: property, field: isInStruct ? index : nil))
 					}
+				}
+				if isRequired, !acceptsOptional, let held = fields.last(where: { $0.seamParameterOrigin == nil && !$0.isBoundByPublicMockRoot && $0.memoType == nil && $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == read }) {
+					// The library holds it there only as an optional: what stands further out needn't be the same value.
+					return .notHandedOver(held.property)
 				}
 				if case let .fill(_, hole) = member.kind, !isRequired, let building = hole.sitePath.first(where: { provides($0, read, acceptsOptional: acceptsOptional) }), !building.propertyType.isAnyInstantiator, hole.uncarriedDeclarations.contains(where: { $0.property == building }) {
 					// A value that is itself being built there is nothing yet, as in one module.
