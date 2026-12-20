@@ -116,7 +116,7 @@ struct NodeRecordsLayout: Sendable {
 	let seamCallOmitsProvidedValue: Bool
 	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
 	/// captures reads.
-	let functionParametersByVariant: [[Property]]?
+	let functionParametersByVariant: [[Property]]
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -128,13 +128,13 @@ struct NodeRecordsLayout: Sendable {
 	}
 
 	/// The layout `code` writes, made from the shared table (`SharedReach`), without records.
-	init(sharedReach code: GeneratedCode) {
+	init(sharedReach code: GeneratedCode, functionParametersByVariant: [[Property]]) {
 		self.code = code
 		rootBody = []
 		recordCount = 0
 		isLaidOutFromCyclePlan = false
 		seamCallOmitsProvidedValue = false
-		functionParametersByVariant = nil
+		self.functionParametersByVariant = functionParametersByVariant
 	}
 
 	/// The layout `code` writes, of a root whose records are `nodeRecords`.

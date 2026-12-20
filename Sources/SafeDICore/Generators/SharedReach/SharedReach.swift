@@ -328,7 +328,7 @@ final class SharedReach {
 			let spot = body.items.count
 			switch node.key.leaf {
 			case .hole:
-				let level = ownLevel(of: body, at: property) { enumCase, _ in
+				let level = ownLevel(of: body, at: property, isSendable: body.isSendable) { enumCase, _ in
 					if case let .place(sites) = enumCase.kind {
 						sites.contains { $0.path.last == property }
 					} else {
@@ -402,12 +402,12 @@ final class SharedReach {
 	}
 
 	/// The level of the body's own type whose case at `property` `matches`, and the case.
-	private func ownLevel(of body: Body, at property: Property, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
+	private func ownLevel(of body: Body, at property: Property, isSendable: Bool, matching matches: (SeamSignature.ScopeEnum.Case, LevelRef) -> Bool) -> (LevelRef, SeamSignature.ScopeEnum.Case)? {
 		let label = property.label.spelledWithoutBackticks
 		var prefixed: (LevelRef, SeamSignature.ScopeEnum.Case)?
 		// A seam declares one level of a type where both copies of it read the same places, `@Sendable` if either is.
 		let candidates = ownEnums.filter { isEnum($0, ofBody: body) }
-		for scopeEnum in candidates.filter({ $0.key.isSendable == body.isSendable }) + candidates.filter({ $0.key.isSendable != body.isSendable }) {
+		for scopeEnum in candidates.filter({ $0.key.isSendable == isSendable }) + candidates.filter({ $0.key.isSendable != isSendable }) {
 			let level = LevelRef.over(scopeEnum.key, nil)
 			for enumCase in scopeEnum.cases where matches(enumCase, level) {
 				let name = enumCase.name.spelledWithoutBackticks
@@ -597,6 +597,10 @@ final class SharedReach {
 						return .binding(Binding(expression: fieldPath(index, of: member), property: property))
 					}
 				}
+				// The place's own label is still being built where its fill reads it only if available.
+				if !isRequired, case let .fill(_, hole) = member.kind, hole.property.propertyType.isConstant, provides(hole.property, read, acceptsOptional: acceptsOptional) {
+					return .absent
+				}
 				return .above
 			case .root, .type, .call:
 				for (index, item) in body.items.enumerated() where provides(item.property, read, acceptsOptional: acceptsOptional) {
@@ -639,7 +643,7 @@ final class SharedReach {
 			}
 			guard spot < body.items.count else { return .above }
 			let property = body.items[spot].property
-			if let own = ownLevel(of: body, at: property, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
+			if let own = ownLevel(of: body, at: property, isSendable: body.isSendable || property.propertyType.isSendable, matching: { enumCase, own in self.held(by: enumCase, of: own) == level }) {
 				return .member(of: own.0, own.1)
 			}
 			return .above
@@ -745,6 +749,28 @@ final class SharedReach {
 	/// each take a struct of them.
 	private func isCarrier(_ level: LevelRef) -> Bool {
 		enumsByKey[level.key].flatMap { ReservedName.seamCarrier(ofEnum: $0.type) } != nil
+	}
+
+	private func isBuilderPlace(_ enumCase: SeamSignature.ScopeEnum.Case) -> Bool {
+		if case let .place(sites) = enumCase.kind {
+			sites.first?.path.last?.propertyType.isAnyInstantiator == true
+		} else {
+			false
+		}
+	}
+
+	/// What the call of a builder at `spot` was handed, where it forwards a value.
+	private func forwardedValue(at spot: Int, in body: Body) -> String {
+		if case .level = body.kind {
+			if case let .fill(target, _) = body.members[spot].kind, !bodies[target].forwarded.isEmpty {
+				return "forwarded"
+			}
+			return "()"
+		}
+		if body.items.indices.contains(spot), case let .built(target, _) = body.items[spot].kind, !bodies[target].forwarded.isEmpty {
+			return "$0"
+		}
+		return "()"
 	}
 
 	private func isLetChild(_ enumCase: SeamSignature.ScopeEnum.Case, of level: LevelRef) -> Bool {
@@ -973,6 +999,10 @@ final class SharedReach {
 			return source.expression
 		}
 		let wrapper = TypeDescription.simple(name: wrapperName(isSendable: isSendable), generics: [mayBeNil ? .optional(type) : type]).asSource
+		if source.exists, !source.isLazy, source.expression.hasPrefix("values.") {
+			// The value alone, never the struct it stands in.
+			return "\(wrapper)({ [instance = \(source.expression)] in instance })"
+		}
 		if isSendable, source.exists, source.isLazy, !source.isSendableWrapper {
 			// No `@Sendable` closure can capture the wrapper, so it hands on the instance.
 			return "\(wrapper)({ [instance = \(source.value)] in instance })"
@@ -1004,6 +1034,11 @@ final class SharedReach {
 	}
 
 	private func memberExpression(_ level: LevelRef, _ enumCase: SeamSignature.ScopeEnum.Case, at spot: Int, in body: Body) -> String {
+		let member = memberCall(level, enumCase, at: spot, in: body)
+		return level.built != nil && isBuilderPlace(enumCase) ? "\(member)(\(forwardedValue(at: spot, in: body)))" : member
+	}
+
+	private func memberCall(_ level: LevelRef, _ enumCase: SeamSignature.ScopeEnum.Case, at spot: Int, in body: Body) -> String {
 		let holder = isRootLevel(level, of: body)?.internalName ?? body.rows[.level(level)].map { isMade(.level(level), $0) ? "\($0.name)()" : $0.name } ?? "missing"
 		let access = "\(holder).\(enumCase.name.spelledAsMemberReference)"
 		if isLetChild(enumCase, of: level) {
@@ -1083,6 +1118,8 @@ final class SharedReach {
 	}
 
 	/// The lines that bind each level the item at `spot` hands on, and what each is bound as.
+	private var plainLevelLines = Set<String>()
+
 	private func levelBindings(toCall target: Int, at spot: Int, in body: Body) -> (lines: [String], names: [ReadKey: String]) {
 		var lines = [String]()
 		var names = [ReadKey: String]()
@@ -1091,7 +1128,13 @@ final class SharedReach {
 			// A `@Sendable` builder cannot capture a level that is not `Sendable`, so each call of it has its own.
 			guard level.key.isSendable || !body.items[spot].property.propertyType.isSendable, bodies[target].rows[key].map({ !isMade(key, $0) }) == true else { continue }
 			let name = "\(levelName(level))_\(body.items[spot].property.label)".spelledAsJoinedIdentifier
-			lines.append("let \(name) = \(source(of: key, at: spot, in: body, isRequired: true).expression)")
+			let expression = source(of: key, at: spot, in: body, isRequired: true).expression
+			guard !expression.contains("$0") else { continue }
+			let line = "let \(name) = \(expression)"
+			lines.append(line)
+			if !level.key.isSendable {
+				plainLevelLines.insert(line)
+			}
 			names[key] = name
 		}
 		return (lines, names)
@@ -1107,7 +1150,7 @@ final class SharedReach {
 		case let .alias(fulfilling, _, onlyIfAvailable, _):
 			return ([], source(of: key(reading: fulfilling, onlyIfAvailable: onlyIfAvailable), at: spot, in: body, isRequired: !onlyIfAvailable).value, false)
 		case .hole:
-			guard let (level, enumCase) = ownLevel(of: body, at: property, matching: { enumCase, _ in
+			guard let (level, enumCase) = ownLevel(of: body, at: property, isSendable: body.isSendable, matching: { enumCase, _ in
 				if case let .place(sites) = enumCase.kind {
 					sites.contains { $0.path.last == property }
 				} else {
@@ -1177,8 +1220,17 @@ final class SharedReach {
 	private func loopLines(_ members: [Int], in body: Body) throws -> [String] {
 		let isSendable = sendableMakers(ofLoop: body.items[members[0]].loop, in: body)
 		var lines = [String]()
+		var values = [Int: (lines: [String], value: String)]()
 		for member in members {
 			let (before, value, _) = try itemValue(at: member, in: body)
+			// A level no mate is handed to is formed once, outside the functions, which then keep none of the values it is
+			// formed from.
+			let hoisted = Set(before.filter { !$0.contains("make_") && (!isSendable.contains(member) || !plainLevelLines.contains($0)) })
+			lines += before.filter(hoisted.contains)
+			values[member] = (before.filter { !hoisted.contains($0) }, value)
+		}
+		for member in members {
+			guard let (before, value) = values[member] else { continue }
 			lines.append("\(ScopeGenerator.localFunctionPrefix(isSendable: isSendable.contains(member)))func \(makerName(of: member, in: body))() -> \(body.items[member].property.typeDescription.asSource) {")
 			lines += indented(before + ["return \(value)"])
 			lines.append("}")
@@ -1283,6 +1335,23 @@ final class SharedReach {
 		return (captures, call)
 	}
 
+	/// The builders of levels a call of `target` in a builder the member returns takes from another level's member, captured by
+	/// that builder, so that it keeps none of the values the member hands over.
+	private func capturedLevelBuilders(toCall target: Int, at spot: Int, in body: Body) -> (captures: [String], names: [ReadKey: String]) {
+		var captures = [String]()
+		var names = [ReadKey: String]()
+		for key in bodies[target].rowOrder {
+			guard let row = bodies[target].rows[key], row.exists, !isMade(key, row),
+			      case let .member(of: level, enumCase) = lookup(key, at: spot, in: body, isRequired: row.isRequired),
+			      level.built != nil, isBuilderPlace(enumCase)
+			else { continue }
+			let name = "\(row.name)_builder"
+			captures.append("\(name) = \(memberCall(level, enumCase, at: spot, in: body))")
+			names[key] = "\(name)(\(forwardedValue(at: spot, in: body)))"
+		}
+		return (captures, names)
+	}
+
 	/// How a member reads the value of its field at `index`, its lazy wrapper where it has one.
 	private func fieldPath(_ index: Int, of member: Member) -> String {
 		let fields = member.enumCase.values?.fields ?? []
@@ -1301,7 +1370,16 @@ final class SharedReach {
 		case .passedUp:
 			value = memberExpression(level, member.enumCase, at: spot, in: body)
 		case let .level(_, target):
-			value = "\(bodies[target].name)(\(arguments(toCall: target, at: spot, in: body).joined(separator: ", ")))"
+			// A place that holds a builder returns what a call of the builder makes, the level too.
+			if isBuilderPlace(member.enumCase), level.built != nil {
+				let builders = capturedLevelBuilders(toCall: target, at: spot, in: body)
+				let captured = capturingFields(of: member, in: "\(bodies[target].name)(\(arguments(toCall: target, at: spot, in: body, replacingLevelsWith: builders.names).joined(separator: ", ")))")
+				let captures = captured.captures + builders.captures
+				value = "{ \(captures.isEmpty ? "" : "[\(captures.joined(separator: ", "))] ")_ in \(captured.call) }"
+				break
+			}
+			let call = "\(bodies[target].name)(\(arguments(toCall: target, at: spot, in: body).joined(separator: ", ")))"
+			value = call
 		case let .fill(target, hole):
 			let called = bodies[target]
 			let property = hole.property
@@ -1309,9 +1387,11 @@ final class SharedReach {
 				let forwarded = called.forwarded.map {
 					CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: called.forwarded.count == 1, spreadName: "forwarded")).spelled
 				}
-				let call = erasedValue("\(called.name)(\((forwarded + arguments(toCall: target, at: spot, in: body)).joined(separator: ", ")))", as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
+				let builders = capturedLevelBuilders(toCall: target, at: spot, in: body)
+				let call = erasedValue("\(called.name)(\((forwarded + arguments(toCall: target, at: spot, in: body, replacingLevelsWith: builders.names)).joined(separator: ", ")))", as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
 				let captured = capturingFields(of: member, in: call)
-				value = "{ \(captured.captures.isEmpty ? "" : "[\(captured.captures.joined(separator: ", "))] ")\(forwarded.isEmpty ? "_" : "forwarded") in \(captured.call) }"
+				let captures = captured.captures + builders.captures
+				value = "{ \(captures.isEmpty ? "" : "[\(captures.joined(separator: ", "))] ")\(forwarded.isEmpty ? "_" : "forwarded") in \(captured.call) }"
 			} else if isBuiltInPlace(called) {
 				value = try erasedValue(construction(of: called, at: spot, in: body), as: property.typeDescription.unwrapped.asInstantiatedType, isErased: hole.erasedToConcreteExistential)
 			} else {
@@ -1334,6 +1414,19 @@ final class SharedReach {
 		}
 		lines += try functionLines(bodies[0])
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: ScopeGenerator.standardIndent + ScopeGenerator.standardIndent))]
+	}
+
+	/// What the functions of each of the world's variants take, which the check of what `@Sendable` functions capture reads.
+	func functionParametersByVariant() -> [[Property]] {
+		var parameters = [ObjectIdentifier: [Property]]()
+		for body in bodies {
+			for key in body.rowOrder {
+				if case let .value(property, _) = key, body.rows[key]?.exists == true, parameters[ObjectIdentifier(body.scope.identity)]?.contains(where: { $0.label == property.label }) != true {
+					parameters[ObjectIdentifier(body.scope.identity), default: []].append(property)
+				}
+			}
+		}
+		return (0..<world.variantCount).map { parameters[ObjectIdentifier(world.scope(of: world.declaration(of: VariantID($0))).identity)] ?? [] }
 	}
 
 	private func isCalledByName(_ body: Body) -> Bool {
@@ -1359,14 +1452,16 @@ final class SharedReach {
 extension DependencyTreeGenerator {
 	/// `instantiable`'s code laid out from the shared table, a root that is no seam.
 	static func sharedReachLayout(of instantiable: Instantiable, world: TypeFactsGraph) throws -> NodeRecordsLayout {
-		let statements = try SharedReach(world: world, seamRoot: nil, seam: nil).statements()
+		let sharedReach = try SharedReach(world: world, seamRoot: nil, seam: nil)
+		let statements = try sharedReach.statements()
 		let code = try ScopeGenerator.rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
-		return NodeRecordsLayout(sharedReach: code)
+		return NodeRecordsLayout(sharedReach: code, functionParametersByVariant: sharedReach.functionParametersByVariant())
 	}
 
 	static func sharedReachLayout(ofSeam instantiable: Instantiable, seamRoot: ScopeGenerator.SeamRoot, world: TypeFactsGraph) throws -> NodeRecordsLayout {
 		try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
-			let statements = try SharedReach(world: world, seamRoot: seamRoot, seam: instantiable).statements()
+			let sharedReach = try SharedReach(world: world, seamRoot: seamRoot, seam: instantiable)
+			let statements = try sharedReach.statements()
 			return try NodeRecordsLayout(sharedReach: .text(ScopeGenerator.seamRootCode(
 				of: instantiable,
 				seamRoot: seamRoot,
@@ -1374,7 +1469,7 @@ extension DependencyTreeGenerator {
 				unavailableProperties: [],
 				typesDeclaredEscaping: world.scope(of: world.rootDeclaration).typesDeclaredEscaping,
 				loopLevelsTypesInTree: [:],
-			)))
+			)), functionParametersByVariant: sharedReach.functionParametersByVariant())
 		}
 	}
 }
