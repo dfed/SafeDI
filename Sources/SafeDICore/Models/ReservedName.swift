@@ -18,9 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import SwiftSyntax
-
 import Foundation
+import SwiftSyntax
 
 /// A name that SafeDI’s generated code introduces into a scope where it also binds, or refers to, the names it is
 /// given: property labels, `fulfilledByDependencyNamed:` names, `instantiate(…)` parameter names, and the argument
