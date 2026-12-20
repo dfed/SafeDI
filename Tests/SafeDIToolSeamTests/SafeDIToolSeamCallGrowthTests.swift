@@ -88,8 +88,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
-	/// `Screen` hands each of its places every value it declares and every place before it, and each fill reads the values, so
-	/// twice the values may write twice the names, and twice the places four times.
+	/// `Screen` hands each of its places every value it declares, and each fill reads them all, so twice the values may write
+	/// twice the names, twice the places twice, and twice of both four times.
 	@Test(arguments: HandedValues.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_growsWithPlacesTimesWhatEachIsHanded_whenLibraryHandsItsValuesAtItsPlaces(handed: HandedValues) async throws {
@@ -99,11 +99,11 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		let expectations = {
 			for (smaller, larger) in zip(counts, counts.dropFirst()) {
-				#expect(larger.names.isAtMost(handed.growsPlaces ? 4 : 2, times: smaller.names))
+				#expect(larger.names.isAtMost(handed == .moreOfBoth ? 4 : 2, times: smaller.names))
 			}
 		}
-		if handed == .moreOfBoth {
-			withKnownIssue("Each value a fill reads is spelled through one `previous` for each place before the fill’s, so the names grow with the values times the square of the places.", expectations)
+		if handed.growsPlaces {
+			withKnownIssue("Each value a fill reads is spelled through one `previous` for each place before the fill’s, so the names grow with the square of the places, until a place’s values are bound once (piece 2 of the generator’s rewrite).", expectations)
 		} else {
 			expectations()
 		}
