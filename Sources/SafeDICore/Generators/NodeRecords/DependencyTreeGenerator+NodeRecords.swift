@@ -61,6 +61,9 @@ extension DependencyTreeGenerator {
 		let solvedCycleFunctionParameters = solvedCycleFunctionParameters(of: world)
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world.unpassableCycleLabelValues(of: $0) } ?? []
 		if SharedReachSwitch.isOn {
+			if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+				throw error
+			}
 			return try (sharedReachLayout(of: instantiable, world: world), [], walk, unpassableCycleLabels, world, nil)
 		}
 		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
@@ -228,6 +231,9 @@ extension DependencyTreeGenerator {
 		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			if SharedReachSwitch.isOn {
+				if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world(), declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
 				return try .success(sharedReachLayout(ofSeam: seam, seamRoot: seamRoot, world: world()))
 			}
 			let nodeRecords: NodeRecords
@@ -302,6 +308,9 @@ extension DependencyTreeGenerator {
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		let world = world()
 		if SharedReachSwitch.isOn {
+			if let error = erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+				throw error
+			}
 			return try (sharedReachLayout(of: instantiable, world: world), [], false, unpassableCycleLabels, world, nil, nil)
 		}
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
