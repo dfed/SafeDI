@@ -744,6 +744,49 @@ final class SharedReach {
 		return instance == read.typeDescription || acceptsOptional && instance.unwrapped == read.typeDescription
 	}
 
+	/// Whether no type of the root's tree, and no library as far as it says, declares `read` in the form it is read in. A
+	/// library that is generated for callers it doesn't know can't tell.
+	private func isDeclaredNowhere(_ read: Property) -> Bool {
+		guard seamRoot == nil else { return false }
+		let declared = declaredWrappers ?? {
+			var declared = Set<Property>()
+			func insert(_ property: Property) {
+				if property.asUnwrappedProperty.propertyType.isLazilyInstantiated {
+					declared.insert(property.asUnwrappedProperty)
+				}
+			}
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				let scope = world.scope(of: declaration)
+				for dependency in scope.instantiable.dependencies {
+					switch dependency.source {
+					case .received: break
+					case .aliased,
+					     .forwarded,
+					     .instantiated: insert(dependency.property)
+					}
+				}
+				for argument in scope.holeArguments {
+					let hole = switch argument {
+					case let .fill(hole, _, _),
+					     let .passUp(hole): hole
+					}
+					hole.fields.map(\.property).forEach(insert)
+					declaredAbove(hole).map(\.property).forEach(insert)
+				}
+			}
+			for scopeEnum in calledEnums {
+				for field in scopeEnum.cases.flatMap({ $0.values?.fields ?? [] }) {
+					insert(field.property)
+				}
+			}
+			return declared
+		}()
+		declaredWrappers = declared
+		return !declared.contains(read)
+	}
+
+	private var declaredWrappers: Set<Property>?
+
 	/// The one lookup: what `key` means at `spot` of `body`.
 	func lookup(_ key: ReadKey, at spot: Int, in body: Body, isRequired: Bool) -> Answer {
 		switch key {
@@ -759,7 +802,7 @@ final class SharedReach {
 				}
 				for (index, field) in fields.enumerated().reversed() {
 					let property = field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
-					if field.memoType != nil, read.propertyType.isLazilyInstantiated, !provides(field.property, read, acceptsOptional: acceptsOptional) {
+					if !isRequired, field.memoType != nil, field.seamParameterOrigin != nil, read.propertyType.isLazilyInstantiated, isDeclaredNowhere(read) {
 						// The library's own wrapper around a value it was handed is no declaration of the wrapper.
 						continue
 					}
