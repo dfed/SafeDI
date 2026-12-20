@@ -153,7 +153,7 @@ struct RootReads {
 				rowSteps += 1
 				let call = body.calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
-				let called = self.function(ofBody: call.body)
+				let called = function(ofBody: call.body)
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
