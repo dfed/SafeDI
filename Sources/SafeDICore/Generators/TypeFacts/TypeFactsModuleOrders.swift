@@ -73,16 +73,16 @@ struct TypeFactsModuleOrders: Sendable {
 	private var loopsByDeclaration = [Int32: SiblingOrder.Result]()
 }
 
-/// What a test sees of the module's orders (`TypeFactsModuleOrders`): a declaration's children in the order the module
-/// holds, beside the order a world that reads it would sort them in.
+/// What a test sees of the order a production world builds a declaration's children in, the module's
+/// (`TypeFactsModuleOrders`) or its own, beside the order it sorts them in itself.
 public struct TypeFactsModuleOrdersObservation: Sendable {
 	/// The type the declaration builds.
 	public let type: String
-	/// The children's labels in the order the module holds, each loop of builders in brackets.
-	public let held: [String]
-	/// The same as the world sorts them itself.
+	/// The children's labels in the order they are built, each loop of builders in brackets.
+	public let order: [String]
+	/// The same as the world sorts them itself, which the order must equal.
 	public let sorted: [String]
 
-	/// Called with each order a world reads or gives, when set: by the tests, never by the tool.
+	/// Called with each order a production world takes, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleOrdersObservation) -> Void>?
 }

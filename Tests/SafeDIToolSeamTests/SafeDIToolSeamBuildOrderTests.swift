@@ -1,0 +1,140 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The order a seam’s types build their children in, where one of the children leads back into a loop and another holds
+/// an open place.
+struct SafeDIToolSeamBuildOrderTests: ~Copyable {
+	// MARK: Initialization
+
+	init() throws {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try? FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: WaysIntoLoop.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsOpenPlaceAfterSiblingThatClosesLoop_howeverTheLoopIsEntered(ways: WaysIntoLoop, reversesProperties: Bool) async throws {
+		for leafReceives in [nil, "@Received(onlyIfAvailable: true) public let a: A?", "@Received public let a: A"] {
+			#expect(try await orders(ways: ways, leafReceives: leafReceives, reversesProperties: reversesProperties)["C"] == [["a", "leaf"]], "\(leafReceives ?? "")")
+		}
+	}
+
+	// MARK: WaysIntoLoop
+
+	/// How a seam builds the first type of the loop.
+	enum WaysIntoLoop: CaseIterable {
+		case lazyValue
+		case builder
+		case lazyValueAndBuilder
+		case twoBuilders
+
+		var declarations: [String] {
+			switch self {
+			case .lazyValue:
+				["@Instantiated public let a: SendableLazilyInstantiated<A>"]
+			case .builder:
+				["@Instantiated public let otherBuilder: Instantiator<A>"]
+			case .lazyValueAndBuilder:
+				["@Instantiated public let a: SendableLazilyInstantiated<A>", "@Instantiated public let otherBuilder: Instantiator<A>"]
+			case .twoBuilders:
+				["@Instantiated public let aBuilder: Instantiator<A>", "@Instantiated public let otherBuilder: Instantiator<A>"]
+			}
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The orders each type’s children are built in, in the seam’s module and in one that builds the seam and fills its
+	/// place, `leaf` on `C`, with a type that declares `leafReceives`.
+	private mutating func orders(ways: WaysIntoLoop, leafReceives: String?, reversesProperties: Bool) async throws -> [String: Set<[String]>] {
+		func type(_ name: String, attribute: String = "", conformances: String = "", _ declarations: [String]) -> String {
+			let declarations = reversesProperties ? declarations.reversed() : declarations
+			let properties = declarations.map { declaration -> (label: Substring, type: Substring) in
+				let parts = declaration[declaration.range(of: " let ")!.upperBound...].split(separator: ":", maxSplits: 1)
+				return (parts[0], parts[1].dropFirst())
+			}
+			return """
+			@Instantiable\(attribute)
+			public final class \(name): Instantiable, \(conformances)@unchecked Sendable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		func erased(_ name: String) -> String {
+			"""
+			public final class Any\(name): Sendable {
+			    public init(_ value: \(name)) {
+			        self.value = value
+			    }
+
+			    public let value: \(name)
+			}
+			"""
+		}
+		func builder(of name: String) -> String {
+			"@Instantiated(fulfilledByType: \"\(name)\", erasedToConcreteExistential: true) public let any\(name)Builder: ErasedInstantiator<(), Any\(name)>"
+		}
+		let modules = [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Leaf: AnyObject, Sendable {}\n\n\(erased("B"))\n\n\(erased("C"))",
+					type("A", [builder(of: "B")]),
+					type("B", [builder(of: "C"), "@Instantiated public let a: A"]),
+					type("C", ["@Instantiated public let leaf: any Leaf", "@Instantiated public let a: A"]),
+					type("Screen", attribute: "(generateDependencyTree: true)", ways.declarations),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + type("LeafFill", attribute: "(fulfillingAdditionalTypes: [(any Leaf).self])", conformances: "Leaf, ", leafReceives.map { [$0] } ?? []),
+					"import Feature\n\n" + type("Root", attribute: "(isRoot: true)", ["@Instantiated public let screen: Screen"]),
+				],
+				dependencies: ["Feature"],
+			),
+		]
+		var files = [URL]()
+		defer { filesToDelete.append(contentsOf: files) }
+		return try await TypeFactsModuleOrdersObservation.orders {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+	}
+}

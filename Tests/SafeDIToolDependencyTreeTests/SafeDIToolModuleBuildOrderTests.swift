@@ -122,7 +122,7 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 		Beta
 		""", reversesProperties: reversesProperties)
 		let ordersOfCode = try await orders(of: tree)
-		let ordersOfQuery = try await observedOrders {
+		let ordersOfQuery = try await TypeFactsModuleOrdersObservation.orders {
 			_ = try await GraphFuzzerQuerySupplies.export(ofSwiftFiles: [Self.source(of: tree)])
 		}
 		#expect(ordersOfQuery == ordersOfCode)
@@ -188,30 +188,17 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 		"public enum AppCounter {\n    nonisolated(unsafe) static var count = 0\n    static func next() -> Int { count += 1; return count }\n}\n\n" + tree.fixture
 	}
 
-	/// The distinct orders the module held of each type’s children when the app is generated, by type.
+	/// The distinct orders each type’s children were built in when the app is generated, by type.
 	private mutating func orders(of tree: UnrolledProductionTree) async throws -> [String: Set<[String]>] {
 		var files = [URL]()
 		defer { filesToDelete.append(contentsOf: files) }
-		return try await observedOrders {
+		return try await TypeFactsModuleOrdersObservation.orders {
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [Self.source(of: tree)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &files,
 			)
 		}
-	}
-
-	private func observedOrders(_ operation: () async throws -> Void) async throws -> [String: Set<[String]>] {
-		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleOrdersObservation.self)
-		try await TypeFactsModuleOrdersObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await operation()
-		}
-		continuation.finish()
-		var orders = [String: Set<[String]>]()
-		for await observation in stream {
-			orders[observation.type, default: []].insert(observation.held)
-		}
-		return orders
 	}
 
 	private static func chain(typeCount: Int, rootCount: Int) -> [String] {

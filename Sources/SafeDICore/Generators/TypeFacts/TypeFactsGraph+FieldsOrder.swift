@@ -115,10 +115,12 @@ extension TypeFactsGraph {
 				return SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			}
 			let order: SiblingOrder.Result
+			var isHeld = false
 			if readsModuleOrders, !holdsFillBeneath[graph.component(of: index)] {
 				let declaration = moduleDeclarationIDs[index]
 				if let held = ids.changeModuleOrders({ $0.order(of: declaration, childCount: childEdges.count) }) {
 					order = held
+					isHeld = true
 				} else {
 					order = sorted()
 					GenerationWork.record(ids.changeModuleOrders { orders in
@@ -127,15 +129,15 @@ extension TypeFactsGraph {
 						return orders.elementCount - elementCount
 					}, by: .holdingModuleOrders)
 				}
-				if let observer {
-					observer(TypeFactsModuleOrdersObservation(
-						type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
-						held: labels(of: childEdges, in: order, of: graph),
-						sorted: labels(of: childEdges, in: sorted(), of: graph),
-					))
-				}
 			} else {
 				order = sorted()
+			}
+			if let observer, !forMockGeneration, seeds == nil {
+				observer(TypeFactsModuleOrdersObservation(
+					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
+					order: labels(of: childEdges, in: order, of: graph),
+					sorted: labels(of: childEdges, in: isHeld ? sorted() : order, of: graph),
+				))
 			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)

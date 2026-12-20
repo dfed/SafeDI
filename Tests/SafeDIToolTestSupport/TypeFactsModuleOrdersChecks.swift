@@ -30,10 +30,10 @@ enum TypeFactsModuleOrdersChecks {
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
 		try await TypeFactsModuleOrdersObservation.$observer.withValue(TaskLocalFunction { observation in
-			if observation.held != observation.sorted {
+			if observation.order != observation.sorted {
 				Issue.record(Comment(rawValue: """
 				The module's order of \(observation.type)'s children differs from a world's:
-				held: \(observation.held)
+				taken: \(observation.order)
 				sorted: \(observation.sorted)
 				"""))
 			}
@@ -41,5 +41,21 @@ enum TypeFactsModuleOrdersChecks {
 		}) {
 			try await operation()
 		}
+	}
+}
+
+extension TypeFactsModuleOrdersObservation {
+	/// The distinct orders the production worlds of `operation` build each type's children in, by type.
+	static func orders(in operation: () async throws -> Void) async throws -> [String: Set<[String]>] {
+		let (stream, continuation) = AsyncStream.makeStream(of: Self.self)
+		try await $observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await operation()
+		}
+		continuation.finish()
+		var orders = [String: Set<[String]>]()
+		for await observation in stream {
+			orders[observation.type, default: []].insert(observation.order)
+		}
+		return orders
 	}
 }
