@@ -219,6 +219,11 @@ final class SharedReach {
 	private var declarationByRecord = [ObjectIdentifier: (declaration: DeclarationID, children: [Child])]()
 	private var typesDeclaredEscaping = Set<TypeDescription>()
 	private var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
+	private var spelledBuiltTypes = [TypeDescription: TypeDescription]()
+	/// The structs of values a body's constants are handed, each bound once and handed on in the next.
+	private var structNames = [String: String]()
+	private var structLines = [String]()
+	private var bindsStructs = false
 	private var ownEnums = [SeamSignature.ScopeEnum]()
 	private var calledEnums = [SeamSignature.ScopeEnum]()
 	private var carried = Set<Carried>()
@@ -232,6 +237,17 @@ final class SharedReach {
 	private func register(_ scopeEnums: [SeamSignature.ScopeEnum]) {
 		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
 			enumsByKey[scopeEnum.key] = scopeEnum
+			// A key spells its type without `any`, which the text needs.
+			for enumCase in scopeEnum.cases {
+				if case let .place(sites) = enumCase.kind {
+					for site in sites {
+						guard let built = site.path.last?.typeDescription.builtTypeOfWrapper else { continue }
+						if (spelledBuiltTypes[built.spelledCanonically]?.asSource.count ?? 0) < built.asSource.count {
+							spelledBuiltTypes[built.spelledCanonically] = built
+						}
+					}
+				}
+			}
 		}
 	}
 
@@ -965,7 +981,7 @@ final class SharedReach {
 
 	private func levelType(_ level: LevelRef) -> TypeDescription {
 		guard let scopeEnum = enumsByKey[level.key] else { return .void(.tuple) }
-		return ReservedName.levelType(ofEnum: scopeEnum.type, built: level.built.map(levelType) ?? level.key.holeType.builtType)
+		return ReservedName.levelType(ofEnum: scopeEnum.type, built: level.built.map(levelType) ?? spelledBuiltTypes[level.key.holeType.builtType] ?? level.key.holeType.builtType)
 	}
 
 	private func wrapperName(isSendable: Bool) -> String {
@@ -1068,7 +1084,16 @@ final class SharedReach {
 			var start = 0
 			for runEnd in use.ends where runEnd <= end {
 				let parts = (previous.map { ["\(SeamCarrierValues.previousName): \($0)"] } ?? []) + fields[start..<runEnd].map { "\($0.property.label.spelledAsArgumentLabel): \(fieldValue($0))" }
-				previous = "\(SeamCarrierValues.structType(ofLevel: levelName, end: runEnd, qualifiedBy: nil).asSource)(\(parts.joined(separator: ", ")))"
+				let made = "\(SeamCarrierValues.structType(ofLevel: levelName, end: runEnd, qualifiedBy: nil).asSource)(\(parts.joined(separator: ", ")))"
+				if bindsStructs {
+					if structNames[made] == nil {
+						structNames[made] = "__safeDI__values\(structNames.count)"
+						structLines.append("let \(structNames[made] ?? "") = \(made)")
+					}
+					previous = structNames[made]
+				} else {
+					previous = made
+				}
 				start = runEnd
 			}
 			if let previous {
@@ -1127,7 +1152,13 @@ final class SharedReach {
 			guard case let .level(level) = key, case .member = lookup(key, at: spot, in: body, isRequired: true) else { continue }
 			// A `@Sendable` builder cannot capture a level that is not `Sendable`, so each call of it has its own.
 			guard level.key.isSendable || !body.items[spot].property.propertyType.isSendable, bodies[target].rows[key].map({ !isMade(key, $0) }) == true else { continue }
-			let name = "\(levelName(level))_\(body.items[spot].property.label)".spelledAsJoinedIdentifier
+			let stem = "\(levelName(level))_\(body.items[spot].property.label)"
+			var name = stem.spelledAsJoinedIdentifier
+			var suffix = 2
+			while names.values.contains(name) {
+				name = "\(stem)_\(suffix)".spelledAsJoinedIdentifier
+				suffix += 1
+			}
 			let expression = source(of: key, at: spot, in: body, isRequired: true).expression
 			guard !expression.contains("$0") else { continue }
 			let line = "let \(name) = \(expression)"
@@ -1160,7 +1191,11 @@ final class SharedReach {
 			let expression = memberExpression(level, enumCase, at: spot, in: body)
 			let unwrapped = property.typeDescription.unwrapped
 			if property.propertyType.isConstant {
-				return ([], expression, false)
+				structLines = []
+				bindsStructs = true
+				let expression = memberExpression(level, enumCase, at: spot, in: body)
+				bindsStructs = false
+				return (structLines, expression, false)
 			}
 			if property.propertyType.isAnyInstantiator {
 				return ([], "\(unwrapped.spelledForConstruction)(\(expression))", false)
@@ -1264,6 +1299,7 @@ final class SharedReach {
 	}
 
 	private func itemLines(of body: Body) throws -> [String] {
+		structNames = [:]
 		var lines = [String]()
 		var written = Set<Int>()
 		for spot in body.items.indices where !written.contains(spot) {
@@ -1403,7 +1439,8 @@ final class SharedReach {
 			return "\(label): \(value)"
 		}
 		guard isCarrier(level) else { return "\(label): { \(value.contains("values") ? "values" : "_") in \(value) }" }
-		return "\(label): { \(names.isEmpty ? "" : "\(names.joined(separator: ", ")) in ")\(value) }"
+		let namesRead = names.map { value.contains($0) ? $0 : "_" }
+		return "\(label): { \(names.isEmpty ? "" : "\(namesRead.joined(separator: ", ")) in ")\(value) }"
 	}
 
 	/// The root's body: every function, then what the root binds.
