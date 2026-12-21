@@ -252,9 +252,10 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Second = -? first: First
 		"""),
 		// Two values that types of a loop only hand on, read out of their wrappers where the loop's `@Sendable` function is
-		// called: made in the order `Reader` declares them, whichever label sorts first.
+		// made: while the root is, so before anything else reads them, in the order `Reader` declares them, whichever label
+		// sorts first.
 		ReadsFromAboveShape("LoopHandsOnInDeclaredOrder", """
-		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
 		Page = + stepBuilder: SendableInstantiator<Step>
 		Step = + readerBuilder: Instantiator<Reader>
 		Reader = - zed: Zed; - amber: Amber; + hopBuilder: Instantiator<Hop>
@@ -263,7 +264,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Amber
 		"""),
 		ReadsFromAboveShape("LoopHandsOnInDeclaredOrderByLaterLabel", """
-		Root = + zed: LazilyInstantiated<Zed>; + zulu: LazilyInstantiated<Zulu>; + pageBuilder: Instantiator<Page>
+		Root = + zed: LazilyInstantiated<Zed>; + zulu: LazilyInstantiated<Zulu>; + page: Page
 		Page = + stepBuilder: SendableInstantiator<Step>
 		Step = + readerBuilder: Instantiator<Reader>
 		Reader = - zed: Zed; - zulu: Zulu; + hopBuilder: Instantiator<Hop>

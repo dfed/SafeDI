@@ -844,17 +844,17 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
 		            let t2Builder = Instantiator<T2> {
-		                __safeDI_t2Builder(anyT3Builder: anyT3Builder, t3: t3)
+		                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
 		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
 		        }
-		        func __safeDI_t2Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>, t3: T3?) -> T2 {
+		        func __safeDI_t2Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
 		            let t4Builder = Instantiator<T4> {
-		                __safeDI_t4Builder(anyT3Builder: anyT3Builder, t3: t3)
+		                __safeDI_t4Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
 		            return T2(t4Builder: t4Builder)
 		        }
-		        func __safeDI_t4Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>, t3: T3?) -> T4 {
+		        func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
 		            let t1Builder = Instantiator<T1> {
 		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
@@ -877,7 +877,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		        let anyT3Builder = __safeDI_make_anyT3Builder()
 		        let t3 = T3(t1Builder: t1Builder)
 		        let t2Builder = Instantiator<T2> {
-		            __safeDI_t2Builder(anyT3Builder: anyT3Builder, t3: t3)
+		            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
 		        }
 		        self.init(t1Builder: t1Builder, t3: t3, t2Builder: t2Builder, anyT3Builder: anyT3Builder)
 		    }
@@ -983,17 +983,17 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
 		            let t2Builder = Instantiator<T2> {
-		                __safeDI_t2Builder(anyT3Builder: anyT3Builder, t3: t3)
+		                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
 		            return T1(t2Builder: t2Builder, t3: t3, anyT3Builder: anyT3Builder)
 		        }
-		        func __safeDI_t2Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>, t3: T3?) -> T2 {
+		        func __safeDI_t2Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T2 {
 		            let t4Builder = Instantiator<T4> {
-		                __safeDI_t4Builder(anyT3Builder: anyT3Builder, t3: t3)
+		                __safeDI_t4Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
 		            return T2(t4Builder: t4Builder)
 		        }
-		        func __safeDI_t4Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>, t3: T3?) -> T4 {
+		        func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
 		            let t1Builder = Instantiator<T1> {
 		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
@@ -1016,7 +1016,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		        let anyT3Builder = __safeDI_make_anyT3Builder()
 		        let t3 = T3(t1Builder: t1Builder)
 		        let t2Builder = Instantiator<T2> {
-		            __safeDI_t2Builder(anyT3Builder: anyT3Builder, t3: t3)
+		            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
 		        }
 		        func __safeDI_t6Builder() -> T6 {
 		            let t3: T7 = __safeDI_t3()
@@ -1144,11 +1144,11 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		            }
 		            let t3 = T3(t1Builder: t1Builder)
 		            let t5Builder = Instantiator<T5> {
-		                __safeDI_t5Builder(anyT3Builder: anyT3Builder, t3: t3)
+		                __safeDI_t5Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
 		            return T4(t5Builder: t5Builder, t1Builder: t1Builder, t3: t3)
 		        }
-		        func __safeDI_t5Builder(anyT3Builder: ErasedInstantiator<(), AnyT3>, t3: T3?) -> T5 {
+		        func __safeDI_t5Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T5 {
 		            let t1Builder = Instantiator<T1> {
 		                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
 		            }
@@ -1700,14 +1700,14 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
 		            let t0Builder = Instantiator<T0> {
-		                __safeDI_t0Builder(t2: t2, t2Builder: t2Builder)
+		                __safeDI_t0Builder(t2Builder: t2Builder, t2: t2)
 		            }
 		            let anyT4Builder = Instantiator<T4> {
 		                __safeDI_t4Builder(t2: t2)
 		            }
 		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: t2)
 		        }
-		        func __safeDI_t0Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T0 {
+		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?, t2: T2?) -> T0 {
 		            let mate: T2 = __safeDI_mate(t2Builder: t2Builder, t2: t2)
 		            let t9Builder = Instantiator<T9> {
 		                __safeDI_t9Builder(mate: mate, t2Builder: t2Builder)
