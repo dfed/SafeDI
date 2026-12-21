@@ -39,6 +39,76 @@ struct SafeDIToolReadsFromAboveValueTests {
 		let outcome = try #require(outcomes[shape.tree.name])
 		#expect(outcome == nil, "\(outcome ?? "")")
 	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func init_wrapsValueAboveTheLoopEachRound_whenLoopErasesItUnderItsLabel(reversesProperties: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		// `Page` holds `service: any Service`, and each `Home` wraps it in an `AnyService` of the same label. The wrapper is
+		// no `any Service`, so the `Home` a `Home` builds wraps the value of `Page` too, never the wrapper around it.
+		func declarations(_ properties: String...) -> String {
+			(reversesProperties ? properties.reversed() : properties).map { "    \($0)" }.joined(separator: "\n")
+		}
+		let fixture = """
+		public protocol Service: AnyObject {}
+
+		public final class AnyService: Service {
+		    public init(_ wrapped: any Service) { self.wrapped = wrapped }
+		    public let wrapped: any Service
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class Live: Service, Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Page: Instantiable {
+		    public init(service: any Service, homeBuilder: Instantiator<Home>) { self.service = service; self.homeBuilder = homeBuilder }
+		\(declarations(#"@Instantiated(fulfilledByType: "Live") public let service: any Service"#, "@Instantiated public let homeBuilder: Instantiator<Home>"))
+		}
+
+		@Instantiable
+		public final class Home: Instantiable {
+		    public init(service: AnyService, homeBuilder: Instantiator<Home>) { self.service = service; self.homeBuilder = homeBuilder }
+		\(declarations(#"@Received(fulfilledByDependencyNamed: "service", ofType: Service.self, erasedToConcreteExistential: true) public let service: AnyService"#, "@Instantiated public let homeBuilder: Instantiator<Home>"))
+		}
+		"""
+		let rounds = """
+		func roundsWrappingPagesService() -> [Bool] {
+		    let page = Page()
+		    var home = page.homeBuilder.instantiate()
+		    return (0..<3).map { _ in
+		        defer { home = home.homeBuilder.instantiate() }
+		        return home.service.wrapped === page.service
+		    }
+		}
+		"""
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [fixture],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			// The comparison below compiles the generated code with the fixture.
+			skipCompileVerification: true,
+		)
+		let graph = DifferentialValueGraph(
+			name: "WrapsEachRound",
+			path: DifferentialValuePath(
+				fixtureFiles: ["Fixture.swift": fixture, "Rounds.swift": rounds],
+				generatedFiles: output.generatedFiles ?? [:],
+			),
+			probePairs: [DifferentialValueProbePair(name: "rounds", featureExpression: "roundsWrappingPagesService()", knownRightExpression: "[true, true, true]")],
+		)
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete))
+		let result = try #require(comparisons.first).result.get()
+		#expect(result.differences.isEmpty, "\(result.report)")
+	}
 }
 
 /// What is wrong with each app by name, or `nil` where every place holds what it does in the tree written out.

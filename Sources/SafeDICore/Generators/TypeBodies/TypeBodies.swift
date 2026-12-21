@@ -271,6 +271,10 @@ struct TypeBodies: Sendable {
 			switch binding {
 			case let .item(index):
 				let item = body.items[Int(index)]
+				// A rename that keeps its label reads the declaration above it, never itself.
+				if index == spot, case .alias = item.kind {
+					continue
+				}
 				guard let form = Self.form(of: value, givenBy: item.property) else { continue }
 				if spot < body.items.count, item.loop >= 0, body.items[Int(spot)].loop == item.loop {
 					return (.made(index), form)
