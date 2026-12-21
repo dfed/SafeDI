@@ -142,8 +142,14 @@ struct RootCode {
 		let construction = construction(of: function.body) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
-		lines.append(lines.isEmpty ? construction : "return \(construction)")
+		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
+	}
+
+	/// What ends the line that constructs the type of `body`: why a type whose own initializer SafeDI generates is built
+	/// inline, where it is.
+	private static func comment(onConstructionOf body: TypeBody) -> String {
+		body.scope.builtInlineSeamComment.map { " \($0)" } ?? ""
 	}
 
 	private static func function(named name: String, taking parameters: String, isSendable: Bool, returning type: TypeDescription, writing lines: [String]) -> [String] {
@@ -187,7 +193,8 @@ struct RootCode {
 			} else {
 				.lazilyInstantiated
 			}
-			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))"
+			let comment = body.calls[Int(call)].isInPlace ? Self.comment(onConstructionOf: module.bodies[Int(built)]) : ""
+			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))\(comment)"
 		}
 	}
 

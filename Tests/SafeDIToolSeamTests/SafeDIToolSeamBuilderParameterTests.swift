@@ -6109,7 +6109,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		        }
 		        func __safeDI_service() -> Service {
 		            let profile: Profile = __safeDI_profile()
-		            return Service(profile: profile)
+		            return Service(profile: profile) // Built inline: SafeDI does not know which module declares `Service`, so this tree cannot call the initializer SafeDI generates for it.
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)

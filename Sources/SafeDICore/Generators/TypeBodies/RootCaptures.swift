@@ -65,6 +65,9 @@ struct RootCaptures {
 	private var visitedBodies = Set<Int>()
 	private var visitedRows = Set<VisitedRow>()
 	private var captureByReceive = [Receive: Int]()
+	/// The wrappers that reach a receive outside every `@Sendable` function, where the receive names the wrapper: its type
+	/// must match theirs too, so the remedy of a capture there names their declarations.
+	private var uncapturedByReceive = [Receive: [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]]()
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	init(of reads: RootReads, in module: TypeBodies) {
@@ -77,12 +80,24 @@ struct RootCaptures {
 			visit(next)
 			next += 1
 		}
+		for (receive, capture) in captureByReceive {
+			for declaration in uncapturedByReceive[receive] ?? [] {
+				add(declaration, toCapture: capture)
+			}
+		}
+	}
+
+	private mutating func add(_ declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration, toCapture index: Int) {
+		let first = captures[index]
+		if first.wrapperDeclaringType != declaration.declaringType || first.wrapperDeclarationLocation != declaration.declarationLocation, !first.otherWrapperDeclarations.contains(declaration) {
+			captures[index].otherWrapperDeclarations.append(declaration)
+		}
 	}
 
 	private mutating func visit(_ index: Int) {
 		let state = states[index]
 		let body = module.bodies[state.body]
-		if let wrapper = state.wrapper, wrapper.builder != nil {
+		if let wrapper = state.wrapper {
 			for read in body.reads where read.answer == .row(wrapper.row) {
 				report(read, of: wrapper, at: index)
 			}
@@ -118,10 +133,9 @@ struct RootCaptures {
 		!calledInPlace && reads.rows[reads.index(ofRow: Int32(row), in: reads.function(ofBody: body))].isHeldInstance
 	}
 
-	/// Reports `read`, which `wrapper` answers at the state of the index `index`: the first time as a capture, and for each
-	/// further declaration as one its remedy names too.
+	/// Reports `read`, which `wrapper` answers at the state of the index `index`: the first time a `@Sendable` function
+	/// captures the wrapper as a capture, and for each further declaration as one its remedy names too.
 	private mutating func report(_ read: TypeBody.Read, of wrapper: Wrapper, at index: Int) {
-		guard let builder = wrapper.builder else { return }
 		let body = module.bodies[states[index].body]
 		let instantiable = body.scope.instantiable
 		let label: String
@@ -139,11 +153,14 @@ struct RootCaptures {
 			declarationLocation: declaring.dependencies.first { $0.property == wrapper.property }?.declarationLocation,
 		)
 		let receive = Receive(body: ObjectIdentifier(body.scope.identity), label: label)
-		if let capture = captureByReceive[receive] {
-			let first = captures[capture]
-			if first.wrapperDeclaringType != declaration.declaringType || first.wrapperDeclarationLocation != declaration.declarationLocation, !first.otherWrapperDeclarations.contains(declaration) {
-				captures[capture].otherWrapperDeclarations.append(declaration)
+		guard let builder = wrapper.builder else {
+			if !received.propertyType.isConstant {
+				uncapturedByReceive[receive, default: []].append(declaration)
 			}
+			return
+		}
+		if let capture = captureByReceive[receive] {
+			add(declaration, toCapture: capture)
 		} else {
 			var chain = [TypeDescription]()
 			var caller: Int? = index
