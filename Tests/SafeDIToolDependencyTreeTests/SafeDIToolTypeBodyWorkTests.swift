@@ -57,6 +57,30 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_buildsNoWorldOfFacts_whenModuleGeneratesNoLibraryType() async throws {
+		// A world hashes the values of its declarations as it is built, one world for each root: only a module that
+		// generates a library type builds them.
+		var hashedValueCounts = [Bool: Int]()
+		for generatesLibraryType in [false, true] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.chain(typeCount: 5, rootCount: 3) + (generatesLibraryType ? [unrelatedLibraryType] : []),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			for work in workTotals.recorded where work.step == .hashingWorldValues {
+				hashedValueCounts[generatesLibraryType, default: 0] += work.elementCount
+			}
+		}
+		#expect(hashedValueCounts[false] == nil)
+		#expect(hashedValueCounts[true, default: 0] > 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheTypes_whenChainOfTypesReadingOneValueDoubles() async throws {
 		try await expectLinearWork(inSizes: (50, 100, 200)) { Self.chain(typeCount: $0, rootCount: 1) }
 	}
