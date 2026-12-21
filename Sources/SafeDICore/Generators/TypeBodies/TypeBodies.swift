@@ -196,19 +196,13 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var lookUps = 0
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
-			lookUps += 1
-			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index - first].bindingsByLabel)
-			if let answer {
-				bodies[index].valueReadBeforeBound = bodies[index].valueReadBeforeBound ?? (answer == .notBoundYet ? value : nil)
-				return (answer, form)
-			}
+		func row(of value: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> Int32 {
 			guard let row = unsettled[index - first].rowByValue[value] else {
 				let row = Int32(bodies[index].rows.count)
 				unsettled[index - first].rowByValue[value] = row
 				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired))
 				changedRows.append((index, row))
-				return (.row(row), [])
+				return row
 			}
 			var changes = false
 			if isRequired, !bodies[index].rows[Int(row)].isRequired {
@@ -223,7 +217,16 @@ struct TypeBodies: Sendable {
 			if changes {
 				changedRows.append((index, row))
 			}
-			return (.row(row), [])
+			return row
+		}
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
+			lookUps += 1
+			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index - first].bindingsByLabel)
+			guard let answer else {
+				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
+			}
+			bodies[index].valueReadBeforeBound = bodies[index].valueReadBeforeBound ?? (answer == .notBoundYet ? value : nil)
+			return (answer, form)
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
