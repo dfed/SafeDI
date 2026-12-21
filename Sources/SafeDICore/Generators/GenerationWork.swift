@@ -226,10 +226,9 @@ public struct GenerationWork: Sendable {
 		/// argument's label. Asked of every dependency of the type, each ask compared every argument with every dependency,
 		/// so a type that takes many dependencies made every ask of each of its nodes quadratic.
 		case askingConfigurationFieldArgument
-		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
-		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
-		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each
-		/// open screens of the next layer counts its edges, not its paths, which the walk it replaced entered each of.
+		/// Finding the value each receive of the module is handed (`ReceivedValues`), for `query graph`: each value a call
+		/// hands a row of the body it calls, and each value a receive finds. A body stands for every place of its type, so a
+		/// tree of n layers of screens that each open screens of the next layer counts its calls, not its paths.
 		case findingReceivedValueSupplies
 		/// Collecting what the scopes of a lazy cycle in a seam's tree declare between the builder function the cycle closes
 		/// on and the scopes that call it again (`DependencyTreeGenerator.declarationsBetween(closedOnScope:closedOnDeclaration:)`):

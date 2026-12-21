@@ -132,9 +132,11 @@ struct TypeBody: Sendable {
 	var rowUseStarts = [Int32]()
 	/// The first value a read of the body needs that the body binds only after the read, which no accepted graph does.
 	var valueReadBeforeBound: Int32?
-	/// Whether the body builds a type through an erased instantiator that does not forward what the type is forwarded, which
-	/// no root that reaches the body may (`ErasedInstantiatorForwardedPropertiesMismatchError`).
-	var buildsThroughMismatchedErasedInstantiator = false
+	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
+	/// no root that reaches the body may.
+	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
+	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
+	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// The loop members made inside a `@Sendable` function, by item: empty in a body without a loop.
 	var isMadeInSendableFunction = [Bool]()
 

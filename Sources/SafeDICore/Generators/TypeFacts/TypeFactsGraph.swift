@@ -407,15 +407,7 @@ struct TypeFactsGraph: Sendable {
 
 			// Per node: the property it is built as, the type it builds, and its kind.
 			let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }
-			let builtTypes = nodes.map { node in
-				switch node.key.leaf {
-				case .none:
-					ids.id(of: node.scope.concreteTypeID)
-				case .alias, .hole:
-					// A leaf builds its own property's instantiated type, which its scope's record holds by ID.
-					ids.id(of: node.scope.instantiatedTypeID(at: Int(node.key.leafIndex)))
-				}
-			}
+			let builtTypes = TypeFactsGraph.builtTypes(of: nodes, ids: &ids)
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
@@ -3302,6 +3294,19 @@ struct TypeFactsGraph: Sendable {
 		return description
 	}
 
+	/// The world's ID of the type each of `nodes` builds.
+	static func builtTypes(of nodes: [TypeFactsDeclaration], ids: inout TypeFactsWorldIDs) -> [Int32] {
+		nodes.map { node in
+			switch node.key.leaf {
+			case .none:
+				ids.id(of: node.scope.concreteTypeID)
+			case .alias, .hole:
+				// A leaf builds its own property's instantiated type, which its scope's record holds by ID.
+				ids.id(of: node.scope.instantiatedTypeID(at: Int(node.key.leafIndex)))
+			}
+		}
+	}
+
 	/// The property as cycle validation sees it, with the concrete type built, as text, for reports: two nodes of one key
 	/// have one `cycleIDs` entry.
 	func cycleKey(ofNode index: Int) -> String {
@@ -3309,7 +3314,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// A leaf builds no scope and so closes no cycle: its key is its own.
-	private static func cycleKey(of node: TypeFactsDeclaration, at index: Int) -> String {
+	static func cycleKey(of node: TypeFactsDeclaration, at index: Int) -> String {
 		guard node.key.leaf == .none else { return "leaf \(index)" }
 		return "\(node.property?.asValidatedForDependencyCycles.asSource ?? "root") for \(node.scope.instantiable.concreteInstantiable.asSource)"
 	}

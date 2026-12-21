@@ -117,9 +117,6 @@ struct NodeRecordsLayout: Sendable {
 	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
 	/// captures reads.
 	let functionParametersByVariant: [[Property]]
-	/// The wrappers that are not `Sendable` which `@Sendable` functions of the root capture, which the module refuses: `nil`
-	/// where only the fold of the root's world finds them (`WorldCaptureFold`).
-	let captures: [ScopeGenerator.NonSendableWrapperCapture]?
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -138,17 +135,15 @@ struct NodeRecordsLayout: Sendable {
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
 		functionParametersByVariant = nodeRecords.functionParametersByVariant
-		captures = nil
 	}
 
 	/// The layout `code` writes, of a root of a module without seams laid out from the module's bodies (`TypeBodies`).
-	init(code: GeneratedCode, captures: [ScopeGenerator.NonSendableWrapperCapture]) {
+	init(code: GeneratedCode) {
 		self.code = code
 		rootBody = []
 		recordCount = 0
 		isLaidOutFromCyclePlan = false
 		seamCallOmitsProvidedValue = false
 		functionParametersByVariant = []
-		self.captures = captures
 	}
 }

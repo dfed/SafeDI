@@ -103,9 +103,7 @@ public struct QueryGraph: AsyncParsableCommand {
 				// `generate` reports the types no declaration fulfills before any receive nothing provides, which it
 				// reports once those types are declared. So the trees are built again at most twice: around the types,
 				// then around the receives too. Any other error is not of a dependency that cannot be fulfilled, so no
-				// provenance is read, and `generate`'s own error is the only one exported; nor is any read where a builder
-				// function a lazy cycle closes on takes the label of one of those receives as a parameter the receive
-				// reads or a call beneath it passes.
+				// provenance is read, and `generate`'s own error is the only one exported.
 				var latestError: any Error = error
 				var unfulfilledReceiveLocations = Set<Dependency.DeclarationLocation>()
 				var reportedDependencies = [UnfulfilledDependency]()
@@ -118,8 +116,7 @@ public struct QueryGraph: AsyncParsableCommand {
 					unfulfilledReceiveLocations.formUnion(absentDeclarations.unfulfilledReceiveLocations)
 					reportedDependencies.append(contentsOf: absentDeclarations.unfulfilledDependencies)
 					do {
-						guard let suppliesAroundDependencies = try await Self.generator(over: productionMap, unfulfilledReceiveLocations: unfulfilledReceiveLocations).receivedValueSupplies() else { break }
-						supplies = suppliesAroundDependencies
+						supplies = try await Self.generator(over: productionMap, unfulfilledReceiveLocations: unfulfilledReceiveLocations).receivedValueSupplies()
 					} catch let error as any SourceLocatedError {
 						latestError = error
 						reportedDiagnostics.append(contentsOf: error.sourceDiagnostics)

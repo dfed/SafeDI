@@ -53,5 +53,4 @@ extension ScopeGenerator {
 	typealias SeamRoot = SafeDICore.SeamRoot
 	typealias SeamTierOmission = SafeDICore.SeamTierOmission
 	typealias SendableAutoclosureParameter = SafeDICore.SendableAutoclosureParameter
-	typealias UnfulfilledReceives = SafeDICore.UnfulfilledReceives
 }
