@@ -7,7 +7,7 @@ paths:
 
 # Production and seam roots laid out from node records
 
-A production root’s code is written from the node records of its world, one record per type. The place tree is deleted: a root its records do not lay out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`), and nothing writes it another way. A change that makes the records refuse a root, or throw for it, where it generates today adds a refusal. Mock roots are in `mock-node-records-layout.md`.
+In a module without seams, a root’s code is written from the bodies of the module’s types (`TypeBodies`), and the rest of this file is about the other roots: “Roots of a module without seams” says how. In a module with seams, a production root’s code is written from the node records of its world, one record per type. The place tree is deleted: a root its records do not lay out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`), and nothing writes it another way. A change that makes the records refuse a root, or throw for it, where it generates today adds a refusal. Mock roots are in `mock-node-records-layout.md`.
 
 ## The byte rule
 
@@ -17,12 +17,19 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 
 | Root | Laid out by | Refused as |
 |---|---|---|
-| A root of a module without seams | `nodeRecordsLayout`, from `rootTrees` | `TreeFallback.productionRootTree` |
+| A root of a module without seams | `nodeRecordsLayout`, from `rootTrees`: `layoutFromTypeBodies` | `TreeFallback.productionRootTree` |
 | A root of a module with seams that is none of its seams | `seamWorldRootLayout`, from `seamWorldRootScopeGenerators` | `TreeFallback.seamWorldRootTree` |
 | A seam’s own root | `ownSeamRootLayout` and `laidOutSeamRootCode` | `TreeFallback.seamOwnRootTree` |
 | A root whose seam call passes a fill | as its kind of root above; the call’s records are made (`NodeRecordsObservation.recordsFilledCalls`, which is on) | as its kind of root above |
 
 `RootScopeInfo.Built` has the one case `nodeRecords`. `TreeFallback`, `TreeForcer` and `TreeReader` keep their names from the tree: each names why a root is refused, or what a run reads beside a root’s code, and none names a second way to write it.
+
+## Roots of a module without seams
+
+- **A type has one body per module** (`TypeBody`): what it binds in build order, what it reads and calls, and its rows, which are what it or a body it calls reads and nothing it binds answers. A second body is for the calls inside a `@Sendable` function. A body is made by the first root that reaches the type and never changes.
+- **A read is answered by the nearest declaration above it.** The body answers it where it binds the label in a type that gives the value; otherwise the read is a row, which every call of the body answers in turn. A declaration bound after the read hides the ones further out, so a read only if available gets `nil` there.
+- **A root adds what differs** (`RootReads`): which bodies it reaches, and for each row whether its calls have a value, in which form, and whether every call hands one item of the root’s own, which the function then captures. `RootCode` spells the functions, and `RootCaptures` finds the wrapper a `@Sendable` function would capture, for a root whose answers say there may be one.
+- **A query of what a module needs** (`TypeFactsReceivedValueSupplies.unfulfilledReceives`) still lays its roots out from node records.
 
 ## What refuses a root
 
