@@ -1022,12 +1022,11 @@ public actor DependencyTreeGenerator {
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let reads = RootReads(root: bodies.roots[index], in: bodies)
 			let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
-			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
-				throw mismatch
-			}
 			let treeForcers: [TreeForcer] = reads.missingValue == nil ? [] : [.nodeRecordKind(NodeRecordRefusal.notLaidOut.rawValue)]
 			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
-			if let treeForcer = treeForcers.first {
+			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
+				throw mismatch
+			} else if let treeForcer = treeForcers.first {
 				// A root that needs a value nothing gives it is reported once the module's checks of every root find nothing
 				// (`RootsNotLaidOut`).
 				rootsNotLaidOut.record(DependencyTreeGeneratorError.notLaidOut(.productionRootTree(treeForcer), root: scope.instantiable), unpassableCycleLabels: [], sendableCaptures: nil)
