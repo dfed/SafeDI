@@ -1677,7 +1677,9 @@ public struct SeamSignature: Sendable {
 		for (index, hole) in holes.enumerated() where keptCases.insert(hole.fillCaseKey).inserted {
 			keptHoles.append(hole)
 			keptSites.insert(hole.site)
-			if caseIndexByHole.indices.contains(index) { keptCaseIndices.append(caseIndexByHole[index]) }
+			if caseIndexByHole.indices.contains(index) {
+				keptCaseIndices.append(caseIndexByHole[index])
+			}
 		}
 		let keptEnums = scopeEnums.map { scopeEnum in
 			ScopeEnum(key: scopeEnum.key, typeName: scopeEnum.typeName, rootTypeName: scopeEnum.rootTypeName, builderLabel: scopeEnum.builderLabel, cases: scopeEnum.cases.map { enumCase in
@@ -3252,6 +3254,8 @@ enum ThrowawayPlaces {
 	static let onePerCase = ProcessInfo.processInfo.environment["SAFEDI_ONE_PLACE_PER_CASE"] == "1"
 	static let notes = ProcessInfo.processInfo.environment["SAFEDI_PLACE_NOTES"] == "1"
 	static func note(_ text: @autoclosure () -> String) {
-		if notes { FileHandle.standardError.write(Data("NOTE \(DispatchTime.now().uptimeNanoseconds / 1000) \(text())\n".utf8)) }
+		if notes {
+			FileHandle.standardError.write(Data("NOTE \(DispatchTime.now().uptimeNanoseconds / 1_000) \(text())\n".utf8))
+		}
 	}
 }
