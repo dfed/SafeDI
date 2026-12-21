@@ -26,7 +26,8 @@ import Foundation
 /// A line reads `Name = property; property`, with `Sendable ` before the name of a type that is `Sendable`, and the
 /// first line is the root. A property reads `+ label: Type` when the type instantiates it, `- label: Type` when it
 /// receives it and `> label: Type` when it is forwarded, with `?` after the sign for one that is only if available. A
-/// property that spells a protocol names the type that fulfills it: `+ label: any Shape = Circle`.
+/// property that spells a protocol names the type that fulfills it: `+ label: any Shape = Circle`. A receive under a
+/// name of its own names the property it reads: `- label: Type = other`; no type beneath it receives that name here.
 ///
 /// The written-out tree shares no code with the generator and holds no function that two places call: each place builds
 /// its own type with the values in reach there, and each builder's closure holds the whole tree beneath it, down to
@@ -49,10 +50,13 @@ struct UnrolledProductionTree {
 		/// The type a receive looks for: `spelledType` without a lazily instantiated wrapper around it or a `?` after it.
 		let readType: String
 		let form: Form
+		/// The label of the property a receive renames, or `nil` where it renames none.
+		let renamedLabel: String?
 
 		var declaration: String {
 			let arguments = [
 				source == .instantiated && spelledType.contains("any ") ? #"fulfilledByType: "\#(instanceType)""# : nil,
+				renamedLabel.map { #"fulfilledByDependencyNamed: "\#($0)", ofType: \#(spelledType).self"# },
 				onlyIfAvailable ? "onlyIfAvailable: true" : nil,
 			].compactMap(\.self)
 			let attribute = switch source {
@@ -66,13 +70,13 @@ struct UnrolledProductionTree {
 		/// What a receive looks for: a declaration of the same label and the same type. An instance and its lazily
 		/// instantiated wrapper are one dependency, which a receive reads in the form it spells (`isRead(by:)`).
 		var dependency: String {
-			"\(label): \(readType)"
+			"\(renamedLabel ?? label): \(readType)"
 		}
 
-		/// Whether `receive`, of the same `dependency`, reads this declaration: not where one is a plain wrapper and the
-		/// other a `Sendable` one.
+		/// Whether `receive`, of the same `dependency`, reads this declaration: an instance is read from a declaration of the
+		/// instance or of a wrapper, and a wrapper only from one of the same wrapper, as is what a receive renames.
 		func isRead(by receive: Property) -> Bool {
-			form != .lazy || receive.form != .lazy || spelledType == receive.spelledType
+			receive.form == .value && receive.renamedLabel == nil || spelledType == receive.spelledType
 		}
 
 		var declaredType: String {
@@ -116,15 +120,17 @@ struct UnrolledProductionTree {
 				let labelAndType = halves[0].dropFirst(sign.count).split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
 				let spelled = labelAndType[1]
 				let inner = spelled.firstMatch(of: #/^\w+<(\w+)>$/#).map { String($0.output.1) } ?? (spelled.hasSuffix("?") ? String(spelled.dropLast()) : spelled)
+				let isReceived = sign.hasPrefix("-")
 				let form = spelled.contains("LazilyInstantiated<") ? Property.Form.lazy : spelled.contains("Instantiator<") ? .builder : .value
 				return Property(
-					source: sign.hasPrefix("+") ? .instantiated : sign.hasPrefix("-") ? .received : .forwarded,
+					source: sign.hasPrefix("+") ? .instantiated : isReceived ? .received : .forwarded,
 					onlyIfAvailable: sign.hasSuffix("?"),
 					label: labelAndType[0],
 					spelledType: qualified(spelled),
-					instanceType: qualified(halves.count > 1 ? halves[1] : inner),
+					instanceType: qualified(halves.count > 1 && !isReceived ? halves[1] : inner),
 					readType: qualified(form == .builder ? spelled : inner),
 					form: form,
+					renamedLabel: isReceived && halves.count > 1 ? halves[1] : nil,
 				)
 			}
 			return Declaration(name: "\(name)\(type.name)", isSendable: type.isSendable, properties: reversesProperties ? properties.reversed() : properties)

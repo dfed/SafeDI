@@ -226,8 +226,8 @@ public struct GenerationWork: Sendable {
 		/// argument's label. Asked of every dependency of the type, each ask compared every argument with every dependency,
 		/// so a type that takes many dependencies made every ask of each of its nodes quadratic.
 		case askingConfigurationFieldArgument
-		/// Finding the value each receive of the module is handed (`ReceivedValues`), for `query graph`: each value a call
-		/// hands a row of the body it calls, and each value a receive finds. A body stands for every place of its type, so a
+		/// Finding the value each receive of the module is handed (`ReceivedValues`), for `query graph`: each row a call
+		/// hands a value, each value a row takes from several callers, and each value a receive finds. A body stands for every place of its type, so a
 		/// tree of n layers of screens that each open screens of the next layer counts its calls, not its paths.
 		case findingReceivedValueSupplies
 		/// Collecting what the scopes of a lazy cycle in a seam's tree declare between the builder function the cycle closes
@@ -574,14 +574,6 @@ public struct GenerationWork: Sendable {
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
 		/// in every world, which grew with the worlds times the module's reads.
 		case sizingWorldFoldColumns
-		/// Holding the rows of what the clean declarations of a module's worlds read from above, once per declaration for the
-		/// module (`TypeFactsModuleReads`): the elements each world's build adds, which a declaration an earlier world handed a
-		/// row adds nothing to.
-		case holdingModuleReadColumns
-		/// Holding the edges each declaration of a module's worlds declares, once per declaration for the module
-		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
-		/// nothing to.
-		case holdingModuleGraphColumns
 		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
 		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
 		case bindingTypeBodies

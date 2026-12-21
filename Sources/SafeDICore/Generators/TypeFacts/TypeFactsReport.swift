@@ -161,7 +161,7 @@ public struct TypeFactsReport: Sendable {
 				holdsCaseBeneath: graph.casesBeneath.contains(0, inRow: index),
 				builtType: type(graph.builtTypes[index]),
 				isOnCycle: graph.graph.isOnCycle(index),
-				readsFromAbove: graph.reads.reads(of: index).map(graph.readDescription),
+				readsFromAbove: graph.reads.columns(inRow: index).map(graph.readDescription),
 				firstRoute: graph.graph.firstRoute(to: index),
 				owedFacts: Self.names(of: graph.owedFacts(of: Int32(index))),
 			)

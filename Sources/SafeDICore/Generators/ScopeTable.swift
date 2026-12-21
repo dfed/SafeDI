@@ -1014,7 +1014,7 @@ extension ScopeTable {
 /// its hole arguments, the order `TypeFactsDeclaration.edges` lists them in, so that a walk gives a declaration it reaches
 /// through a base record's slot its ID with one array read. Two slots that build one record as one property, alike, make
 /// one declaration and share its ID. A world's root, its own slots, and a record a table holds beyond its map's, are no
-/// slot of a base record: the module's serial builder numbers those (`TypeFactsModuleIDs.Builder`). These are the only two
+/// slot of a base record: the module's serial builder numbers those (`TypeFactsModuleIDs.DeclarationBuilder`). These are the only two
 /// sites that give a module declaration ID; this one's initializer is private to the freeze.
 ///
 /// No ID reaches output: a test numbers the IDs in another order (`FrozenModuleDeclarationsObservation.idOrder`) and
