@@ -1,2 +1,0 @@
-1
-SyntaxError: invalid syntax
