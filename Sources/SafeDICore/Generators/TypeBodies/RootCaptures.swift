@@ -299,23 +299,24 @@ private struct DeclarationSets {
 		let pair = Pair(first: min(set, other), second: max(set, other))
 		if let union = unionByPair[pair] {
 			return union
-		}
-		let (wide, narrow) = nodes[set].bit >= nodes[other].bit ? (set, other) : (other, set)
-		let bit = nodes[wide].bit
-		let differing = nodes[wide].lowest ^ nodes[narrow].lowest
-		let union: Int = if let halves = nodes[wide].halves, differing < bit << 1 {
-			if let narrowHalves = nodes[narrow].halves, nodes[narrow].bit == bit {
-				self.set(ofHalves: Pair(first: union(halves.first, narrowHalves.first), second: union(halves.second, narrowHalves.second)))
-			} else if nodes[narrow].lowest & bit == 0 {
-				self.set(ofHalves: Pair(first: union(halves.first, narrow), second: halves.second))
-			} else {
-				self.set(ofHalves: Pair(first: halves.first, second: union(halves.second, narrow)))
-			}
 		} else {
-			self.set(ofHalves: nodes[wide].lowest < nodes[narrow].lowest ? Pair(first: wide, second: narrow) : Pair(first: narrow, second: wide))
+			let (wide, narrow) = nodes[set].bit >= nodes[other].bit ? (set, other) : (other, set)
+			let bit = nodes[wide].bit
+			let differing = nodes[wide].lowest ^ nodes[narrow].lowest
+			let union: Int = if let halves = nodes[wide].halves, differing < bit << 1 {
+				if let narrowHalves = nodes[narrow].halves, nodes[narrow].bit == bit {
+					self.set(ofHalves: Pair(first: union(halves.first, narrowHalves.first), second: union(halves.second, narrowHalves.second)))
+				} else if nodes[narrow].lowest & bit == 0 {
+					self.set(ofHalves: Pair(first: union(halves.first, narrow), second: halves.second))
+				} else {
+					self.set(ofHalves: Pair(first: halves.first, second: union(halves.second, narrow)))
+				}
+			} else {
+				self.set(ofHalves: nodes[wide].lowest < nodes[narrow].lowest ? Pair(first: wide, second: narrow) : Pair(first: narrow, second: wide))
+			}
+			unionByPair[pair] = union
+			return union
 		}
-		unionByPair[pair] = union
-		return union
 	}
 
 	/// The set of the declarations of both halves, each in a range of its own.
