@@ -176,7 +176,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		tree.name
 	}
 
-	static let inBothOrders = (found + neighbors).flatMap { shape -> [ReadsFromAboveShape] in
+	static let inBothOrders = (found + neighbors + kindsOfRead).flatMap { shape -> [ReadsFromAboveShape] in
 		var reversed = shape
 		reversed.reversesProperties = true
 		return [shape, reversed]
@@ -259,6 +259,49 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Value
 		"""),
 	]
+
+	/// Every kind of read, with the reader and its builder declared before what they read and, reversed, after it: beside
+	/// one another, in the loop of `Page` and `Home`, and, for a rename, in the loop of `Row` with itself.
+	private static let kindsOfRead = [
+		kindOfRead("AsDeclared", declared: "any Shape = Circle", read: "- service: any Shape = Circle", beneath: "- service: any Shape = Circle"),
+		kindOfRead("OnlyIfAvailable", declared: "any Shape = Circle", read: "-? service: any Shape = Circle", beneath: "-? service: any Shape = Circle"),
+		kindOfRead("NewLabel", declared: "any Shape = Circle", read: "- shape: any Shape from service: any Shape = Circle", beneath: "- shape: any Shape = Circle"),
+		kindOfRead("NewLabelOnlyIfAvailable", declared: "any Shape = Circle", read: "-? shape: any Shape from service: any Shape = Circle", beneath: "-? shape: any Shape = Circle"),
+		kindOfRead("NewLabelWrapped", declared: "any Shape = Circle", read: "-? shape: AnyShape from service: any Shape = Circle", beneath: "-? shape: AnyShape = Circle"),
+		kindOfRead("SameLabel", declared: "Circle", read: "- service: any Shape from service: Circle = Circle", beneath: "- service: any Shape = Circle"),
+		kindOfRead("SameLabelOnlyIfAvailable", declared: "Circle", read: "-? service: any Shape from service: Circle = Circle", beneath: "-? service: any Shape = Circle"),
+		kindOfRead("SameLabelWrapped", declared: "any Shape = Circle", read: "-? service: AnyShape from service: any Shape = Circle", beneath: "-? service: AnyShape = Circle"),
+		kindOfRead("SameLabelWrappedAgain", declared: "AnyShape = Circle", read: "-? service: AnyShape from service: AnyShape = Circle", beneath: "-? service: AnyShape = Circle"),
+		kindOfRead("LazyInstance", declared: "LazilyInstantiated<Circle>", read: "-? service: Circle", beneath: "-? service: Circle"),
+		kindOfRead("LazyWrapper", declared: "LazilyInstantiated<Circle>", read: "-? service: LazilyInstantiated<Circle>", beneath: "-? service: LazilyInstantiated<Circle>"),
+		kindOfRead("LazyRenamed", declared: "LazilyInstantiated<Circle>", read: "-? service: any Shape from service: Circle = Circle", beneath: "-? service: any Shape = Circle"),
+		// What is read through a builder that is read itself.
+		ReadsFromAboveShape("ReadOfBuilder", """
+		Root = + holder: Holder; + readerBuilder: Instantiator<Reader>; + service: any Shape = Circle
+		Holder = -? readerBuilder: Instantiator<Reader>
+		Reader = -? service: AnyShape from service: any Shape = Circle
+		Circle
+		"""),
+		// Two types that each wrap the other under its own label: the one declared later is built first, and gets `nil`.
+		ReadsFromAboveShape("MutualRenames", """
+		Root = + first: any Shape = First; + second: any Form = Second
+		First = -? second: AnyForm from second: any Form = Second
+		Second = -? first: AnyShape from first: any Shape = First
+		"""),
+	]
+
+	private static func kindOfRead(_ name: String, declared: String, read: String, beneath: String) -> ReadsFromAboveShape {
+		ReadsFromAboveShape("Read\(name)", """
+		Root = + readerBuilder: Instantiator<Reader>; + reader: Reader; + pageBuilder: Instantiator<Page>; + rowsBuilder: Instantiator<Rows>; + service: \(declared)
+		Page = + homeBuilder: Instantiator<Home>; + service: \(declared)
+		Home = + leafBuilder: Instantiator<Leaf>; + pageBuilder: Instantiator<Page>; \(read)
+		Rows = + rowBuilder: Instantiator<Row>; + service: \(declared)
+		Row = + rowBuilder: Instantiator<Row>; + leafBuilder: Instantiator<Leaf>; \(read)
+		Reader = \(read)
+		Leaf = \(beneath)
+		Circle
+		""")
+	}
 
 	/// Apps a search drew, cut down to what the failure needs.
 	private static let found = [

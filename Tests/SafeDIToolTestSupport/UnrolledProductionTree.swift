@@ -26,7 +26,9 @@ import Foundation
 /// A line reads `Name = property; property`, with `Sendable ` before the name of a type that is `Sendable`, and the
 /// first line is the root. A property reads `+ label: Type` when the type instantiates it, `- label: Type` when it
 /// receives it and `> label: Type` when it is forwarded, with `?` after the sign for one that is only if available. A
-/// property that spells a protocol names the type that fulfills it: `+ label: any Shape = Circle`.
+/// property that spells a protocol names the type that fulfills it: `+ label: any Shape = Circle`. `- label: Type from
+/// other: Type` renames, and may keep the label. A property of type `AnyShape` holds a wrapper around an `any Shape`,
+/// which the property that instantiates it, and each rename of this type, makes around what it reads.
 ///
 /// The written-out tree shares no code with the generator and holds no function that two places call: each place builds
 /// its own type with the values in reach there, and each builder's closure holds the whole tree beneath it, down to
@@ -34,8 +36,14 @@ import Foundation
 /// finds none. A builder read again beneath itself is written out again, which no reader can tell from the same builder.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 struct UnrolledProductionTree {
-	struct Property {
-		enum Source { case instantiated, received, forwarded }
+	struct Property: Equatable {
+		indirect enum Source: Equatable {
+			case instantiated
+			case received
+			case forwarded
+			/// A receive of `Property`, which declares it again under this property's label and type.
+			case renamed(Property)
+		}
 
 		enum Form: Equatable { case value, lazy, builder }
 
@@ -49,15 +57,26 @@ struct UnrolledProductionTree {
 		/// The type a receive looks for: `spelledType` without a lazily instantiated wrapper around it or a `?` after it.
 		let readType: String
 		let form: Form
+		/// The protocol a property that spells `any Shape` or `AnyShape` holds a value of.
+		let heldProtocol: String?
+		/// Whether the property's instance is a wrapper around the instance of `instanceType`.
+		let isWrapper: Bool
 
 		var declaration: String {
+			let renamed: Property? = if case let .renamed(renamed) = source {
+				renamed
+			} else {
+				nil
+			}
 			let arguments = [
-				source == .instantiated && spelledType.contains("any ") ? #"fulfilledByType: "\#(instanceType)""# : nil,
+				source == .instantiated && heldProtocol != nil ? #"fulfilledByType: "\#(instanceType)""# : nil,
+				renamed.map { #"fulfilledByDependencyNamed: "\#($0.label)", ofType: \#($0.spelledType.replacing("any ", with: "")).self"# },
+				isWrapper && (source == .instantiated || renamed != nil) ? "erasedToConcreteExistential: true" : nil,
 				onlyIfAvailable ? "onlyIfAvailable: true" : nil,
 			].compactMap(\.self)
 			let attribute = switch source {
 			case .instantiated: "@Instantiated"
-			case .received: "@Received"
+			case .received, .renamed: "@Received"
 			case .forwarded: "@Forwarded"
 			}
 			return "\(attribute)\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))") let \(label): \(declaredType)"
@@ -75,6 +94,11 @@ struct UnrolledProductionTree {
 			form != .lazy || receive.form != .lazy || spelledType == receive.spelledType
 		}
 
+		/// The type of the wrapper an `isWrapper` property holds.
+		var wrapperType: String {
+			form == .builder ? instanceType : readType
+		}
+
 		var declaredType: String {
 			guard onlyIfAvailable else { return spelledType }
 			return spelledType.hasPrefix("any ") ? "(\(spelledType))?" : "\(spelledType)?"
@@ -85,6 +109,24 @@ struct UnrolledProductionTree {
 		let name: String
 		let isSendable: Bool
 		let properties: [Property]
+
+		/// Whether `property` renames what `properties` instantiate or are handed. One that keeps the label it renames never
+		/// does: it is the type's one declaration of the label.
+		func declaresWhatIsRenamed(by property: Property) -> Bool {
+			guard case let .renamed(renamed) = property.source, renamed.label != property.label else { return false }
+			return properties.contains { ($0.source == .instantiated || $0.source == .forwarded) && $0.dependency == renamed.dependency }
+		}
+
+		/// What the type itself reads from above it, by its receives and its renames.
+		func readFromAbove(requiredOnly: Bool) -> Set<String> {
+			Set(properties.filter { !(requiredOnly && $0.onlyIfAvailable) }.compactMap { property in
+				switch property.source {
+				case .received: property.dependency
+				case let .renamed(renamed): declaresWhatIsRenamed(by: property) ? nil : renamed.dependency
+				case .instantiated, .forwarded: nil
+				}
+			})
+		}
 	}
 
 	/// - Parameters:
@@ -103,7 +145,9 @@ struct UnrolledProductionTree {
 				properties: halves.count > 1 ? halves[1].split(separator: ";") : [],
 			)
 		}
-		let names = Set(written.map(\.name)).union(lines.matches(of: #/any (\w+)/#).map { String($0.output.1) })
+		let protocols = Set(lines.matches(of: #/any (\w+)|\bAny([A-Z]\w*)/#).compactMap { ($0.output.1 ?? $0.output.2).map(String.init) })
+		let wrappers = Set(protocols.map { "Any\($0)" })
+		let names = protocols.union(wrappers).union(written.map(\.name))
 		func qualified(_ type: String) -> String {
 			type.replacing(#/\w+/#) { word in
 				names.contains(String(word.output)) || word.output.hasPrefix("Plain") ? "\(name)\(word.output)" : String(word.output)
@@ -113,19 +157,30 @@ struct UnrolledProductionTree {
 			let properties = type.properties.map { text -> Property in
 				let halves = text.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
 				let sign = halves[0].prefix { $0 != " " }
-				let labelAndType = halves[0].dropFirst(sign.count).split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-				let spelled = labelAndType[1]
-				let inner = spelled.firstMatch(of: #/^\w+<(\w+)>$/#).map { String($0.output.1) } ?? (spelled.hasSuffix("?") ? String(spelled.dropLast()) : spelled)
-				let form = spelled.contains("LazilyInstantiated<") ? Property.Form.lazy : spelled.contains("Instantiator<") ? .builder : .value
-				return Property(
-					source: sign.hasPrefix("+") ? .instantiated : sign.hasPrefix("-") ? .received : .forwarded,
-					onlyIfAvailable: sign.hasSuffix("?"),
-					label: labelAndType[0],
-					spelledType: qualified(spelled),
-					instanceType: qualified(halves.count > 1 ? halves[1] : inner),
-					readType: qualified(form == .builder ? spelled : inner),
-					form: form,
-				)
+				let spellings = halves[0].dropFirst(sign.count).split(separator: " from ")
+				func property(_ spelling: Substring, source: Property.Source) -> Property {
+					let labelAndType = spelling.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+					let spelled = labelAndType[1]
+					let inner = spelled.firstMatch(of: #/^\w+<(.+)>$/#).map { String($0.output.1) } ?? (spelled.hasSuffix("?") ? String(spelled.dropLast()) : spelled)
+					let form = spelled.contains("LazilyInstantiated<") ? Property.Form.lazy : spelled.contains("Instantiator<") ? .builder : .value
+					return Property(
+						source: source,
+						onlyIfAvailable: sign.hasSuffix("?"),
+						label: labelAndType[0],
+						spelledType: qualified(spelled),
+						instanceType: qualified(halves.count > 1 ? halves[1] : inner),
+						readType: qualified(form == .builder ? spelled : inner),
+						form: form,
+						heldProtocol: inner.firstMatch(of: #/^(?:any |Any)(\w+)$/#).map { qualified(String($0.output.1)) },
+						isWrapper: wrappers.contains(inner),
+					)
+				}
+				let source: Property.Source = if spellings.count > 1 {
+					.renamed(property(spellings[1], source: .received))
+				} else {
+					sign.hasPrefix("+") ? .instantiated : sign.hasPrefix("-") ? .received : .forwarded
+				}
+				return property(spellings[0], source: source)
 			}
 			return Declaration(name: "\(name)\(type.name)", isSendable: type.isSendable, properties: reversesProperties ? properties.reversed() : properties)
 		}
@@ -142,14 +197,12 @@ struct UnrolledProductionTree {
 
 	/// The types, the protocols and the plain values they name, and the counter their creation stamps come from.
 	var fixture: String {
-		let instantiated = declarations.flatMap(\.properties).filter { $0.source == .instantiated }
-		let spelledProtocols = instantiated.reduce(into: [String: [String]]()) { result, property in
-			guard let match = property.spelledType.firstMatch(of: #/any (\w+)/#) else { return }
-			let conformances = result[property.instanceType, default: []]
-			guard !conformances.contains(String(match.output.1)) else { return }
-			result[property.instanceType] = conformances + [String(match.output.1)]
+		let properties = declarations.flatMap(\.properties)
+		let spelledProtocols = properties.filter { declarationsByName[$0.instanceType] != nil }.reduce(into: [String: [String]]()) { result, property in
+			guard let heldProtocol = property.heldProtocol, !result[property.instanceType, default: []].contains(heldProtocol) else { return }
+			result[property.instanceType, default: []].append(heldProtocol)
 		}
-		let plainTypes = Set(declarations.flatMap(\.properties).flatMap { $0.spelledType.matches(of: #/\w*Plain\w*/#).map { String($0.output) } }).sorted()
+		let plainTypes = Set(properties.flatMap { $0.spelledType.matches(of: #/\w*Plain\w*/#).map { String($0.output) } }).sorted()
 		let types = declarations.enumerated().map { index, declaration -> String in
 			let protocols = spelledProtocols[declaration.name] ?? []
 			let arguments = [
@@ -171,7 +224,18 @@ struct UnrolledProductionTree {
 		let protocols = spelledProtocols.sorted { $0.key < $1.key }.flatMap { type, names in
 			names.map { "public protocol \($0): \(declarationsByName[type]!.isSendable ? "Sendable" : "AnyObject") {}" }
 		}
-		return (types + protocols + values).joined(separator: "\n\n")
+		let wrappers = wrappersByName.map { wrapper, heldProtocol in
+			"public final class \(wrapper): \(heldProtocol) {\n    public init(_ wrapped: any \(heldProtocol)) { self.wrapped = wrapped }\n    public let wrapped: any \(heldProtocol)\n}"
+		}
+		return (types + protocols + wrappers + values).joined(separator: "\n\n")
+	}
+
+	/// Each wrapper a property spells and the protocol of the value it holds, sorted by name.
+	private var wrappersByName: [(key: String, value: String)] {
+		declarations.flatMap(\.properties).reduce(into: [String: String]()) { result, property in
+			guard property.isWrapper, let heldProtocol = property.heldProtocol else { return }
+			result[property.wrapperType] = heldProtocol
+		}.sorted { $0.key < $1.key }
 	}
 
 	// MARK: The tree
@@ -213,7 +277,7 @@ struct UnrolledProductionTree {
 				let beneath = declaration.properties.filter { $0.source == .instantiated }.reduce(into: Set<String>()) { $0.formUnion(result[$1.instanceType, default: []]) }
 				let dependencies = beneath
 					.subtracting(declaration.properties.filter { $0.source != .received }.map(\.dependency))
-					.union(declaration.properties.filter { $0.source == .received && !(requiredOnly && $0.onlyIfAvailable) }.map(\.dependency))
+					.union(declaration.readFromAbove(requiredOnly: requiredOnly))
 				if dependencies != result[declaration.name] {
 					result[declaration.name] = dependencies
 					changed = true
@@ -223,36 +287,41 @@ struct UnrolledProductionTree {
 		return result
 	}
 
-	/// `declaration`'s instances and wrappers in the order a person builds them: as declared, but each after those it
-	/// reads, itself or through a builder declared beside it. Of some that wait for each other, the last one declared that
+	/// `declaration`'s instances, wrappers and renames in the order a person builds them: as declared, but each after those
+	/// it reads, itself or through a builder declared beside it. Of some that wait for each other, the last one declared that
 	/// requires none of the rest goes first.
 	private func creationOrder(of declaration: Declaration) -> [Property] {
-		let instantiated = declaration.properties.filter { $0.source == .instantiated }
-		let builders = Dictionary(uniqueKeysWithValues: instantiated.filter { $0.form == .builder }.map { ($0.dependency, $0.instanceType) })
-		func siblingsRead(by property: Property, following next: (String) -> [String], from readFromAbove: [String: Set<String>]) -> Set<String> {
+		let created = declaration.properties.filter { $0.source != .received && $0.source != .forwarded }
+		let builders = Dictionary(uniqueKeysWithValues: created.filter { $0.source == .instantiated && $0.form == .builder }.map { ($0.dependency, $0) })
+		func siblingsRead(by property: Property, following next: (String) -> Property?, from readFromAbove: [String: Set<String>]) -> Set<String> {
 			var dependencies = Set<String>()
-			var pending = [property.instanceType]
-			while let type = pending.popLast() {
-				for dependency in readFromAbove[type, default: []] where dependencies.insert(dependency).inserted {
-					pending += next(dependency)
+			var pending = [property]
+			while let property = pending.popLast() {
+				let read: Set<String> = if case let .renamed(renamed) = property.source {
+					declaration.declaresWhatIsRenamed(by: property) ? [renamed.dependency] : []
+				} else {
+					readFromAbove[property.instanceType, default: []]
+				}
+				for dependency in read where dependencies.insert(dependency).inserted {
+					pending += [next(dependency)].compactMap(\.self)
 				}
 			}
 			return dependencies
 		}
 		let read = dependenciesReadFromAbove(requiredOnly: false)
 		let required = dependenciesReadFromAbove(requiredOnly: true)
-		let types = Dictionary(uniqueKeysWithValues: instantiated.map { ($0.dependency, $0.instanceType) })
-		var remaining = instantiated.filter { $0.form != .builder }
+		let siblings = Dictionary(uniqueKeysWithValues: created.map { ($0.dependency, $0) })
+		var remaining = created.filter { builders[$0.dependency] == nil }
 		var ordered = [Property]()
 		while !remaining.isEmpty {
 			let waiting = Set(remaining.map(\.dependency))
 			func waits(_ property: Property, by readFromAbove: [String: Set<String>]) -> Bool {
-				!siblingsRead(by: property, following: { [builders[$0]].compactMap(\.self) }, from: readFromAbove)
+				!siblingsRead(by: property, following: { builders[$0] }, from: readFromAbove)
 					.subtracting([property.dependency]).isDisjoint(with: waiting)
 			}
 			/// Every sibling still to build that `property` waits for, through the others.
 			func reached(from property: Property) -> Set<String> {
-				siblingsRead(by: property, following: { waiting.contains($0) || builders[$0] != nil ? [types[$0]].compactMap(\.self) : [] }, from: read)
+				siblingsRead(by: property, following: { waiting.contains($0) || builders[$0] != nil ? siblings[$0] : nil }, from: read)
 					.intersection(waiting)
 			}
 			let next = remaining.firstIndex { !waits($0, by: read) } ?? remaining.lastIndex { property in
@@ -310,11 +379,20 @@ struct UnrolledProductionTree {
 			scope.instances = Dictionary(uniqueKeysWithValues: instances.map { ($0.dependency, $0) })
 			for property in instances {
 				let variable = variable(for: property.label)
+				if case let .renamed(renamed) = property.source {
+					let owner = declaration.declaresWhatIsRenamed(by: property) ? scope : above ?? Scope(above: nil)
+					statements.append("let \(variable)_read: \(renamed.declaredType) = \(value(of: renamed, in: owner, depth: depth))")
+					let wrapped = property.onlyIfAvailable ? "\(variable)_read.map { \(property.wrapperType)($0) }" : "\(property.wrapperType)(\(variable)_read)"
+					statements.append("let \(variable): \(property.declaredType) = \(property.isWrapper ? wrapped : "\(variable)_read")")
+					scope.variables[property.dependency] = (variable, property)
+					continue
+				}
 				guard let child = tree.declarationsByName[property.instanceType] else {
 					// Instantiated only if available, and nothing fulfills it.
 					continue
 				}
-				let value = instance(of: child, above: scope, depth: depth)
+				let built = instance(of: child, above: scope, depth: depth)
+				let value = property.isWrapper ? "\(property.wrapperType)(\(built))" : built
 				statements.append("let \(variable): \(property.spelledType) = \(property.form == .lazy ? ".init { \(value) }" : value)")
 				scope.variables[property.dependency] = (variable, property)
 			}
@@ -327,7 +405,7 @@ struct UnrolledProductionTree {
 			guard let owner = scope.nearest(readBy: property) else { return unavailable }
 			if let variable = owner.variables[property.dependency] {
 				return switch (variable.property.form, property.form) {
-				case (.lazy, .value): "\(variable.name).instance"
+				case (.lazy, .value): "\(variable.name)\(variable.property.onlyIfAvailable ? "?" : "").instance"
 				case (.value, .lazy): "\(property.spelledType) { \(variable.name) }"
 				case (.lazy, .lazy), (.value, .value), (.builder, _), (_, .builder): variable.name
 				}
@@ -351,14 +429,16 @@ struct UnrolledProductionTree {
 	/// A type with a function for each type, which lists what an instance holds and calls every builder in turn.
 	private var walkDeclaration: String {
 		let functions = declarations.map { declaration -> String in
-			let lines = declaration.properties.compactMap { property -> String? in
+			// Builders last, once the walk has met the instances it hands them.
+			let properties = declaration.properties.filter { $0.form != .builder } + declaration.properties.filter { $0.form == .builder }
+			let lines = properties.compactMap { property -> String? in
 				let path = "path + \".\(property.label.filter { $0 != "`" })\""
 				guard let type = declarationsByName[property.instanceType] else {
 					return property.source == .instantiated ? nil : "lines.append(\(path) + \" \\(String(describing: value.\(property.label)))\")"
 				}
 				let visit = switch property.form {
-				case .value: "visit(held as! \(type.name), \(path), depth)"
-				case .lazy: "visit(held.instance as! \(type.name), \(path), depth)"
+				case .value: "visit(held\(property.isWrapper ? "" : " as! \(type.name)"), \(path), depth)"
+				case .lazy: "visit(held.instance\(property.isWrapper ? "" : " as! \(type.name)"), \(path), depth)"
 				case .builder:
 					"if depth < \(depth), \(Self.arguments(of: type).condition) { visit(held.instantiate(\(Self.arguments(of: type).list)) as! \(type.name), \(path) + \"()\", depth + 1) }"
 				}
@@ -372,6 +452,15 @@ struct UnrolledProductionTree {
 			        first\(declaration.name) = first\(declaration.name) ?? value
 			        guard path.count < 400 else { return }
 			\(lines.map { "        \($0)\n" }.joined())    }
+			"""
+		}
+		let holders = Dictionary(grouping: declarations.flatMap(\.properties).filter(\.isWrapper), by: \.wrapperType)
+		let wrapperFunctions = holders.keys.sorted().map { wrapper in
+			"""
+			    func visit(_ value: \(wrapper), _ path: String, _ depth: Int) {
+			        lines.append("\\(path) wraps")
+			        if let inner = value.wrapped as? \(wrapper) { visit(inner, path, depth) }
+			\(Set(holders[wrapper]!.map(\.instanceType)).sorted().map { "        if let inner = value.wrapped as? \($0) { visit(inner, path, depth) }\n" }.joined())    }
 			"""
 		}
 		return """
@@ -388,7 +477,7 @@ struct UnrolledProductionTree {
 		        return lines
 		    }
 
-		\(functions.joined(separator: "\n\n"))
+		\((functions + wrapperFunctions).joined(separator: "\n\n"))
 		}
 		"""
 	}
@@ -402,7 +491,11 @@ struct UnrolledProductionTree {
 			case "[String]": (nil, #"["\(next())"]"#)
 			case "Int": (nil, "next()")
 			case let type where type.contains("Plain"): (nil, "\(type)(number: next())")
-			case let type: ("let argument\(type) = first\(type)", "argument\(type)")
+			case let type:
+				(
+					"let argument\(property.instanceType) = first\(property.instanceType)",
+					property.isWrapper ? "\(type)(argument\(property.instanceType))" : "argument\(property.instanceType)",
+				)
 			}
 		}
 		let conditions = values.compactMap(\.condition)
