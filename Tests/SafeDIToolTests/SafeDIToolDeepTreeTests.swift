@@ -220,8 +220,9 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"extension Root {",
 			"    public init() {",
 		]
-		// Each screen's function takes the builder its screen receives, the first builder's last, since only the root calls
-		// it first; a function that makes each builder hands the next one, made again.
+		// Computed, since each screen adds the same few lines. Each screen's function takes the builder its screen receives,
+		// the first builder's last, since only the root calls it first; a function that makes each builder hands the next
+		// one, made again.
 		for index in Array(1..<length) + [0] {
 			let next = (index + 1) % length
 			lines += [
@@ -981,6 +982,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 
 	/// The dependency tree of `selfReceivingFeatureChain(depth:)`: a function for each feature, which takes the builder that
 	/// builds it, and beside each declaration of a builder a function that makes it, which hands it itself, made again.
+	/// Computed, since each feature adds the same few lines.
 	private static func selfReceivingChainDependencyTree(depth: Int) -> String {
 		func builder(ofFeature index: Int, indentedBy level: Int) -> [String] {
 			[

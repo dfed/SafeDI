@@ -1261,6 +1261,25 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootBodyNestedOnce_whenModuleHoldsLibraryTypeAndLoopIsDeclaredInAnotherModule() async throws {
+		// As above, with a library type in `App`, so that its root is laid out from node records: the body is laid out again
+		// with its loop's functions nested, once, for a loop declared in another module too.
+		var modules = Self.loopInAnotherModule
+		modules[1] = ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: modules[1].swiftFileContentByFilePath.merging(["Library.swift": unrelatedLibraryType]) { $1 }, dependencies: ["Loop"])
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var layouts = 0
+		for await work in stream where work.step == .layingOutRootBodyNested {
+			layouts += work.elementCount
+		}
+		#expect(layouts == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsDeepOverrideToInnerMember_whenLoopMemberMakesAgainMateItsTypeDoesNotDeclare() async throws {
 		// `T2` does not declare `t8Builder`, which `T4` beneath it receives. Its function takes the builder from its callers,
 		// as 2.4.6's does, so each lap hands it the `T8` its caller holds: `T3.mock(t2Builder.t3Builder.t8Builder.t4Builder)`
@@ -3382,11 +3401,11 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	                __safeDI_readerBuilder(panelBuilder: panelBuilder, openerBuilder: openerBuilder)
 	            }
 	            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
-	                AnyPanel(__safeDI_anyPanelBuilder(openerBuilder: openerBuilder, panelBuilder: panelBuilder))
+	                AnyPanel(__safeDI_anyPanelBuilder(panelBuilder: panelBuilder, openerBuilder: openerBuilder))
 	            }
 	            return Hub(readerBuilder: readerBuilder, anyPanelBuilder: anyPanelBuilder)
 	        }
-	        func __safeDI_anyPanelBuilder(openerBuilder: Instantiator<Opener>?, panelBuilder: Instantiator<Panel>) -> Panel {
+	        func __safeDI_anyPanelBuilder(panelBuilder: Instantiator<Panel>, openerBuilder: Instantiator<Opener>?) -> Panel {
 	            let hubBuilder = Instantiator<Hub> {
 	                __safeDI_hubBuilder(panelBuilder: panelBuilder, openerBuilder: openerBuilder)
 	            }
@@ -3407,7 +3426,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        func __safeDI_make_panelBuilder() -> Instantiator<Panel> {
 	            Instantiator<Panel> {
-	                __safeDI_anyPanelBuilder(openerBuilder: __safeDI_make_openerBuilder(), panelBuilder: __safeDI_make_panelBuilder())
+	                __safeDI_anyPanelBuilder(panelBuilder: __safeDI_make_panelBuilder(), openerBuilder: __safeDI_make_openerBuilder())
 	            }
 	        }
 	        func __safeDI_make_openerBuilder() -> Instantiator<Opener> {
