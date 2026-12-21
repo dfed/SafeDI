@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; idle
+running 1: 1 parts, 0 macbuilds, 0 values; fuzzer suite fb654a580923; load 21/30/19 on 18 cores
