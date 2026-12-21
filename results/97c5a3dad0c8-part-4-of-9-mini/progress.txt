@@ -1,5 +1,0 @@
-22:13:05Z taken: waiting for the shared build of 97c5a3dad0c841f5afac19dd496833dea8df81a0
-22:13:05Z building
-22:13:10Z started: 41 suites
-22:14:10Z suites finished: 6 of 41
-22:15:10Z suites finished: 24 of 41
