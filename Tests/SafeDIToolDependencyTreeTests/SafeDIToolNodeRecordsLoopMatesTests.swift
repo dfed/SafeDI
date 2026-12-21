@@ -2808,7 +2808,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: [],
+				swiftFileContent: [unrelatedLibraryType],
 				swiftFileContentByFilePath: ["Root.swift": Self.receiveReadMembers(rootCount: rootCount, depth: depth, width: width)],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,

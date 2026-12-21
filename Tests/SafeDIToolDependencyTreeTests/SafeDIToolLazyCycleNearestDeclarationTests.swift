@@ -1516,7 +1516,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesNilThenNearestDeclarationToParameterOfSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
+	mutating func generate_readsNilThenPassesNearestDeclarationToSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
 		// The root's function of `T3` reads `nil`, and the `@Sendable` one takes the `yBuilder` that `Z` passes from inside its
 		// function, where it is declared.
 		try await expectSendableOnlyThroughCycleTree(rootDeclaresYBuilder: false)
@@ -6476,7 +6476,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsCaptureError_whenSendableBuilderInClosedOnFunctionsBodyReceivesParameterDeclaringScopeBuildsAfterCallingFunction() async {
+	mutating func generate_throwsCaptureError_whenSendableBuilderInClosedOnFunctionsBodyReceivesParameterDeclaringScopePasses() async {
 		// `Root`'s `aBuilder` and `yBuilder` receive each other, so `A`'s function is passed `Root`'s `yBuilder`, and `Mid`'s
 		// inside `Mid`'s function: `Z`'s `@Sendable` builder function captures both, and the remedy names both declarations.
 		let fixture = [

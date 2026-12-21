@@ -361,7 +361,7 @@ struct SafeDIToolTypeKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_placesSharedFunctionInRootBody_whenEveryPlaceIsBeneathOneChild() async throws {
+	mutating func generate_placesSharedFunctionInRootBody_whenOnePlaceTakesTheRootsLazyValueAndTheOthersAChildsValue() async throws {
 		// `Leaf` has six places beneath `Screen`, whose parents `Screen` declares in an order that is neither their file order nor its reverse, and one near miss under `Other`, which reads the root's lazy `service` and so is another class. The six share one function in the root's body, which takes `Screen`'s `service` as a parameter; the near miss keeps its own.
 		try await expectTypeKeyTree(
 			of: [

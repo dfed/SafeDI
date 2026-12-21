@@ -130,7 +130,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEachMembersReceivedFunctionTheValueItsBuildHolds_whenLoopIsBuiltInPlainAndSendableBuildsOfOneType() async throws {
+	mutating func generate_handsEachMembersMakeFunctionTheValueItsBuildHolds_whenLoopIsBuiltInPlainAndSendableBuildsOfOneType() async throws {
 		// `Holder` is built by value and in a `@Sendable` builder, each building its own `tag`, and its `Flow` holds a loop of
 		// builders whose member `B` receives `tag`. Each member's `_received` function, declared where every function is
 		// so that its mate's finds it, takes `tag` from the binding or rebinding that makes it, so each build's loop reads
@@ -221,7 +221,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresTheMembersFunctionBesideTheReceivedFunctionThatReturnsItsCall_whenTheMemberBuildsTheLoopsOwnerAgainWithAValueOfItsOwn() async throws {
+	mutating func generate_declaresTheMembersFunctionBesideTheMakeFunctionThatReturnsItsCall_whenTheMemberBuildsTheLoopsOwnerAgainWithAValueOfItsOwn() async throws {
 		// `Middle` holds a loop of builders, `Profile` and `Followers`, and `Profile` builds a `Middle` again beside a `token`
 		// of its own, so the loop is built twice and its `Followers` read a `token` each build binds apart: the root's in
 		// the root's `Middle`, the `Profile`'s own in the `Middle` each `Profile` builds. The root's `_received` function
@@ -271,7 +271,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresTheMembersFunctionBesideTheReceivedFunctionThatReturnsItsCall_whenTheLoopsOwnerReceivesTheValueTheMemberBuildsAgain() async throws {
+	mutating func generate_declaresTheMembersFunctionBesideTheMakeFunctionThatReturnsItsCall_whenTheLoopsOwnerReceivesTheValueTheMemberBuildsAgain() async throws {
 		// As above, with `Middle` receiving `token` too: the root's `Middle` reads the root's, and each `Middle` a `Profile`
 		// builds reads that `Profile`'s, as 2.4.5's do.
 		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainBesideAValueOfItsOwn(middleReceivesToken: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -315,14 +315,11 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_nestsTheInnerBuildsMemberFunctionsInsideIt_whenAMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
+	mutating func generate_handsMembersValueOfTheirOwnBuild_whenAMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
 		// `Board` holds a loop of builders, `Tile` and `Tray`, beside a `marker` of its own, which `Tray` receives, and `Tray`
 		// builds a `Board` again, so the loop and the `marker` are built twice. Each build's `Tile` makes its `Tray` again
-		// through the `_received` function that build declares, which passes that build's `marker`: the `Tray` a `Tile` of
-		// the inner `Board` makes reads the inner `Board`'s `marker`, as 2.4.5's does. The inner build's `Tile` function is
-		// declared inside the inner `Board`'s function, beside the `_received` function it calls by name, as 2.4.5 declares
-		// it: declared beside the outer `Tray` function, the name found the outer build's `_received` function, and that
-		// `Tray` read the outer `Board`'s `marker`.
+		// through the `__safeDI_make_trayBuilder` function that build declares, which passes that build's `marker`: the `Tray`
+		// a `Tile` of the inner `Board` makes reads the inner `Board`'s `marker`, as 2.4.5's does.
 		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainByAMateBesideTheOwnersValue(trayReceivesMarker: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -361,9 +358,9 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresEveryFunctionInTheRootsBody_whenNoMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
-		// As above, without `Tray` receiving `marker`: the `_received` function reads nothing of the body around it, so it is
-		// declared in the root's body, where each `Tile` function finds the one function, and nothing is nested.
+	mutating func generate_declaresLoopsFunctionsInsideTheirOwner_whenNoMateReceivesAValueTheLoopsOwnerBuildsAgain() async throws {
+		// As above, without `Tray` receiving `marker`: the make functions stay inside `Board`'s function, and the functions of
+		// `Tray` and `Tile` are declared once, in the root's body.
 		let output = try await executeSafeDIToolTest(swiftFileContent: Self.loopBuiltAgainByAMateBesideTheOwnersValue(trayReceivesMarker: false), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -2487,7 +2484,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesReceivedFunctionApart_whenSiblingsBuilderFunctionHasItsName() async throws {
+	mutating func generate_namesMakeFunctionApart_whenSiblingsBuilderFunctionHasItsName() async throws {
 		// `Root` declares `screenBuilder_received`, whose builder function is `__safeDI_screenBuilder_received`, so the function every wrapper of `screenBuilder` hands takes another name.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Session"),
@@ -2536,7 +2533,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesReceivedFunctionApart_whenCycleClosingScopeBeneathRefersToEnclosingFunctionOfItsName() async throws {
+	mutating func generate_namesMakeFunctionApart_whenCycleClosingScopeBeneathRefersToEnclosingFunctionOfItsName() async throws {
 		// `Shell` declares `screenBuilder_received`, whose builder function `__safeDI_screenBuilder_received` encloses `Flow`'s body, and `Tail`, beneath that body, closes a cycle on it by name, so the function every wrapper of `screenBuilder` hands takes another name.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Session"),
@@ -2591,7 +2588,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesReceivedFunctionApart_whenAnotherMembersBodyDeclaresBuilderFunctionOfItsName() async throws {
+	mutating func generate_namesMakeFunctionApart_whenAnotherMembersBodyDeclaresBuilderFunctionOfItsName() async throws {
 		// `Peer`, on the loop with `screenBuilder`, declares `screenBuilder_received`, whose builder function in `__safeDI_peerBuilder`'s body would hide the function `Peer`'s rebinding of `screenBuilder` hands, so that function takes another name.
 		let fixture = [
 			Self.type("Session"),
@@ -2652,7 +2649,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_spellsReceivedFunctionAsRawIdentifier_whenLoopMembersLabelIsRawIdentifier() async throws {
+	mutating func generate_spellsMakeFunctionAsRawIdentifier_whenLoopMembersLabelIsRawIdentifier() async throws {
 		let fixture = [
 			Self.type("Session"),
 			Self.type("Screen", "@Received let `c d`: Session", "@Instantiated let `a b`: Instantiator<Step>", "@Instantiated let detail: Detail"),
@@ -2708,7 +2705,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_wrapsReceivedFunctionPassingDeclaringScopesValue_whenReceiverForwardsValueOfCycleParametersLabel() async throws {
+	mutating func generate_wrapsMakeFunctionPassingDeclaringScopesValue_whenReceiverForwardsValueOfCycleParametersLabel() async throws {
 		// `A` forwards a `session` of its own, which must not reach the `B` it builds: `__safeDI_bBuilder` takes `session` as a cycle parameter, and `__safeDI_bBuilder_received` passes the root's.
 		let fixture = [
 			Self.type("Session"),
@@ -2773,7 +2770,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_wrapsLoopMemberCycleArgumentInsideReceivedFunction_whenCycleParameterIsMemberOfSameLoop() async throws {
+	mutating func generate_wrapsLoopMemberCycleArgumentInsideMakeFunction_whenCycleParameterIsMemberOfSameLoop() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
 			Self.type("Detail", "@Received let otherBuilder: Instantiator<Other>"),
@@ -2829,7 +2826,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember() async throws {
+	mutating func generate_wrapsNestedCloserThroughMakeFunction_whenMateIsDeclaredAfterMember() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
@@ -2881,12 +2878,12 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		])
 	}
 
-	/// The loop of `generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember` beneath `Holder`, which the
+	/// The loop of `generate_wrapsNestedCloserThroughMakeFunction_whenMateIsDeclaredAfterMember` beneath `Holder`, which the
 	/// root builds in a `@Sendable` function and in a plain one: each twin's `_received` functions read nothing of their
 	/// body, so the root declares both twins', and names the plain twin's apart from the `@Sendable` twin's.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesReceivedFunctionsApart_whenSendableAndPlainTwinsOfLoopAreDeclaredAtTheRoot() async throws {
+	mutating func generate_namesMakeFunctionsApart_whenSendableAndPlainTwinsOfLoopAreDeclaredAtTheRoot() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
@@ -2981,12 +2978,12 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		])
 	}
 
-	/// The loop of `generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember`, whose closer on
+	/// The loop of `generate_wrapsNestedCloserThroughMakeFunction_whenMateIsDeclaredAfterMember`, whose closer on
 	/// `Screen` beneath `Step` makes `Other` again through `Screen`'s `_received` function rather than passing `nil` for
 	/// it, as 2.4.5's code does: the root laid out from its records builds 2.4.5's values.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_builds245Values_whenNestedCloserIsWrappedThroughReceivedFunctionAndMateIsDeclaredAfterMember() async throws {
+	mutating func generate_builds245Values_whenNestedCloserIsWrappedThroughMakeFunctionAndMateIsDeclaredAfterMember() async throws {
 		let fixtureFiles = ["Root.swift": [
 			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
@@ -3045,7 +3042,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 	/// only the mate it makes again, so the root declares it too, where both find it. The root builds 2.4.5's values.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_builds245Values_whenMatesFunctionAtRootCallsReceivedFunctionOfMemberTheRootBuildsWithNoMate() async throws {
+	mutating func generate_builds245Values_whenMatesFunctionAtRootCallsMakeFunctionOfMemberTheRootBuildsWithNoMate() async throws {
 		let fixtureFiles = ["Root.swift": """
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
@@ -3129,7 +3126,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresReceivedFunctionForEachMember_whenEachMemberFunctionTakesTheOtherAsCycleParameter() async throws {
+	mutating func generate_declaresMakeFunctionForEachMember_whenEachMemberFunctionTakesTheOtherAsCycleParameter() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("DetailA", "@Received let bBuilder: Instantiator<B>"),
 			Self.type("DetailB", "@Received let aBuilder: Instantiator<A>"),
@@ -3204,7 +3201,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresSendableReceivedFunction_whenSendableLoopMemberFunctionTakesCycleParameter() async throws {
+	mutating func generate_declaresSendableMakeFunction_whenSendableLoopMemberFunctionTakesCycleParameter() async throws {
 		let fixture = [
 			"""
 			public protocol Screen: Sendable {
@@ -3850,7 +3847,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresTheBuilderEveryReceivedFunctionCalls_whenATypeReceivesAValueItsLoopsOwnerBuildsBesideTheLoop() async throws {
+	mutating func generate_declaresTheBuilderEveryMakeFunctionCalls_whenATypeReceivesAValueItsLoopsOwnerBuildsBesideTheLoop() async throws {
 		// `Hub` builds a `Gadget` and a loop of builders, `Panel` and `Badge`: `Panel` builds a `Hub` again and receives
 		// `badgeBuilder`, and `Badge` receives `gadget` and, only if available, `panelBuilder`. The loop is built again in
 		// each `Hub` a `Panel` builds, each build reading that `Hub`'s `gadget`. The `Panel` function that every

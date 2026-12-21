@@ -357,10 +357,9 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutAViewPerSpelling_whenParentsSpellTheRoutersTypeApart() async throws {
-		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: a
-		// view's key holds each declaration's type as spelled, so `Detail`'s places are two views, and two functions, each
-		// typed as its parent spells the router.
+	mutating func generate_laysOutOneFunction_whenParentsSpellTheRoutersTypeApart() async throws {
+		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: both
+		// call one function of `Detail`, whose parameter is typed `any Routing`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),

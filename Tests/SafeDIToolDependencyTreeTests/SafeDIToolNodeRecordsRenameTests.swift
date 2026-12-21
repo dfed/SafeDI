@@ -941,11 +941,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsTheRenamedLazyWrappersInstanceThroughTheOptionalParameter_whenOneCallOfTheFunctionSeesNoWrapper() async throws {
+	mutating func generate_readsInstanceOfLazyParameter_whenOneCallOfTheFunctionSeesNoWrapper() async throws {
 		// `Detail` renames `token` only if available, and `Hub`, which builds it, is built beneath `Left`, which declares no
-		// `token`, and beneath `Right`, which declares it lazily. `Hub`'s one function takes the wrapper as an optional
-		// parameter, `nil` from `Left`'s call: the rename reads the instance through it, as 2.4.5's two copies read `nil` and
-		// the instance.
+		// `token`, and beneath `Right`, which declares it lazily. `Hub`'s one function takes a wrapper of an optional, whose
+		// instance is `nil` from `Left`'s call: the rename reads it, as 2.4.5's two copies read `nil` and the instance.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
 			"Left.swift": seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
@@ -1277,11 +1276,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsTheCycleParameterAsAValue_whenARenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+	mutating func generate_readsInstanceOfLazyParameter_whenARenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
 		// `Reader` renames `token` only if available as `auth`. The root holds `token` lazily and `Holder`, which `Reader` builds,
-		// holds it by value, and both build `Reader` with an instantiator: its one function takes `token` as an optional value,
-		// which the root's call passes as its wrapper's instance. The rename reads the parameter, as 2.4.6 does, never the
-		// instance of a wrapper the function does not take.
+		// holds it by value, and both build `Reader` with an instantiator: its one function takes `token` lazily, and `Holder`
+		// wraps its value. The rename reads the wrapper's instance.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>", "@Instantiated let token: LazilyInstantiated<Token>"]),
 			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
@@ -1356,10 +1354,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsTheCycleParameterAsAValue_whenARequiredRenameIsReadInAFunctionTakingItsLabelByValue() async throws {
+	mutating func generate_readsInstanceOfLazyParameter_whenARequiredRenameIsReadInAFunctionWhoseCallsHoldItsLabelLazily() async throws {
 		// `Reader` renames `token`, required, as `auth`. `Hub` holds `token` lazily and is built under two labels, and each
-		// build hands `Reader`'s one function its wrapper's instance, so the function takes `token` by value. The rename reads
-		// the parameter, as 2.4.6 does, never the instance of a wrapper the function does not take.
+		// build hands `Reader`'s one function its wrapper, whose instance the rename reads.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
 			"Shelf.swift": seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let outerHub: Hub"]),
@@ -1456,10 +1453,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsTheCycleParameterAsAValue_whenARequiredRenameIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+	mutating func generate_readsInstanceOfLazyParameter_whenARequiredRenameIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
 		// `Reader` renames `token`, required, as `auth`. `Hub` holds `token` lazily and `Holder`, which `Reader` builds, holds
-		// it by value, and both build `Reader` with an instantiator: its one function takes `token` by value. The rename reads
-		// the parameter, as 2.4.6 does, never the instance of a wrapper the function does not take.
+		// it by value, and both build `Reader` with an instantiator: its one function takes `token` lazily, and `Holder` wraps
+		// its value. The rename reads the wrapper's instance.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: LazilyInstantiated<Screen>"]),
 			"Screen.swift": seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let hubBuilder: Instantiator<Hub>"]),
@@ -1552,11 +1549,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsTheOptionalWrappersInstanceThroughItsOptional_whenALabelKeepingRenameIsReadInAFunctionTakingTheWrapperOptionally() async throws {
+	mutating func generate_readsInstanceOfLazyParameter_whenALabelKeepingRenameIsReadInAFunctionOneCallHandsNoWrapper() async throws {
 		// `Reader` renames `token` only if available under its own label, erased to `any Credential`. The root builds `Reader`
 		// where no `token` is declared, and `Panel`, which `Reader` builds, holds `token` lazily and builds `Reader` again: its one
-		// function takes the wrapper optionally, `nil` from the root's call. The rename reads the instance through the optional,
-		// never from a wrapper it takes as an optional.
+		// function takes a wrapper of an optional, whose instance is `nil` from the root's call and which the rename reads.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader"]),
 			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>", #"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let token: (any Credential)?"#]),
@@ -1680,9 +1676,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_mapsTheOptionalCycleParameter_whenAnErasedRenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
-		// As above, but `Reader`'s rename erases `token` to `AnyToken`. The function takes `token` as an optional value, so the
-		// rename maps it, as 2.4.5 does, never passing a `Token?` to `AnyToken`'s initializer.
+	mutating func generate_erasesInstanceOfLazyParameter_whenAnErasedRenameOnlyIfAvailableIsReadInAFunctionWhoseCallsHoldItsLabelLazilyAndByValue() async throws {
+		// As above, but `Reader`'s rename erases `token` to `AnyToken`: it erases the instance of the wrapper the function
+		// takes, never passing a `Token?` to `AnyToken`'s initializer.
 		let fixtureFiles = [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let readerBuilder: Instantiator<Reader>", "@Instantiated let token: LazilyInstantiated<Token>"]),
 			"Holder.swift": seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
