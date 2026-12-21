@@ -50,13 +50,16 @@ struct RootCode {
 	private let rowNames: [String]
 
 	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
-	/// reads it in two forms.
+	/// reads it in two forms. The names are a function's parameters, so each function has names of its own, and a parameter
+	/// takes the plain label wherever it can, in the parameters' order: `GeneratedNameAllocator` claims names for one scope
+	/// before any is written and would hold a table of the body's own names, which the module has (`TypeBody.ownNames`), for
+	/// every function of every root.
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let rootItems = reads.functions.first.map { module.bodies[$0.body].items } ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
-			var taken = Set(body.items.map(\.property.label) + body.forwarded.map(\.label))
+			var taken = Set<String>()
 			for row in body.rows.indices {
 				if let item = reads.rows[function.firstRow + row].capturedItem {
 					names[function.firstRow + row] = rootItems[item].property.label
@@ -69,7 +72,7 @@ struct RootCode {
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
 				var name = label
 				var suffix = 1
-				while !taken.insert(name).inserted {
+				while body.ownNames.contains(name) || !taken.insert(name).inserted {
 					name = "\(label)_above\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
 					suffix += 1
 				}
@@ -99,24 +102,23 @@ struct RootCode {
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
 	/// in, then its own, and last the one only that item calls.
 	private func functionsInOrderDeclared() -> [[Int]] {
-		var calls = [Set<Int>](repeating: [], count: reads.functions.count)
 		var callCount = [Int](repeating: 0, count: reads.functions.count)
 		var isCalledByItemItIsDeclaredBefore = [Bool](repeating: false, count: reads.functions.count)
+		var firstOfLoop = [Int32: Int]()
 		for (caller, function) in reads.functions.enumerated() {
+			let loop = module.bodies[function.body].loopOfCalls
+			firstOfLoop[loop] = firstOfLoop[loop] ?? caller
 			for call in module.bodies[function.body].calls where !call.isInPlace {
 				let called = reads.function(ofBody: call.body)
-				calls[caller].insert(called)
 				callCount[called] += 1
 				isCalledByItemItIsDeclaredBefore[called] = caller == 0 && Int(call.spot) == reads.functions[called].firstRootItem
 			}
 		}
-		let loops = ScopeGenerator.stronglyConnectedComponents(of: calls)
-		var firstOfLoop = [Int](repeating: .max, count: reads.functions.count)
-		for (function, loop) in loops.enumerated() {
-			firstOfLoop[loop] = min(firstOfLoop[loop], function)
+		let positions = reads.functions.enumerated().map { index, function in
+			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
-		for function in reads.functions.indices.dropFirst().sorted(by: { (firstOfLoop[loops[$0]], $0) < (firstOfLoop[loops[$1]], $1) }) {
+		for function in reads.functions.indices.dropFirst().sorted(by: { positions[$0] < positions[$1] }) {
 			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
 		}
 		for item in functionsByRootItem.indices {
@@ -166,10 +168,10 @@ struct RootCode {
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
+			GenerationWork.record(1, by: .writingLoopsOfRoot)
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		GenerationWork.record(members.count, by: .writingLoopsOfRoot)
 		return members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
 		} + members.map { member in

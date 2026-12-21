@@ -466,10 +466,11 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleOrders: Unit(of: .record, asserting: .flatInRoots),
-		// Each type's body is bound, and its reads are answered, once per module. What each production root adds grows with
+		// Each type's body is bound, its reads are answered, and its rows ordered, once per module. What each production root adds grows with
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
+		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

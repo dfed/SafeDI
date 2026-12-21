@@ -589,6 +589,10 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it.
 		case answeringReadsFromAbove
+		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
+		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
+		/// only through one another, each member the loop's one walk meets and each row.
+		case orderingRowsOfTypeBodies
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
@@ -596,8 +600,9 @@ public struct GenerationWork: Sendable {
 		/// binds its loop.
 		case writingLoopsOfRoot
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
-		/// capture (`RootCaptures`): each row a call hands on, each caller and each declaration noted for a row, each read and
-		/// dependency of a body indexed, and each set of declarations a report opens.
+		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
+		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part
+		/// of the set a report names.
 		case findingCapturesOfRoot
 		/// Holding the order each production declaration builds its children in, once per declaration for the module
 		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds

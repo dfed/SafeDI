@@ -166,7 +166,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 
 	let name: String
 	let lines: String
-	private(set) var reversesProperties: Bool
+	var reversesProperties: Bool
 
 	var tree: UnrolledProductionTree {
 		UnrolledProductionTree(reversesProperties ? "\(name)Reversed" : name, lines, reversesProperties: reversesProperties)
@@ -250,6 +250,26 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Root = + first: First; + second: Second
 		First = -? second: Second
 		Second = -? first: First
+		"""),
+		// Two values that types of a loop only hand on, read out of their wrappers where the loop's `@Sendable` function is
+		// called: made in the order `Reader` declares them, whichever label sorts first.
+		ReadsFromAboveShape("LoopHandsOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Page = + stepBuilder: SendableInstantiator<Step>
+		Step = + readerBuilder: Instantiator<Reader>
+		Reader = - zed: Zed; - amber: Amber; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		ReadsFromAboveShape("LoopHandsOnInDeclaredOrderByLaterLabel", """
+		Root = + zed: LazilyInstantiated<Zed>; + zulu: LazilyInstantiated<Zulu>; + pageBuilder: Instantiator<Page>
+		Page = + stepBuilder: SendableInstantiator<Step>
+		Step = + readerBuilder: Instantiator<Reader>
+		Reader = - zed: Zed; - zulu: Zulu; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: Zed; + zulu: Zulu; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		Sendable Zulu
 		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """

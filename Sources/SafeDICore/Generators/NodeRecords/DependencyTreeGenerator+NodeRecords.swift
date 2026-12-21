@@ -91,7 +91,7 @@ extension DependencyTreeGenerator {
 	private static func layoutFromTypeBodies(of instantiable: Instantiable, world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames, in bodies: inout TypeBodies) throws -> NodeRecordsLayout {
 		let root = try bodies.add(rootOf: world, declaredTypeNames: declaredTypeNames)
 		let reads = RootReads(root: root, in: bodies)
-		guard reads.missingValue == nil else { throw NodeRecordRefusal.notLaidOut }
+		guard !reads.lacksValue else { throw NodeRecordRefusal.notLaidOut }
 		guard !reads.functions.contains(where: { bodies.bodies[$0.body].buildsThroughMismatchedErasedInstantiator }) else { throw NodeRecordRefusal.erased }
 		let statements = try RootCode(of: reads, in: bodies).statements()
 		return try NodeRecordsLayout(

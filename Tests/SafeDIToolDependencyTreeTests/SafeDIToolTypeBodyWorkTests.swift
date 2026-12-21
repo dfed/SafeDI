@@ -46,13 +46,41 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	mutating func run_addsTheSameWorkForEachRoot_whenRootsSharingTypesDouble() async throws {
 		let work = try await work(ofSizes: [5, 10, 20]) { Self.chain(typeCount: 40, rootCount: $0) }
 		for step in Self.steps {
-			#expect(work[5][step] > 0)
+			#expect(work[5][step] > 0, "\(step)")
 			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
 		}
 		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
 		// it builds reads nothing from it.
 		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 2)
 		#expect(work[10][.answeringReadsFromAbove] - work[5][.answeringReadsFromAbove] == 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_settlesWhatEachRootWrites_whenRootsOrTheTypesTheyShareDouble() async throws {
+		// Each root writes the functions of the types it builds, so what settles them grows with both, and with nothing else:
+		// each root adds the same, and each type the same for each root.
+		var settled = [Int]()
+		for (rootCount, typeCount) in [(4, 20), (8, 20), (4, 40), (8, 40)] {
+			try await settled.append(work(ofSizes: [rootCount]) { Self.chain(typeCount: typeCount, rootCount: $0) }[rootCount][.settlingReadsOfRoot])
+		}
+		#expect(settled == [388, 776, 788, 1_576])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoopAndItsLabels_whenEachBuilderOfALoopReadsAValueOfItsOwn() async throws {
+		// Each member takes every value of the loop, so the parameters grow with the square of the size: a row for each,
+		// and six steps for each member's own.
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let value\($0): Value" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
+			}
+		}
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [162, 522, 1_842])
 	}
 
 	@Test
@@ -175,6 +203,37 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenTwoTypesDeclareTheWrapperAboveEachTypeOfAChainThatReadsIt() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + ["First", "Second"].map { page in
+				seamFixtureType(named: page, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let link\($0)Builder: SendableInstantiator<Link\($0)>" })
+			} + (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let value: Value"] + (link + 1 < size ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenLayersOfTypesThatHandTheWrapperOnDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			func nodes(ofLayer layer: Int) -> [String] {
+				layer < size ? (0..<3).map { "@Instantiated let node\(layer)of\($0): Node\(layer)of\($0)" } : []
+			}
+			var types = Self.pages(count: 2, building: "Top")
+			types.append(seamFixtureType(named: "Top", isFinalClass: true, declarations: nodes(ofLayer: 0)))
+			for layer in 0..<size {
+				types += (0..<3).map { seamFixtureType(named: "Node\(layer)of\($0)", isFinalClass: true, declarations: layer + 1 < size ? nodes(ofLayer: layer + 1) : ["@Received let value: Value"]) }
+			}
+			return types
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheFunctions_whenTwiceAsManyTypesTakeInstanceOfLazyWrapperForSendableFunction() async throws {
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
 			[
@@ -205,7 +264,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
-	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot]
+	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
@@ -221,8 +280,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
-	/// A chain of types whose last reads a value the first binds, so that every type between hands it on, and no type reads
-	/// anything from a root.
+	/// A chain of types whose last reads a value that `Top`, the type every root builds, binds, so that every type between
+	/// hands it on, and no type reads anything from a root.
 	private static func chain(typeCount: Int, rootCount: Int) -> [String] {
 		(0..<rootCount).map { root in
 			seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let top: Top"])
@@ -278,12 +337,13 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much
-	/// where the size grows by twice as much.
+	/// where the size grows by twice as much, or an eighth more: adding one declaration to a set takes a step for each level
+	/// at which the set is halved. Work with the square of the size would add four times as much.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func expectLinearSearchForCaptures(inSizes sizes: (Int, Int, Int), of fixture: (Int) -> [String]) async throws {
 		let work = try await work(ofSizes: [sizes.0, sizes.1, sizes.2], isRefused: true, in: fixture)
 		let steps = [sizes.0, sizes.1, sizes.2].map { work[$0][.findingCapturesOfRoot] }
 		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(4 * (steps[2] - steps[1]) <= 9 * (steps[1] - steps[0]), "\(steps)")
 	}
 }

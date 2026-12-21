@@ -67,8 +67,8 @@ struct RootReads {
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
-	/// The first value the root's tree needs and nothing gives it, by the module's index of the value.
-	private(set) var missingValue: Int32?
+	/// Whether the root's tree needs a value that nothing gives it.
+	private(set) var lacksValue = false
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
@@ -100,7 +100,7 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 			}
 		}
-		missingValue = bodies[root].rows.first(where: \.isRequired)?.value ?? functions.lazy.compactMap { module.bodies[$0.body].valueReadBeforeBound }.first
+		lacksValue = bodies[root].rows.contains(where: \.isRequired) || functions.contains { module.bodies[$0.body].readsBeforeBound }
 		answerRows()
 		holdInstances()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
@@ -357,12 +357,10 @@ struct RootReads {
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
 			guard !body.rows.isEmpty else { continue }
-			var ownNames = Set(body.items.map(\.property.label))
-			ownNames.formUnion(body.forwarded.map(\.label))
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property
-				guard item < function.firstRootItem, !ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
 		}
