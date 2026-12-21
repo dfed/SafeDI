@@ -358,6 +358,22 @@ jobs:
             echo "::error::The two-laps floor did not run and pass: its gate skipped it, or the filter no longer names it."
             exit 1
           fi
+      # Every app of the spelling draw's selection compiled and judged
+      # (SafeDIToolGraphFuzzerSpellingDrawTests), of which the ordinary suite
+      # judges a part; see "One property in every spelling, at every place" in
+      # .claude/rules/fuzzer-corpora.md. The step above has checked that compile
+      # verification is on.
+      - name: Judge Every App of the Spelling Draw
+        if: ${{ !cancelled() }}
+        env:
+          SAFEDI_SPELLING_DRAW_EVERY_APP: 1
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/spelling-draw-%p.profraw
+        run: |
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter '^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerSpellingDrawTests/' 2>&1 | tee "$RUNNER_TEMP/spelling-draw.txt"
+          if ! grep -qE 'Test outcomes_failOnlyAsKnown_inEverySelectedApp\(\) passed after ' "$RUNNER_TEMP/spelling-draw.txt"; then
+            echo "::error::The spelling draw's every app did not run and pass: its gate skipped it, or the filter no longer names it."
+            exit 1
+          fi
 
   combine-release-acceptance:
     name: Check Release Acceptance on Linux
