@@ -176,7 +176,7 @@ struct RootCode {
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
 		case .unavailable:
-			return "let \(property.asSource) = nil"
+			return "let \(property.asSource) = \(value(at: spot, in: function))"
 		case let .alias(fulfilling, read, isErased, reference):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			let code = source.exists
@@ -271,9 +271,6 @@ struct RootCode {
 		guard taken.exists, taken.capturedItem == nil else { return nil }
 		let body = module.bodies[reads.functions[function].body]
 		var type = module.spellings[Int(body.rows[row].spelling)].typeDescription
-		if case let .some(constraint) = type {
-			type = .any(constraint)
-		}
 		if taken.form.contains(.isLazy) {
 			type = Self.wrapper(of: type, as: taken)
 		} else if taken.form.contains(.mayBeNil) {

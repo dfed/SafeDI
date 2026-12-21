@@ -67,15 +67,9 @@ struct TypeBodies: Sendable {
 		let first = bodies.count
 		var pending = [(body: Int, declaration: DeclarationID)]()
 		let root = index(of: world.rootDeclaration, in: world, isSendable: false, isRoot: true, pending: &pending)
-		do {
-			while let next = pending.popLast() {
-				try bind(next.body, as: next.declaration, in: world, declaredTypeNames: declaredTypeNames, pending: &pending)
-			}
-		} catch {
-			// The module holds no body whose reads are not settled.
-			bodies.removeSubrange(first...)
-			indexByKey = indexByKey.filter { $0.value < first }
-			throw error
+		// What a body's construction throws ends the run, so no root reads a body left unsettled here.
+		while let next = pending.popLast() {
+			try bind(next.body, as: next.declaration, in: world, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		settleReads(from: first)
 		if root >= first {
@@ -142,7 +136,9 @@ struct TypeBodies: Sendable {
 				firstMemberByLoop[facts[edge].loop] = loop
 			}
 			switch node.key.leaf {
-			case .alias:
+			case .alias, .hole:
+				// Only a library type's own tree holds an open place, which renames nothing, and no module with a library type
+				// is built here.
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot)))
@@ -160,9 +156,6 @@ struct TypeBodies: Sendable {
 					declaringModuleNames: [],
 					declaredTypeNames: declaredTypeNames,
 				) != nil
-			case .hole:
-				// Only a library type's own tree holds an open place, and no module with a library type is built here.
-				continue
 			}
 		}
 		if !body.isRoot, let initializer = instantiable.initializer {
@@ -207,9 +200,7 @@ struct TypeBodies: Sendable {
 			lookUps += 1
 			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index - first].bindingsByLabel)
 			if let answer {
-				if answer == .notBoundYet, bodies[index].valueReadBeforeBound == nil {
-					bodies[index].valueReadBeforeBound = value
-				}
+				bodies[index].valueReadBeforeBound = bodies[index].valueReadBeforeBound ?? (answer == .notBoundYet ? value : nil)
 				return (answer, form)
 			}
 			guard let row = unsettled[index - first].rowByValue[value] else {
@@ -282,16 +273,13 @@ struct TypeBodies: Sendable {
 					return (.made(index), form)
 				} else if index < spot {
 					return (.item(index), form)
-				} else if index == spot, case .alias = item.kind {
-					// A rename that keeps its label reads the declaration above it.
-					continue
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
 					return (isRequired ? .notBoundYet : .nothing, [])
 				}
 			case let .forwarded(position):
 				guard let form = Self.form(of: value, givenBy: body.forwarded[Int(position)]) else { continue }
-				return (.forwarded(position), form.subtracting(.isDeclaredLazy))
+				return (.forwarded(position), form)
 			}
 		}
 		return (nil, [])
@@ -302,17 +290,14 @@ struct TypeBodies: Sendable {
 		let type = declared.typeDescription
 		if type == value.property.typeDescription {
 			return declared.propertyType.isSendable ? [.exists, .isCapturable] : [.exists, .isCapturable, .isNotSendableWrapper]
-		} else if type.isOptional {
-			guard value.acceptsOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription else { return nil }
+		} else if value.acceptsOptional, type.isOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription {
 			return [.exists, .isCapturable, .mayBeNil, .isNotSendableWrapper]
 		} else {
-			guard let instance = type.lazilyInstantiatedInstanceType, instance == value.property.typeDescription || value.acceptsOptional && instance.unwrapped == value.property.typeDescription else { return nil }
-			var form: ReadForm = [.exists, .isLazy]
-			if instance.isOptional {
-				form.insert(.mayBeNil)
-			}
-			form.formUnion(declared.propertyType.isSendable ? .isCapturable : [.isDeclaredLazy, .isNotSendableWrapper])
-			return form
+			// A wrapper built only if available gives its instance to a read that needs it, and no other read (2.4.6).
+			let wrapper = value.acceptsOptional ? type : type.unwrapped
+			// A wrapper whose instance may be `nil` is received only as the wrapper.
+			guard wrapper.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
+			return declared.asUnwrappedProperty.propertyType.isSendable ? [.exists, .isLazy, .isCapturable] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
 		}
 	}
 
