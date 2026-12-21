@@ -374,16 +374,17 @@ struct TypeBodies: Sendable {
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
 	/// One walk of the loop orders what its members read only through one another. It starts at the member declared first in
-	/// the source, the plain body of its type before the `@Sendable` one, and follows calls in the order they are declared,
-	/// noting the rows each member reads outside the loop. A member takes those rows as the walk meets them from the member
-	/// on, and from the walk's start again after its end, so each is ordered as a walk that starts at the member meets it,
-	/// while the loop is walked once.
+	/// the source and follows calls in the order they are declared, noting the rows each member reads outside the loop. No
+	/// type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable` too, so no call leads back to the plain
+	/// one. A member takes those rows as the walk meets them from the member on, and from the walk's start again after its
+	/// end, so each is ordered as a walk that starts at the member meets it, while the loop is walked once.
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
 		var toVisit = [Int]()
 		for index in members {
 			bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
-			if toVisit.first.map({ isDeclared(index, before: $0) }) ?? true {
+			let location = bodies[index].scope.instantiable.declarationLocation
+			if toVisit.first.map({ Dependency.DeclarationLocation.precedesInSourceOrder(location, bodies[$0].scope.instantiable.declarationLocation) }) ?? true {
 				toVisit = [index]
 			}
 		}
@@ -418,18 +419,6 @@ struct TypeBodies: Sendable {
 			bodies[member].rowsInParameterOrder += readInLoop.sorted { ($0.position, $0.row) < ($1.position, $1.row) }.map(\.row)
 		}
 		return steps + end
-	}
-
-	/// Whether the type of the body `index` is declared before that of `other` in the source, or is the same and `index` its
-	/// plain body.
-	private func isDeclared(_ index: Int, before other: Int) -> Bool {
-		let location = bodies[index].scope.instantiable.declarationLocation
-		let otherLocation = bodies[other].scope.instantiable.declarationLocation
-		return if location == otherLocation {
-			!bodies[index].isSendable && bodies[other].isSendable
-		} else {
-			Dependency.DeclarationLocation.precedesInSourceOrder(location, otherLocation)
-		}
 	}
 
 	/// The index of the first of `positions`, which ascend, that is `position` or after it, or their count.

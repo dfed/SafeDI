@@ -172,6 +172,47 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_namesEveryScreenAboveEachReader_whenReadersAreBuiltByOverlappingGroupsOfScreens() async {
+		// Eight screens declare `childBuilder`, and each reader is built by some of them. Each reader builds `Last`, which all
+		// eight reach. The groups overlap in every way: one holds another, two share a half, two have nothing in common.
+		let screensByReader = [("ReaderA", [0, 1, 4, 5]), ("ReaderB", [2, 3, 6, 7]), ("ReaderC", [2, 6]), ("ReaderD", [0, 1]), ("ReaderE", [0, 1, 2, 3])]
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<8).map { "@Instantiated let screen\($0): Screen\($0)" }),
+			Self.child,
+			seamFixtureType(named: "Last", isFinalClass: true, declarations: ["@Received let childBuilder: Instantiator<Child>"]),
+		] + (0..<8).map { screen in
+			seamFixtureType(named: "Screen\(screen)", isFinalClass: true, declarations: ["@Instantiated let childBuilder: Instantiator<Child>"] + screensByReader.filter { $0.1.contains(screen) }.map { "@Instantiated let r\($0.0.dropFirst())Builder: SendableInstantiator<\($0.0)>" })
+		} + screensByReader.map { reader, _ in
+			seamFixtureType(named: reader, isFinalClass: true, declarations: ["@Received let childBuilder: Instantiator<Child>", "@Instantiated let last: Last"])
+		}
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Last.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA -> Last. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, `Screen3`, `Screen4`, `Screen5`, `Screen6`, and `Screen7`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				\(fixtures["ReaderA.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen4`, and `Screen5`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				\(fixtures["ReaderB.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderB. SafeDI builds `readerBBuilder: SendableInstantiator<ReaderB>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2`, `Screen3`, `Screen6`, and `Screen7`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen2.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				\(fixtures["ReaderC.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderC. SafeDI builds `readerCBuilder: SendableInstantiator<ReaderC>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2` and `Screen6`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen2.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				\(fixtures["ReaderD.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderD. SafeDI builds `readerDBuilder: SendableInstantiator<ReaderD>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				\(fixtures["ReaderE.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderE. SafeDI builds `readerEBuilder: SendableInstantiator<ReaderE>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, and `Screen3`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: fixture,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsOnlySendablePlace_whenTypeIsBuiltInsideSendableFunctionAtOnePlaceAndOutsideAtAnother() async {
 		// `Settings` is built in a `@Sendable` function under `ScreenA` and in a plain one under `ScreenB`: the two places
 		// are two families of one declaration's body, and only the `@Sendable` one captures `childBuilder`.
