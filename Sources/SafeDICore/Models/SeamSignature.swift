@@ -1667,7 +1667,27 @@ public struct SeamSignature: Sendable {
 	/// each place is a case of its own (`casePlaces`) and a caller is handed every place, with no other list of them
 	/// (`everyPlace` is `nil`).
 	var placesHandedToCallers: (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int], everyPlace: SeamCall.EveryPlace?) {
-		(holes, scopeEnums, caseIndexByHole, nil)
+		guard ThrowawayPlaces.onePerCase else { return (holes, scopeEnums, caseIndexByHole, nil) }
+		// Throwaway: one place per case (`Hole.fillCaseKey`), the first in builder order, and in each enum's case the first of its
+		// sites that a kept place stands for. The values a kept place declares above it are its own path's alone.
+		var keptCases = Set<String>()
+		var keptSites = Set<Hole.Site>()
+		var keptHoles = [Hole]()
+		var keptCaseIndices = [Int]()
+		for (index, hole) in holes.enumerated() where keptCases.insert(hole.fillCaseKey).inserted {
+			keptHoles.append(hole)
+			keptSites.insert(hole.site)
+			if caseIndexByHole.indices.contains(index) { keptCaseIndices.append(caseIndexByHole[index]) }
+		}
+		let keptEnums = scopeEnums.map { scopeEnum in
+			ScopeEnum(key: scopeEnum.key, typeName: scopeEnum.typeName, rootTypeName: scopeEnum.rootTypeName, builderLabel: scopeEnum.builderLabel, cases: scopeEnum.cases.map { enumCase in
+				guard case let .place(sites) = enumCase.kind, sites.count > 1 else { return enumCase }
+				let kept = sites.filter { keptSites.contains($0) }
+				return ScopeEnum.Case(storing: enumCase.name, kind: .place(sites: kept.isEmpty ? sites : kept), values: enumCase.values, memberValuesTypeName: enumCase.memberValuesTypeName)
+			}, takesValuesPositionally: scopeEnum.takesValuesPositionally)
+		}
+		ThrowawayPlaces.note("places \(holes.count) kept \(keptHoles.count) enums \(scopeEnums.count)")
+		return (keptHoles, keptEnums, keptCaseIndices, nil)
 	}
 
 	/// The builders the generated initializer takes, after every parameter and on every tier: per hole type in label order,
@@ -3223,5 +3243,15 @@ extension SeamSignature.Hole.Field: CustomReflectable {
 extension SeamSignature.Hole: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.fields).children, displayStyle: .struct)
+	}
+}
+
+import Foundation
+
+enum ThrowawayPlaces {
+	static let onePerCase = ProcessInfo.processInfo.environment["SAFEDI_ONE_PLACE_PER_CASE"] == "1"
+	static let notes = ProcessInfo.processInfo.environment["SAFEDI_PLACE_NOTES"] == "1"
+	static func note(_ text: @autoclosure () -> String) {
+		if notes { FileHandle.standardError.write(Data("NOTE \(DispatchTime.now().uptimeNanoseconds / 1000) \(text())\n".utf8)) }
 	}
 }

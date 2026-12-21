@@ -205,11 +205,14 @@ extension DependencyTreeGenerator {
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel], world: TypeFactsGraph?, fillFindingsFromFacts: (recorded: FillFindingsFromFacts.Recorded, world: TypeFactsGraph)?, dotGraph: String?) {
 		// The dispatchers of the calls the root's records reach are made at once before the walk, which reads them as it
 		// reaches each call rather than making them one after another.
+		ThrowawayPlaces.note("layout begins")
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' dispatchers are made at once; each is kept by its record, in no completion order.
 		try await recordFacts.makeCallDispatchers(of: constructionScope.table.scopesOfCallsPassingFills(reachedFrom: constructionScope.identity), width: ProcessInfo.processInfo.activeProcessorCount)
 		// A world that holds a cycle is built for the labels its facts find, whatever then forces the root's tree.
+		ThrowawayPlaces.note("dispatchers made")
 		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
+		ThrowawayPlaces.note("walk made")
 		// A fill whose hole is an erased instantiator that does not forward the properties of the type that fills it throws
 		// as the tree threw where it built the fill, seeing through the hole's modules, which records do not read.
 		if let error = erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames) {
@@ -233,10 +236,12 @@ extension DependencyTreeGenerator {
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels, builtWorld, nil, nil) }
 		let world = world()
+		ThrowawayPlaces.note("world made: \(world.declarationCount) declarations, \(world.variantCount) variants")
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try await acceptedLayout(of: instantiable, world: world, solvedCycleFunctionParameters: solvedCycleFunctionParameters, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
+		ThrowawayPlaces.note("layout made")
 		// A tree only a fill finding forces is built only to report what the world answers, where it answers it. A world
 		// that holds a cycle keeps its tree.
 		if treeForcers == [.nodeRecordKind(NodeRecordRefusal.fillFinding.rawValue)], !holdsCycle,

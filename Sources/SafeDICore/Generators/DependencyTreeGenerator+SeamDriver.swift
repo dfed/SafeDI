@@ -461,6 +461,7 @@ extension DependencyTreeGenerator {
 		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
+		ThrowawayPlaces.note("driver begins")
 		let computedSeamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
 		var (seamRoots, passLayouts) = (computedSeamRoots.seamRoots, computedSeamRoots.passLayouts)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
@@ -475,6 +476,7 @@ extension DependencyTreeGenerator {
 			checkingModule: emittingModuleToCheck,
 			builtInlineSeamComment: { self.builtInlineSeamComment(for: $0) },
 		)
+		ThrowawayPlaces.note("call map made")
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
 			roots: rootInstantiables.sorted().compactMap { seamScopeMap[$0] },
