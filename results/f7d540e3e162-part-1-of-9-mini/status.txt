@@ -1,0 +1,2 @@
+2
+suites dealt to this part that ran no test (no "Suite NAME started" line in log.txt): SafeDIToolUnpassableCycleLabelDetectorTests
