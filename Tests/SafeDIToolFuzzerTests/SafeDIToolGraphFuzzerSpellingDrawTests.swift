@@ -267,7 +267,7 @@ struct SafeDIToolGraphFuzzerSpellingDrawTests {
 	/// Every selected app the tool refuses, with the first line of its error, shared by the tests that read them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let refusals = SharedTestWork {
 		try await GraphFuzzerOracle.valuesInOrder(of: selectedEntries, concurrent: ProcessInfo.processInfo.activeProcessorCount) { entry in
-			(entry, try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerSpellingDraw.graph(of: entry, index: 0)))
+			await (entry, try GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerSpellingDraw.graph(of: entry, index: 0)))
 		}.compactMap { entry, causeLine in causeLine.map { (entry, $0) } }
 	}
 

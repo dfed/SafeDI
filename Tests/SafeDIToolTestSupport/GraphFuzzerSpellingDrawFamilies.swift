@@ -209,7 +209,9 @@ extension GraphFuzzerSpellingDraw {
 			for label in ["service", "wrapped"] {
 				for isOnlyIfAvailable in [true, false] {
 					// Nothing to read, and a rename onto itself.
-					if !isOnlyIfAvailable, holding == .none || label == "service" && !isProtocol { continue }
+					if !isOnlyIfAvailable, holding == .none || label == "service" && !isProtocol {
+						continue
+					}
 					for (leafRead, building) in leafReads(isOnlyIfAvailable: isOnlyIfAvailable, holding: label == "service" && !isProtocol ? holding : .none) {
 						for isInLoop in [false, true] {
 							let value = isProtocol ? "any Serving" : "AnyServing"

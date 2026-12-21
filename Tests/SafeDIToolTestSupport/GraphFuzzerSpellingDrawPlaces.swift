@@ -462,7 +462,9 @@ extension GraphFuzzerSpellingDraw {
 							}
 							for base in bases {
 								// A rename onto itself, which the macro rejects where it changes no type.
-								if base == .erasedReadable, keepsLabel, !isOnlyIfAvailable || isOfOptional { continue }
+								if base == .erasedReadable, keepsLabel, !isOnlyIfAvailable || isOfOptional {
+									continue
+								}
 								let provisions: [Provision] = isOfOptional ? [.builtOnlyIfAvailable, .forwarded] : [.built, .forwarded, .lazy, .sendableLazy]
 								for provision in provisions {
 									let label = keepsLabel ? "item" : "source"
@@ -568,7 +570,9 @@ extension GraphFuzzerSpellingDraw {
 				for buildsSendably in [false, true] {
 					// A closure that is not `Sendable`, which a `@Sendable` function builds `Leaf` with: the app does not compile,
 					// whoever writes its code.
-					if buildsSendably, (spelling.subjectForwards + spelling.pageForwards).contains(where: { $0.kind == .closure }) { continue }
+					if buildsSendably, (spelling.subjectForwards + spelling.pageForwards).contains(where: { $0.kind == .closure }) {
+						continue
+					}
 					apps.append(app(spelling, at: place, buildsSendably: buildsSendably, stepDeclaresAgain: false))
 					if place.isInLoop, spelling.keepsItsLabel, spelling.pageMembers.contains(where: { !$0.attribute.contains("onlyIfAvailable") }) {
 						apps.append(app(spelling, at: place, buildsSendably: buildsSendably, stepDeclaresAgain: true))

@@ -42,7 +42,7 @@ import Foundation
 /// value's instance is its holder's instance, and a receive only if available is `nil` where nothing above gives its type.
 enum GraphFuzzerSpellingDraw {
 	/// "Spelling" in ASCII.
-	static let randomSeedMask: UInt64 = 0x5370_656C_6C69_6E67
+	static let randomSeedMask: UInt64 = 0x5370656C6C696E67
 
 	enum Family: String, CaseIterable, Sendable {
 		case spellingAtPlace
