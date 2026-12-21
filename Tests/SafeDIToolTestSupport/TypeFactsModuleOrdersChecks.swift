@@ -21,7 +21,9 @@ import SafeDICore
 import Testing
 
 /// Checks that every production world that reads the module's order of a declaration's children sorts them alike itself
-/// (`TypeFactsModuleOrders`), whichever root first gave it.
+/// (`TypeFactsModuleOrders`), whichever root first gave it. Reading the orders in a world that holds a place
+/// (`!worldHoldsHoles` dropped in `TypeFactsGraph.buildOrder`) fails it in `SafeDIToolSeamBuildOrderTests`. What a loop's
+/// member rebinds is not compared: no code of a root whose order the module holds is written from it.
 enum TypeFactsModuleOrdersChecks {
 	/// Runs `operation`, recording an issue for each order a world sorts otherwise, and handing each to `enclosingObserver`
 	/// too.

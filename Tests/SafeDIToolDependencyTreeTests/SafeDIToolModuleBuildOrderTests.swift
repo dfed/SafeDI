@@ -20,8 +20,8 @@
 
 import Foundation
 import SafeDICore
-import SafeDIToolLibrary
 import Testing
+@testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
 /// The one order the module holds of each production type’s children (`TypeFactsModuleOrders`), whichever root, code,
@@ -77,7 +77,7 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func run_ordersLoopOfBuildersAsOneUnit_afterWhatItsMembersReadAndBeforeWhatReadsThem(reversesProperties: Bool) async throws {
+	mutating func run_ordersLoopOfBuildersAfterWhatItReadsAndBeforeWhatReadsIt_whenMembersReadEachOther(reversesProperties: Bool) async throws {
 		#expect(try await orders(of: UnrolledProductionTree("App", """
 		Root = + reader: Reader; + aBuilder: Instantiator<A>; + bBuilder: Instantiator<B>; + alpha: Alpha
 		A = - bBuilder: Instantiator<B>; - alpha: Alpha
@@ -158,7 +158,7 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_holdsOrderOfEachTypeOnALoop_growingWithTheLoopAlone() async throws {
+	mutating func run_holdsElementsInStepWithLoop_whenLoopDoubles() async throws {
 		// A loop of builders of the size given beside one reader of its first member: every member’s order is held once.
 		var elements = [Int: Int]()
 		for size in [10, 20, 40, 80] {
@@ -214,12 +214,12 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 	}
 
 	private static func loop(size: Int) -> [String] {
-		[seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let member\($0)Builder: Instantiator<Member\($0)>" })]
-			+ (0..<size).flatMap { member in
-				[
-					seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let own\(member): Own\(member)"]),
-					seamFixtureType(named: "Own\(member)", isFinalClass: true, declarations: []),
-				]
-			}
+		var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let member\($0)Builder: Instantiator<Member\($0)>" })]
+		for member in 0..<size {
+			let next = (member + 1) % size
+			types.append(seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let member\(next)Builder: Instantiator<Member\(next)>", "@Instantiated let own\(member): Own\(member)"]))
+			types.append(seamFixtureType(named: "Own\(member)", isFinalClass: true, declarations: []))
+		}
+		return types
 	}
 }

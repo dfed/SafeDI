@@ -24,8 +24,8 @@
 /// the first world that reaches a declaration orders its children and hands the order here, and every later world, a
 /// query's and a drawn graph's included, reads that order rather than sort again.
 ///
-/// Not held: the order of a declaration a call's fill is built beneath, whose fill reads what its caller hands it, and any
-/// order of a world that holds a place, where a child that holds one starts after its siblings. Those stay the world's.
+/// Not held: any order of a world that holds a fill, which reads what its caller hands it, or a place, where a child that
+/// holds one starts after its siblings. Those stay the world's.
 ///
 /// A row is a child's position per declared edge, in the record's order, so it holds no order of identities. It is filled
 /// only in the driver's serial phase (`TypeFactsModuleSet.Builder`), and held as long as the module's columns are.

@@ -88,11 +88,12 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
-		// A production declaration no fill is built beneath orders its children alike in every world that reaches it, its
-		// root's included, whose level nothing pins outside a mock: the module holds that order once
+		// A production declaration orders its children alike in every world that reaches it, its root's included, whose level
+		// nothing pins outside a mock, whichever world arrives first: the module holds that order once
 		// (`TypeFactsModuleOrders`). A world that holds a place starts the children that hold one last, by its own places.
-		let readsModuleOrders = !forMockGeneration && seeds == nil && !worldHoldsHoles
-		let holdsFillBeneath = readsModuleOrders ? TypeFactsGraph.componentsHoldingFillBeneath(of: graph, edgeIsFill: edgeIsFill) : []
+		// A world that holds a fill sorts its own: only a module that calls a seam builds one, for each root with record facts
+		// of its own, which would hold the orders for that root alone.
+		let readsModuleOrders = !forMockGeneration && seeds == nil && !worldHoldsHoles && !edgeIsFill.contains(true)
 		// A test's observer, read once for the world.
 		let observer = TypeFactsModuleOrdersObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
@@ -116,7 +117,7 @@ extension TypeFactsGraph {
 			}
 			let order: SiblingOrder.Result
 			var isHeld = false
-			if readsModuleOrders, !holdsFillBeneath[graph.component(of: index)] {
+			if readsModuleOrders {
 				let declaration = moduleDeclarationIDs[index]
 				if let held = ids.changeModuleOrders({ $0.order(of: declaration, childCount: childEdges.count) }) {
 					order = held
@@ -210,23 +211,6 @@ extension TypeFactsGraph {
 			inlinePositions[edge] = positions[edge]
 		}
 		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
-	}
-
-	/// Whether a fill is built by some member of each component of `graph`, or by a node one reaches, by component.
-	private static func componentsHoldingFillBeneath(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool]) -> [Bool] {
-		var holdsFill = [Bool](repeating: false, count: graph.componentCount)
-		guard edgeIsFill.contains(true) else { return holdsFill }
-		var nodesByComponent = [[Int32]](repeating: [], count: graph.componentCount)
-		for index in graph.nodes.indices {
-			nodesByComponent[graph.component(of: index)].append(Int32(index))
-		}
-		// A component's number is lower than that of every other component that reaches it.
-		for component in holdsFill.indices {
-			holdsFill[component] = nodesByComponent[component].contains { member in
-				graph.edgeIndices(from: Int(member)).contains { edgeIsFill[$0] || holdsFill[graph.component(of: Int(graph.edgeTargets[$0]))] }
-			}
-		}
-		return holdsFill
 	}
 
 	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.
