@@ -293,11 +293,9 @@ struct TypeBodies: Sendable {
 		} else if value.acceptsOptional, type.isOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription {
 			return [.exists, .isCapturable, .mayBeNil, .isNotSendableWrapper]
 		} else {
-			// A wrapper built only if available gives its instance to a read that needs it, and no other read (2.4.6).
-			let wrapper = value.acceptsOptional ? type : type.unwrapped
-			// A wrapper whose instance may be `nil` is received only as the wrapper.
-			guard wrapper.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
-			return declared.asUnwrappedProperty.propertyType.isSendable ? [.exists, .isLazy, .isCapturable] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
+			// A wrapper that may be `nil`, or whose instance may be, is received only as the wrapper.
+			guard type.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
+			return declared.propertyType.isSendable ? [.exists, .isLazy, .isCapturable] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
 		}
 	}
 
