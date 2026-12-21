@@ -60,10 +60,9 @@ struct TypeBody: Sendable {
 		case forwarded(Int32)
 		/// What the body itself reads from above, by the row's index.
 		case row(Int32)
-		/// `nil`: the nearest declaration is bound after the read, and the read needs no value.
+		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
+		/// needs one is an error before any body is made (`validateChildrenDoNotRequireEachOther`).
 		case nothing
-		/// The nearest declaration is bound after a read that needs a value, which no accepted graph does.
-		case notBoundYet
 	}
 
 	/// A read, with what answers it.
@@ -130,8 +129,6 @@ struct TypeBody: Sendable {
 	/// The uses of each row, those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
-	/// The first value a read of the body needs that the body binds only after the read, which no accepted graph does.
-	var valueReadBeforeBound: Int32?
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
