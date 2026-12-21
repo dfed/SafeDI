@@ -351,12 +351,6 @@ struct TypeFactsWorldIDs: Sendable {
 		change(&tables.columns[forMockGeneration ? 1 : 0].edges)
 	}
 
-	/// Changes the module's orders of production declarations' children (`TypeFactsModuleOrders`), which the world reads
-	/// and fills while it is built.
-	mutating func changeModuleOrders<Result>(_ change: (inout TypeFactsModuleOrders) -> Result) -> Result {
-		change(&tables.columns[0].orders)
-	}
-
 	/// Each label the world gave an ID, by that ID, in the order the world first gave each.
 	private(set) var labelsGiven = [Int32]()
 	/// Each read the world gave an ID, by that ID, in the order the world first gave each.

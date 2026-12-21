@@ -632,13 +632,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every world must sort a declaration's children as the module's order of them, which it reads instead
-	// (`TypeFactsModuleOrdersChecks`).
-	observers.append { generate in
-		try await TypeFactsModuleOrdersChecks.comparing(handingOn: TypeFactsModuleOrdersObservation.observer) {
-			try await generate()
-		}
-	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()

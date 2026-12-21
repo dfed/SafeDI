@@ -590,10 +590,6 @@ public struct GenerationWork: Sendable {
 		/// capture (`RootCaptures`): each row a call hands on, each caller and each declaration noted for a row, each read and
 		/// dependency of a body indexed, and each set of declarations a report opens.
 		case findingCapturesOfRoot
-		/// Holding the order each production declaration builds its children in, once per declaration for the module
-		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds
-		/// nothing to.
-		case holdingModuleOrders
 		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
 		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
 		/// grows only by what each root itself adds.

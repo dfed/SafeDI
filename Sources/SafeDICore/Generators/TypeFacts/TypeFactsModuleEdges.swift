@@ -33,9 +33,8 @@
 /// the set freezes reads them too. A row holds no ID order: its edges follow the record's order, which every world
 /// shares.
 ///
-/// A production row's build positions are the module's order of the declaration's children (`TypeFactsModuleOrders`); a
-/// mock's are the first clean reacher's, over that world's fold of what each child's subtree receives. Every later world's
-/// own row is compared with the module's where a test observes (`TypeFactsModuleEdgesObservation`).
+/// A row's build positions are the first clean reacher's, over that world's fold of what each child's subtree receives.
+/// Every later world's own row is compared with the module's where a test observes (`TypeFactsModuleEdgesObservation`).
 ///
 /// Holds each row once for as long as the module's worlds live: the runs, and per declaration the run and row it is in.
 struct TypeFactsModuleEdges: Sendable {

@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The one order the module holds of each production type’s children (`TypeFactsModuleOrders`), whichever root, code,
-/// query or graph asks for it.
+/// The one order each production type’s children are built in (`TypeFactsModuleDeclarations`), whichever root, code, query
+/// or graph asks for it.
 struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 	// MARK: Initialization
 
@@ -122,7 +122,7 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 		Beta
 		""", reversesProperties: reversesProperties)
 		let ordersOfCode = try await orders(of: tree)
-		let ordersOfQuery = try await TypeFactsModuleOrdersObservation.orders {
+		let ordersOfQuery = try await TypeFactsBuildOrderObservation.orders {
 			_ = try await GraphFuzzerQuerySupplies.export(ofSwiftFiles: [Self.source(of: tree)])
 		}
 		#expect(ordersOfQuery == ordersOfCode)
@@ -134,50 +134,23 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 	mutating func run_ordersEachSharedTypeOnce_whenRootsSharingTypesDouble() async throws {
 		// Each root builds the first of 60 types in a chain, each of which builds a value, a reader of it and
 		// the next type. The module orders each type once, so another root adds the order of its own children alone.
+		// The check of every world’s report orders each world’s types again, so this run goes without it.
 		let typeCount = 60
-		var elements = [Int: Int]()
+		var countByRootCount = [Int: Int]()
 		for rootCount in [5, 10, 20] {
-			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
+			var files = [URL]()
+			defer { filesToDelete.append(contentsOf: files) }
+			countByRootCount[rootCount] = try await TypeFactsBuildOrderObservation.observations {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.chain(typeCount: typeCount, rootCount: rootCount),
 					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
+					filesToDelete: &files,
 					skipCompileVerification: true,
+					checksEveryWorldReport: false,
 				)
-			}
-			for work in workTotals.recorded where work.step == .holdingModuleOrders {
-				elements[rootCount, default: 0] += work.elementCount
-			}
+			}.count
 		}
-		// A declaration’s range, and one place for each of its children: three in each of the chain’s types but the last, which
-		// builds no next one, and one in each root.
-		let ofTypes = (typeCount - 1) * (2 + 3) + (2 + 2)
-		#expect(elements == [5: ofTypes + 5 * 3, 10: ofTypes + 10 * 3, 20: ofTypes + 20 * 3])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_holdsElementsInStepWithLoop_whenLoopDoubles() async throws {
-		// A loop of builders of the size given beside one reader of its first member: every member’s order is held once.
-		var elements = [Int: Int]()
-		for size in [10, 20, 40, 80] {
-			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: Self.loop(size: size),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			for work in workTotals.recorded where work.step == .holdingModuleOrders {
-				elements[size, default: 0] += work.elementCount
-			}
-		}
-		#expect(elements[10, default: 0] > 0)
-		#expect(elements[40, default: 0] - elements[20, default: 0] == 2 * (elements[20, default: 0] - elements[10, default: 0]))
-		#expect(elements[80, default: 0] - elements[40, default: 0] == 2 * (elements[40, default: 0] - elements[20, default: 0]))
+		#expect(countByRootCount == [5: typeCount + 5, 10: typeCount + 10, 20: typeCount + 20])
 	}
 
 	// MARK: Private
@@ -192,7 +165,7 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 	private mutating func orders(of tree: UnrolledProductionTree) async throws -> [String: Set<[String]>] {
 		var files = [URL]()
 		defer { filesToDelete.append(contentsOf: files) }
-		return try await TypeFactsModuleOrdersObservation.orders {
+		return try await TypeFactsBuildOrderObservation.orders {
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [Self.source(of: tree)],
 				buildSwiftOutputDirectory: true,
@@ -211,15 +184,5 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 				seamFixtureType(named: "Value\(link)", isFinalClass: true, declarations: []),
 			]
 		}
-	}
-
-	private static func loop(size: Int) -> [String] {
-		var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let member\($0)Builder: Instantiator<Member\($0)>" })]
-		for member in 0..<size {
-			let next = (member + 1) % size
-			types.append(seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let member\(next)Builder: Instantiator<Member\(next)>", "@Instantiated let own\(member): Own\(member)"]))
-			types.append(seamFixtureType(named: "Own\(member)", isFinalClass: true, declarations: []))
-		}
-		return types
 	}
 }

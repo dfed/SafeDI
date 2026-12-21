@@ -48,7 +48,6 @@ extension TypeFactsGraph {
 		siblingOrderReceives: TypeFactsReceives,
 		rootLevelSiblingOrderReceives: TypeFactsReceives?,
 		propertyFactsOfNodes: TypeFactsPropertyFacts,
-		moduleDeclarationIDs: [Int32],
 		ids: inout TypeFactsWorldIDs,
 	) -> BuildOrder {
 		let nodes = graph.nodes
@@ -88,56 +87,29 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
-		// A production declaration orders its children alike in every world that reaches it, its root's included, whose level
-		// nothing pins outside a mock, whichever world arrives first: the module holds that order once
-		// (`TypeFactsModuleOrders`). A world that holds a place starts the children that hold one last, by its own places.
-		// A world that holds a fill sorts its own: only a module that calls a seam builds one, for each root with record facts
-		// of its own, which would hold the orders for that root alone.
-		let readsModuleOrders = !forMockGeneration && seeds == nil && !worldHoldsHoles && !edgeIsFill.contains(true)
 		// A test's observer, read once for the world.
-		let observer = TypeFactsModuleOrdersObservation.observer
+		let observer = TypeFactsBuildOrderObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
 		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
-			func sorted() -> SiblingOrder.Result {
-				let children = childEdges.map { edge -> SiblingOrder.Child in
-					let target = Int(graph.edgeTargets[edge])
-					return SiblingOrder.Child(
-						property: nodeProperties[target],
-						instance: childProperties[target].instance,
-						node: Int32(target),
-						isAlias: nodes[target].key.leaf == .alias,
-						isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
-						onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
-						isCarrier: carrierEdges.contains(edge),
-					)
-				}
-				return SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			let children = childEdges.map { edge -> SiblingOrder.Child in
+				let target = Int(graph.edgeTargets[edge])
+				return SiblingOrder.Child(
+					property: nodeProperties[target],
+					instance: childProperties[target].instance,
+					node: Int32(target),
+					isAlias: nodes[target].key.leaf == .alias,
+					isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
+					onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
+					isCarrier: carrierEdges.contains(edge),
+				)
 			}
-			let order: SiblingOrder.Result
-			var isHeld = false
-			if readsModuleOrders {
-				let declaration = moduleDeclarationIDs[index]
-				if let held = ids.changeModuleOrders({ $0.order(of: declaration, childCount: childEdges.count) }) {
-					order = held
-					isHeld = true
-				} else {
-					order = sorted()
-					GenerationWork.record(ids.changeModuleOrders { orders in
-						let elementCount = orders.elementCount
-						orders.insert(order, of: declaration)
-						return orders.elementCount - elementCount
-					}, by: .holdingModuleOrders)
-				}
-			} else {
-				order = sorted()
-			}
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			if let observer, !forMockGeneration, seeds == nil {
-				observer(TypeFactsModuleOrdersObservation(
+				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
 					order: labels(of: childEdges, in: order, of: graph),
-					sorted: labels(of: childEdges, in: isHeld ? sorted() : order, of: graph),
 				))
 			}
 			for (position, child) in order.orderedIndices.enumerated() {
@@ -220,4 +192,15 @@ extension TypeFactsGraph {
 			return order.loopByChild[child] < 0 ? label : "[\(label)]"
 		}
 	}
+}
+
+/// What a test sees of the order the children of a production declaration are built in, once for each time they are sorted.
+public struct TypeFactsBuildOrderObservation: Sendable {
+	/// The type the declaration builds.
+	public let type: String
+	/// The children's labels in the order they are built, each member of a loop of builders in brackets.
+	public let order: [String]
+
+	/// Called with each order, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsBuildOrderObservation) -> Void>?
 }

@@ -269,7 +269,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
 			.holdingEdgeColumns,
-			.holdingModuleOrders,
 			.holdingReadColumns,
 			.holdingWorldFacts,
 			.indexingFormsAnswered,

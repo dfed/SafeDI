@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// Every declaration the production roots of a module reach, each once for the module, with the order each builds its
-/// children in and the loops of builders among them (`TypeFactsModuleOrders`). Read by the bodies of the module's types
+/// children in and the loops of builders among them. Read by the bodies of the module's types
 /// (`TypeBodies`) and by the drawing of its graph; it holds no fact of what a declaration reads.
 ///
 /// Built once, in the driver's serial phase, from every root at once, so its work and memory grow with the module's
@@ -60,7 +60,6 @@ struct TypeFactsModuleDeclarations {
 			siblingOrderReceives: receives.siblingOrderReceives,
 			rootLevelSiblingOrderReceives: nil,
 			propertyFactsOfNodes: receives.propertyFactsOfNodes,
-			moduleDeclarationIDs: ids.moduleDeclarationIDs(of: graph.nodes),
 			ids: &ids,
 		)
 		positions = order.positions
