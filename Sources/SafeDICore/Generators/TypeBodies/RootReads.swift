@@ -102,7 +102,7 @@ struct RootReads {
 		}
 		missingValue = bodies[root].rows.first(where: \.isRequired)?.value ?? functions.lazy.compactMap { module.bodies[$0.body].valueReadBeforeBound }.first
 		answerRows()
-		holdInstancesReadOnlyIfAvailable()
+		holdInstances()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootItems()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
@@ -166,7 +166,10 @@ struct RootReads {
 	private mutating func answerRows() {
 		settle { reads, caller, call, row, called in
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
+			var form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
+			if reads.rows[called].isHeldInstance {
+				form.subtract([.isLazy, .isDeclaredLazy])
+			}
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
 			reads.rows[called].form.formUnion(form)
 			return true
@@ -195,26 +198,67 @@ struct RootReads {
 		}
 	}
 
-	/// Where a `@Sendable` function reads a value only if available that a plain `LazilyInstantiated` of a caller's holds, the
-	/// function that makes the `@Sendable` one takes the instance, as 2.4.6 does.
-	private mutating func holdInstancesReadOnlyIfAvailable() {
-		var holdsAny = false
-		for (caller, function) in functions.enumerated() {
-			for call in bodies[function.body].calls where call.isInSendableFunction {
-				for case let (row, .row(above)) in call.answers.enumerated() {
-					let taken = index(ofRow: above, in: caller)
-					guard !bodies[Int(call.body)].rows[row].isRequired,
-					      rows[taken].form.isSuperset(of: [.exists, .isDeclaredLazy, .isNotSendableWrapper])
-					else { continue }
-					rows[taken].form.subtract([.isLazy, .isDeclaredLazy])
-					rows[taken].isHeldInstance = true
-					holdsAny = true
-				}
+	/// A value a type reads from above, in either of its functions.
+	private struct TypeRow: Hashable {
+		let type: ObjectIdentifier
+		let value: Int32
+	}
+
+	/// Has a function take the instance of a plain `LazilyInstantiated` that a caller hands it, where a `@Sendable` function
+	/// it makes captures the value: the caller reads the instance, as 2.4.6 does. A value that something beneath needs, and
+	/// that every call of the type's functions holds in such a wrapper, is left as the wrapper, which the root's build
+	/// refuses (`RootCaptures`).
+	///
+	/// Done only where a wrapper reaches a captured row at all.
+	private mutating func holdInstances() {
+		guard rows.contains(where: { $0.isCaptured && $0.form.contains(.isDeclaredLazy) }) else { return }
+		// Both functions of a type, the plain one and the `@Sendable` one, count: a loop that enters the plain one from
+		// outside with a value closes on the other.
+		var capturable = Set<TypeRow>()
+		for function in functions {
+			let body = bodies[function.body]
+			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].form.contains(.isCapturable) {
+				capturable.insert(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
 			}
 		}
-		if holdsAny {
-			findCapturesBesideHeldInstances()
+		var mayHold = [Bool](repeating: false, count: rows.count)
+		for (caller, function) in functions.enumerated() {
+			let body = bodies[function.body]
+			func hold(_ answer: TypeBody.Answer) {
+				guard case let .row(row) = answer else { return }
+				let held = body.rows[Int(row)]
+				mayHold[index(ofRow: row, in: caller)] = !held.isRequired || capturable.contains(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
+			}
+			for call in body.calls where call.isInSendableFunction {
+				call.answers.forEach(hold)
+			}
+			for read in body.reads where body.isMadeInSendableFunction(Int(read.spot)) {
+				hold(read.answer)
+			}
 		}
+		// A row beneath one that takes the instance is handed the instance.
+		var takesWrapper = [Bool](repeating: false, count: rows.count)
+		settle { reads, caller, call, row, called in
+			let holdsWrapper = if case let .row(above) = call.answers[row] {
+				takesWrapper[reads.index(ofRow: above, in: caller)]
+			} else {
+				call.forms[row].contains(.isDeclaredLazy)
+			}
+			guard holdsWrapper, !takesWrapper[called] else { return false }
+			if mayHold[called] {
+				reads.rows[called].isHeldInstance = true
+				return false
+			} else {
+				takesWrapper[called] = true
+				return true
+			}
+		}
+		guard rows.contains(where: \.isHeldInstance) else { return }
+		findCapturesBesideHeldInstances()
+		for row in rows.indices {
+			rows[row].form = []
+		}
+		answerRows()
 	}
 
 	/// Finds the captured rows again: the reads above a row that takes the instance hand it before the `@Sendable` function

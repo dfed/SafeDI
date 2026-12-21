@@ -293,19 +293,17 @@ struct TypeBodies: Sendable {
 	private static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
 		if type == value.property.typeDescription {
-			return declared.propertyType.isSendable ? .exists : [.exists, .isNotSendableWrapper]
+			return declared.propertyType.isSendable ? [.exists, .isCapturable] : [.exists, .isCapturable, .isNotSendableWrapper]
 		} else if type.isOptional {
 			guard value.acceptsOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription else { return nil }
-			return [.exists, .mayBeNil, .isNotSendableWrapper]
+			return [.exists, .isCapturable, .mayBeNil, .isNotSendableWrapper]
 		} else {
 			guard let instance = type.lazilyInstantiatedInstanceType, instance == value.property.typeDescription || value.acceptsOptional && instance.unwrapped == value.property.typeDescription else { return nil }
 			var form: ReadForm = [.exists, .isLazy]
 			if instance.isOptional {
 				form.insert(.mayBeNil)
 			}
-			if !declared.propertyType.isSendable {
-				form.formUnion([.isDeclaredLazy, .isNotSendableWrapper])
-			}
+			form.formUnion(declared.propertyType.isSendable ? .isCapturable : [.isDeclaredLazy, .isNotSendableWrapper])
 			return form
 		}
 	}
@@ -331,8 +329,9 @@ struct TypeBodies: Sendable {
 		bodies[index].rowUseStarts = starts
 	}
 
-	/// Orders the rows of each body as its function takes them: what the type itself receives, in the order it
-	/// declares them, then what each type it builds reads, in that type's order. A row only a call that closes a cycle reads comes last, by its label.
+	/// Orders the rows of each body as its function takes them, by one rule for every function, in a loop or not: what the
+	/// type itself receives, in the order it declares them, then what each type it builds takes, in that type's order, then
+	/// what only a call that closes a cycle reads, by label.
 	private mutating func orderRows(from first: Int, root: Int) {
 		var isEntered = [Bool](repeating: false, count: bodies.count - first)
 		var entered = [(body: root, nextCall: 0)]

@@ -91,14 +91,17 @@ struct RootCaptures {
 			let called = module.bodies[Int(call.body)]
 			let item = body.items[Int(call.spot)].property
 			for (row, answer) in call.answers.enumerated() {
+				let isHeldInstance = isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
 				let wrapper: Wrapper
 				if let passed = state.wrapper {
 					guard answer == .row(passed.row) else { continue }
 					// A function that takes the wrapper's instance captures no wrapper.
-					guard passed.builder != nil || !isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace) else { continue }
+					guard passed.builder != nil || !isHeldInstance else { continue }
 					wrapper = Wrapper(row: Int32(row), property: passed.property, declaringBody: passed.declaringBody, builder: passed.builder ?? (call.isInSendableFunction ? (item, state.body) : nil))
 				} else {
-					guard let declared = body.wrapper(answering: answer, of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
+					guard let declared = body.wrapper(answering: answer, of: module.values[Int(called.rows[row].value)], in: call.forms[row]),
+					      call.isInSendableFunction || !isHeldInstance
+					else { continue }
 					wrapper = Wrapper(row: Int32(row), property: declared, declaringBody: state.body, builder: call.isInSendableFunction ? (item, state.body) : nil)
 				}
 				if visitedRows.insert(VisitedRow(body: Int(call.body), row: Int32(row), declaringBody: wrapper.declaringBody, property: wrapper.property, isCaptured: wrapper.builder != nil)).inserted {

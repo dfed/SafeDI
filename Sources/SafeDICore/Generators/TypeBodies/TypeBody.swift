@@ -167,4 +167,6 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// Some call hands the value in a form other than a plain `LazilyInstantiated`, which a `@Sendable` function captures.
+	static let isCapturable = ReadForm(rawValue: 32)
 }
