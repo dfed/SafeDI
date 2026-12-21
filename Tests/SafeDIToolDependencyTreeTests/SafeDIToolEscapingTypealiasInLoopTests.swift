@@ -276,11 +276,11 @@ struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 		                __safeDI_readerBuilder(reload: reload, anyEngine: anyEngine)
 		            }
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(onRefresh: onRefresh, engine: engine)
+		                __safeDI_detailBuilder(engine: engine, onRefresh: onRefresh)
 		            }
 		            return Row(reload: reload, anyEngine: anyEngine, readerBuilder: readerBuilder, detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder(onRefresh: @escaping Refresh, engine: Engine) -> Detail {
+		        func __safeDI_detailBuilder(engine: Engine, onRefresh: @escaping Refresh) -> Detail {
 		            let card: Card = __safeDI_cardBuilder(onRefresh: onRefresh, engine: engine)
 		            return Detail(card: card)
 		        }

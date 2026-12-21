@@ -1860,7 +1860,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
 				        }
-				        func __safeDI_detail(token: Secret) -> Detail {
+				        func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -1886,7 +1886,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
 				        }
-				        func __safeDI_detail(token: Secret) -> Detail {
+				        func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -1912,7 +1912,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				            let detail: Detail = __safeDI_detail(token: token)
 				            return Left(token: token, detail: detail)
 				        }
-				        func __safeDI_detail(token: Secret) -> Detail {
+				        func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -2066,11 +2066,11 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_left(token: Secret) -> Left {
+			        func __safeDI_left(token: Secret?) -> Left {
 			            let detail: Detail = __safeDI_detail(token: token)
 			            return Left(detail: detail)
 			        }
-			        func __safeDI_detail(token: Secret) -> Detail {
+			        func __safeDI_detail(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
@@ -2142,7 +2142,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            let detail: Detail = __safeDI_detail(token: token)
 			            return Left(token: token, detail: detail)
 			        }
-			        func __safeDI_detail(token: Secret) -> Detail {
+			        func __safeDI_detail(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
@@ -4418,7 +4418,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            }
 			            return Left(auth: auth, token: token)
 			        }
-			        @Sendable nonisolated func __safeDI_auth_(token: Value) -> Value {
+			        @Sendable nonisolated func __safeDI_auth_(token: Value?) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
 			            }

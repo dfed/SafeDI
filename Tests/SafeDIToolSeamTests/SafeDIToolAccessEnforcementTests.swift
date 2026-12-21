@@ -2547,7 +2547,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			        let session = Session()
 			        func __safeDI_screen() -> Screen {
 			            let detail = Detail(session: session)
-			            return Screen(session: session, detail: detail) // Built inline: SafeDI does not know which module declares `Screen`, so this tree cannot call the initializer SafeDI generates for it.
+			            return Screen(session: session, detail: detail)
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(session: session, screen: screen)

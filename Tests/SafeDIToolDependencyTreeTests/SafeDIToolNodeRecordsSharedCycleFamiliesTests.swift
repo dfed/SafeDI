@@ -222,8 +222,12 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
 		        let lazySecond = SendableLazilyInstantiated<Second>(__safeDI_secondBuilder)
 		        func __safeDI_first_() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
 		            return First(secondBuilder: secondBuilder)
+		        }
+		        func __safeDI_secondBuilder_() -> Second {
+		            let firstBuilder = Instantiator<First>(__safeDI_first_)
+		            return Second(firstBuilder: firstBuilder)
 		        }
 		        func __safeDI_otherBuilder() -> Other {
 		            let first: First = __safeDI_first_()
@@ -367,8 +371,16 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
 		        let lazySecond = SendableLazilyInstantiated<Second>(__safeDI_secondBuilder)
 		        func __safeDI_first_() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
 		            return First(secondBuilder: secondBuilder)
+		        }
+		        func __safeDI_secondBuilder_() -> Second {
+		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder_)
+		            return Second(thirdBuilder: thirdBuilder)
+		        }
+		        func __safeDI_thirdBuilder_() -> Third {
+		            let firstBuilder = Instantiator<First>(__safeDI_first_)
+		            return Third(firstBuilder: firstBuilder)
 		        }
 		        func __safeDI_otherBuilder() -> Other {
 		            let first: First = __safeDI_first_()
@@ -520,8 +532,16 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
 		        let lazySecond = SendableLazilyInstantiated<Second>(__safeDI_secondBuilder)
 		        func __safeDI_first_() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
 		            return First(secondBuilder: secondBuilder)
+		        }
+		        func __safeDI_secondBuilder_() -> Second {
+		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder_)
+		            return Second(thirdBuilder: thirdBuilder)
+		        }
+		        func __safeDI_thirdBuilder_() -> Third {
+		            let firstBuilder = Instantiator<First>(__safeDI_first_)
+		            return Third(firstBuilder: firstBuilder)
 		        }
 		        func __safeDI_otherBuilder() -> Other {
 		            let first: First = __safeDI_first_()

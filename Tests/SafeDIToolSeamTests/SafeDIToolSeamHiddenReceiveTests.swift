@@ -372,12 +372,12 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let token = Secret()
-			        func __safeDI_detail() -> Detail {
-			            let token: (any Auth)? = token // Declared as Detail.token
+			        func __safeDI_detail(token_above: Secret?) -> Detail {
+			            let token: (any Auth)? = token_above // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        func __safeDI_screen() -> Screen {
-			            let detail: Detail = __safeDI_detail()
+			            let detail: Detail = __safeDI_detail(token_above: token)
 			            return Screen(detail: detail)
 			        }
 			        let screen: Screen = __safeDI_screen()
@@ -495,12 +495,12 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let token = Secret()
-			        func __safeDI_detail() -> Detail {
-			            let token: (any Auth)? = token // Declared as Detail.token
+			        func __safeDI_detail(token_above: Secret?) -> Detail {
+			            let token: (any Auth)? = token_above // Declared as Detail.token
 			            return Detail(token: token)
 			        }
 			        func __safeDI_screen() -> Screen {
-			            let detail: Detail = __safeDI_detail()
+			            let detail: Detail = __safeDI_detail(token_above: token)
 			            let consumer = Consumer(token: token)
 			            return Screen(detail: detail, consumer: consumer)
 			        }

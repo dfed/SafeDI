@@ -128,32 +128,47 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_model() -> Model {
+			        func __safeDI_model(model: SendableLazilyInstantiated<Model?>) -> Model {
 			            let screenBuilder = Instantiator<Screen> {
-			                __safeDI_screenBuilder(model: nil)
+			                __safeDI_screenBuilder(model: LazilyInstantiated<Model?> { model.instance })
 			            }
 			            return Model(screenBuilder: screenBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_screenBuilder(model: SendableLazilyInstantiated<Model>?) -> Screen {
+			        func __safeDI_screenBuilder(model: LazilyInstantiated<Model?>) -> Screen {
 			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-			            return Screen(model: model?.instance, panelBuilder: panelBuilder)
+			            return Screen(model: model.instance, panelBuilder: panelBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-			            let model = SendableLazilyInstantiated<Model>(__safeDI_model)
+			        func __safeDI_panelBuilder() -> Panel {
+			            let model = SendableLazilyInstantiated<Model> {
+			                __safeDI_model_(model: SendableLazilyInstantiated<Model?> { nil })
+			            }
 			            let modelBuilder = Instantiator<Model> {
-			                __safeDI_modelBuilder(model: model)
+			                __safeDI_model(model: SendableLazilyInstantiated<Model?> { model.instance })
 			            }
 			            return Panel(model: model, modelBuilder: modelBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_modelBuilder(model: SendableLazilyInstantiated<Model>) -> Model {
+			        @Sendable nonisolated func __safeDI_model_(model: SendableLazilyInstantiated<Model?>) -> Model {
 			            let screenBuilder = Instantiator<Screen> {
-			                __safeDI_screenBuilder(model: model)
+			                __safeDI_screenBuilder_(model: model)
 			            }
 			            return Model(screenBuilder: screenBuilder)
 			        }
-			        let model: Model = __safeDI_model()
+			        @Sendable nonisolated func __safeDI_screenBuilder_(model: SendableLazilyInstantiated<Model?>) -> Screen {
+			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_)
+			            return Screen(model: model.instance, panelBuilder: panelBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_panelBuilder_() -> Panel {
+			            let model = SendableLazilyInstantiated<Model> {
+			                __safeDI_model_(model: SendableLazilyInstantiated<Model?> { nil })
+			            }
+			            let modelBuilder = Instantiator<Model> {
+			                __safeDI_model_(model: SendableLazilyInstantiated<Model?> { model.instance })
+			            }
+			            return Panel(model: model, modelBuilder: modelBuilder)
+			        }
+			        let model: Model = __safeDI_model(model: SendableLazilyInstantiated<Model?> { nil })
 			        let screenBuilder = Instantiator<Screen> {
-			            __safeDI_screenBuilder(model: SendableLazilyInstantiated<Model> { model })
+			            __safeDI_screenBuilder(model: LazilyInstantiated<Model?> { model })
 			        }
 			        self.init(model: model, screenBuilder: screenBuilder)
 			    }
@@ -589,12 +604,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            AnyT2(__safeDI_anyT2Builder())
 			        }
 			        let t2Builder = SendableInstantiator<T2>(__safeDI_anyT2Builder)
-			        func __safeDI_t0Builder() -> T0 {
-			            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
-			            let t0BuilderAlias: Instantiator<T0> = t0Builder // Declared as T0.t0BuilderAlias
-			            return T0(t2Builder: t2Builder, t0BuilderAlias: t0BuilderAlias, anyT2Builder: anyT2Builder)
-			        }
 			        func __safeDI_t2Builder() -> T2 {
 			            let anyT2Builder = SendableErasedInstantiator<(), AnyT2> {
 			                AnyT2(__safeDI_anyT2Builder())
@@ -602,7 +611,17 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            let t2Builder = SendableInstantiator<T2>(__safeDI_anyT2Builder)
 			            return T2(anyT2Builder: anyT2Builder, t2Builder: t2Builder)
 			        }
-			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+			        func __safeDI_t0Builder(t0Builder: Instantiator<T0>) -> T0 {
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let t0BuilderAlias: Instantiator<T0> = t0Builder // Declared as T0.t0BuilderAlias
+			            return T0(t2Builder: t2Builder, t0BuilderAlias: t0BuilderAlias, anyT2Builder: anyT2Builder)
+			        }
+			        func __safeDI_make_t0Builder() -> Instantiator<T0> {
+			            Instantiator<T0> {
+			                __safeDI_t0Builder(t0Builder: __safeDI_make_t0Builder())
+			            }
+			        }
+			        let t0Builder = __safeDI_make_t0Builder()
 			        self.init(anyT2Builder: anyT2Builder, t2Builder: t2Builder, t0Builder: t0Builder)
 			    }
 			}
@@ -696,22 +715,26 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hostBuilder(t1Builder: Instantiator<T1>) -> Host {
-			            func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
-			                func __safeDI_t0Builder() -> T0 {
-			                    func __safeDI_t1Builder() -> T1 {
-			                        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			                        let t3Builder = Instantiator<T3> {
-			                            __safeDI_t3Builder(t1Builder: t1Builder)
-			                        }
-			                        return T1(t3Builder: t3Builder)
-			                    }
-			                    let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			                    return T0(t1Builder: t1Builder)
+			        func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
+			            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+			            return T3(t0Builder: t0Builder, t1Builder: t1Builder)
+			        }
+			        func __safeDI_t0Builder() -> T0 {
+			            func __safeDI_make_t1Builder() -> Instantiator<T1> {
+			                Instantiator<T1> {
+			                    __safeDI_t1Builder(t1Builder: __safeDI_make_t1Builder())
 			                }
-			                let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-			                return T3(t0Builder: t0Builder, t1Builder: t1Builder)
 			            }
+			            let t1Builder = __safeDI_make_t1Builder()
+			            return T0(t1Builder: t1Builder)
+			        }
+			        func __safeDI_t1Builder(t1Builder: Instantiator<T1>) -> T1 {
+			            let t3Builder = Instantiator<T3> {
+			                __safeDI_t3Builder(t1Builder: t1Builder)
+			            }
+			            return T1(t3Builder: t3Builder)
+			        }
+			        func __safeDI_hostBuilder(t1Builder: Instantiator<T1>) -> Host {
 			            let t3Builder = Instantiator<T3> {
 			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
@@ -864,17 +887,26 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_screenBuilder() -> Screen {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            func __safeDI_stepBuilder() -> Step {
-			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			                return Step(screenBuilder: screenBuilder)
-			            }
+			        func __safeDI_screenBuilder(screenBuilder: Instantiator<Screen>) -> Screen {
 			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
 			            let detail = Detail(screenBuilder: screenBuilder)
 			            return Screen(stepBuilder: stepBuilder, detail: detail)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_stepBuilder() -> Step {
+			            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+			                }
+			            }
+			            let screenBuilder = __safeDI_make_screenBuilder_()
+			            return Step(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			            Instantiator<Screen> {
+			                __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+			            }
+			        }
+			        let screenBuilder = __safeDI_make_screenBuilder()
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
@@ -926,8 +958,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_t4Builder() -> T4 {
-			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+			        func __safeDI_t4Builder(t4Builder: Instantiator<T4>) -> T4 {
 			            let t2Builder = Instantiator<T2> {
 			                __safeDI_t2Builder(t4Builder: t4Builder)
 			            }
@@ -938,13 +969,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return T2(t3Builder: t3Builder, t4Builder: t4Builder)
 			        }
 			        func __safeDI_t3Builder() -> T3 {
-			            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+			            func __safeDI_make_t4Builder_() -> Instantiator<T4> {
+			                Instantiator<T4> {
+			                    __safeDI_t4Builder(t4Builder: __safeDI_make_t4Builder_())
+			                }
+			            }
+			            let t4Builder = __safeDI_make_t4Builder_()
 			            let t2Builder = Instantiator<T2> {
 			                __safeDI_t2Builder(t4Builder: t4Builder)
 			            }
 			            return T3(t4Builder: t4Builder, t2Builder: t2Builder)
 			        }
-			        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+			        func __safeDI_make_t4Builder() -> Instantiator<T4> {
+			            Instantiator<T4> {
+			                __safeDI_t4Builder(t4Builder: __safeDI_make_t4Builder())
+			            }
+			        }
+			        let t4Builder = __safeDI_make_t4Builder()
 			        let t2: T2 = __safeDI_t2Builder(t4Builder: t4Builder)
 			        self.init(t2: t2, t4Builder: t4Builder)
 			    }
@@ -1016,23 +1057,25 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"R+SafeDI.swift": generatedFileHeader + """
 			extension R {
 			    public convenience init() {
-			        func __safeDI_a0Builder_received() -> A0 {
-			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            return __safeDI_a0Builder(a1Builder: a1Builder)
-			        }
 			        func __safeDI_a0Builder(a1Builder: Instantiator<A1>) -> A0 {
 			            let detail = Detail0(a1Builder: a1Builder)
 			            let stepBuilder = Instantiator<Step0>(__safeDI_stepBuilder)
 			            return A0(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder() -> Step0 {
-			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
-			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
+			            func __safeDI_make_a1Builder_() -> Instantiator<A1> {
+			                Instantiator<A1> {
+			                    __safeDI_a1Builder(a0Builder: __safeDI_make_a0Builder_())
+			                }
+			            }
+			            func __safeDI_make_a0Builder_() -> Instantiator<A0> {
+			                Instantiator<A0> {
+			                    __safeDI_a0Builder(a1Builder: __safeDI_make_a1Builder_())
+			                }
+			            }
+			            let a1Builder = __safeDI_make_a1Builder_()
+			            let a0Builder = __safeDI_make_a0Builder_()
 			            return Step0(a1Builder: a1Builder, a0Builder: a0Builder)
-			        }
-			        func __safeDI_a1Builder_received() -> A1 {
-			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            return __safeDI_a1Builder(a0Builder: a0Builder)
 			        }
 			        func __safeDI_a1Builder(a0Builder: Instantiator<A0>) -> A1 {
 			            let detail = Detail1(a0Builder: a0Builder)
@@ -1040,12 +1083,32 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return A1(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> Step1 {
-			            let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			            let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
+			            func __safeDI_make_a0Builder__() -> Instantiator<A0> {
+			                Instantiator<A0> {
+			                    __safeDI_a0Builder(a1Builder: __safeDI_make_a1Builder__())
+			                }
+			            }
+			            func __safeDI_make_a1Builder__() -> Instantiator<A1> {
+			                Instantiator<A1> {
+			                    __safeDI_a1Builder(a0Builder: __safeDI_make_a0Builder__())
+			                }
+			            }
+			            let a0Builder = __safeDI_make_a0Builder__()
+			            let a1Builder = __safeDI_make_a1Builder__()
 			            return Step1(a0Builder: a0Builder, a1Builder: a1Builder)
 			        }
-			        let a0Builder = Instantiator<A0>(__safeDI_a0Builder_received)
-			        let a1Builder = Instantiator<A1>(__safeDI_a1Builder_received)
+			        func __safeDI_make_a0Builder() -> Instantiator<A0> {
+			            Instantiator<A0> {
+			                __safeDI_a0Builder(a1Builder: __safeDI_make_a1Builder())
+			            }
+			        }
+			        func __safeDI_make_a1Builder() -> Instantiator<A1> {
+			            Instantiator<A1> {
+			                __safeDI_a1Builder(a0Builder: __safeDI_make_a0Builder())
+			            }
+			        }
+			        let a0Builder = __safeDI_make_a0Builder()
+			        let a1Builder = __safeDI_make_a1Builder()
 			        self.init(a0Builder: a0Builder, a1Builder: a1Builder)
 			    }
 			}
@@ -1121,20 +1184,35 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
 			        }
 			        func __safeDI_thirdBuilder() -> Third {
-			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            func __safeDI_make_firstBuilder_() -> Instantiator<First> {
+			                Instantiator<First> {
+			                    __safeDI_firstBuilder(secondBuilder: __safeDI_make_secondBuilder_())
+			                }
+			            }
+			            func __safeDI_make_secondBuilder_() -> Instantiator<Second> {
+			                Instantiator<Second> {
+			                    __safeDI_secondBuilder(firstBuilder: __safeDI_make_firstBuilder_())
+			                }
+			            }
+			            let firstBuilder = __safeDI_make_firstBuilder_()
+			            let secondBuilder = __safeDI_make_secondBuilder_()
 			            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 			        }
-			        func __safeDI_firstBuilder_received() -> First {
-			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
-			            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
+			        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
+			            Second(firstBuilder: firstBuilder)
 			        }
-			        func __safeDI_secondBuilder() -> Second {
-			            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-			            return Second(firstBuilder: firstBuilder)
+			        func __safeDI_make_firstBuilder() -> Instantiator<First> {
+			            Instantiator<First> {
+			                __safeDI_firstBuilder(secondBuilder: __safeDI_make_secondBuilder())
+			            }
 			        }
-			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        func __safeDI_make_secondBuilder() -> Instantiator<Second> {
+			            Instantiator<Second> {
+			                __safeDI_secondBuilder(firstBuilder: __safeDI_make_firstBuilder())
+			            }
+			        }
+			        let firstBuilder = __safeDI_make_firstBuilder()
+			        let secondBuilder = __safeDI_make_secondBuilder()
 			        self.init(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 			    }
 			}
@@ -1195,27 +1273,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screenBuilder(session: Session, screenBuilder: Instantiator<Screen>) -> Screen {
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            let detail = Detail(screenBuilder: screenBuilder)
+			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			        }
+			        func __safeDI_stepBuilder() -> Step {
+			            let session = Session()
+			            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder_())
+			                }
+			            }
+			            let screenBuilder = __safeDI_make_screenBuilder_()
+			            return Step(session: session, screenBuilder: screenBuilder)
+			        }
 			        func __safeDI_flowBuilder() -> Flow {
 			            let session = Session()
-			            func __safeDI_screenBuilder(session: Session) -> Screen {
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
+			            func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder())
 			                }
-			                func __safeDI_stepBuilder() -> Step {
-			                    let session = Session()
-			                    let screenBuilder = Instantiator<Screen> {
-			                        __safeDI_screenBuilder(session: session)
-			                    }
-			                    return Step(session: session, screenBuilder: screenBuilder)
-			                }
-			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-			                let detail = Detail(screenBuilder: screenBuilder)
-			                return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
 			            }
-			            func __safeDI_screenBuilder_received() -> Screen {
-			                __safeDI_screenBuilder(session: session)
-			            }
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            let screenBuilder = __safeDI_make_screenBuilder()
 			            return Flow(session: session, screenBuilder: screenBuilder)
 			        }
 			        let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
@@ -1278,27 +1358,29 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_screenBuilder(session: Session, screenBuilder: Instantiator<Screen>) -> Screen {
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            let detail = Detail(screenBuilder: screenBuilder)
+			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			        }
+			        @Sendable nonisolated func __safeDI_stepBuilder() -> Step {
+			            let session = Session()
+			            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder_())
+			                }
+			            }
+			            let screenBuilder = __safeDI_make_screenBuilder_()
+			            return Step(session: session, screenBuilder: screenBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_flowBuilder() -> Flow {
 			            let session = Session()
-			            func __safeDI_screenBuilder(session: Session) -> Screen {
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
+			            func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder())
 			                }
-			                func __safeDI_stepBuilder() -> Step {
-			                    let session = Session()
-			                    let screenBuilder = Instantiator<Screen> {
-			                        __safeDI_screenBuilder(session: session)
-			                    }
-			                    return Step(session: session, screenBuilder: screenBuilder)
-			                }
-			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-			                let detail = Detail(screenBuilder: screenBuilder)
-			                return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
 			            }
-			            func __safeDI_screenBuilder_received() -> Screen {
-			                __safeDI_screenBuilder(session: session)
-			            }
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            let screenBuilder = __safeDI_make_screenBuilder()
 			            return Flow(session: session, screenBuilder: screenBuilder)
 			        }
 			        let flowBuilder = SendableInstantiator<Flow>(__safeDI_flowBuilder)
@@ -1390,25 +1472,27 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let session = Session()
-			        func __safeDI_screenBuilder(session: Session) -> Screen {
-			            let screenBuilder = Instantiator<Screen> {
-			                __safeDI_screenBuilder(session: session)
-			            }
-			            func __safeDI_stepBuilder() -> Step {
-			                let session = Session()
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
-			                }
-			                return Step(session: session, screenBuilder: screenBuilder)
-			            }
+			        func __safeDI_screenBuilder(session: Session, screenBuilder: Instantiator<Screen>) -> Screen {
 			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
 			            let detail = Detail(screenBuilder: screenBuilder)
 			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
 			        }
-			        func __safeDI_screenBuilder_received() -> Screen {
-			            __safeDI_screenBuilder(session: session)
+			        func __safeDI_stepBuilder() -> Step {
+			            let session = Session()
+			            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder_())
+			                }
+			            }
+			            let screenBuilder = __safeDI_make_screenBuilder_()
+			            return Step(session: session, screenBuilder: screenBuilder)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			            Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder())
+			            }
+			        }
+			        let screenBuilder = __safeDI_make_screenBuilder()
 			        self.init(session: session, screenBuilder: screenBuilder)
 			    }
 			}
@@ -1848,30 +1932,24 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: LazilyInstantiated<X> { x })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
-			        func __safeDI_aBuilder(x: X) -> A {
+			        func __safeDI_aBuilder(x: LazilyInstantiated<X>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
 			            }
 			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
 			        }
-			        func __safeDI_dBuilder(x: X) -> D {
-			            D(x: x)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			        func __safeDI_dBuilder_() -> D {
+			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
 			            D(x: x.instance)
 			        }
-			        func __safeDI_aBuilder_() -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            let dBuilder = Instantiator<D>(__safeDI_dBuilder_)
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(x: x)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
 			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
 			    }
 			}
@@ -2041,13 +2119,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            Theme()
 			        }
 			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
-			        func __safeDI_model_(theme: Theme) -> Model {
-			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
-			            return Model(theme: theme, secondBuilder: secondBuilder)
-			        }
 			        func __safeDI_firstBuilder() -> First {
 			            let theme = Theme()
-			            let model: Model = __safeDI_model_(theme: theme)
+			            let model: Model = __safeDI_model(theme: LazilyInstantiated<Theme> { theme })
 			            return First(theme: theme, model: model)
 			        }
 			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
@@ -2236,13 +2310,17 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
+			            return B(aBuilder: aBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder_() -> A {
 			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
 			            return A(bBuilder: bBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        func __safeDI_aBuilder() -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(bBuilder: bBuilder)
 			        }
 			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			        self.init(aBuilder: aBuilder)
@@ -2540,23 +2618,27 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_b() -> B {
-			                let logger = Logger(aBuilder: aBuilder)
-			                return B(aBuilder: aBuilder, logger: logger)
-			            }
-			            let b: B = __safeDI_b()
+			        func __safeDI_b(aBuilder: Instantiator<A>, aBuilder_above: Instantiator<A>?) -> B {
+			            let logger = Logger(aBuilder: aBuilder_above)
+			            return B(aBuilder: aBuilder, logger: logger)
+			        }
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>, aBuilder_above: Instantiator<A>?) -> A {
+			            let b: B = __safeDI_b(aBuilder: aBuilder, aBuilder_above: aBuilder_above)
 			            return A(b: b)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_tBuilder() -> T {
-			            func __safeDI_m() -> M {
-			                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
-			                return M(tBuilder: tBuilder)
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), aBuilder_above: __safeDI_make_aBuilder())
 			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        func __safeDI_tBuilder() -> T {
 			            let m: M = __safeDI_m()
 			            return T(m: m)
+			        }
+			        func __safeDI_m() -> M {
+			            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+			            return M(tBuilder: tBuilder)
 			        }
 			        let tBuilder = Instantiator<T>(__safeDI_tBuilder)
 			        self.init(aBuilder: aBuilder, tBuilder: tBuilder)
@@ -2723,26 +2805,28 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		        }
 		        let zMark = SendableLazilyInstantiated<ZMark>(__safeDI_zMark)
 		        let zMarkRootReader = ZMarkReader(zMark: zMark.instance)
-		        @Sendable nonisolated func __safeDI_b(zMark: SendableLazilyInstantiated<ZMark>) -> B {
-		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
-		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
-		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_cBuilder() -> C {
 		            let zMark = ZMark()
 		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: SendableLazilyInstantiated<ZMark> { zMark })
+		                __safeDI_b_(zMark: LazilyInstantiated<ZMark> { zMark })
 		            }
 		            return C(zMark: zMark, b: b)
 		        }
-		        let b: B = __safeDI_b(zMark: zMark)
-		        @Sendable nonisolated func __safeDI_b_() -> B {
+		        @Sendable nonisolated func __safeDI_b_(zMark: LazilyInstantiated<ZMark>) -> B {
 		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
 		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
 		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
 		        }
+		        func __safeDI_b() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
+		        let b: B = __safeDI_b()
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b_(zMark: LazilyInstantiated<ZMark> { zMark.instance })
+		            }
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2837,26 +2921,28 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		    public convenience init() {
 		        let zMark = ZMark()
 		        let zMarkRootReader = ZMarkReader(zMark: zMark)
-		        @Sendable nonisolated func __safeDI_b(zMark: ZMark) -> B {
-		            let zMarkReader = ZMarkReader(zMark: zMark)
-		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
-		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
-		        }
 		        @Sendable nonisolated func __safeDI_cBuilder() -> C {
 		            let zMark = ZMark()
 		            let b = SendableLazilyInstantiated<B> {
-		                __safeDI_b(zMark: zMark)
+		                __safeDI_b_(zMark: zMark)
 		            }
 		            return C(zMark: zMark, b: b)
 		        }
-		        let b: B = __safeDI_b(zMark: zMark)
-		        @Sendable nonisolated func __safeDI_b_() -> B {
+		        @Sendable nonisolated func __safeDI_b_(zMark: ZMark) -> B {
 		            let zMarkReader = ZMarkReader(zMark: zMark)
 		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
 		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
 		        }
+		        func __safeDI_b() -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
+		        let b: B = __safeDI_b()
 		        func __safeDI_x() -> X {
-		            let b = SendableLazilyInstantiated<B>(__safeDI_b_)
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b_(zMark: zMark)
+		            }
 		            return X(b: b)
 		        }
 		        let x: X = __safeDI_x()
@@ -2973,15 +3059,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		        func __safeDI_secondBuilder() -> Second {
 		            let theme = Theme()
 		            let model: Model = __safeDI_model(theme: theme)
-		            let screen: Screen = __safeDI_screen(model: model)
+		            let screen: Screen = __safeDI_screen(model: LazilyInstantiated<Model> { model }, model_above: LazilyInstantiated<Model> { model })
 		            return Second(theme: theme, model: model, screen: screen)
 		        }
-		        func __safeDI_screen(model: Model) -> Screen {
-		            let panel = Panel(model: model)
-		            return Screen(panel: panel, model: model)
-		        }
-		        func __safeDI_screen_(model: LazilyInstantiated<Model>) -> Screen {
-		            let panel = Panel(model: model.instance)
+		        func __safeDI_screen(model: LazilyInstantiated<Model>, model_above: LazilyInstantiated<Model>) -> Screen {
+		            let panel = Panel(model: model_above.instance)
 		            return Screen(panel: panel, model: model.instance)
 		        }
 		        func __safeDI_firstBuilder() -> First {
@@ -2989,7 +3071,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		            let model = LazilyInstantiated<Model> {
 		                __safeDI_model(theme: theme)
 		            }
-		            let screen: Screen = __safeDI_screen_(model: model)
+		            let screen: Screen = __safeDI_screen(model: model, model_above: model)
 		            return First(theme: theme, screen: screen, model: model)
 		        }
 		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
@@ -3102,22 +3184,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_pageBuilder_received() -> Page {
-			            let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
-			            return __safeDI_pageBuilder(cardBuilder: cardBuilder)
-			        }
-			        func __safeDI_cardBuilder() -> Card {
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
-			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
-			            return Card(pageBuilderAlias: pageBuilderAlias)
-			        }
-			        func __safeDI_cardBuilder_received() -> Card {
-			            __safeDI_cardBuilder()
-			        }
-			        func __safeDI_pageBuilder(cardBuilder: Instantiator<Card>) -> Page {
-			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
-			            }
+			        func __safeDI_pageBuilder(cardBuilder: Instantiator<Card>, pageBuilder: Instantiator<Page>?) -> Page {
 			            let hubBuilder = Instantiator<Hub> {
 			                __safeDI_hubBuilder(pageBuilder: pageBuilder, cardBuilder: cardBuilder)
 			            }
@@ -3133,26 +3200,34 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return Hub(cardMaker: cardMaker, anyPanelBuilder: anyPanelBuilder)
 			        }
 			        func __safeDI_anyPanelBuilder(cardBuilder: Instantiator<Card>) -> Panel {
-			            func __safeDI_pageBuilder_received() -> Page {
-			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			            func __safeDI_make_pageBuilder_() -> Instantiator<Page> {
+			                Instantiator<Page> {
+			                    __safeDI_pageBuilder(cardBuilder: cardBuilder, pageBuilder: __safeDI_make_pageBuilder_())
+			                }
 			            }
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
+			            let pageBuilder = __safeDI_make_pageBuilder_()
 			            return Panel(pageBuilder: pageBuilder)
 			        }
 			        func __safeDI_cardMaker(pageBuilder: Instantiator<Page>?) -> Card {
 			            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Card.pageBuilderAlias
 			            return Card(pageBuilderAlias: pageBuilderAlias)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_received)
-			        let cardBuilder = Instantiator<Card>(__safeDI_cardBuilder_received)
-			        func __safeDI_panelBuilder() -> Panel {
-			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder(cardBuilder: cardBuilder)
+			        func __safeDI_make_pageBuilder() -> Instantiator<Page> {
+			            Instantiator<Page> {
+			                __safeDI_pageBuilder(cardBuilder: __safeDI_make_cardBuilder(), pageBuilder: __safeDI_make_pageBuilder())
 			            }
-			            return Panel(pageBuilder: pageBuilder)
 			        }
+			        func __safeDI_make_cardBuilder() -> Instantiator<Card> {
+			            Instantiator<Card> {
+			                __safeDI_cardMaker(pageBuilder: __safeDI_make_pageBuilder())
+			            }
+			        }
+			        let pageBuilder = __safeDI_make_pageBuilder()
+			        let cardBuilder = __safeDI_make_cardBuilder()
 			        func __safeDI_shelfBuilder() -> Shelf {
-			            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_anyPanelBuilder(cardBuilder: cardBuilder)
+			            }
 			            return Shelf(panelBuilder: panelBuilder)
 			        }
 			        let shelfBuilder = Instantiator<Shelf>(__safeDI_shelfBuilder)
@@ -3767,15 +3842,15 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let t4 = T4()
-			        func __safeDI_t2Builder(t4: T4) -> T2 {
+			        func __safeDI_t2Builder(t4: T4, t4_above: T4?) -> T2 {
 			            let t0Builder = Instantiator<T0> {
-			                __safeDI_t0Builder(t4: t4)
+			                __safeDI_t0Builder(t4: t4_above, t4_above: t4)
 			            }
 			            return T2(t0Builder: t0Builder, t4: t4)
 			        }
-			        func __safeDI_t0Builder(t4: T4) -> T0 {
+			        func __safeDI_t0Builder(t4: T4?, t4_above: T4) -> T0 {
 			            let t2Builder = Instantiator<T2> {
-			                __safeDI_t2Builder(t4: t4)
+			                __safeDI_t2Builder(t4: t4_above, t4_above: t4)
 			            }
 			            let lazyT3 = LazilyInstantiated<T3>(__safeDI_lazyT3)
 			            return T0(t2Builder: t2Builder, lazyT3: lazyT3, t4: t4)
@@ -3783,12 +3858,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_lazyT3() -> T3 {
 			            let t4 = T4()
 			            let t2Builder = Instantiator<T2> {
-			                __safeDI_t2Builder(t4: t4)
+			                __safeDI_t2Builder(t4: t4, t4_above: t4)
 			            }
 			            return T3(t4: t4, t2Builder: t2Builder)
 			        }
 			        let t2Builder = ErasedInstantiator<(), T2> {
-			            __safeDI_t2Builder(t4: t4)
+			            __safeDI_t2Builder(t4: t4, t4_above: t4)
 			        }
 			        self.init(t2Builder: t2Builder, t4: t4)
 			    }
@@ -3929,27 +4004,27 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hubBuilder(label1: LazilyInstantiated<Label1>?, label0: LazilyInstantiated<Label0>?) -> Hub {
+			        func __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?>, label0: LazilyInstantiated<Label0?>) -> Hub {
 			            let member0Builder = Instantiator<Member0> {
 			                __safeDI_member0Builder(label1: label1)
 			            }
 			            let member1Builder = Instantiator<Member1> {
 			                __safeDI_member1Builder(label0: label0)
 			            }
-			            let leaf = Leaf(label0: label0?.instance, label1: label1?.instance)
+			            let leaf = Leaf(label0: label0.instance, label1: label1.instance)
 			            return Hub(member0Builder: member0Builder, member1Builder: member1Builder, leaf: leaf)
 			        }
-			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1>?) -> Member0 {
+			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1?>) -> Member0 {
 			            let label0 = LazilyInstantiated<Label0>(__safeDI_label0)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			                __safeDI_hubBuilder(label1: label1, label0: LazilyInstantiated<Label0?> { label0.instance })
 			            }
 			            return Member0(label0: label0, hubBuilder: hubBuilder)
 			        }
-			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0>?) -> Member1 {
+			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0?>) -> Member1 {
 			            let label1 = LazilyInstantiated<Label1>(__safeDI_label1)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			                __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?> { label1.instance }, label0: label0)
 			            }
 			            return Member1(label1: label1, hubBuilder: hubBuilder)
 			        }
@@ -3960,7 +4035,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            Label1()
 			        }
 			        let hubBuilder = Instantiator<Hub> {
-			            __safeDI_hubBuilder(label1: nil, label0: nil)
+			            __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?> { nil }, label0: LazilyInstantiated<Label0?> { nil })
 			        }
 			        self.init(hubBuilder: hubBuilder)
 			    }
@@ -4213,33 +4288,36 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_anyFeedBuilder() -> Feed {
-			            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-			            return Feed(pageBuilder: pageBuilder)
+			        func __safeDI_anyFeedBuilder(pageBuilder: Instantiator<Page>?) -> Feed {
+			            Feed(pageBuilder: pageBuilder)
 			        }
-			        let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
-			            AnyFeed(__safeDI_anyFeedBuilder())
+			        func __safeDI_pageBuilder(anyFeedBuilder: ErasedInstantiator<(), AnyFeed>?) -> Page {
+			            Page(anyFeedBuilder: anyFeedBuilder)
 			        }
-			        func __safeDI_pageBuilder() -> Page {
-			            let anyFeedBuilder = ErasedInstantiator<(), AnyFeed> {
-			                AnyFeed(__safeDI_anyFeedBuilder())
+			        func __safeDI_make_anyFeedBuilder() -> ErasedInstantiator<(), AnyFeed> {
+			            ErasedInstantiator<(), AnyFeed> {
+			                AnyFeed(__safeDI_anyFeedBuilder(pageBuilder: __safeDI_make_pageBuilder()))
 			            }
-			            return Page(anyFeedBuilder: anyFeedBuilder)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        func __safeDI_make_pageBuilder() -> Instantiator<Page> {
+			            Instantiator<Page> {
+			                __safeDI_pageBuilder(anyFeedBuilder: __safeDI_make_anyFeedBuilder())
+			            }
+			        }
+			        let anyFeedBuilder = __safeDI_make_anyFeedBuilder()
+			        let pageBuilder = __safeDI_make_pageBuilder()
 			        func __safeDI_outer() -> Outer {
-			            func __safeDI_feedBuilder() -> Feed {
-			                Feed(pageBuilder: pageBuilder)
-			            }
-			            let feedBuilder = Instantiator<Feed>(__safeDI_feedBuilder)
-			            func __safeDI_innerBuilder(feedBuilder: Instantiator<Feed>) -> Inner {
-			                let outerBuilder = Instantiator<Outer>(__safeDI_outer)
-			                return Inner(outerBuilder: outerBuilder, feedBuilder: feedBuilder)
+			            let feedBuilder = Instantiator<Feed> {
+			                __safeDI_anyFeedBuilder(pageBuilder: pageBuilder)
 			            }
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(feedBuilder: feedBuilder)
 			            }
 			            return Outer(innerBuilder: innerBuilder, feedBuilder: feedBuilder)
+			        }
+			        func __safeDI_innerBuilder(feedBuilder: Instantiator<Feed>) -> Inner {
+			            let outerBuilder = Instantiator<Outer>(__safeDI_outer)
+			            return Inner(outerBuilder: outerBuilder, feedBuilder: feedBuilder)
 			        }
 			        let outer = LazilyInstantiated<Outer>(__safeDI_outer)
 			        self.init(anyFeedBuilder: anyFeedBuilder, pageBuilder: pageBuilder, outer: outer)
@@ -4407,19 +4485,26 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(b: $0)
-			            }
-			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
-			            return B(aBuilder: aBuilder, bBuilder: bBuilder)
-			        }
-			        @Sendable nonisolated func __safeDI_aBuilder(b: B) -> A {
+			        func __safeDI_anyABuilder(b: B) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return A(b: b, bBuilder: bBuilder)
 			        }
-			        func __safeDI_anyABuilder(b: B) -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_bBuilder() -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_anyABuilder(b: $0)
+			            }
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder_)
+			            return B(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_bBuilder_() -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(b: $0)
+			            }
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder_)
+			            return B(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder(b: B) -> A {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_)
 			            return A(b: b, bBuilder: bBuilder)
 			        }
 			        let anyABuilder = ErasedInstantiator<B, AnyA> {
@@ -4626,20 +4711,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return Shelf(theme: theme, document: document)
 			        }
 			        let shelf: Shelf = __safeDI_shelf()
-			        func __safeDI_document_(tag: Tag, theme: Theme) -> LiveDocument {
-			            let pageBuilder = Instantiator<Page> {
-			                __safeDI_pageBuilder_(theme: theme)
-			            }
-			            return LiveDocument(tag: tag, theme: theme, pageBuilder: pageBuilder)
-			        }
-			        func __safeDI_pageBuilder_(theme: Theme) -> Page {
-			            let tag = Tag()
-			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
-			            return Page(tag: tag, document: document)
-			        }
 			        func __safeDI_editor() -> Editor {
 			            let theme = Theme()
-			            let document: Document = __safeDI_document_(tag: tag, theme: theme)
+			            let document: Document = __safeDI_document(tag: tag, theme: LazilyInstantiated<Theme> { theme })
 			            return Editor(theme: theme, document: document)
 			        }
 			        let editor: Editor = __safeDI_editor()

@@ -4582,8 +4582,8 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_grandchildBuilder(iterator: IndexingIterator<Array<Element>>) -> Grandchild {
-		            let anyIterator: AnyIterator<Element>? = AnyIterator<Element>(iterator) // Declared as Grandchild.anyIterator
+		        func __safeDI_grandchildBuilder(iterator: IndexingIterator<Array<Element>>?) -> Grandchild {
+		            let anyIterator: AnyIterator<Element>? = (iterator as IndexingIterator<Array<Element>>?).map { AnyIterator<Element>($0) } // Declared as Grandchild.anyIterator
 		            return Grandchild(anyIterator: anyIterator)
 		        }
 		        func __safeDI_childBuilder(iterator: IndexingIterator<Array<Element>>) -> Child {
@@ -4824,12 +4824,12 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let analytics = Analytics()
-		        func __safeDI_mid() -> Mid {
-		            let analytics: EventTracker = analytics // Declared as Mid.analytics
+		        func __safeDI_mid(analytics_above: Analytics) -> Mid {
+		            let analytics: EventTracker = analytics_above // Declared as Mid.analytics
 		            let child = Child(analytics: analytics)
 		            return Mid(analytics: analytics, child: child)
 		        }
-		        let mid: Mid = __safeDI_mid()
+		        let mid: Mid = __safeDI_mid(analytics_above: analytics)
 		        self.init(analytics: analytics, mid: mid)
 		    }
 		}
@@ -7547,11 +7547,15 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_cBuilder() -> C {
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            return C(cBuilder: cBuilder)
+			        func __safeDI_cBuilder(cBuilder: Instantiator<C>?) -> C {
+			            C(cBuilder: cBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        func __safeDI_make_cBuilder() -> Instantiator<C> {
+			            Instantiator<C> {
+			                __safeDI_cBuilder(cBuilder: __safeDI_make_cBuilder())
+			            }
+			        }
+			        let cBuilder = __safeDI_make_cBuilder()
 			        self.init(cBuilder: cBuilder)
 			    }
 			}
@@ -7638,13 +7642,22 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_cBuilder() -> C {
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            return C(cBuilder: cBuilder)
+			        func __safeDI_cBuilder(cBuilder: Instantiator<C>?) -> C {
+			            C(cBuilder: cBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        func __safeDI_make_cBuilder() -> Instantiator<C> {
+			            Instantiator<C> {
+			                __safeDI_cBuilder(cBuilder: __safeDI_make_cBuilder())
+			            }
+			        }
+			        let cBuilder = __safeDI_make_cBuilder()
 			        func __safeDI_b() -> B {
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			            func __safeDI_make_cBuilder_() -> Instantiator<C> {
+			                Instantiator<C> {
+			                    __safeDI_cBuilder(cBuilder: __safeDI_make_cBuilder_())
+			                }
+			            }
+			            let cBuilder = __safeDI_make_cBuilder_()
 			            return B(cBuilder: cBuilder)
 			        }
 			        let b: B = __safeDI_b()
@@ -7685,12 +7698,16 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_cBuilder() -> C {
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        func __safeDI_cBuilder(cBuilder: Instantiator<C>?) -> C {
 			            let renamed: Instantiator<C>? = cBuilder // Declared as C.renamed
 			            return C(renamed: renamed)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        func __safeDI_make_cBuilder() -> Instantiator<C> {
+			            Instantiator<C> {
+			                __safeDI_cBuilder(cBuilder: __safeDI_make_cBuilder())
+			            }
+			        }
+			        let cBuilder = __safeDI_make_cBuilder()
 			        self.init(cBuilder: cBuilder)
 			    }
 			}
@@ -7938,12 +7955,16 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_parentBuilder() -> Parent {
-		            let parentBuilder = Instantiator<Parent>(__safeDI_parentBuilder)
+		        func __safeDI_parentBuilder(parentBuilder: Instantiator<Parent>) -> Parent {
 		            let child = Child(parentBuilder: parentBuilder)
 		            return Parent(child: child)
 		        }
-		        let parentBuilder = Instantiator<Parent>(__safeDI_parentBuilder)
+		        func __safeDI_make_parentBuilder() -> Instantiator<Parent> {
+		            Instantiator<Parent> {
+		                __safeDI_parentBuilder(parentBuilder: __safeDI_make_parentBuilder())
+		            }
+		        }
+		        let parentBuilder = __safeDI_make_parentBuilder()
 		        let child = Child(parentBuilder: parentBuilder)
 		        self.init(child: child, parentBuilder: parentBuilder)
 		    }
@@ -8440,7 +8461,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = FirstReceiver(first: first)
@@ -8566,7 +8587,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let secondReceiver = SecondReceiver(second: second)
@@ -8684,7 +8705,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = FirstReceiver(first: first)
@@ -8973,7 +8994,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = FirstReceiver(first: first)
@@ -9107,7 +9128,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = FirstReceiver(first: first)
@@ -9239,7 +9260,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_child(source: Source) -> Child {
+		        func __safeDI_child(source: Source?) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = FirstReceiver(first: first)
@@ -10502,7 +10523,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_b(c: C) -> B {
+		        func __safeDI_b(c: C?) -> B {
 		            let cRenamed: CRenamed? = c // Declared as B.cRenamed
 		            return B(cRenamed: cRenamed)
 		        }
@@ -10588,7 +10609,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_d(c: C) -> D {
+		        func __safeDI_d(c: C?) -> D {
 		            let b: B = __safeDI_b(c: c)
 		            return D(b: b)
 		        }
@@ -12149,25 +12170,33 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_aBuilder() -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(bBuilder: bBuilder)
-			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_innerCBuilder() -> C {
-			                func __safeDI_innerBBuilder() -> B {
-			                    let innerCBuilder = Instantiator<C>(__safeDI_innerCBuilder)
-			                    return B(innerCBuilder: innerCBuilder)
-			                }
-			                let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                return C(innerBBuilder: innerBBuilder, aBuilder: aBuilder)
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>?) -> B {
+			            let innerCBuilder = Instantiator<C> {
+			                __safeDI_innerCBuilder(aBuilder: aBuilder)
 			            }
-			            let innerCBuilder = Instantiator<C>(__safeDI_innerCBuilder)
 			            return B(innerCBuilder: innerCBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_innerCBuilder(aBuilder: Instantiator<A>?) -> C {
+			            let innerBBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: aBuilder)
+			            }
+			            return C(innerBBuilder: innerBBuilder, aBuilder: aBuilder)
+			        }
+			        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
+			            A(bBuilder: bBuilder)
+			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+			            }
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -13303,13 +13332,17 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+		        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
+		            return B(aBuilder: aBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_aBuilder_() -> A {
 		            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
 		            return A(bBuilder: bBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder() -> B {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            return B(aBuilder: aBuilder)
+		        func __safeDI_aBuilder() -> A {
+		            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+		            return A(bBuilder: bBuilder)
 		        }
 		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 		        self.init(aBuilder: aBuilder)
@@ -13376,18 +13409,27 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_gBuilder() -> G {
+		        func __safeDI_gBuilder() -> G {
 		            let fBuilder = Instantiator<F>(__safeDI_fBuilder)
 		            return G(fBuilder: fBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_fBuilder() -> F {
+		        func __safeDI_fBuilder() -> F {
 		            let gBuilder = Instantiator<G>(__safeDI_gBuilder)
 		            let sBuilder = SendableInstantiator<S>(__safeDI_sBuilder)
 		            return F(gBuilder: gBuilder, sBuilder: sBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_sBuilder() -> S {
-		            let fBuilder = Instantiator<F>(__safeDI_fBuilder)
+		            let fBuilder = Instantiator<F>(__safeDI_fBuilder_)
 		            return S(fBuilder: fBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_fBuilder_() -> F {
+		            let gBuilder = Instantiator<G>(__safeDI_gBuilder_)
+		            let sBuilder = SendableInstantiator<S>(__safeDI_sBuilder)
+		            return F(gBuilder: gBuilder, sBuilder: sBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_gBuilder_() -> G {
+		            let fBuilder = Instantiator<F>(__safeDI_fBuilder_)
+		            return G(fBuilder: fBuilder)
 		        }
 		        let gBuilder = Instantiator<G>(__safeDI_gBuilder)
 		        self.init(gBuilder: gBuilder)
@@ -13885,7 +13927,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            let c: C = __safeDI_c(x: x)
 		            return M(x: x, c: c)
 		        }
-		        func __safeDI_c(x: X) -> C {
+		        func __safeDI_c(x: X?) -> C {
 		            let y: X? = x // Declared as C.y
 		            let d = D(y: y)
 		            return C(y: y, d: d)
@@ -13979,7 +14021,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            let c: C = __safeDI_c(x: x)
 		            return M(x: x, c: c)
 		        }
-		        func __safeDI_c(x: X) -> C {
+		        func __safeDI_c(x: X?) -> C {
 		            let y: X? = x // Declared as C.y
 		            let d = D(y: y)
 		            return C(y: y, d: d)

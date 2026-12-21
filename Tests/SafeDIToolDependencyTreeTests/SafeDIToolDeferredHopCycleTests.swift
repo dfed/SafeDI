@@ -2418,17 +2418,25 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_a() -> A {
-			            let b: B = __safeDI_b()
-			            return A(b: b)
-			        }
-			        @Sendable nonisolated func __safeDI_b() -> B {
+			        func __safeDI_b() -> B {
 			            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
 			            return B(cBuilder: cBuilder)
 			        }
 			        @Sendable nonisolated func __safeDI_cBuilder() -> C {
-			            let a: A = __safeDI_a()
+			            let a: A = __safeDI_a_()
 			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_a_() -> A {
+			            let b: B = __safeDI_b_()
+			            return A(b: b)
+			        }
+			        @Sendable nonisolated func __safeDI_b_() -> B {
+			            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+			            return B(cBuilder: cBuilder)
+			        }
+			        func __safeDI_a() -> A {
+			            let b: B = __safeDI_b()
+			            return A(b: b)
 			        }
 			        let a: A = __safeDI_a()
 			        self.init(a: a)
@@ -2611,17 +2619,25 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_a() -> A {
-			            let b: B = __safeDI_b()
-			            return A(b: b)
-			        }
-			        @Sendable nonisolated func __safeDI_b() -> B {
+			        func __safeDI_b() -> B {
 			            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
 			            return B(cBuilder: cBuilder)
 			        }
 			        @Sendable nonisolated func __safeDI_cBuilder() -> C {
-			            let a = SendableLazilyInstantiated<A>(__safeDI_a)
+			            let a = SendableLazilyInstantiated<A>(__safeDI_a_)
 			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_a_() -> A {
+			            let b: B = __safeDI_b_()
+			            return A(b: b)
+			        }
+			        @Sendable nonisolated func __safeDI_b_() -> B {
+			            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+			            return B(cBuilder: cBuilder)
+			        }
+			        func __safeDI_a() -> A {
+			            let b: B = __safeDI_b()
+			            return A(b: b)
 			        }
 			        let a: A = __safeDI_a()
 			        self.init(a: a)
@@ -3320,17 +3336,29 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_a() -> A {
-			            let b: B = __safeDI_b()
-			            return A(b: b)
-			        }
-			        @Sendable nonisolated func __safeDI_b() -> B {
+			        func __safeDI_b() -> B {
 			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			            return B(cBuilder: cBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_cBuilder() -> C {
-			            let a = SendableLazilyInstantiated<A>(__safeDI_a)
+			        func __safeDI_cBuilder() -> C {
+			            let a = SendableLazilyInstantiated<A>(__safeDI_a_)
 			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_a_() -> A {
+			            let b: B = __safeDI_b_()
+			            return A(b: b)
+			        }
+			        @Sendable nonisolated func __safeDI_b_() -> B {
+			            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+			            return B(cBuilder: cBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_cBuilder_() -> C {
+			            let a = SendableLazilyInstantiated<A>(__safeDI_a_)
+			            return C(a: a)
+			        }
+			        func __safeDI_a() -> A {
+			            let b: B = __safeDI_b()
+			            return A(b: b)
 			        }
 			        let a: A = __safeDI_a()
 			        self.init(a: a)
@@ -3419,17 +3447,29 @@ struct SafeDIToolDeferredHopCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_a() -> A {
-			            let b: B = __safeDI_b()
-			            return A(b: b)
-			        }
-			        @Sendable nonisolated func __safeDI_b() -> B {
+			        func __safeDI_b() -> B {
 			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 			            return B(cBuilder: cBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_cBuilder() -> C {
-			            let a = SendableLazilyInstantiated<A>(__safeDI_a)
+			        func __safeDI_cBuilder() -> C {
+			            let a = SendableLazilyInstantiated<A>(__safeDI_a_)
 			            return C(a: a)
+			        }
+			        @Sendable nonisolated func __safeDI_a_() -> A {
+			            let b: B = __safeDI_b_()
+			            return A(b: b)
+			        }
+			        @Sendable nonisolated func __safeDI_b_() -> B {
+			            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+			            return B(cBuilder: cBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_cBuilder_() -> C {
+			            let a = SendableLazilyInstantiated<A>(__safeDI_a_)
+			            return C(a: a)
+			        }
+			        func __safeDI_a() -> A {
+			            let b: B = __safeDI_b()
+			            return A(b: b)
 			        }
 			        let a = LazilyInstantiated<A>(__safeDI_a)
 			        self.init(a: a)

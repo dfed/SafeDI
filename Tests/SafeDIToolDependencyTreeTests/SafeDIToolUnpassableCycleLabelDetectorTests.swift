@@ -83,20 +83,20 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let x = X()
-		        func __safeDI_aBuilder(x: X) -> A {
-		            let b = B(x: x)
+		        func __safeDI_aBuilder(x: X, x_above: X?) -> A {
+		            let b = B(x: x_above)
 		            let sBuilder = Instantiator<S>(__safeDI_sBuilder)
 		            return A(x: x, b: b, sBuilder: sBuilder)
 		        }
 		        func __safeDI_sBuilder() -> S {
 		            let x = X()
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(x: x)
+		                __safeDI_aBuilder(x: x, x_above: x)
 		            }
 		            return S(x: x, aBuilder: aBuilder)
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(x: x)
+		            __safeDI_aBuilder(x: x, x_above: x)
 		        }
 		        self.init(x: x, aBuilder: aBuilder)
 		    }

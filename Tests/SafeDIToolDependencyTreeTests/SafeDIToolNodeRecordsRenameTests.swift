@@ -962,18 +962,18 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(token: LazilyInstantiated<Token>?) -> Hub {
+		        func __safeDI_hub(token: LazilyInstantiated<Token?>) -> Hub {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
 		            return Hub(detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder(token: LazilyInstantiated<Token>?) -> Detail {
-		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
+		        func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
 		            return Detail(auth: auth)
 		        }
 		        func __safeDI_left() -> Left {
-		            let hub: Hub = __safeDI_hub(token: nil)
+		            let hub: Hub = __safeDI_hub(token: LazilyInstantiated<Token?> { nil })
 		            return Left(hub: hub)
 		        }
 		        let left: Left = __safeDI_left()
@@ -982,7 +982,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        }
 		        func __safeDI_right() -> Right {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
-		            let hub: Hub = __safeDI_hub(token: token)
+		            let hub: Hub = __safeDI_hub(token: LazilyInstantiated<Token?> { token.instance })
 		            return Right(token: token, hub: hub)
 		        }
 		        let right: Right = __safeDI_right()
@@ -1064,16 +1064,16 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(token: SendableLazilyInstantiated<Token>?) -> Hub {
+		        func __safeDI_hub(token: SendableLazilyInstantiated<Token?>) -> Hub {
 		            let detail: Detail = __safeDI_detail(token: token)
 		            return Hub(detail: detail)
 		        }
-		        func __safeDI_detail(token: SendableLazilyInstantiated<Token>?) -> Detail {
-		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
+		        func __safeDI_detail(token: SendableLazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
 		            return Detail(auth: auth)
 		        }
 		        func __safeDI_left() -> Left {
-		            let hub: Hub = __safeDI_hub(token: nil)
+		            let hub: Hub = __safeDI_hub(token: SendableLazilyInstantiated<Token?> { nil })
 		            return Left(hub: hub)
 		        }
 		        let left: Left = __safeDI_left()
@@ -1082,7 +1082,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        }
 		        func __safeDI_middle() -> Middle {
 		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
-		            let hub: Hub = __safeDI_hub(token: token)
+		            let hub: Hub = __safeDI_hub(token: SendableLazilyInstantiated<Token?> { token.instance })
 		            return Middle(token: token, hub: hub)
 		        }
 		        let middle: Middle = __safeDI_middle()
@@ -1297,20 +1297,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_readerBuilder(token: Token?) -> Reader {
-		            let auth: Token? = token // Declared as Reader.auth
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
+		            let auth: Token? = token.instance // Declared as Reader.auth
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(auth: auth, holder: holder)
 		        }
 		        func __safeDI_holder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token)
+		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
 		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(token: token.instance)
+		            __safeDI_readerBuilder(token: token)
 		        }
 		        self.init(readerBuilder: readerBuilder, token: token)
 		    }
@@ -1376,13 +1376,13 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        func __safeDI_outerHub() -> Hub {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token.instance)
+		                __safeDI_readerBuilder(token: token)
 		            }
 		            return Hub(token: token, readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(token: Token) -> Reader {
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
 		            let inner: Inner = __safeDI_inner()
-		            let auth: Token = token // Declared as Reader.auth
+		            let auth: Token = token.instance // Declared as Reader.auth
 		            return Reader(inner: inner, auth: auth)
 		        }
 		        func __safeDI_inner() -> Inner {
@@ -1476,22 +1476,22 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        func __safeDI_hubBuilder() -> Hub {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token.instance)
+		                __safeDI_readerBuilder(token: token)
 		            }
 		            return Hub(token: token, readerBuilder: readerBuilder)
 		        }
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
-		        func __safeDI_readerBuilder(token: Token) -> Reader {
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
 		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-		            let auth: Token = token // Declared as Reader.auth
+		            let auth: Token = token.instance // Declared as Reader.auth
 		            return Reader(holderBuilder: holderBuilder, auth: auth)
 		        }
 		        func __safeDI_holderBuilder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token)
+		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
@@ -1569,22 +1569,22 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_reader(token: LazilyInstantiated<Token>?) -> Reader {
+		        func __safeDI_reader(token_above: LazilyInstantiated<Token?>) -> Reader {
 		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-		            let token: (any Credential)? = token?.instance // Declared as Reader.token
+		            let token: (any Credential)? = token_above.instance // Declared as Reader.token
 		            return Reader(panelBuilder: panelBuilder, token: token)
 		        }
 		        func __safeDI_panelBuilder() -> Panel {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_reader(token: token)
+		                __safeDI_reader(token_above: LazilyInstantiated<Token?> { token.instance })
 		            }
 		            return Panel(token: token, readerBuilder: readerBuilder)
 		        }
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
-		        let reader: Reader = __safeDI_reader(token: nil)
+		        let reader: Reader = __safeDI_reader(token_above: LazilyInstantiated<Token?> { nil })
 		        self.init(reader: reader)
 		    }
 		}
@@ -1707,20 +1707,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_readerBuilder(token: Token?) -> Reader {
-		            let auth: AnyToken? = (token as Token?).map { AnyToken($0) } // Declared as Reader.auth
+		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
+		            let auth: AnyToken? = AnyToken(token.instance) // Declared as Reader.auth
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(auth: auth, holder: holder)
 		        }
 		        func __safeDI_holder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token)
+		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
 		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(token: token.instance)
+		            __safeDI_readerBuilder(token: token)
 		        }
 		        self.init(readerBuilder: readerBuilder, token: token)
 		    }
@@ -1984,26 +1984,26 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
+		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?) -> Reader {
+		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf? = leaf?.instance ?? nil // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf? = leaf.instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf)
+		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: nil)
+		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
 		        self.init(hub: hub)
 		    }
 		}

@@ -1219,11 +1219,13 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		            Analytics()
 		        }
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
-		        func __safeDI_settingsBuilder() -> Settings {
-		            let analytics: EventTracker = analytics.instance // Declared as Settings.analytics
+		        func __safeDI_settingsBuilder(analytics_above: LazilyInstantiated<Analytics>) -> Settings {
+		            let analytics: EventTracker = analytics_above.instance // Declared as Settings.analytics
 		            return Settings(analytics: analytics)
 		        }
-		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
+		        let settingsBuilder = Instantiator<Settings> {
+		            __safeDI_settingsBuilder(analytics_above: analytics)
+		        }
 		        self.init(analytics: analytics, settingsBuilder: settingsBuilder)
 		    }
 		}

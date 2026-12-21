@@ -1326,14 +1326,18 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-				        @Sendable nonisolated func __safeDI_model() -> Model {
+				        @Sendable nonisolated func __safeDI_yBuilder() -> Y {
+				            let model: Model = __safeDI_model_()
+				            let tag = Tag()
+				            return Y(model: model, tag: tag)
+				        }
+				        @Sendable nonisolated func __safeDI_model_() -> Model {
 				            let yBuilder = SendableInstantiator<Y>(__safeDI_yBuilder)
 				            return Model(yBuilder: yBuilder, tag: nil)
 				        }
-				        @Sendable nonisolated func __safeDI_yBuilder() -> Y {
-				            let model: Model = __safeDI_model()
-				            let tag = Tag()
-				            return Y(model: model, tag: tag)
+				        func __safeDI_model() -> Model {
+				            let yBuilder = SendableInstantiator<Y>(__safeDI_yBuilder)
+				            return Model(yBuilder: yBuilder, tag: nil)
 				        }
 				        let model = LazilyInstantiated<Model>(__safeDI_model)
 				        self.init(tag: tag, model: model)
@@ -1342,14 +1346,18 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 				""" : """
 				extension Root {
 				    public convenience init() {
-				        @Sendable nonisolated func __safeDI_model() -> Model {
+				        @Sendable nonisolated func __safeDI_yBuilder() -> Y {
+				            let model: Model = __safeDI_model_()
+				            let tag = Tag()
+				            return Y(model: model, tag: tag)
+				        }
+				        @Sendable nonisolated func __safeDI_model_() -> Model {
 				            let yBuilder = SendableInstantiator<Y>(__safeDI_yBuilder)
 				            return Model(yBuilder: yBuilder, tag: nil)
 				        }
-				        @Sendable nonisolated func __safeDI_yBuilder() -> Y {
-				            let model: Model = __safeDI_model()
-				            let tag = Tag()
-				            return Y(model: model, tag: tag)
+				        func __safeDI_model() -> Model {
+				            let yBuilder = SendableInstantiator<Y>(__safeDI_yBuilder)
+				            return Model(yBuilder: yBuilder, tag: nil)
 				        }
 				        let model = LazilyInstantiated<Model>(__safeDI_model)
 				        @Sendable nonisolated func __safeDI_tag() -> Tag {

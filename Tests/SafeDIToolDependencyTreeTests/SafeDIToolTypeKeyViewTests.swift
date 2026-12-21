@@ -259,12 +259,21 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_flowBuilder() -> Flow {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            func __safeDI_make_aBuilder() -> Instantiator<A> {
+		                Instantiator<A> {
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+		                }
+		            }
+		            func __safeDI_make_bBuilder() -> Instantiator<B> {
+		                Instantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+		                }
+		            }
+		            let aBuilder = __safeDI_make_aBuilder()
+		            let bBuilder = __safeDI_make_bBuilder()
 		            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 		        }
-		        func __safeDI_aBuilder() -> A {
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
 		            let detail: Detail = __safeDI_detail()
 		            return A(bBuilder: bBuilder, detail: detail)
 		        }
@@ -272,9 +281,8 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
 		            return Detail(flowBuilder: flowBuilder)
 		        }
-		        func __safeDI_bBuilder() -> B {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            return B(aBuilder: aBuilder)
+		        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+		            B(aBuilder: aBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
@@ -383,13 +391,10 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            return First(router: router, detailBuilder: detailBuilder)
 		        }
 		        let first: First = __safeDI_first()
-		        func __safeDI_detailBuilder_(router: Routing) -> Detail {
-		            Detail(router: router)
-		        }
 		        func __safeDI_second() -> Second {
 		            let router: Routing = LiveRouter()
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder_(router: router)
+		                __safeDI_detailBuilder(router: router)
 		            }
 		            return Second(router: router, detailBuilder: detailBuilder)
 		        }

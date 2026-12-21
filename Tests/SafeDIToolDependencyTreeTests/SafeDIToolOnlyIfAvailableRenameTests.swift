@@ -407,12 +407,12 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let aliasAuth = Value()
-			        func __safeDI_reader() -> Reader {
-			            let aliasAuth: (any Proto)? = aliasAuth // Declared as Reader.aliasAuth
+			        func __safeDI_reader(aliasAuth_above: Value?) -> Reader {
+			            let aliasAuth: (any Proto)? = aliasAuth_above // Declared as Reader.aliasAuth
 			            return Reader(aliasAuth: aliasAuth)
 			        }
 			        func __safeDI_mid() -> Mid {
-			            let reader: Reader = __safeDI_reader()
+			            let reader: Reader = __safeDI_reader(aliasAuth_above: aliasAuth)
 			            return Mid(aliasAuth: nil, reader: reader)
 			        }
 			        let mid: Mid = __safeDI_mid()
@@ -811,7 +811,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 
 			extension Top {
 			    public convenience init() {
-			        func __safeDI_child(service: Service) -> Child {
+			        func __safeDI_child(service: Service?) -> Child {
 			            let sa: Service? = service // Declared as Child.sa
 			            let holder: Holder = __safeDI_holder(sa: sa)
 			            return Child(sa: sa, holder: holder)
@@ -1189,21 +1189,21 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let x = X()
-			        func __safeDI_aBuilder(x: X) -> A {
+			        func __safeDI_aBuilder(x: X?, x_above: X) -> A {
 			            let y: X? = x // Declared as A.y
-			            let leaf = Leaf(x: x)
+			            let leaf = Leaf(x: x_above)
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(y: y, leaf: leaf, midBuilder: midBuilder)
 			        }
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: x, x_above: x)
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: x, x_above: x)
 			        }
 			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			        self.init(x: x, aBuilder: aBuilder, midBuilder: midBuilder)
@@ -1273,7 +1273,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let x = X()
-			        func __safeDI_h(x: X) -> H {
+			        func __safeDI_h(x: X?) -> H {
 			            let aBuilder = Instantiator<A> {
 			                __safeDI_aBuilder(x: x)
 			            }

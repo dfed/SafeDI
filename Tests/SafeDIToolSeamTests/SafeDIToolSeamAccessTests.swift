@@ -451,7 +451,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 				        let logger = Logger()
 				        func __safeDI_screen() -> Screen {
 				            let detail = Detail(logger: logger)
-				            return Screen(detail: detail) // Built inline: SafeDI does not know which module declares `Screen`, so this tree cannot call the initializer SafeDI generates for it.
+				            return Screen(detail: detail)
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(logger: logger, screen: screen)
@@ -488,7 +488,7 @@ struct SafeDIToolSeamAccessTests: ~Copyable {
 				        let logger = Logger()
 				        func __safeDI_screen() -> Screen {
 				            let detail = Detail(logger: logger)
-				            return Screen(detail: detail) // Built inline: SafeDI does not know which module declares `Screen`, so this tree cannot call the initializer SafeDI generates for it.
+				            return Screen(detail: detail)
 				        }
 				        let screen: Screen = __safeDI_screen()
 				        self.init(logger: logger, screen: screen)

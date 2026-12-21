@@ -263,16 +263,16 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 	            }
 	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
 	        }
-	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
-	            let service: Service = __safeDI_service(tag: tag, logger: logger)
-	            return Screen(tag: tag, service: service)
-	        }
 	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
 	            let logger = Logger()
 	            let officeBuilder = Instantiator<Office> {
 	                __safeDI_office(tag: tag, logger: logger)
 	            }
 	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
 	        }
 	        let office: Office = __safeDI_office(tag: nil, logger: logger)
 	        self.init(logger: logger, office: office)
