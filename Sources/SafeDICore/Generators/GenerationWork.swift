@@ -592,6 +592,9 @@ public struct GenerationWork: Sendable {
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
+		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
+		/// binds its loop.
+		case writingLoopsOfRoot
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each caller and each declaration noted for a row, each read and
 		/// dependency of a body indexed, and each set of declarations a report opens.

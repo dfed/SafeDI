@@ -1700,14 +1700,14 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t5Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T5 {
 		            let t0Builder = Instantiator<T0> {
-		                __safeDI_t0Builder(t2Builder: t2Builder, t2: t2)
+		                __safeDI_t0Builder(t2: t2, t2Builder: t2Builder)
 		            }
 		            let anyT4Builder = Instantiator<T4> {
 		                __safeDI_t4Builder(t2: t2)
 		            }
 		            return T5(t0Builder: t0Builder, anyT4Builder: anyT4Builder, t2: t2)
 		        }
-		        func __safeDI_t0Builder(t2Builder: Instantiator<T2>?, t2: T2?) -> T0 {
+		        func __safeDI_t0Builder(t2: T2?, t2Builder: Instantiator<T2>?) -> T0 {
 		            let mate: T2 = __safeDI_mate(t2Builder: t2Builder, t2: t2)
 		            let t9Builder = Instantiator<T9> {
 		                __safeDI_t9Builder(mate: mate, t2Builder: t2Builder)

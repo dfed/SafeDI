@@ -48,6 +48,8 @@ struct TypeBody: Sendable {
 		let kind: Kind
 		/// The loop of builders the item is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
+		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
+		var nextInLoop: Int32 = -1
 	}
 
 	/// What a read finds where it is made.

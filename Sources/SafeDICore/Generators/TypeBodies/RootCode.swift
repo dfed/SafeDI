@@ -163,7 +163,13 @@ struct RootCode {
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard body.items[spot].loop >= 0 else { return [binding(at: spot, in: function)] }
-		let members = body.items.indices.dropFirst(spot).filter { Int(body.items[$0].loop) == spot }
+		var members = [Int]()
+		var member = spot
+		while member >= 0 {
+			members.append(member)
+			member = Int(body.items[member].nextInLoop)
+		}
+		GenerationWork.record(members.count, by: .writingLoopsOfRoot)
 		return members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
 		} + members.map { member in

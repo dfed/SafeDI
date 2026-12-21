@@ -2661,15 +2661,13 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>"),
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>", "@Instantiated let peer: Instantiator<Peer>"),
 		]
-		// `Root` is laid out from node records, which declare the cycle’s functions beside one another in the root’s body: the
-		// rebinding in `Peer`’s body passes the value the `_received` function beside the root’s statement passes.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
 			        let `c d` = Session()
-			        func `__safeDI_some thing`(`c d`: Session, peer: Instantiator<Peer>, `some thing`: Instantiator<Screen>) -> Screen {
+			        func `__safeDI_some thing`(`c d`: Session, `some thing`: Instantiator<Screen>, peer: Instantiator<Peer>) -> Screen {
 			            let `a b` = Instantiator<Step> {
 			                `__safeDI_a b`(peer: peer)
 			            }
@@ -2680,7 +2678,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            let `c d` = Session()
 			            func `__safeDI_make_some thing_`() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    `__safeDI_some thing`(`c d`: `c d`, peer: peer, `some thing`: `__safeDI_make_some thing_`())
+			                    `__safeDI_some thing`(`c d`: `c d`, `some thing`: `__safeDI_make_some thing_`(), peer: peer)
 			                }
 			            }
 			            let `some thing` = `__safeDI_make_some thing_`()
@@ -2691,7 +2689,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        func `__safeDI_make_some thing`() -> Instantiator<Screen> {
 			            Instantiator<Screen> {
-			                `__safeDI_some thing`(`c d`: `c d`, peer: __safeDI_make_peer(), `some thing`: `__safeDI_make_some thing`())
+			                `__safeDI_some thing`(`c d`: `c d`, `some thing`: `__safeDI_make_some thing`(), peer: __safeDI_make_peer())
 			            }
 			        }
 			        func __safeDI_make_peer() -> Instantiator<Peer> {

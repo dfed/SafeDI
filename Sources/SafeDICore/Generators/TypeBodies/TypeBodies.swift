@@ -72,9 +72,7 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: world, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		settleReads(from: first)
-		if root >= first {
-			orderRows(from: first, root: root)
-		}
+		orderRows(from: first)
 		markLoopMembersMadeInSendableFunctions(from: first)
 		markCaptures(from: first)
 		return root
@@ -156,6 +154,12 @@ struct TypeBodies: Sendable {
 					declaringModuleNames: [],
 					declaredTypeNames: declaredTypeNames,
 				) != nil
+			}
+		}
+		var lastMemberByLoop = [Int32: Int]()
+		for (spot, item) in body.items.enumerated() where item.loop >= 0 {
+			if let last = lastMemberByLoop.updateValue(spot, forKey: item.loop) {
+				body.items[last].nextInLoop = Int32(spot)
 			}
 		}
 		if !body.isRoot, let initializer = instantiable.initializer {
@@ -329,27 +333,22 @@ struct TypeBodies: Sendable {
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function, in a loop or not: what the
 	/// type itself receives, in the order it declares them, then what each type it builds takes, in that type's order, then
-	/// what only a call that closes a cycle reads, by label.
-	private mutating func orderRows(from first: Int, root: Int) {
-		var isEntered = [Bool](repeating: false, count: bodies.count - first)
-		var entered = [(body: root, nextCall: 0)]
-		isEntered[root - first] = true
-		while let (body, call) = entered.last {
-			if call < bodies[body].calls.count {
-				entered[entered.count - 1].nextCall += 1
-				let called = Int(bodies[body].calls[call].body)
-				if called >= first, !isEntered[called - first] {
-					isEntered[called - first] = true
-					entered.append((called, 0))
-				}
-			} else {
-				entered.removeLast()
-				bodies[body].rowsInParameterOrder = rowsInOrderRead(by: body)
+	/// what only a call that stays in the body's own loop of calls reads, by label. So the order is settled by the types
+	/// beneath the body, whichever root reaches them first and wherever a root enters a loop.
+	private mutating func orderRows(from first: Int) {
+		// A body an earlier root added calls none of these.
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies[first...].map { body in
+			Set(body.calls.compactMap { $0.body < first ? nil : Int($0.body) - first })
+		})
+		// A loop's number is lower than that of every other that calls into it.
+		for index in loops.indices.sorted(by: { (loops[$0], $0) < (loops[$1], $1) }) {
+			bodies[first + index].rowsInParameterOrder = rowsInOrderRead(by: first + index) { called in
+				called >= first && loops[called - first] == loops[index]
 			}
 		}
 	}
 
-	private func rowsInOrderRead(by index: Int) -> [Int32] {
+	private func rowsInOrderRead(by index: Int, isInLoop: (_ called: Int) -> Bool) -> [Int32] {
 		let body = bodies[index]
 		var isListed = [Bool](repeating: false, count: body.rows.count)
 		var rows = [Int32]()
@@ -372,7 +371,7 @@ struct TypeBodies: Sendable {
 			list(ownReads[index].answer)
 		}
 		let positions = body.calls.map { positionByLabel[body.items[Int($0.spot)].property.label] ?? .max }
-		for call in body.calls.indices.sorted(by: { (positions[$0], $0) < (positions[$1], $1) }) {
+		for call in body.calls.indices.sorted(by: { (positions[$0], $0) < (positions[$1], $1) }) where !isInLoop(Int(body.calls[call].body)) {
 			for row in bodies[Int(body.calls[call].body)].rowsInParameterOrder {
 				list(body.calls[call].answers[Int(row)])
 			}

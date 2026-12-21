@@ -4004,7 +4004,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?>, label0: LazilyInstantiated<Label0?>) -> Hub {
+			        func __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?>, label1: LazilyInstantiated<Label1?>) -> Hub {
 			            let member0Builder = Instantiator<Member0> {
 			                __safeDI_member0Builder(label1: label1)
 			            }
@@ -4017,14 +4017,14 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1?>) -> Member0 {
 			            let label0 = LazilyInstantiated<Label0>(__safeDI_label0)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label1: label1, label0: LazilyInstantiated<Label0?> { label0.instance })
+			                __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?> { label0.instance }, label1: label1)
 			            }
 			            return Member0(label0: label0, hubBuilder: hubBuilder)
 			        }
 			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0?>) -> Member1 {
 			            let label1 = LazilyInstantiated<Label1>(__safeDI_label1)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?> { label1.instance }, label0: label0)
+			                __safeDI_hubBuilder(label0: label0, label1: LazilyInstantiated<Label1?> { label1.instance })
 			            }
 			            return Member1(label1: label1, hubBuilder: hubBuilder)
 			        }
@@ -4035,7 +4035,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            Label1()
 			        }
 			        let hubBuilder = Instantiator<Hub> {
-			            __safeDI_hubBuilder(label1: LazilyInstantiated<Label1?> { nil }, label0: LazilyInstantiated<Label0?> { nil })
+			            __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?> { nil }, label1: LazilyInstantiated<Label1?> { nil })
 			        }
 			        self.init(hubBuilder: hubBuilder)
 			    }

@@ -104,6 +104,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_visitsEachLoopMemberOnce_whenTypeDeclaresTwiceAsManyLoops() async throws {
+		let work = try await work(ofSizes: [10, 20, 40]) { loopCount in
+			let labels = (0..<loopCount).flatMap { ["first\($0)", "second\($0)"] }
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: labels.map { "@Instantiated let \($0)Builder: Instantiator<\($0.capitalized)>" }),
+			] + (0..<loopCount).flatMap { loop in
+				[
+					seamFixtureType(named: "First\(loop)", isFinalClass: true, declarations: ["@Received let second\(loop)Builder: Instantiator<Second\(loop)>"]),
+					seamFixtureType(named: "Second\(loop)", isFinalClass: true, declarations: ["@Received let first\(loop)Builder: Instantiator<First\(loop)>"]),
+				]
+			}
+		}
+		#expect([10, 20, 40].map { work[$0][.writingLoopsOfRoot] } == [20, 40, 80])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsCapturesInLinearWork_whenChainAndTypesDeclaringTheWrapperAboveItDouble() async throws {
 		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
 			Self.pages(count: size, building: "Link0") + (0..<size).map { link in
@@ -189,7 +206,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot]
-	private static let countedSteps = steps + [.findingCapturesOfRoot]
+	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
 

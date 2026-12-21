@@ -253,7 +253,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hubBuilder(label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?, label0: Label0?) -> Hub {
+		        func __safeDI_hubBuilder(label0: Label0?, label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?) -> Hub {
 		            let member0Builder = Instantiator<Member0> {
 		                __safeDI_member0Builder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
@@ -284,61 +284,61 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		        func __safeDI_member0Builder(label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?) -> Member0 {
 		            let label0 = Label0()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member0(label0: label0, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member1Builder(label0: Label0?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?) -> Member1 {
 		            let label1 = Label1()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member1(label1: label1, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member2Builder(label0: Label0?, label1: Label1?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?) -> Member2 {
 		            let label2 = Label2()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member2(label2: label2, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member3Builder(label0: Label0?, label1: Label1?, label2: Label2?, label4: Label4?, label5: Label5?, label6: Label6?, label7: Label7?) -> Member3 {
 		            let label3 = Label3()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member3(label3: label3, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member4Builder(label0: Label0?, label1: Label1?, label2: Label2?, label3: Label3?, label5: Label5?, label6: Label6?, label7: Label7?) -> Member4 {
 		            let label4 = Label4()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member4(label4: label4, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member5Builder(label0: Label0?, label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label6: Label6?, label7: Label7?) -> Member5 {
 		            let label5 = Label5()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member5(label5: label5, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member6Builder(label0: Label0?, label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label7: Label7?) -> Member6 {
 		            let label6 = Label6()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member6(label6: label6, hubBuilder: hubBuilder)
 		        }
 		        func __safeDI_member7Builder(label0: Label0?, label1: Label1?, label2: Label2?, label3: Label3?, label4: Label4?, label5: Label5?, label6: Label6?) -> Member7 {
 		            let label7 = Label7()
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hubBuilder(label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7, label0: label0)
+		                __safeDI_hubBuilder(label0: label0, label1: label1, label2: label2, label3: label3, label4: label4, label5: label5, label6: label6, label7: label7)
 		            }
 		            return Member7(label7: label7, hubBuilder: hubBuilder)
 		        }
 		        let hubBuilder = Instantiator<Hub> {
-		            __safeDI_hubBuilder(label1: nil, label2: nil, label3: nil, label4: nil, label5: nil, label6: nil, label7: nil, label0: nil)
+		            __safeDI_hubBuilder(label0: nil, label1: nil, label2: nil, label3: nil, label4: nil, label5: nil, label6: nil, label7: nil)
 		        }
 		        self.init(hubBuilder: hubBuilder)
 		    }

@@ -263,7 +263,7 @@ struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension HomeScreen {
 		    public convenience init() {
-		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, engine: Engine) -> Card {
+		        func __safeDI_cardBuilder(engine: Engine, onRefresh: @escaping Refresh) -> Card {
 		            let rowBuilder = Instantiator<Row> {
 		                __safeDI_rowBuilder(onRefresh: onRefresh, engine: engine)
 		            }
@@ -281,7 +281,7 @@ struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 		            return Row(reload: reload, anyEngine: anyEngine, readerBuilder: readerBuilder, detailBuilder: detailBuilder)
 		        }
 		        func __safeDI_detailBuilder(engine: Engine, onRefresh: @escaping Refresh) -> Detail {
-		            let card: Card = __safeDI_cardBuilder(onRefresh: onRefresh, engine: engine)
+		            let card: Card = __safeDI_cardBuilder(engine: engine, onRefresh: onRefresh)
 		            return Detail(card: card)
 		        }
 		        func __safeDI_readerBuilder(reload: @escaping Refresh, anyEngine: AnyEngine) -> Reader {
@@ -290,7 +290,7 @@ struct SafeDIToolEscapingTypealiasInLoopTests: ~Copyable {
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
 		            let engine = Engine()
 		            let cardBuilder = Instantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: onRefresh, engine: engine)
+		                __safeDI_cardBuilder(engine: engine, onRefresh: onRefresh)
 		            }
 		            return Feed(onRefresh: onRefresh, engine: engine, cardBuilder: cardBuilder)
 		        }
