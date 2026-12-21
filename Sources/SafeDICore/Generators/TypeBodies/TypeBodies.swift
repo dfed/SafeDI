@@ -63,13 +63,13 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Adds the bodies `world`'s root reaches that the module does not hold, and returns the index of the root's.
-	mutating func add(rootOf world: TypeFactsGraph) throws -> Int {
+	mutating func add(rootOf world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) throws -> Int {
 		let first = bodies.count
 		var pending = [(body: Int, declaration: DeclarationID)]()
 		let root = index(of: world.rootDeclaration, in: world, isSendable: false, isRoot: true, pending: &pending)
 		do {
 			while let next = pending.popLast() {
-				try bind(next.body, as: next.declaration, in: world, pending: &pending)
+				try bind(next.body, as: next.declaration, in: world, declaredTypeNames: declaredTypeNames, pending: &pending)
 			}
 		} catch {
 			// The module holds no body whose reads are not settled.
@@ -121,7 +121,7 @@ struct TypeBodies: Sendable {
 
 	// MARK: What a body binds, reads and calls
 
-	private mutating func bind(_ index: Int, as declaration: DeclarationID, in world: TypeFactsGraph, pending: inout [(body: Int, declaration: DeclarationID)]) throws {
+	private mutating func bind(_ index: Int, as declaration: DeclarationID, in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: DeclarationID)]) throws {
 		var body = bodies[index]
 		let edges = Array(world.edges(from: declaration))
 		let facts = Array(world.edgeFacts(from: declaration))
@@ -152,6 +152,14 @@ struct TypeBodies: Sendable {
 				let called = self.index(of: edges[edge], in: world, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, pending: &pending)
 				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called)))
+				body.buildsThroughMismatchedErasedInstantiator = body.buildsThroughMismatchedErasedInstantiator || ErasedInstantiatorForwardedPropertiesMismatchError(
+					property: property,
+					declarationLocation: nil,
+					parent: instantiable.concreteInstantiable,
+					builtInstantiable: node.scope.instantiable,
+					declaringModuleNames: [],
+					declaredTypeNames: declaredTypeNames,
+				) != nil
 			case .hole:
 				// Only a library type's own tree holds an open place, and no module with a library type is built here.
 				continue

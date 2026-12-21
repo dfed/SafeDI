@@ -63,7 +63,7 @@ extension DependencyTreeGenerator {
 		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
 		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			guard !readersOfEveryTree.isEmpty else {
-				return try layoutFromTypeBodies(of: instantiable, world: world, in: &typeFacts.typeBodies)
+				return try layoutFromTypeBodies(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, in: &typeFacts.typeBodies)
 			}
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
@@ -85,11 +85,14 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The layout of `instantiable`'s code from the module's bodies, to which it adds those `world` reaches first.
-	/// - Throws: `NodeRecordRefusal.notLaidOut` where the root needs a value nothing gives it.
-	private static func layoutFromTypeBodies(of instantiable: Instantiable, world: TypeFactsGraph, in bodies: inout TypeBodies) throws -> NodeRecordsLayout {
-		let root = try bodies.add(rootOf: world)
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the root needs a value nothing gives it, and
+	///   `NodeRecordRefusal.erased` where it builds a type through an erased instantiator that does not forward what the type
+	///   is forwarded, which the caller reports.
+	private static func layoutFromTypeBodies(of instantiable: Instantiable, world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames, in bodies: inout TypeBodies) throws -> NodeRecordsLayout {
+		let root = try bodies.add(rootOf: world, declaredTypeNames: declaredTypeNames)
 		let reads = RootReads(root: root, in: bodies)
 		guard reads.missingValue == nil else { throw NodeRecordRefusal.notLaidOut }
+		guard !reads.functions.contains(where: { bodies.bodies[$0.body].buildsThroughMismatchedErasedInstantiator }) else { throw NodeRecordRefusal.erased }
 		let statements = try RootCode(of: reads, in: bodies).statements()
 		return try NodeRecordsLayout(
 			code: ScopeGenerator.rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty,
