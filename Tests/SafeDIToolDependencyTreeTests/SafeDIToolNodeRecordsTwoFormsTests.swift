@@ -495,8 +495,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        \(attribute)func __safeDI_leaf() -> Leaf {
-			            let leaf = \(prefix)Instantiator<Leaf>(__safeDI_leaf)
+			        \(attribute)func __safeDI_leaf(leaf: \(prefix)Instantiator<Leaf>?) -> Leaf {
 			            let aBuilder = \(prefix)Instantiator<A> {
 			                __safeDI_aBuilder(leaf: leaf)
 			            }
@@ -517,7 +516,12 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            return B(aBuilder: aBuilder, second: second)
 			        }
 			        \(attribute)func __safeDI_midBuilder() -> Mid {
-			            let leaf = \(prefix)Instantiator<Leaf>(__safeDI_leaf)
+			            \(attribute)func __safeDI_make_leaf() -> \(prefix)Instantiator<Leaf> {
+			                \(prefix)Instantiator<Leaf> {
+			                    __safeDI_leaf(leaf: __safeDI_make_leaf())
+			                }
+			            }
+			            let leaf = __safeDI_make_leaf()
 			            let a: A = __safeDI_aBuilder(leaf: leaf)
 			            let b: B = __safeDI_bBuilder(leaf: leaf)
 			            return Mid(a: a, b: b, leaf: leaf)
@@ -2429,7 +2433,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: [loops.swiftFileContent],
+				swiftFileContent: [loops.swiftFileContent, unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,

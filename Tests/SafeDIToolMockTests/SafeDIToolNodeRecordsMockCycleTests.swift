@@ -7122,7 +7122,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: [Self.labelsAnsweredApartFamilies(growth)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				try await executeSafeDIToolTest(swiftFileContent: [Self.labelsAnsweredApartFamilies(growth), unrelatedLibraryType], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 		}
 		continuation.finish()

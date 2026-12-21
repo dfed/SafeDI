@@ -1517,16 +1517,17 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNilThenNearestDeclarationToParameterOfSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
-		// The function's body reads its parameter, which captures nothing: `Root` passes `nil`, and `Z` passes its own `yBuilder`
-		// from inside its function, where it is declared.
+		// The root's function of `T3` reads `nil`, and the `@Sendable` one takes the `yBuilder` that `Z` passes from inside its
+		// function, where it is declared.
 		try await expectSendableOnlyThroughCycleTree(rootDeclaresYBuilder: false)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesDeclaringScopesInstantiatorToParameterOfSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
-		// `Root` passes its `yBuilder` from a closure that is not `@Sendable`, and the function's body reads the parameter, so
-		// nothing captures `Root`'s `yBuilder`, which 2.2.0's function body read from above it, inside the `@Sendable` function.
+		// `T3` is built by two functions: the root's, which is not `@Sendable` and reads the root's `yBuilder` from above it,
+		// and the one `Z`'s `@Sendable` function calls, which takes `Z`'s own `yBuilder`. Nothing captures the root's
+		// `yBuilder` in a `@Sendable` function, as 2.2.0's function body did.
 		try await expectSendableOnlyThroughCycleTree(rootDeclaresYBuilder: true)
 	}
 
@@ -7732,7 +7733,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: label)
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: label)
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7742,7 +7743,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		\(plainDeclaredFirst ? plainBuilder + lazyBuilder : lazyBuilder + plainBuilder)            return Inner(outerBuilder: outerBuilder, \(plainDeclaredFirst ? "plainBuilder: plainBuilder, lazyBuilder: lazyBuilder" : "lazyBuilder: lazyBuilder, plainBuilder: plainBuilder"))
 		        }
-		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
+		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
 		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
@@ -7753,7 +7754,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -8632,6 +8633,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
 
 		""" : ""
+		// The root's function of `T3` reads the root's `yBuilder` from above it, where the root declares one.
 		let rootArgument = rootDeclaresYBuilder ? "yBuilder" : "nil"
 		// `Z` builds its own `yBuilder` inside a `@Sendable` function, so its function is another than the root's, named apart.
 		let zYBuilderFunction = rootDeclaresYBuilder ? "__safeDI_yBuilder_" : "__safeDI_yBuilder"
@@ -8641,28 +8643,35 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "Root", equals: """
 		extension Root {
 		    public convenience init() {
-		\(rootYBuilderDeclaration)        @Sendable nonisolated func __safeDI_t3Builder(yBuilder: Instantiator<Y>?) -> T3 {
-		            let w = W(yBuilder: yBuilder)
-		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-		            return T3(w: w, t0Builder: t0Builder)
-		        }
-		        @Sendable nonisolated func __safeDI_t0Builder() -> T0 {
+		\(rootYBuilderDeclaration)        func __safeDI_t0Builder() -> T0 {
 		            let zBuilder = SendableInstantiator<Z>(__safeDI_zBuilder)
 		            return T0(zBuilder: zBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_zBuilder() -> Z {
 		            let yBuilder = Instantiator<Y>(\(zYBuilderFunction))
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t3Builder(yBuilder: yBuilder)
+		                __safeDI_t3Builder_(yBuilder: yBuilder)
 		            }
 		            return Z(yBuilder: yBuilder, t3Builder: t3Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t3Builder_(yBuilder: Instantiator<Y>?) -> T3 {
+		            let w = W(yBuilder: yBuilder)
+		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder_)
+		            return T3(w: w, t0Builder: t0Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t0Builder_() -> T0 {
+		            let zBuilder = SendableInstantiator<Z>(__safeDI_zBuilder)
+		            return T0(zBuilder: zBuilder)
 		        }
 		        @Sendable nonisolated func \(zYBuilderFunction)() -> Y {
 		            Y()
 		        }
-		        let t3Builder = Instantiator<T3> {
-		            __safeDI_t3Builder(yBuilder: \(rootArgument))
+		        func __safeDI_t3Builder() -> T3 {
+		            let w = W(yBuilder: \(rootArgument))
+		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+		            return T3(w: w, t0Builder: t0Builder)
 		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 		        self.init(\(rootInitializerArguments))
 		    }
 		}

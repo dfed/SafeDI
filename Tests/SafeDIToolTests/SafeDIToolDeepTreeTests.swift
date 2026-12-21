@@ -161,7 +161,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			swiftFileContent: Self.selfReceivingFeatureChain(depth: 200),
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			// The time the compiler takes for nested builder functions grows exponentially with their depth, so the chain of twenty below is compiled instead.
+			// The chain of twenty below is compiled instead.
 			skipCompileVerification: true,
 		)
 
@@ -220,15 +220,28 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"extension Root {",
 			"    public init() {",
 		]
+		// Each screen's function takes the builder its screen receives, the first builder's last, since only the root calls
+		// it first; a function that makes each builder hands the next one, made again.
+		for index in Array(1..<length) + [0] {
+			let next = (index + 1) % length
+			lines += [
+				"        func __safeDI_builder\(index)(builder\(next): Instantiator<Screen\(next)>) -> Screen\(index) {",
+				"            Screen\(index)(builder\(next): builder\(next))",
+				"        }",
+			]
+		}
 		for index in 0..<length {
 			let next = (index + 1) % length
 			lines += [
-				"        func __safeDI_builder\(index)() -> Screen\(index) {",
-				"            let builder\(next) = Instantiator<Screen\(next)>(__safeDI_builder\(next))",
-				"            return Screen\(index)(builder\(next): builder\(next))",
+				"        func __safeDI_make_builder\(index)() -> Instantiator<Screen\(index)> {",
+				"            Instantiator<Screen\(index)> {",
+				"                __safeDI_builder\(index)(builder\(next): __safeDI_make_builder\(next)())",
+				"            }",
 				"        }",
-				"        let builder\(index) = Instantiator<Screen\(index)>(__safeDI_builder\(index))",
 			]
+		}
+		for index in 0..<length {
+			lines.append("        let builder\(index) = __safeDI_make_builder\(index)()")
 		}
 		lines += [
 			"        self.init(\(builders.map { "\($0.label): \($0.label)" }.joined(separator: ", ")))",
@@ -966,25 +979,34 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		return swiftFileContent
 	}
 
-	/// The dependency tree of `selfReceivingFeatureChain(depth:)`: a builder function for each feature, nested in the
-	/// function that builds the feature before it, which starts by wrapping itself again for the feature it builds.
+	/// The dependency tree of `selfReceivingFeatureChain(depth:)`: a function for each feature, which takes the builder that
+	/// builds it, and beside each declaration of a builder a function that makes it, which hands it itself, made again.
 	private static func selfReceivingChainDependencyTree(depth: Int) -> String {
+		func builder(ofFeature index: Int, indentedBy level: Int) -> [String] {
+			[
+				"func __safeDI_make_feature\(index)() -> Instantiator<Feature\(index)> {",
+				"    Instantiator<Feature\(index)> {",
+				"        __safeDI_feature\(index)(feature\(index): __safeDI_make_feature\(index)())",
+				"    }",
+				"}",
+				"let feature\(index) = __safeDI_make_feature\(index)()",
+			].map { indentation(level) + $0 }
+		}
 		var lines = [
 			"extension Root {",
 			"    public init() {",
 		]
-		for index in 0..<depth {
-			lines.append("\(indentation(2 + index))func __safeDI_feature\(index)() -> Feature\(index) {")
-			lines.append("\(indentation(3 + index))let feature\(index) = Instantiator<Feature\(index)>(__safeDI_feature\(index))")
-		}
-		lines.append("\(indentation(2 + depth))return Feature\(depth - 1)(feature\(depth - 1): feature\(depth - 1))")
-		for index in (0..<depth).reversed() {
-			lines.append("\(indentation(2 + index))}")
-			lines.append("\(indentation(2 + index))let feature\(index) = Instantiator<Feature\(index)>(__safeDI_feature\(index))")
-			if index > 0 {
-				lines.append("\(indentation(2 + index))return Feature\(index - 1)(feature\(index - 1): feature\(index - 1), feature\(index): feature\(index))")
+		for index in Array(1..<depth) + [0] {
+			lines.append("        func __safeDI_feature\(index)(feature\(index): Instantiator<Feature\(index)>) -> Feature\(index) {")
+			if index + 1 < depth {
+				lines += builder(ofFeature: index + 1, indentedBy: 3)
+				lines.append("            return Feature\(index)(feature\(index): feature\(index), feature\(index + 1): feature\(index + 1))")
+			} else {
+				lines.append("            Feature\(index)(feature\(index): feature\(index))")
 			}
+			lines.append("        }")
 		}
+		lines += builder(ofFeature: 0, indentedBy: 2)
 		lines += [
 			"        self.init(feature0: feature0)",
 			"    }",

@@ -3631,8 +3631,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_emitsLoopInDeclarationOrderAfterWhatItReceives_whenTwentyFourBuildersInOneLoopAreDeclaredOutOfOrder() async throws {
-		// Each of twenty-four builders receives the builders two and one after it, in that order, so each function rebinds
-		// two members in the order its body receives them, not in label order. The root declares a value that receives a
+		// Each of twenty-four builders receives the builders two and one after it, in that order, so each function takes
+		// two members in the order its type receives them, not in label order. The root declares a value that receives a
 		// member first, then the builders in a permuted order, then a value a member receives: the loop is emitted as one
 		// unit, its members in declaration order, after the value it receives and before the value that receives it.
 		let count = 24
@@ -3662,18 +3662,29 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			"    public convenience init() {",
 			"        let service = Service()",
 		]
+		// The functions stand in the order the root's calls first reach them, the first builder's last, since only the root
+		// calls it first.
+		for index in declarationOrder.dropFirst() + declarationOrder.prefix(1) {
+			let second = (index + 2) % count
+			let first = (index + 1) % count
+			lines += [
+				"        func __safeDI_b\(index)Builder(b\(second)Builder: Instantiator<B\(second)>, b\(first)Builder: Instantiator<B\(first)>) -> B\(index) {",
+				"            B\(index)(b\(second)Builder: b\(second)Builder, b\(first)Builder: b\(first)Builder\(index == 5 ? ", service: service" : ""))",
+				"        }",
+			]
+		}
 		for index in declarationOrder {
 			let second = (index + 2) % count
 			let first = (index + 1) % count
 			lines += [
-				"        func __safeDI_b\(index)Builder() -> B\(index) {",
-				"            let b\(second)Builder = Instantiator<B\(second)>(__safeDI_b\(second)Builder)",
-				"            let b\(first)Builder = Instantiator<B\(first)>(__safeDI_b\(first)Builder)",
-				"            return B\(index)(b\(second)Builder: b\(second)Builder, b\(first)Builder: b\(first)Builder\(index == 5 ? ", service: service" : ""))",
+				"        func __safeDI_make_b\(index)Builder() -> Instantiator<B\(index)> {",
+				"            Instantiator<B\(index)> {",
+				"                __safeDI_b\(index)Builder(b\(second)Builder: __safeDI_make_b\(second)Builder(), b\(first)Builder: __safeDI_make_b\(first)Builder())",
+				"            }",
 				"        }",
-				"        let b\(index)Builder = Instantiator<B\(index)>(__safeDI_b\(index)Builder)",
 			]
 		}
+		lines += declarationOrder.map { "        let b\($0)Builder = __safeDI_make_b\($0)Builder()" }
 		lines += [
 			"        let consumer = Consumer(b0Builder: b0Builder)",
 			"        self.init(consumer: consumer, \(declarationOrder.map { "b\($0)Builder: b\($0)Builder" }.joined(separator: ", ")), service: service)",
@@ -3688,7 +3699,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 	mutating func generate_passesEveryBuilderReceivedOnlyIfAvailable_whenTwentyFourBuildersInOneLoopAreDeclaredOutOfOrder() async throws {
 		// Each of twenty-four builders receives the builders five and one after it only if available, in that order. The
 		// sibling order gives some of these receives and leaves the rest `nil`; the second pass gives every one, since the
-		// circle each closes holds only builders, so each function rebinds both, in the order its body receives them.
+		// circle each closes holds only builders, so each function takes both, in the order its type receives them.
 		let count = 24
 		let declarationOrder = (0..<count).map { ($0 * 7) % count }
 		var fixture = [
@@ -3706,18 +3717,27 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			"extension Root {",
 			"    public convenience init() {",
 		]
+		for index in declarationOrder.dropFirst() + declarationOrder.prefix(1) {
+			let first = (index + 5) % count
+			let second = (index + 1) % count
+			lines += [
+				"        func __safeDI_b\(index)Builder(b\(first)Builder: Instantiator<B\(first)>?, b\(second)Builder: Instantiator<B\(second)>?) -> B\(index) {",
+				"            B\(index)(b\(first)Builder: b\(first)Builder, b\(second)Builder: b\(second)Builder)",
+				"        }",
+			]
+		}
 		for index in declarationOrder {
 			let first = (index + 5) % count
 			let second = (index + 1) % count
 			lines += [
-				"        func __safeDI_b\(index)Builder() -> B\(index) {",
-				"            let b\(first)Builder = Instantiator<B\(first)>(__safeDI_b\(first)Builder)",
-				"            let b\(second)Builder = Instantiator<B\(second)>(__safeDI_b\(second)Builder)",
-				"            return B\(index)(b\(first)Builder: b\(first)Builder, b\(second)Builder: b\(second)Builder)",
+				"        func __safeDI_make_b\(index)Builder() -> Instantiator<B\(index)> {",
+				"            Instantiator<B\(index)> {",
+				"                __safeDI_b\(index)Builder(b\(first)Builder: __safeDI_make_b\(first)Builder(), b\(second)Builder: __safeDI_make_b\(second)Builder())",
+				"            }",
 				"        }",
-				"        let b\(index)Builder = Instantiator<B\(index)>(__safeDI_b\(index)Builder)",
 			]
 		}
+		lines += declarationOrder.map { "        let b\($0)Builder = __safeDI_make_b\($0)Builder()" }
 		lines += [
 			"        self.init(\(declarationOrder.map { "b\($0)Builder: b\($0)Builder" }.joined(separator: ", ")))",
 			"    }",

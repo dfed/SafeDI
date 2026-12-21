@@ -1968,30 +1968,28 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let tag = Tag()
-		        func __safeDI_model(tag: \(received)<Tag>?) -> Model {
+		        func __safeDI_model() -> Model {
 		            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
 		            let leaf = Leaf(\(leafReceivesTag ? "tag: nil" : ""))
-		            return Model(tag: tag, yBuilder: yBuilder, leaf: leaf)
+		            return Model(tag: nil, yBuilder: yBuilder, leaf: leaf)
 		        }
 		        func __safeDI_yBuilder() -> Y {
 		            let tag = \(forms.declaredValue)
-		            let model: ModelP = __safeDI_model(tag: nil)
+		            let model: ModelP = __safeDI_model()
 		            return Y(tag: tag, model: model)
 		        }\(forms.declaredFunction)
 		        func __safeDI_ht0() -> Ht0 {
-		            let model: any ModelP = __safeDI_model(tag: nil)
+		            let model: any ModelP = __safeDI_model()
 		            return Ht0(model: model)
 		        }
 		        let ht0: Ht0 = __safeDI_ht0()
 		        func __safeDI_ht1() -> Ht1 {
-		            let model = LazilyInstantiated<any ModelP> {
-		                __safeDI_model(tag: nil)
-		            }
+		            let model = LazilyInstantiated<any ModelP>(__safeDI_model)
 		            return Ht1(model: model)
 		        }
 		        let ht1: Ht1 = __safeDI_ht1()
 		        func __safeDI_hloop() -> Hloop {
-		            let model: ModelP = __safeDI_model(tag: nil)
+		            let model: ModelP = __safeDI_model()
 		            return Hloop(model: model)
 		        }
 		        let hloop: Hloop = __safeDI_hloop()

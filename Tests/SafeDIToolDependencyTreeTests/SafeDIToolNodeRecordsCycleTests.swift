@@ -1406,7 +1406,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await GenerationWork.$observer.withValue(workTotals.observer) {
 					try await executeSafeDIToolTest(
-						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength),
+						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength) + [unrelatedLibraryType],
 						buildSwiftOutputDirectory: true,
 						filesToDelete: &filesToDelete,
 						// The code is what the cells before compare; this one counts how it is laid out.
@@ -2702,7 +2702,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander)],
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander), unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -3394,7 +3394,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for familyCount in [50, 100, 200, 400] {
 			let (work, reports) = try await Self.countingWork(of: .foldingTwoWaysParameters, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount), unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3422,7 +3422,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for familyCount in [50, 100, 200, 400] {
 			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount), unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3444,7 +3444,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for cycleCount in [50, 100, 200, 400] {
 			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: 1, otherCycleCount: cycleCount)],
+					swiftFileContent: [Self.twoWaysFamilies(count: 1, otherCycleCount: cycleCount), unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3467,7 +3467,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for loops in growth.loops {
 			let (work, reports) = try await Self.countingWork(of: .askingWhichLabelsACallAnswersNil, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [loops.swiftFileContent],
+					swiftFileContent: [loops.swiftFileContent, unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3491,7 +3491,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for labelCount in [30, 60, 120] {
 			let (work, _) = try await Self.countingWork(of: .leavingOutFormsPlaceDeclares, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [LazyReceiveLoops(labelCount: labelCount).swiftFileContent],
+					swiftFileContent: [LazyReceiveLoops(labelCount: labelCount).swiftFileContent, unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3515,7 +3515,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		for familyCount in [50, 100, 200, 400] {
 			let (work, reports) = try await Self.countingWork(of: .joiningCycleLabelsNoCallAnswers, filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.otherFormBetweenFamilies(count: familyCount)],
+					swiftFileContent: [Self.otherFormBetweenFamilies(count: familyCount), unrelatedLibraryType],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
@@ -3656,7 +3656,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// the chain, so that `depth` variants are closed on with up to `depth` variants between each.
 		let (work, reports) = try await Self.countingWork(of: .foldingTwinsLabelsTakenBetween, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
-				swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(growth)],
+				swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(growth), unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,
@@ -4733,7 +4733,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		let workTotals = GenerationWorkTotals()
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolTest(
-				swiftFileContent: [Self.loopOfProtocolSpelledTwoWays],
+				swiftFileContent: [Self.loopOfProtocolSpelledTwoWays, unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				// Only the counted work is checked.

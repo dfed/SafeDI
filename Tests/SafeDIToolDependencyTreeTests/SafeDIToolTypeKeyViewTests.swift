@@ -798,7 +798,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		let workLog = GenerationWorkLog(of: [step])
 		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: fixture,
+				swiftFileContent: fixture + [unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				// The code is what the type key's other tests compare; this one counts how it is laid out.

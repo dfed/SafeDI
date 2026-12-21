@@ -756,7 +756,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			let count = GenerationWorkCount(of: [.foldingWorldCaptures])
 			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent + [unrelatedLibraryType], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 					return 0
 				} catch {
 					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }

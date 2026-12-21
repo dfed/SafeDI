@@ -109,3 +109,8 @@ func hubTheme(named name: String = "Theme", declarations: [String] = []) -> Stri
 func platformConditionedDeclaration(_ declaration: String) -> String {
 	"#if canImport(Foundation)\n\(declaration)\n#endif"
 }
+
+/// A library type nothing else in a fixture builds or reads. A module that declares one lays its roots out from node
+/// records, and one that declares none from the bodies of its types (`TypeBodies`), so a test that counts the work of node
+/// records adds it to a fixture of plain types.
+let unrelatedLibraryType = seamFixtureType(named: "UnrelatedLibrary", isSeam: true, declarations: [])
