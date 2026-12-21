@@ -28,7 +28,7 @@
 /// order of a world that holds a place, where a child that holds one starts after its siblings. Those stay the world's.
 ///
 /// A row is a child's position per declared edge, in the record's order, so it holds no order of identities. It is filled
-/// only in the driver's serial phase (`TypeFactsModuleSet.Builder`), and held as long as the module's columns are.
+/// only in the driver's serial phase (`TypeFactsModuleSet`), and held as long as the module's columns are.
 struct TypeFactsModuleOrders: Sendable {
 	/// The order of the declaration of module ID `declaration` (`TypeFactsModuleIDs`), which builds `childCount`
 	/// children, or `nil` where no world gave it.

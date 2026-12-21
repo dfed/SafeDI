@@ -2532,7 +2532,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func graph_reportsNoProvenance_whenLazyCycleBuiltBeneathUnfulfilledReceiveTakesItsLabelAsParameter() async throws {
+	mutating func graph_namesUnfulfilledReceiveAboveBesideDeclarationInCycle_whenLazyCycleIsBuiltBeneathUnfulfilledReceive() async throws {
 		let report = try await graph(of: [
 			"Root.swift": """
 			@Instantiable(isRoot: true)
@@ -2598,12 +2598,15 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 			""",
 		])
 
-		// `generate` reports `Screen.missing` alone. The builder function the cycle closes on takes `missing`, which the
-		// call beneath `Screen` would pass from the value nothing provides yet.
-		#expect(report.completeness == .fulfillment)
+		// `generate` reports `Screen.missing` alone. The first `B` reads what `Screen` would be handed, and the `B` the
+		// cycle builds again reads `Inner`'s.
+		#expect(report.completeness == .partialTrees)
 		#expect(report.errors.count == 1)
-		#expect(Self.unfulfilledDependencies(in: report) == [])
-		#expect(Self.supplies(in: report) == [:])
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Screen.missing"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.missing": "unfulfilled",
+			"App.B.missing": "App.Inner.missing, unfulfilled(App.Screen.missing)",
+		])
 	}
 
 	@Test
@@ -3137,7 +3140,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func graph_reportsNoProvenance_whenUnfulfilledReceiveReadsParameterOfFunctionLazyCycleClosesOn() async throws {
+	mutating func graph_marksReceiveUnfulfilledBesideDeclarationInCycle_whenOnlyTheCycleProvidesIt() async throws {
 		let report = try await graph(of: [
 			"Root.swift": """
 			@Instantiable(isRoot: true)
@@ -3203,11 +3206,15 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 			""",
 		])
 
-		// The cycle builds `B` again beneath `Inner`, whose `missing` that call passes; the root's call passes nothing.
-		#expect(report.completeness == .fulfillment)
+		// The cycle builds `B` again beneath `Inner`, whose `missing` that call passes; the root's call passes nothing, so
+		// `Row` reads what the first `B` would be handed, or `Inner`'s.
+		#expect(report.completeness == .partialTrees)
 		#expect(report.errors.count == 1)
-		#expect(Self.unfulfilledDependencies(in: report) == [])
-		#expect(Self.supplies(in: report) == [:])
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.B.missing"])
+		#expect(Self.supplies(in: report) == [
+			"App.B.missing": "App.Inner.missing, unfulfilled",
+			"App.Row.missing": "App.Inner.missing, unfulfilled(App.B.missing)",
+		])
 	}
 
 	@Test
@@ -3999,21 +4006,18 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 	mutating func graph_countsEdgesNotPaths_whenScreensOpenScreensOfTheNextLayer() async throws {
 		// Layers of four screens, each holding instantiators of three screens of the next layer and receiving `service`,
 		// under a root that declares `service` and builds the first layer, so the last layer is reached along
-		// 4 × 3^(layers - 1) paths. The fold reads the per-type graph, where a node stands for every place of its
-		// declaration, so each later layer adds the same work: its 12 edges, the four declarations of `service` (one per
-		// screen of the first layer) that the second and third edge into each of its four screens read, 32, and the four
-		// each screen's receive judges, 16, which is 60. The walk it replaced entered every path: at four and six layers,
-		// 162 and 1,458 visits.
+		// 4 × 3^(layers - 1) paths. A body stands for every place of its type, so each later layer adds the same work: its
+		// 12 calls, and what its four screens take from three callers each.
 		let visits = try await supplyVisitsInLayersOfScreens()
-		#expect(visits == [169, 289])
+		#expect(visits == [136, 216])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func graph_countsEachDeclarationOnce_whenParentsDeclaringLabelShareChainThatReceivesIt() async throws {
 		// k parents under the root each declare `theme` and build the first of a chain of n links, whose last receives
-		// `theme`. The fold visits each of the 3k + n - 1 edges once and judges the k declarations at the reader, 4k + n - 1
-		// in all: the links share the first link's set of k declarations rather than copying it, which would move n × k.
+		// `theme`. Each of the k + n - 1 calls hands on one value, the first link gathers the k values, each later link shares its
+		// list rather than copying it, which would move n × k, and the reader finds k.
 		var visits = [Int]()
 		for (parentCount, linkCount) in [(4, 8), (8, 16)] {
 			let workTotals = GenerationWorkTotals()
@@ -4039,7 +4043,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 			}
 			visits.append(visitsOfThisSize)
 		}
-		#expect(visits == [23, 47])
+		#expect(visits == [30, 62])
 	}
 
 	@Test

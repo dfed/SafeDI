@@ -106,7 +106,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		tree.name
 	}
 
-	static let inBothOrders = (found + neighbors).flatMap { shape -> [ReadsFromAboveShape] in
+	static let inBothOrders = (found + neighbors + severalForms).flatMap { shape -> [ReadsFromAboveShape] in
 		var reversed = shape
 		reversed.reversesProperties = true
 		return [shape, reversed]
@@ -189,6 +189,103 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Value
 		"""),
 	]
+
+	/// Loops whose types receive one label in two forms no one value carries, which a layout with one parameter per label
+	/// refused: the types of the loop that are built again beneath a declaration of the label each read the form they spell.
+	private static let severalForms = [
+		// Two unrelated types: the second round's `C` gets `S`'s `Y`, and every `B` gets `nil`.
+		loops("TwoTypes", b: "-? x: X", c: "-? x: Y", s: "+ x: Y"),
+		// The root declares `x: Y` too, which the first round's `C` gets.
+		loops("TwoTypesBeneathOne", root: "+ x: Y; ", b: "-? x: X", c: "-? x: Y", s: "+ x: Y"),
+		// An instance and a builder of its type.
+		loops("InstanceAndBuilder", b: "-? x: X", c: "-? x: Instantiator<X>", s: "+ x: X"),
+		// A wrapper under a name of the receive's own, and its instance: nothing provides either in the first round.
+		loops("RenamedWrapperAndInstance", b: "-? lazyX: LazilyInstantiated<X> = x", c: "-? x: X", s: "+ x: LazilyInstantiated<X>"),
+		// A required instance beside its wrapper only if available: both read the nearest wrapper.
+		loops("InstanceBesideWrapper", root: "+ x: LazilyInstantiated<X>; ", b: "- x: X", c: "-? x: LazilyInstantiated<X>", s: "+ x: LazilyInstantiated<X>"),
+		// A required instance beside a renamed wrapper, which the root's plain instance gives no value.
+		loops("InstanceBesideRenamedWrapper", root: "+ x: X; ", b: "- x: X", c: "-? lazyX: LazilyInstantiated<X> = x", s: "+ x: LazilyInstantiated<X>"),
+	].flatMap(\.self) + [
+		// Six types between the two rounds each declare the label.
+		ReadsFromAboveShape("TwoTypesBeneathSix", """
+		Root = + aBuilder: Instantiator<A>
+		A = + b: B; + c: C; + s4Builder: Instantiator<S4>
+		B = -? x: X
+		C = -? x: Y
+		S4 = + x: Y; + next: S2
+		S2 = + x: Y; + next: S6
+		S6 = + x: Y; + next: S1
+		S1 = + x: Y; + next: S5
+		S5 = + x: Y; + next: S3
+		S3 = + x: Y; + aBuilder: Instantiator<A>
+		X
+		Y
+		"""),
+		// The type that reads both is built again through a second loop inside the first.
+		ReadsFromAboveShape("LoopInLoop", """
+		Root = + l: LazilyInstantiated<L>; + wBuilder: Instantiator<W>
+		W = + uBuilder: Instantiator<U>; + vBuilder: Instantiator<V>; + xBuilder: Instantiator<X>
+		U = + pBuilder: Instantiator<P>; + wBuilder: Instantiator<W>
+		P = + l: LazilyInstantiated<L>; + uBuilder: Instantiator<U>
+		V = - l: L
+		X = -? l: LazilyInstantiated<L>
+		L
+		"""),
+		// The type between the two loops declares the label too.
+		ReadsFromAboveShape("LoopInLoopDeclaredTwice", """
+		Root = + l: LazilyInstantiated<L>; + wBuilder: Instantiator<W>
+		W = + uBuilder: Instantiator<U>; + vBuilder: Instantiator<V>; + xBuilder: Instantiator<X>
+		U = + l: LazilyInstantiated<L>; + pBuilder: Instantiator<P>; + wBuilder: Instantiator<W>
+		P = + l: LazilyInstantiated<L>; + uBuilder: Instantiator<U>
+		V = - l: L
+		X = -? l: LazilyInstantiated<L>
+		L
+		"""),
+		// The wrapper is read outside the inner loop.
+		ReadsFromAboveShape("LoopInLoopReadOutside", """
+		Root = + l: LazilyInstantiated<L>; + wBuilder: Instantiator<W>
+		W = + uBuilder: Instantiator<U>; + vBuilder: Instantiator<V>
+		U = + pBuilder: Instantiator<P>; + wBuilder: Instantiator<W>; + yBuilder: Instantiator<Y>
+		P = + l: LazilyInstantiated<L>; + uBuilder: Instantiator<U>
+		V = - l: L
+		Y = -? l: LazilyInstantiated<L>
+		L
+		"""),
+		// The same beneath plain instances, which give the wrapper no value.
+		ReadsFromAboveShape("LoopInLoopOfInstances", """
+		Root = + l: L; + wBuilder: Instantiator<W>
+		W = + uBuilder: Instantiator<U>; + vBuilder: Instantiator<V>; + xBuilder: Instantiator<X>
+		U = + pBuilder: Instantiator<P>; + wBuilder: Instantiator<W>
+		P = + l: L; + uBuilder: Instantiator<U>
+		V = - l: L
+		X = -? l: LazilyInstantiated<L>
+		L
+		"""),
+	]
+
+	/// `A` builds `B` and `C`, which read `x` as `b` and `c` spell it, and a builder of `S`, which declares `x` as `s`
+	/// spells it and builds `A` again: with one way into the loop and with two, and with every type `Sendable` or none.
+	private static func loops(_ name: String, root: String = "", b: String, c: String, s: String) -> [ReadsFromAboveShape] {
+		[false, true].flatMap { hasTwoWaysIn in
+			let lines = """
+			Root = \(root)+ aBuilder: Instantiator<A>\(hasTwoWaysIn ? "; + other: Other\nOther = + aBuilder: Instantiator<A>" : "")
+			A = + b: B; + c: C; + sBuilder: Instantiator<S>
+			B = \(b)
+			C = \(c)
+			S = \(s); + aBuilder: Instantiator<A>
+			X
+			Y
+			"""
+			let name = hasTwoWaysIn ? "\(name)TwoWays" : name
+			return [
+				ReadsFromAboveShape(name, lines),
+				ReadsFromAboveShape("\(name)Sendable", lines
+					.split(separator: "\n").map { "Sendable \($0)" }.joined(separator: "\n")
+					.replacingOccurrences(of: "Instantiator<", with: "SendableInstantiator<")
+					.replacingOccurrences(of: "LazilyInstantiated<", with: "SendableLazilyInstantiated<")),
+			]
+		}
+	}
 
 	/// Apps a search drew, cut down to what the failure needs.
 	private static let found = [

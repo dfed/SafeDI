@@ -25,15 +25,14 @@
 /// Around received dependencies nothing provides (`unfulfilledReceiveLocations`), a body that receives one stands for the
 /// declaration the bodies beneath it read, wherever nothing above it gives the value.
 ///
-/// A row takes each value once and hands it to each call that passes the row on, so the work grows with the values a row
-/// may hold times its uses, never with the paths to it.
+/// The work grows with the calls and their rows, and with the values a row takes from several callers, never with the paths
+/// to it.
 struct ReceivedValues {
 	init(in module: TypeBodies, around unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>) {
 		self.module = module
 		unfulfilledReceivesByBody = module.bodies.map { body in
 			unfulfilledReceiveLocations.isEmpty ? [] : body.scope.instantiable.dependencies.filter { $0.declarationLocation.map(unfulfilledReceiveLocations.contains) == true }
 		}
-		valuesByRow = module.bodies.map { [[ReceivedValueSupply.Value]](repeating: [], count: $0.rows.count) }
 		findValuesOfRows()
 	}
 
@@ -41,7 +40,9 @@ struct ReceivedValues {
 	/// The receives and aliases of each body's type that nothing provides somewhere.
 	private let unfulfilledReceivesByBody: [[Dependency]]
 	/// What each row of each body is handed, each value once.
-	private var valuesByRow: [[[ReceivedValueSupply.Value]]]
+	private var valuesByRow = [[[ReceivedValueSupply.Value]]]()
+	/// Whether a call hands each row of each body nothing, as no declaration above it provides the row's value.
+	private var isUnprovidedByRow = [[Bool]]()
 	private var work = 0
 
 	/// The supplies, each once, and the types the bodies construct.
@@ -54,7 +55,7 @@ struct ReceivedValues {
 				let label = isAlias ? body.items[Int(read.spot)].property.label : module.values[Int(read.value)].property.label
 				let isUnfulfilled = unfulfilledReceivesByBody[index].contains { $0.property.label == label }
 				let values: [ReceivedValueSupply.Value] = if case let .row(row) = read.answer {
-					valuesByRow[index][Int(row)]
+					valuesByRow[index][Int(row)] + (isUnprovidedByRow[index][Int(row)] ? [.passedNil(.noProvidingDeclaration)] : [])
 				} else {
 					value(of: read.answer, in: body).map { [$0] } ?? []
 				}
@@ -67,51 +68,85 @@ struct ReceivedValues {
 		return ReceivedValueSupplies(supplies: supplies.uniqued(), constructedTypes: module.bodies.map(\.scope.instantiable.concreteInstantiable).uniqued())
 	}
 
-	/// A value a call of a body hands one of its rows.
-	private struct Handed: Hashable {
-		let body: Int
-		let row: Int
-		let value: ReceivedValueSupply.Value
-	}
-
+	/// Finds what each row is handed, over the graph of the rows, each with an arrow to every row a call passes it on to:
+	/// rows that pass values round to one another are handed the same ones, and a row handed only what one other holds shares
+	/// its list, so a chain of types that pass a label on copies nothing.
 	private mutating func findValuesOfRows() {
-		var handed = [Handed]()
-		var seen = Set<Handed>()
+		let firstRows = module.bodies.reduce(into: [0]) { $0.append(($0.last ?? 0) + $1.rows.count) }
+		var arrows = [Set<Int>](repeating: [], count: firstRows.last ?? 0)
+		var handedByCalls = [[ReceivedValueSupply.Value]](repeating: [], count: arrows.count)
+		// Rows nothing above a root provides, which each caller that receives the label itself answers from there on.
+		var pending = [Int]()
+		var bodies = [Int](repeating: 0, count: arrows.count)
 		for (index, body) in module.bodies.enumerated() {
-			if body.isRoot {
-				// Nothing is above a root.
-				for row in body.rows.indices {
-					handed.append(Handed(body: index, row: row, value: .passedNil(.noProvidingDeclaration)))
+			for row in body.rows.indices {
+				bodies[firstRows[index] + row] = index
+				if body.isRoot {
+					pending.append(firstRows[index] + row)
+				}
+				for use in body.uses(ofRow: row) {
+					arrows[firstRows[index] + row].insert(firstRows[Int(body.calls[Int(use.call)].body)] + Int(use.row))
 				}
 			}
 			for call in body.calls {
 				for (row, answer) in call.answers.enumerated() {
+					work += 1
 					guard let value = value(of: answer, in: body) else { continue }
-					handed.append(Handed(body: Int(call.body), row: row, value: value))
+					handedByCalls[firstRows[Int(call.body)] + row].append(value)
 				}
 			}
 		}
-		while let next = handed.popLast() {
-			work += 1
-			guard seen.insert(next).inserted else { continue }
-			valuesByRow[next.body][next.row].append(next.value)
-			let body = module.bodies[next.body]
-			let valueBeneath = value(beneath: next)
-			for use in body.uses(ofRow: next.row) {
-				handed.append(Handed(body: Int(body.calls[Int(use.call)].body), row: Int(use.row), value: valueBeneath))
+		var isUnprovided = [Bool](repeating: false, count: arrows.count)
+		while let row = pending.popLast() {
+			guard !isUnprovided[row] else { continue }
+			isUnprovided[row] = true
+			if let receive = receive(standingFor: row - firstRows[bodies[row]], of: bodies[row]) {
+				for use in arrows[row].sorted() {
+					handedByCalls[use].append(.unfulfilled(receive))
+				}
+			} else {
+				pending += arrows[row].sorted()
 			}
+		}
+
+		// A component is numbered after every one it hands values to.
+		let componentByRow = ScopeGenerator.stronglyConnectedComponents(of: arrows)
+		var rowsByComponent = [[Int]](repeating: [], count: (componentByRow.max() ?? -1) + 1)
+		var callersByComponent = [[Int]](repeating: [], count: rowsByComponent.count)
+		for (row, component) in componentByRow.enumerated() {
+			rowsByComponent[component].append(row)
+			for use in arrows[row] where componentByRow[use] != component {
+				callersByComponent[componentByRow[use]].append(component)
+			}
+		}
+		var valuesByComponent = [[ReceivedValueSupply.Value]](repeating: [], count: rowsByComponent.count)
+		for component in rowsByComponent.indices.reversed() {
+			let handed = rowsByComponent[component].flatMap { handedByCalls[$0] }
+			let callers = Set(callersByComponent[component]).sorted().filter { !valuesByComponent[$0].isEmpty }
+			work += handed.count + callers.count
+			if handed.isEmpty, let onlyCaller = callers.first, callers.count == 1 {
+				valuesByComponent[component] = valuesByComponent[onlyCaller]
+			} else {
+				let values = handed + callers.flatMap { valuesByComponent[$0] }
+				work += values.count
+				valuesByComponent[component] = values.uniqued()
+			}
+		}
+		valuesByRow = module.bodies.enumerated().map { index, body in
+			body.rows.indices.map { valuesByComponent[componentByRow[firstRows[index] + $0]] }
+		}
+		isUnprovidedByRow = module.bodies.enumerated().map { index, body in
+			body.rows.indices.map { isUnprovided[firstRows[index] + $0] }
 		}
 	}
 
-	/// What the calls that pass on the row `handed` is handed to hand in turn: the body's own receive, where nothing above
-	/// provides the value.
-	private func value(beneath handed: Handed) -> ReceivedValueSupply.Value {
-		let body = module.bodies[handed.body]
-		let read = module.values[Int(body.rows[handed.row].value)]
-		guard handed.value == .passedNil(.noProvidingDeclaration),
-		      unfulfilledReceivesByBody[handed.body].contains(where: { $0.source.isReceived && $0.property.label == read.property.label && TypeBodies.form(of: read, givenBy: $0.property) != nil })
-		else { return handed.value }
-		return .unfulfilled(ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: read.property.label))
+	/// The receive of `body` that stands for `row` in the bodies beneath it where nothing above provides the row's value, or
+	/// `nil` where the body makes no such receive, or one that something provides everywhere.
+	private func receive(standingFor row: Int, of body: Int) -> ReceivedValueSupply.Supplier? {
+		let read = module.values[Int(module.bodies[body].rows[row].value)]
+		guard unfulfilledReceivesByBody[body].contains(where: { $0.source.isReceived && $0.property.label == read.property.label && TypeBodies.form(of: read, givenBy: $0.property) != nil })
+		else { return nil }
+		return ReceivedValueSupply.Supplier(declaringType: module.bodies[body].scope.instantiable.concreteInstantiable, label: read.property.label)
 	}
 
 	/// The value `answer` hands a read in `body`, or `nil` where it is what `body` itself is handed.

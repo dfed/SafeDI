@@ -108,11 +108,11 @@ struct TypeFactsDOT {
 	/// the root's type, a declaration's or a hole's property, and an alias's property with the property it renames.
 	private static func dotNode(of declaration: TypeFactsDeclaration) -> String {
 		if let alias = declaration.alias {
-			return "\"\(alias.property.asSource) <- \(alias.fulfillingProperty.asSource)\""
+			"\"\(alias.property.asSource) <- \(alias.fulfillingProperty.asSource)\""
 		} else if let property = declaration.property {
-			return "\"\(property.asSource)\""
+			"\"\(property.asSource)\""
 		} else {
-			return declaration.scope.instantiable.concreteInstantiable.asSource
+			declaration.scope.instantiable.concreteInstantiable.asSource
 		}
 	}
 

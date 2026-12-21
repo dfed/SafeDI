@@ -158,11 +158,10 @@ extension DependencyTreeGenerator {
 		let holdsCycle = walk.cycleShape != .none
 		let solvedCycleFunctionParameters = holdsCycle ? Self.solvedCycleFunctionParameters(of: world()) : nil
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
-		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:typeFacts:)`):
-		// a cycle whose every member is built one way as a root's is, and one whose member may be built two ways from the
+		// A cycle whose every member is built one way is laid out as any other part of the world, and one whose member may be built two ways from the
 		// per-type plan of its cycles, whose variants' functions take a read only if available as a parameter
 		// (`NodeRecords.twoWaysParameters(of:)`). Where the walk finds a member that may be built two ways and the records
-		// make no variant, the member is built one way, which the records lay out as a root's do.
+		// make no variant, the member is built one way, which the records lay out as they do any other.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			let nodeRecords: NodeRecords
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
@@ -180,9 +179,8 @@ extension DependencyTreeGenerator {
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where
 	/// `instantiable` is a root of a module with seams that is none of the module's own seams, and what forces its tree
 	/// (`TreeForcer`): the kind node records refused, then the checks of the world's seam calls that read the tree
-	/// (`seamCallChecks(of:)`), then `readersOfEveryTree`. The layout is `nil` wherever anything forces the tree. Unlike
-	/// `nodeRecordsLayout`, every run makes the records of such a root, since the seam world built every root's tree before,
-	/// except where a seam call of the world passes a fill (`SeamCallCheck.passesFill`): node records refuse every such
+	/// (`seamCallChecks(of:)`), then `readersOfEveryTree`. The layout is `nil` wherever anything forces the tree.
+	/// Every run makes the records of such a root, except where a seam call of the world passes a fill (`SeamCallCheck.passesFill`): node records refuse every such
 	/// world (`NodeRecordRefusal.fill`), so the root goes to its tree without them. That walk only narrows: the records'
 	/// own refusal still judges every other world. Where records of filled calls are on
 	/// (`NodeRecordsObservation.recordsFilledCalls`, which only a test turns on), records judge a world that passes a fill
@@ -246,8 +244,7 @@ extension DependencyTreeGenerator {
 		{
 			return (nil, [], passesFill, unpassableCycleLabels, world, (recorded, world), nil)
 		} else {
-			// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without
-			// seams does (`nodeRecordsLayout`).
+			// A run that draws the graph draws a root laid out from its records from the world's facts.
 			guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, nil) }
 			return (layout, treeForcers, passesFill, unpassableCycleLabels, world, nil, TypeFactsDOT(graph: world).unfolded)
 		}
@@ -293,7 +290,7 @@ extension DependencyTreeGenerator {
 	/// last release, and the compile checks, stand in for that comparison. A forced root whose world node records accept is
 	/// laid out from them where `NodeRecordsObservation.laysOutRoots` is on, whether or not a test observes them. A run no
 	/// test observes lays out a seam's own root from its records where they accept its world.
-	static func plannedRootCode(of rootInfo: RootScopeInfo, typeFacts _: TypeFactsModuleSet, declaredTypeNames _: DeclaredTypeNames) async throws -> GeneratedCode {
+	static func plannedRootCode(of rootInfo: RootScopeInfo) -> GeneratedCode {
 		switch rootInfo.built {
 		case let .nodeRecords(layout):
 			reportPlacesDraft(of: rootInfo)

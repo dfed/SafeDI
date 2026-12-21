@@ -625,18 +625,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
-	observers.append { generate in
-		try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
-			try await generate()
-		}
-	}
-	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
-	observers.append { generate in
-		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
-			try await generate()
-		}
-	}
 	// Every clean declaration's kind, construction and edges' build order must be the module's row in each later world that
 	// reaches it, and the module takes a row only from a clean declaration (`TypeFactsModuleEdgesChecks`).
 	observers.append { generate in

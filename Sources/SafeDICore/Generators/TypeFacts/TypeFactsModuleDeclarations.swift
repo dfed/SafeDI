@@ -27,7 +27,7 @@
 struct TypeFactsModuleDeclarations {
 	/// - Parameters:
 	///   - roots: The scopes of the module's production roots, all of one table.
-	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet.Builder`).
+	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet`).
 	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
