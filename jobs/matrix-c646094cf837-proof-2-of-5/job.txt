@@ -1,5 +1,0 @@
-kind matrix
-set proof
-texts 58
-limit 5400
-asked 2026-12-21T15:29:17Z
