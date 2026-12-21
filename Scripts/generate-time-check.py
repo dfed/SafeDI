@@ -2031,7 +2031,8 @@ GROWTH_ROWS = {
     # limit, which a walk that grows by a factor per level again is far over; the code and `.safedi` bytes are printed,
     # not judged. NC's refused form, where the deepest type receives what a `@Sendable` function above it cannot
     # capture, grew the same way in the refusal's search for its chain (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the
-    # line); a refused `generate` fails a row here, so a counted test holds that form instead.
+    # line); a refused `generate` fails a row here, so a counted test holds that form instead
+    # (`run_findsCapturesInLinearWork_whenNestedLoopsBeneathTheWrapperDouble` in `SafeDIToolTypeBodyWorkTests`).
     "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks="every"), (5, 10), {"time": 2.3, "memory": 2.3, "instructions": 2.3, "per code": ("time", "memory", "instructions"), "listed": {"size": "listed debt: mock roots times types", "code": "listed debt: mock roots times types"}}),
     # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
     # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6

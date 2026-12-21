@@ -24,14 +24,21 @@
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls and its calls in build order, so the first
 /// chain it meets for a read is the shortest, and the first in build order among the shortest. It visits each body once, and
-/// each row of a body once for each declaration of a wrapper that answers it.
+/// each row of a body once captured and once not, however many declarations reach the row: each call that hands a visited row
+/// on is noted once, and the declarations that reach a row are gathered along those notes, where rows that the same
+/// declarations reach share one set (`DeclarationSets`). So the work grows with what the root writes and what it reports.
 struct RootCaptures {
 	/// What the walk stands at: a body, with or without the wrapper one of its rows is answered by.
 	private struct State {
 		let body: Int
 		/// The state the call is made in, or `nil` for the root's own body.
 		let caller: Int?
+		/// The first wrapper that reaches the row.
 		var wrapper: Wrapper?
+		/// The states whose row, handed on, answers this one's.
+		var callers = Set<Int>()
+		/// The declarations a call answers the row with itself, by their index.
+		var declarations = Set<Int>()
 	}
 
 	/// A declared wrapper on its way to what reads it.
@@ -48,8 +55,6 @@ struct RootCaptures {
 	private struct VisitedRow: Hashable {
 		let body: Int
 		let row: Int32
-		let declaringBody: Int
-		let property: Property
 		let isCaptured: Bool
 	}
 
@@ -63,11 +68,17 @@ struct RootCaptures {
 	private let module: TypeBodies
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
-	private var visitedRows = Set<VisitedRow>()
+	private var stateByRow = [VisitedRow: Int]()
 	private var captureByReceive = [Receive: Int]()
-	/// The wrappers that reach a receive outside every `@Sendable` function, where the receive names the wrapper: its type
-	/// must match theirs too, so the remedy of a capture there names their declarations.
-	private var uncapturedByReceive = [Receive: [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]]()
+	/// The states whose wrappers a receive's remedy names the declarations of: each it is captured in, and each outside every
+	/// `@Sendable` function too where the receive names the wrapper, since its type must match theirs too.
+	private var statesByReceive = [Receive: [Int]]()
+	private var declarations = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]()
+	private var indexByDeclaration = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration: Int]()
+	/// Each visited body's dependencies by label, and the reads each of its rows answers.
+	private var dependenciesByBody = [Int: [String: Dependency]]()
+	private var readsByBody = [Int: [Int32: [Int]]]()
+	private var steps = 0
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	init(of reads: RootReads, in module: TypeBodies) {
@@ -80,52 +91,55 @@ struct RootCaptures {
 			visit(next)
 			next += 1
 		}
-		for (receive, capture) in captureByReceive {
-			for declaration in uncapturedByReceive[receive] ?? [] {
-				add(declaration, toCapture: capture)
-			}
-		}
-	}
-
-	private mutating func add(_ declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration, toCapture index: Int) {
-		let first = captures[index]
-		if first.wrapperDeclaringType != declaration.declaringType || first.wrapperDeclarationLocation != declaration.declarationLocation, !first.otherWrapperDeclarations.contains(declaration) {
-			captures[index].otherWrapperDeclarations.append(declaration)
-		}
+		nameOtherDeclarations()
+		GenerationWork.record(steps, by: .findingCapturesOfRoot)
 	}
 
 	private mutating func visit(_ index: Int) {
 		let state = states[index]
 		let body = module.bodies[state.body]
-		if let wrapper = state.wrapper {
-			for read in body.reads where read.answer == .row(wrapper.row) {
-				report(read, of: wrapper, at: index)
-			}
-		}
-		for call in body.calls {
-			let called = module.bodies[Int(call.body)]
-			let item = body.items[Int(call.spot)].property
-			for (row, answer) in call.answers.enumerated() {
-				let isHeldInstance = isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
-				let wrapper: Wrapper
-				if let passed = state.wrapper {
-					guard answer == .row(passed.row) else { continue }
-					// A function that takes the wrapper's instance captures no wrapper.
-					guard passed.builder != nil || !isHeldInstance else { continue }
-					wrapper = Wrapper(row: Int32(row), property: passed.property, declaringBody: passed.declaringBody, builder: passed.builder ?? (call.isInSendableFunction ? (item, state.body) : nil))
-				} else {
+		guard let passed = state.wrapper else {
+			for call in body.calls {
+				let called = module.bodies[Int(call.body)]
+				for (row, answer) in call.answers.enumerated() {
+					steps += 1
+					// A function that takes the wrapper's instance captures no wrapper, unless the call that reads the instance
+					// is itself inside a `@Sendable` function.
 					guard let declared = body.wrapper(answering: answer, of: module.values[Int(called.rows[row].value)], in: call.forms[row]),
-					      call.isInSendableFunction || !isHeldInstance
+					      call.isInSendableFunction || !isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
 					else { continue }
-					wrapper = Wrapper(row: Int32(row), property: declared, declaringBody: state.body, builder: call.isInSendableFunction ? (item, state.body) : nil)
+					let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil
+					let reached = reach(Wrapper(row: Int32(row), property: declared, declaringBody: state.body, builder: builder), in: Int(call.body), from: index)
+					states[reached].declarations.insert(self.index(ofDeclarationOf: declared, in: state.body))
 				}
-				if visitedRows.insert(VisitedRow(body: Int(call.body), row: Int32(row), declaringBody: wrapper.declaringBody, property: wrapper.property, isCaptured: wrapper.builder != nil)).inserted {
-					states.append(State(body: Int(call.body), caller: index, wrapper: wrapper))
+				if !call.isInPlace, visitedBodies.insert(Int(call.body)).inserted {
+					states.append(State(body: Int(call.body), caller: index))
 				}
 			}
-			if state.wrapper == nil, !call.isInPlace, visitedBodies.insert(Int(call.body)).inserted {
-				states.append(State(body: Int(call.body), caller: index))
-			}
+			return
+		}
+		for read in readsAnswered(by: passed.row, of: state.body) {
+			report(body.reads[read], of: passed, at: index)
+		}
+		for use in body.uses(ofRow: Int(passed.row)) {
+			steps += 1
+			let call = body.calls[Int(use.call)]
+			guard passed.builder != nil || call.isInSendableFunction || !isHeldInstance(row: Int(use.row), ofBody: call.body, calledInPlace: call.isInPlace) else { continue }
+			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
+			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, builder: builder), in: Int(call.body), from: index)
+			states[reached].callers.insert(index)
+		}
+	}
+
+	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
+	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
+		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil)
+		if let state = stateByRow[row] {
+			return state
+		} else {
+			stateByRow[row] = states.count
+			states.append(State(body: body, caller: caller, wrapper: wrapper))
+			return states.count - 1
 		}
 	}
 
@@ -133,11 +147,57 @@ struct RootCaptures {
 		!calledInPlace && reads.rows[reads.index(ofRow: Int32(row), in: reads.function(ofBody: body))].isHeldInstance
 	}
 
-	/// Reports `read`, which `wrapper` answers at the state of the index `index`: the first time a `@Sendable` function
-	/// captures the wrapper as a capture, and for each further declaration as one its remedy names too.
+	/// The reads of the body `body` that its row `row` answers.
+	private mutating func readsAnswered(by row: Int32, of body: Int) -> [Int] {
+		if readsByBody[body] == nil {
+			var readsByRow = [Int32: [Int]]()
+			for (read, made) in module.bodies[body].reads.enumerated() {
+				steps += 1
+				if case let .row(row) = made.answer {
+					readsByRow[row, default: []].append(read)
+				}
+			}
+			readsByBody[body] = readsByRow
+		}
+		return readsByBody[body]?[row] ?? []
+	}
+
+	/// The dependency of the type of `body` that is labeled `label`.
+	private mutating func dependency(labeled label: String, of body: Int) -> Dependency? {
+		if dependenciesByBody[body] == nil {
+			var dependencies = [String: Dependency]()
+			for dependency in module.bodies[body].scope.instantiable.dependencies {
+				steps += 1
+				dependencies[dependency.property.label] = dependencies[dependency.property.label] ?? dependency
+			}
+			dependenciesByBody[body] = dependencies
+		}
+		return dependenciesByBody[body]?[label]
+	}
+
+	private mutating func index(ofDeclarationOf wrapper: Property, in body: Int) -> Int {
+		let declaration = declaration(of: wrapper, in: body)
+		if let index = indexByDeclaration[declaration] {
+			return index
+		} else {
+			indexByDeclaration[declaration] = declarations.count
+			declarations.append(declaration)
+			return declarations.count - 1
+		}
+	}
+
+	private mutating func declaration(of wrapper: Property, in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration {
+		ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
+			declaringType: module.bodies[body].scope.instantiable.concreteInstantiable,
+			declarationLocation: dependency(labeled: wrapper.label, of: body)?.declarationLocation,
+		)
+	}
+
+	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
+	/// captures the wrapper.
 	private mutating func report(_ read: TypeBody.Read, of wrapper: Wrapper, at index: Int) {
-		let body = module.bodies[states[index].body]
-		let instantiable = body.scope.instantiable
+		let bodyIndex = states[index].body
+		let body = module.bodies[bodyIndex]
 		let label: String
 		let received: Property
 		if Int(read.spot) < body.items.count, case let .alias(fulfilling, _, _, _) = body.items[Int(read.spot)].kind {
@@ -145,44 +205,118 @@ struct RootCaptures {
 			received = fulfilling
 		} else {
 			label = module.values[Int(read.value)].property.label
-			received = instantiable.dependencies.first { $0.property.label == label }?.property ?? module.spellings[Int(read.spelling)]
+			received = dependency(labeled: label, of: bodyIndex)?.property ?? module.spellings[Int(read.spelling)]
 		}
-		let declaring = module.bodies[wrapper.declaringBody].scope.instantiable
-		let declaration = ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
-			declaringType: declaring.concreteInstantiable,
-			declarationLocation: declaring.dependencies.first { $0.property == wrapper.property }?.declarationLocation,
-		)
 		let receive = Receive(body: ObjectIdentifier(body.scope.identity), label: label)
 		guard let builder = wrapper.builder else {
 			if !received.propertyType.isConstant {
-				uncapturedByReceive[receive, default: []].append(declaration)
+				statesByReceive[receive, default: []].append(index)
 			}
 			return
 		}
-		if let capture = captureByReceive[receive] {
-			add(declaration, toCapture: capture)
-		} else {
-			var chain = [TypeDescription]()
-			var caller: Int? = index
-			while let state = caller {
-				chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
-				caller = states[state].caller
-			}
-			captureByReceive[receive] = captures.count
-			captures.append(ScopeGenerator.NonSendableWrapperCapture(
-				receivedProperty: received,
-				declarationLocation: instantiable.dependencies.first { $0.property.label == label }?.declarationLocation,
-				chain: chain.reversed(),
-				sendableBuilder: builder.property,
-				sendableBuilderDeclaringType: module.bodies[builder.body].scope.instantiable.concreteInstantiable,
-				capturingSeamType: nil,
-				capturingFillSeamType: nil,
-				capturingFillIsPassedOn: false,
-				wrapperProperty: wrapper.property,
-				wrapperDeclaringType: declaration.declaringType,
-				wrapperDeclarationLocation: declaration.declarationLocation,
-			))
+		statesByReceive[receive, default: []].append(index)
+		guard captureByReceive[receive] == nil else { return }
+		var chain = [TypeDescription]()
+		var caller: Int? = index
+		while let state = caller {
+			steps += 1
+			chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
+			caller = states[state].caller
 		}
+		let declaration = declaration(of: wrapper.property, in: wrapper.declaringBody)
+		captureByReceive[receive] = captures.count
+		captures.append(ScopeGenerator.NonSendableWrapperCapture(
+			receivedProperty: received,
+			declarationLocation: dependency(labeled: label, of: bodyIndex)?.declarationLocation,
+			chain: chain.reversed(),
+			sendableBuilder: builder.property,
+			sendableBuilderDeclaringType: module.bodies[builder.body].scope.instantiable.concreteInstantiable,
+			capturingSeamType: nil,
+			capturingFillSeamType: nil,
+			capturingFillIsPassedOn: false,
+			wrapperProperty: wrapper.property,
+			wrapperDeclaringType: declaration.declaringType,
+			wrapperDeclarationLocation: declaration.declarationLocation,
+		))
+	}
+
+	/// Names, for each capture, every other declaration whose wrapper reaches its receive.
+	private mutating func nameOtherDeclarations() {
+		guard !captures.isEmpty else { return }
+		// Every state that hands a row on is in a lower component than what it hands the row to, but for one of its loop.
+		let componentByState = ScopeGenerator.stronglyConnectedComponents(of: states.map(\.callers))
+		var statesByComponent = [[Int]](repeating: [], count: states.count)
+		for (state, component) in componentByState.enumerated() {
+			statesByComponent[component].append(state)
+		}
+		var sets = DeclarationSets(declarationCount: declarations.count)
+		var setByComponent = [Int?](repeating: nil, count: states.count)
+		for (component, members) in statesByComponent.enumerated() {
+			var joined = Set<Int>()
+			for member in members {
+				steps += states[member].declarations.count + states[member].callers.count
+				joined.formUnion(states[member].declarations)
+				for caller in states[member].callers {
+					if let set = setByComponent[componentByState[caller]] {
+						joined.insert(set)
+					}
+				}
+			}
+			setByComponent[component] = sets.union(of: joined)
+		}
+		for (receive, capture) in captureByReceive {
+			let first = captures[capture]
+			let reaching = sets.declarations(inAnyOf: Set((statesByReceive[receive] ?? []).compactMap { setByComponent[componentByState[$0]] }))
+			captures[capture].otherWrapperDeclarations = reaching.map { declarations[$0] }.filter {
+				$0.declaringType != first.wrapperDeclaringType || $0.declarationLocation != first.wrapperDeclarationLocation
+			}
+		}
+		steps += sets.steps
+	}
+}
+
+/// Sets of declarations, each made of others, so that a set many rows share, or add a declaration to, is held once: a
+/// declaration's own set is its index, and a union of the same sets is one set.
+private struct DeclarationSets {
+	private let declarationCount: Int
+	private var members = [[Int]]()
+	private var setByMembers = [[Int]: Int]()
+	private(set) var steps = 0
+
+	init(declarationCount: Int) {
+		self.declarationCount = declarationCount
+	}
+
+	/// The union of `sets`, or `nil` where there is none.
+	mutating func union(of sets: Set<Int>) -> Int? {
+		guard sets.count > 1 else { return sets.first }
+		let sorted = sets.sorted()
+		if let set = setByMembers[sorted] {
+			return set
+		} else {
+			let set = declarationCount + members.count
+			setByMembers[sorted] = set
+			members.append(sorted)
+			return set
+		}
+	}
+
+	/// The declarations in any of `sets`, in the order the walk first reached them.
+	mutating func declarations(inAnyOf sets: Set<Int>) -> [Int] {
+		var visited = sets
+		var toVisit = Array(sets)
+		var declarations = [Int]()
+		while let set = toVisit.popLast() {
+			steps += 1
+			if set < declarationCount {
+				declarations.append(set)
+			} else {
+				for member in members[set - declarationCount] where visited.insert(member).inserted {
+					toVisit.append(member)
+				}
+			}
+		}
+		return declarations.sorted()
 	}
 }
 

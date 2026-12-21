@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// What laying out roots from the module’s bodies of types costs (`TypeBodies`, `RootReads`): the module binds each type
-/// and answers its reads once, and a root pays for the functions it writes and what they take.
+/// What laying out roots from the module’s bodies of types costs (`TypeBodies`, `RootReads`, `RootCode`, `RootCaptures`): the
+/// module binds each type and answers its reads once, and a root pays for the functions it writes and what they take.
 struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	// MARK: Initialization
 
@@ -46,6 +46,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	mutating func run_addsTheSameWorkForEachRoot_whenRootsSharingTypesDouble() async throws {
 		let work = try await work(ofSizes: [5, 10, 20]) { Self.chain(typeCount: 40, rootCount: $0) }
 		for step in Self.steps {
+			#expect(work[5][step] > 0)
 			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
 		}
 		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
@@ -101,6 +102,74 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenChainAndTypesDeclaringTheWrapperAboveItDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			Self.pages(count: size, building: "Link0") + (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenLadderOfDiamondsBeneathTheWrapperDoubles() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			Self.pages(count: 2, building: "Level0") + (0..<size).flatMap { level in
+				let next = level + 1 < size ? "@Instantiated let level\(level + 1): Level\(level + 1)" : "@Received let value: Value"
+				return [
+					seamFixtureType(named: "Level\(level)", isFinalClass: true, declarations: ["@Instantiated let left\(level): Left\(level)", "@Instantiated let right\(level): Right\(level)"]),
+					seamFixtureType(named: "Left\(level)", isFinalClass: true, declarations: [next]),
+					seamFixtureType(named: "Right\(level)", isFinalClass: true, declarations: [next]),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenNestedLoopsBeneathTheWrapperDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			Self.pages(count: 2, building: "Level0") + (0..<size).map { level in
+				seamFixtureType(named: "Level\(level)", isFinalClass: true, declarations: [
+					level + 1 < size ? "@Instantiated let level\(level + 1)Builder: SendableInstantiator<Level\(level + 1)>" : "@Received let value: Value",
+					"@Instantiated let level\(max(level - 1, 0))Again: SendableInstantiator<Level\(max(level - 1, 0))>",
+				])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenEachTypeOfAChainIsReachedFromAnotherTypeDeclaringTheWrapper() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let page\($0): Page\($0)" }),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).flatMap { link in
+				[
+					seamFixtureType(named: "Page\(link)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let linkBuilder: SendableInstantiator<Link\(link)>"]),
+					seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"]),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheFunctions_whenTwiceAsManyTypesTakeInstanceOfLazyWrapperForSendableFunction() async throws {
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let maker\($0)Builder: Instantiator<Maker\($0)>" }),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let value: Value?"]),
+			] + (0..<size).map { maker in
+				seamFixtureType(named: "Maker\(maker)", isFinalClass: true, declarations: ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"])
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private struct Work {
@@ -120,10 +189,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot]
+	private static let countedSteps = steps + [.findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
 
-	/// A chain of types whose last reads a value the root binds, so that every type between hands it on.
+	/// A root that builds `count` pages, each of which declares `value` as a plain lazy wrapper and builds `type` in a
+	/// `@Sendable` function, which cannot capture the wrapper.
+	private static func pages(count: Int, building type: String) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let page\($0): Page\($0)" }),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<count).map { page in
+			seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let typeBuilder: SendableInstantiator<\(type)>"])
+		}
+	}
+
+	/// A chain of types whose last reads a value the first binds, so that every type between hands it on, and no type reads
+	/// anything from a root.
 	private static func chain(typeCount: Int, rootCount: Int) -> [String] {
 		(0..<rootCount).map { root in
 			seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let top: Top"])
@@ -136,19 +218,32 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(ofSizes sizes: [Int], in fixture: (Int) -> [String]) async throws -> WorkBySize {
+	private mutating func work(ofSizes sizes: [Int], isRefused: Bool = false, in fixture: (Int) -> [String]) async throws -> WorkBySize {
 		var result = WorkBySize()
 		for size in sizes {
 			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: fixture(size),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
+			var files = [URL]()
+			defer { filesToDelete.append(contentsOf: files) }
+			let content = fixture(size)
+			let error = await GenerationWork.$observer.withValue(workTotals.observer) {
+				do {
+					_ = try await executeSafeDIToolTest(
+						swiftFileContent: content,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &files,
+						skipCompileVerification: true,
+					)
+					return (any Error)?.none
+				} catch {
+					return error
+				}
 			}
-			for work in workTotals.recorded where Self.steps.contains(work.step) {
+			if isRefused {
+				#expect(error != nil)
+			} else if let error {
+				throw error
+			}
+			for work in workTotals.recorded where Self.countedSteps.contains(work.step) {
 				result.workBySize[size, default: Work()].countByStep[work.step, default: 0] += work.elementCount
 			}
 		}
@@ -163,5 +258,15 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			#expect(work[sizes.0][step] > 0)
 			#expect(work[sizes.2][step] - work[sizes.1][step] == 2 * (work[sizes.1][step] - work[sizes.0][step]), "\(step)")
 		}
+	}
+
+	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much
+	/// where the size grows by twice as much.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func expectLinearSearchForCaptures(inSizes sizes: (Int, Int, Int), of fixture: (Int) -> [String]) async throws {
+		let work = try await work(ofSizes: [sizes.0, sizes.1, sizes.2], isRefused: true, in: fixture)
+		let steps = [sizes.0, sizes.1, sizes.2].map { work[$0][.findingCapturesOfRoot] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 }

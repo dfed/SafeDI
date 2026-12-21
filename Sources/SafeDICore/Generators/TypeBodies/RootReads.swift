@@ -217,6 +217,7 @@ struct RootReads {
 		var capturable = Set<TypeRow>()
 		for function in functions {
 			let body = bodies[function.body]
+			rowSteps += body.rows.count
 			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].form.contains(.isCapturable) {
 				capturable.insert(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
 			}
@@ -225,6 +226,7 @@ struct RootReads {
 		for (caller, function) in functions.enumerated() {
 			let body = bodies[function.body]
 			func hold(_ answer: TypeBody.Answer) {
+				rowSteps += 1
 				guard case let .row(row) = answer else { return }
 				let held = body.rows[Int(row)]
 				mayHold[index(ofRow: row, in: caller)] = !held.isRequired || capturable.contains(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
@@ -270,6 +272,7 @@ struct RootReads {
 		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
 		var toVisit = [(function: Int, row: Int32)]()
 		func mark(_ answer: TypeBody.Answer, in function: Int, of reads: inout RootReads) {
+			reads.rowSteps += 1
 			guard case let .row(row) = answer else { return }
 			let index = reads.index(ofRow: row, in: function)
 			guard !reads.rows[index].isCaptured else { return }
