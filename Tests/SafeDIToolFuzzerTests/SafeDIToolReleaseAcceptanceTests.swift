@@ -208,22 +208,21 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let loopMatrixOpenDefects: [ListedSeed] = {
 		let defectsByReason: [[ListedSeed]] = [
 			openDefects(.currentRejects, reason: cannotGenerateYetReason, seeds: [
-				0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 22, 25, 32, 36, 37, 42, 45, 47, 49,
-				51, 53, 54, 55, 56, 57, 59, 60, 61, 62, 64, 65, 67, 69, 70, 71, 73, 81, 83, 84, 85, 86, 89, 90, 91, 94,
-				95, 98, 100, 103, 104, 105, 108, 110, 112, 113, 616, 618, 620, 633, 642, 649, 656, 660, 662, 666, 667,
-				668, 670, 671, 672, 673, 674, 675, 677, 678,
+				0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19, 20, 22, 32, 36, 42, 45, 47, 49, 53, 54,
+				56, 57, 59, 62, 64, 65, 67, 69, 70, 73, 81, 83, 85, 86, 90, 91, 94, 95, 98, 100, 103, 104, 110, 112,
+				113, 616, 618, 620, 633, 642, 649, 656, 660, 662, 666, 667, 670, 671, 672, 673,
 			]),
 			openDefects(.currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
 				15, 21, 44, 101, 669,
 			]),
 			openDefects(.currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				33, 40, 50, 58, 77, 107, 621, 648, 665,
+				40, 50, 58, 77, 107, 648,
 			]),
 			openDefects(.currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				63, 66, 68, 109, 136, 676,
+				63, 66, 68, 71, 109, 665, 676,
 			]),
 			openDefects(.valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
+				17, 76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
 			]),
 			openDefects(.valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				29,
@@ -238,7 +237,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				222, 300, 331, 457,
 			]),
 			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
-				615, 664,
+				664, 674, 675,
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
@@ -252,7 +251,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let cannotGenerateYetReason = "this tree can’t generate the graph yet"
 	/// The tool reports a read inside a `@Sendable` function that 2.4.6 generated code for.
 	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
-	/// Seed 665 crashes the Swift 6.2 compiler, which locates no error.
+	/// The compiler reports an error in the generated code, or stops without one.
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
 	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
