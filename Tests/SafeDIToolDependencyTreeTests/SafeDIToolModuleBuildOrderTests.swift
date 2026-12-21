@@ -180,6 +180,55 @@ struct SafeDIToolModuleBuildOrderTests: ~Copyable {
 		#expect(elements[80, default: 0] - elements[40, default: 0] == 2 * (elements[40, default: 0] - elements[20, default: 0]))
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_holdsNoOrderForRoot_whenRootCallsLibraryTypeItFills() async throws {
+		// Each root of `App` builds `Home`, whose `api` the root's `Impl` fills, so its world sorts its own children and
+		// those of `Box`. The module holds what `Plain`, a root that fills nothing, orders: its own child and that of `Box`.
+		var elements = [Int: Int]()
+		for rootCount in [1, 4] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Library", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
+						import SafeDI
+
+						nonisolated public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Home: Instantiable {
+						    public init(api: any Api) { self.api = api }
+						    @Instantiated let api: any Api
+						}
+						"""]),
+						ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": (["""
+							import Library
+							import SafeDI
+
+							@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+							public final class Impl: Api, Instantiable {
+							    public init() {}
+							}
+							""",
+							seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+							seamFixtureType(named: "Box", isFinalClass: true, declarations: ["@Instantiated let value: Value"]),
+							seamFixtureType(named: "Plain", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let box: Box"])] + (0..<rootCount).map { root in
+								seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let box: Box", "@Instantiated let home: Home"])
+							}).joined(separator: "\n\n")], dependencies: ["Library"]),
+					],
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			for work in workTotals.recorded where work.step == .holdingModuleOrders {
+				elements[rootCount, default: 0] += work.elementCount
+			}
+		}
+		#expect(elements == [1: 2 * (2 + 1), 4: 2 * (2 + 1)])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -91,8 +91,9 @@ extension TypeFactsGraph {
 		// A production declaration orders its children alike in every world that reaches it, its root's included, whose level
 		// nothing pins outside a mock, whichever world arrives first: the module holds that order once
 		// (`TypeFactsModuleOrders`). A world that holds a place starts the children that hold one last, by its own places.
-		// A world that holds a fill sorts its own: only a module that calls a seam builds one, for each root with record facts
-		// of its own, which would hold the orders for that root alone.
+		// A world that holds a fill sorts its own: only a module that calls a seam builds one, and most have record facts of
+		// their own, which would hold the orders for that root alone. The seams of one component share a pass's record facts,
+		// and each that calls another seam still sorts its own children.
 		let readsModuleOrders = !forMockGeneration && seeds == nil && !worldHoldsHoles && !edgeIsFill.contains(true)
 		// A test's observer, read once for the world.
 		let observer = TypeFactsModuleOrdersObservation.observer
@@ -134,10 +135,13 @@ extension TypeFactsGraph {
 				order = sorted()
 			}
 			if let observer, !forMockGeneration, seeds == nil {
+				let ownOrder = isHeld ? sorted() : order
 				observer(TypeFactsModuleOrdersObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
 					order: labels(of: childEdges, in: order, of: graph),
-					sorted: labels(of: childEdges, in: isHeld ? sorted() : order, of: graph),
+					sorted: labels(of: childEdges, in: ownOrder, of: graph),
+					loopReads: order.reboundByChild + [order.readOutsideTheirLoop.sorted()],
+					sortedLoopReads: ownOrder.reboundByChild + [ownOrder.readOutsideTheirLoop.sorted()],
 				))
 			}
 			for (position, child) in order.orderedIndices.enumerated() {

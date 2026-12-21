@@ -82,6 +82,11 @@ public struct TypeFactsModuleOrdersObservation: Sendable {
 	public let order: [String]
 	/// The same as the world sorts them itself, which the order must equal.
 	public let sorted: [String]
+	/// What each child makes again as a member of its loop, and the members read outside their loop, by the children's
+	/// indexes.
+	public let loopReads: [[Int]]
+	/// The same as the world finds them itself, which the module's must equal.
+	public let sortedLoopReads: [[Int]]
 
 	/// Called with each order a production world takes, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleOrdersObservation) -> Void>?

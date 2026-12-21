@@ -21,9 +21,9 @@ import SafeDICore
 import Testing
 
 /// Checks that every production world that reads the module's order of a declaration's children sorts them alike itself
-/// (`TypeFactsModuleOrders`), whichever root first gave it: the children's order and the loops of builders among them, not
-/// what a loop's member makes again. Holding an order reversed (`TypeFactsModuleOrders.insert(_:of:)`) fails it in
-/// `SafeDIToolModuleBuildOrderTests`.
+/// (`TypeFactsModuleOrders`), whichever root first gave it: the children's order, the loops of builders among them, and
+/// what each member of a loop makes again. Holding an order reversed, or a loop whose members make nothing again
+/// (`TypeFactsModuleOrders.insert(_:of:)`), fails it in `SafeDIToolModuleBuildOrderTests`.
 enum TypeFactsModuleOrdersChecks {
 	/// Runs `operation`, recording an issue for each order a world sorts otherwise, and handing each to `enclosingObserver`
 	/// too.
@@ -32,11 +32,11 @@ enum TypeFactsModuleOrdersChecks {
 		_ operation: () async throws -> Result,
 	) async throws -> Result {
 		try await TypeFactsModuleOrdersObservation.$observer.withValue(TaskLocalFunction { observation in
-			if observation.order != observation.sorted {
+			if observation.order != observation.sorted || observation.loopReads != observation.sortedLoopReads {
 				Issue.record(Comment(rawValue: """
 				The module's order of \(observation.type)'s children differs from a world's:
-				taken: \(observation.order)
-				sorted: \(observation.sorted)
+				taken: \(observation.order), \(observation.loopReads)
+				sorted: \(observation.sorted), \(observation.sortedLoopReads)
 				"""))
 			}
 			enclosingObserver?(observation)
