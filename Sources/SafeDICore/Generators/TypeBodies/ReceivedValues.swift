@@ -157,7 +157,7 @@ struct ReceivedValues {
 			label = body.items[Int(item)].property.label
 		case let .forwarded(position):
 			label = body.forwarded[Int(position)].label
-		case .nothing, .notBoundYet:
+		case .nothing:
 			return .passedNil(.providerNotYetBuilt)
 		case .row:
 			return nil

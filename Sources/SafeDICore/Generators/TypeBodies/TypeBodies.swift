@@ -224,11 +224,10 @@ struct TypeBodies: Sendable {
 		}
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
-			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
+			let (answer, form) = lookUp(values[Int(value)], at: spot, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
 			guard let answer else {
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 			}
-			bodies[index].valueReadBeforeBound = bodies[index].valueReadBeforeBound ?? (answer == .notBoundYet ? value : nil)
 			return (answer, form)
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
@@ -261,7 +260,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
-	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
+	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
 		for binding in bindings[value.property.label] ?? [] {
 			switch binding {
 			case let .item(index):
@@ -277,7 +276,7 @@ struct TypeBodies: Sendable {
 					return (.item(index), form)
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
-					return (isRequired ? .notBoundYet : .nothing, [])
+					return (.nothing, [])
 				}
 			case let .forwarded(position):
 				guard let form = Self.form(of: value, givenBy: body.forwarded[Int(position)]) else { continue }

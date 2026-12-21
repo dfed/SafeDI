@@ -67,8 +67,6 @@ struct RootReads {
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
-	/// The first value the root's tree needs and nothing gives it, by the module's index of the value.
-	private(set) var missingValue: Int32?
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
@@ -100,7 +98,6 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 			}
 		}
-		missingValue = bodies[root].rows.first(where: \.isRequired)?.value ?? functions.lazy.compactMap { module.bodies[$0.body].valueReadBeforeBound }.first
 		answerRows()
 		holdInstances()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
@@ -346,7 +343,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .notBoundYet:
+			case .made, .forwarded, .nothing:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }

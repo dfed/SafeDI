@@ -330,7 +330,7 @@ extension TypeBody {
 			return items[Int(item)].property
 		case let .forwarded(position):
 			return forwarded[Int(position)]
-		case .row, .nothing, .notBoundYet:
+		case .row, .nothing:
 			return nil
 		}
 	}

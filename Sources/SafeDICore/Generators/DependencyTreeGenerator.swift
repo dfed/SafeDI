@@ -970,7 +970,7 @@ public actor DependencyTreeGenerator {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
 					rootScopeGenerators = []
 				} else {
-					(rootScopeGenerators, rootsNotLaidOut) = try rootTrees(
+					rootScopeGenerators = try rootTrees(
 						of: zip(rootScopesToGenerate.rootScopes, constructionScopes).map { (typeDescription: $0.typeDescription, scope: $1) },
 						bodies: bodies,
 						drawing: drawsTrees ? declarations : nil,
@@ -1015,21 +1015,15 @@ public actor DependencyTreeGenerator {
 		of rootScopes: [(typeDescription: TypeDescription, scope: ConstructionScope)],
 		bodies: TypeBodies,
 		drawing declarations: TypeFactsModuleDeclarations?,
-	) throws -> (roots: [RootScopeInfo], rootsNotLaidOut: RootsNotLaidOut) {
+	) throws -> [RootScopeInfo] {
 		var roots = [RootScopeInfo]()
-		var rootsNotLaidOut = RootsNotLaidOut()
 		let dotGraph = declarations.map { (drawing: TypeFactsDOT(declarations: $0), roots: $0.roots) }
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let reads = RootReads(root: bodies.roots[index], in: bodies)
 			let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
-			let treeForcers: [TreeForcer] = reads.missingValue == nil ? [] : [.nodeRecordKind(NodeRecordRefusal.notLaidOut.rawValue)]
-			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
+			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, [])
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 				throw mismatch
-			} else if let treeForcer = treeForcers.first {
-				// A root that needs a value nothing gives it is reported once the module's checks of every root find nothing
-				// (`RootsNotLaidOut`).
-				rootsNotLaidOut.record(DependencyTreeGeneratorError.notLaidOut(.productionRootTree(treeForcer), root: scope.instantiable), unpassableCycleLabels: [], sendableCaptures: nil)
 			} else {
 				let statements = try RootCode(of: reads, in: bodies).statements()
 				let code = try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
@@ -1048,7 +1042,7 @@ public actor DependencyTreeGenerator {
 				))
 			}
 		}
-		return (roots, rootsNotLaidOut)
+		return roots
 	}
 
 	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds
