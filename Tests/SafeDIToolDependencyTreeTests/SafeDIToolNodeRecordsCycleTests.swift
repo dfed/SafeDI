@@ -3551,7 +3551,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
 		// Linear in the families: each record's properties are read once, when the record is made, however many bodies ask about its receive.
-		#expect(workByFamilyCount == [552, 1_102, 2_202, 4_402])
+		#expect(workByFamilyCount == [451, 901, 1_801, 3_601])
 	}
 
 	/// A root that builds `count` families of a cycle `Screen -> Detail -> Screen` beneath a `Flow` and beside the root's

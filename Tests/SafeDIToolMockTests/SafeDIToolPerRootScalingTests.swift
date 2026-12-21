@@ -463,8 +463,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
 		// Confirmed by the growth fuzzer (12-01 22:12Z): the module holds each declaration's rows
 		// and edges once, however many worlds reach it, as it makes each record's facts once.
-		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
-		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleOrders: Unit(of: .record, asserting: .flatInRoots),
 		// Each type's body is bound, and its reads are answered, once per module. What each production root adds grows with
 		// what it writes, since each root writes the functions of the types it builds.

@@ -70,16 +70,16 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - rootScope: The root's scope, which its world is built from.
 	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
-	///   - typeFacts: The module's set, whose world of the root this reads, building it unheld where no step before built it.
+	///   - typeFacts: The module's set, which builds the world of the root this reads, and holds none.
 	///     Only a root whose table holds a seam call omitting a parameter (`ScopeTable.holdsSeamCallOmittingParameter`, found
 	///     once per frozen map) reads a world, so a module whose calls omit none reads none for this check.
-	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
+	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, typeFacts: inout TypeFactsModuleSet) -> [ScopeGenerator.SeamTierOmission]? {
 		guard !seams.isEmpty, let emittingModule else { return nil }
 		guard rootScope.table.holdsSeamCallOmittingParameter else { return [] }
 		return TierOmissionsFromFacts.seamTierOmissions(
 			of: instantiable,
 			seamSignature: seamSignature,
-			world: typeFacts.build(rootedAt: rootScope, forMockGeneration: false, holds: false).world,
+			world: typeFacts.world(rootedAt: rootScope),
 			isReadableFile: emittingModule.isReadableFile,
 			isOwnFile: emittingModule.isOwnFile,
 		)

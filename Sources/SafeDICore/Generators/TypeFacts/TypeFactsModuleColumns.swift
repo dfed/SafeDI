@@ -19,13 +19,9 @@
 // SOFTWARE.
 
 /// What the module's type facts hold once per declaration for every world of one mode, rather than once per world:
-/// filled in the driver's serial phase as worlds are built (`TypeFactsModuleSet.Builder`), by the module's IDs
+/// filled in the driver's serial phase as worlds are built (`TypeFactsModuleSet`), by the module's IDs
 /// (`TypeFactsModuleIDs`), and handed to each world's build.
 struct TypeFactsModuleColumns: Sendable {
-	/// The rows of what clean declarations read and receive from above.
-	var reads = TypeFactsModuleReads()
-	/// The edges each declaration declares.
-	var graph = TypeFactsModuleGraph()
 	/// The kind, construction and declared edges' build order of each clean declaration.
 	var edges = TypeFactsModuleEdges()
 	/// The order each declaration no fill is built beneath builds its children in, in production's columns alone.

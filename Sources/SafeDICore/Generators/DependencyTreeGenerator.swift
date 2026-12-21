@@ -380,7 +380,7 @@ public actor DependencyTreeGenerator {
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
 		if request.generatesDependencyTrees, let trees {
-			try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts, typeFacts: trees.typeFacts)
+			try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts)
 		}
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
@@ -407,8 +407,8 @@ public actor DependencyTreeGenerator {
 				returning: ([PlannedRoot], [SourceDiagnostic], String?).self,
 			) { taskGroup in
 				if request.generatesDependencyTrees, let trees {
-					taskGroup.addTask { [roots = trees.roots, rootsOfOtherModules = trees.rootsOfOtherModules, typeFacts = trees.typeFacts] in
-						try await self.plannedCode(of: roots, rootsOfOtherModules: rootsOfOtherModules, typeFacts: typeFacts)
+					taskGroup.addTask { [roots = trees.roots, rootsOfOtherModules = trees.rootsOfOtherModules] in
+						try await self.plannedCode(of: roots, rootsOfOtherModules: rootsOfOtherModules)
 					}
 				}
 				let warnings = if let trees, request.generatesDependencyTrees {
@@ -462,7 +462,7 @@ public actor DependencyTreeGenerator {
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
 	/// reports the findings of `fillFindingsFromFacts`, the roots whose worlds answer their fills' findings, among theirs.
-	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot], typeFacts _: TypeFactsModuleSet) async throws {
+	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) async throws {
 		// Each root whose world answers its fills' findings reports them where the walk of the roots would have, before
 		// the root that follows it.
 		var fillFindingsSources = [FillFindingsSource]()
@@ -481,7 +481,7 @@ public actor DependencyTreeGenerator {
 
 	/// The plan of each root's and seam's code among `roots`, the trees this module generates, then a file for each of
 	/// `rootsOfOtherModules`, the roots another module declares.
-	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], typeFacts: TypeFactsModuleSet) async throws -> [PlannedRoot] {
+	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable]) async throws -> [PlannedRoot] {
 		let rootScopeGenerators = roots
 		let declaredTypeNames = declaredTypeNames
 		let plannedRoots = try await withThrowingTaskGroup(
@@ -490,7 +490,7 @@ public actor DependencyTreeGenerator {
 		) { taskGroup in
 			for rootInfo in rootScopeGenerators {
 				taskGroup.addTask {
-					let code = try await Self.plannedRootCode(of: rootInfo, typeFacts: typeFacts, declaredTypeNames: declaredTypeNames)
+					let code = Self.plannedRootCode(of: rootInfo)
 					// The imports are the root's union fact, read from its declarations where its tree was built, not from
 					// its generator tree.
 					return PlannedRoot(
@@ -551,7 +551,7 @@ public actor DependencyTreeGenerator {
 			.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 	}
 
-	/// The DOT graph of `roots`: each drawn from its tree where the run built one, and from its world's facts otherwise
+	/// The DOT graph of `roots`: each drawn where it was laid out
 	/// (`RootScopeInfo.dotGraph`).
 	private func generateDOTTree(of roots: [RootScopeInfo]) async -> String {
 		let dependencyTree = await withTaskGroup(
@@ -709,8 +709,8 @@ public actor DependencyTreeGenerator {
 
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = []
-		/// The root's DOT graph drawn from its world's facts, where the caller draws the trees and the root builds no tree
-		/// to draw (`TypeFactsDOT.init(graph:)`).
+		/// The root's DOT graph where the caller draws the trees, drawn from its world's facts, or from the module's
+		/// declarations in a module without seams (`TypeFactsDOT`).
 		var dotGraph: String?
 		/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from the root's world (`WorldCaptureFold`), one
 		/// per receive, wrapper and capturing function, where the module checks captures
@@ -807,8 +807,6 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
-		/// The module's type facts, frozen before any root's code is planned.
-		let typeFacts: TypeFactsModuleSet
 		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing
 		/// (`seamWorldRootLayout`), in the order of `roots`.
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
@@ -887,7 +885,7 @@ public actor DependencyTreeGenerator {
 		var rootsNotLaidOut = RootsNotLaidOut()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
-		var typeFacts = TypeFactsModuleSet.Builder()
+		var typeFacts = TypeFactsModuleSet()
 		do {
 			// The roots' trees and the generated seams' trees build exactly the reachable types, the foreign seams
 			// their trees call included. First, before any seam signature is computed: a seam's parameters are keyed
@@ -1001,7 +999,7 @@ public actor DependencyTreeGenerator {
 			try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: rootScopeGenerators.flatMap { $0.sendableCaptures ?? [] } + rootsNotLaidOut.sendableCaptures)
 			throw firstError
 		}
-		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
+		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
 		return dependencyTrees

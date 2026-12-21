@@ -453,7 +453,7 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
-		typeFacts: inout TypeFactsModuleSet.Builder,
+		typeFacts: inout TypeFactsModuleSet,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], rootsNotLaidOut: RootsNotLaidOut) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
