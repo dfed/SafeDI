@@ -600,8 +600,6 @@ extension DependencyTreeGenerator {
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 				built: .nodeRecords(layout),
 				fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
-				// Read only by a query, whose generator holds no seam (`receivedValueSupplies()`).
-				receivedValueSupplies: nil,
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				// The root's captures, folded from the world its records were made of, where the module checks captures.
@@ -692,7 +690,6 @@ extension DependencyTreeGenerator {
 					sourceFilePath: seam.sourceFilePath,
 					built: .nodeRecords(laidOut.layout),
 					fulfillers: laidOut.fulfillers,
-					receivedValueSupplies: nil,
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],

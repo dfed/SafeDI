@@ -20,8 +20,7 @@
 
 extension TypeFactsGraph {
 	/// Whether the tree of the world's root may hold a label no one parameter of a builder function a cycle closes on can
-	/// pass (`UnpassableCycleLabel`), decided from the world alone, as
-	/// `DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf:cache:)` decides it from a root's scopes.
+	/// pass (`UnpassableCycleLabel`), decided from the world alone.
 	///
 	/// Today's tree reports a label only at a function a cycle closes on: the label is declared by a declaration between
 	/// the function and a declaration that calls it again, and the function's body receives it from above in two forms or

@@ -20,52 +20,15 @@
 
 extension DependencyTreeGenerator {
 	/// The value each receive is handed in each place the trees of the dependency tree's roots build its type, read from
-	/// each root's per-type graph (`TypeFactsReceivedValueSupplies`) over the scopes `generate` builds its trees from,
-	/// validated as `generate` validates them, without generating their code, and the types those trees construct. A
-	/// generator that holds no seam builds every type inline, a seam's tree included, as a module that declares no seam
-	/// generates it. Each supply and each type is listed once, however many places hand or build it; the order is the
-	/// graphs'. In trees built around received dependencies nothing provides (`unfulfilledReceiveLocations`), the receives
-	/// of their labels read what each path leaves in scope (`TypeFactsReceivedValueSupplies.unfulfilledReceiveSupplies`).
-	/// - Returns: The supplies, or `nil` where a tree built around received dependencies nothing provides holds one whose
-	///   label a builder function a lazy cycle closes on takes as a parameter that it or a receive beneath it reads, or
-	///   that a call made beneath it passes, which is not judged.
+	/// the bodies `generate` lays the roots' code out from (`ReceivedValues`), validated as `generate` validates them,
+	/// without generating their code, and the types those trees construct. A generator that holds no seam builds every type
+	/// inline, a seam's tree included, as a module that declares no seam generates it. Each supply and each type is listed
+	/// once, however many places hand or build it. In trees built around received dependencies nothing provides
+	/// (`unfulfilledReceiveLocations`), the receives of their labels read what each path leaves in scope.
 	/// - Throws: The error `generate` reports when the trees are not valid.
-	public func receivedValueSupplies() async throws -> ReceivedValueSupplies? {
-		let proof = ownAccessProof()
-		var unfulfilledReceives: ScopeGenerator.UnfulfilledReceives?
-		if !unfulfilledReceiveLocations.isEmpty {
-			var labels = Set<String>()
-			for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
-				for dependency in instantiable.dependencies where dependency.declarationLocation.map(unfulfilledReceiveLocations.contains) == true {
-					labels.insert((dependency.source.fulfillingProperty ?? dependency.property).label)
-				}
-			}
-			unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: labels)
-		}
-		let trees = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
-			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
-				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: [])
-			}
-		}
-		// Each root's supplies, in the roots' order, whether or not its node records lay it out: the query reads its world.
-		var suppliesOfRoots = trees.roots.map(\.receivedValueSupplies)
-		for root in trees.suppliesOfRootsNotLaidOut.reversed() {
-			suppliesOfRoots.insert(root.supplies, at: root.position)
-		}
-		var supplies = [ReceivedValueSupply]()
-		var constructedTypes = [TypeDescription]()
-		var isJudged = true
-		for rootSupplies in suppliesOfRoots {
-			// Read from the root's per-type graph, where a node stands for every place of its declaration.
-			guard let tree = rootSupplies else {
-				isJudged = false
-				continue
-			}
-			supplies.append(contentsOf: tree.supplies)
-			constructedTypes.append(contentsOf: tree.constructedTypes)
-		}
-		guard isJudged else { return nil }
-		return ReceivedValueSupplies(supplies: supplies.uniqued(), constructedTypes: constructedTypes.uniqued())
+	public func receivedValueSupplies() async throws -> ReceivedValueSupplies {
+		let trees = try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: ownAccessProof(), plansCyclesPerType: false, readersOfEveryTree: [], readsSuppliesOnly: true)
+		return trees.receivedValueSupplies ?? ReceivedValueSupplies(supplies: [], constructedTypes: [])
 	}
 }
 

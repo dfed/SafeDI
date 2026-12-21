@@ -656,11 +656,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	observers.append { generate in
-		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
-			try await generate()
-		}
-	}
 	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
 	observers.append { generate in
 		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {

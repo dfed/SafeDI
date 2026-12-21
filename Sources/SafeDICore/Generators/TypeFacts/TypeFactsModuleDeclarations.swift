@@ -1,0 +1,92 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// Every declaration the production roots of a module reach, each once for the module, with the order each builds its
+/// children in and the loops of builders among them (`TypeFactsModuleOrders`). Read by the bodies of the module's types
+/// (`TypeBodies`) and by the drawing of its graph; it holds no fact of what a declaration reads.
+///
+/// Built once, in the driver's serial phase, from every root at once, so its work and memory grow with the module's
+/// declarations, never with its roots times them.
+struct TypeFactsModuleDeclarations {
+	/// - Parameters:
+	///   - roots: The scopes of the module's production roots, all of one table.
+	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet.Builder`).
+	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
+		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
+		graph = walk.graph
+		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
+		self.roots = rootDeclarations.compactMap(graph.index(of:))
+		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
+		recordFactsByRecord.tables = .empty
+		let nodeProperties = graph.nodes.map { ids.id(ofPropertyOf: $0) ?? -1 }
+		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
+		let receives = TypeFactsGraph.receiveColumns(
+			of: walk,
+			forMockGeneration: false,
+			seeds: nil,
+			mockRootPins: nil,
+			nodeProperties: nodeProperties,
+			builtTypes: builtTypes,
+			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
+			ids: &ids,
+			recordFacts: &recordFactsByRecord,
+		)
+		let order = TypeFactsGraph.buildOrder(
+			of: graph,
+			edgeIsFill: walk.edgeIsFill,
+			forMockGeneration: false,
+			seeds: nil,
+			nodeProperties: nodeProperties,
+			builtTypes: builtTypes,
+			childProperties: receives.childProperties,
+			siblingOrderReceives: receives.siblingOrderReceives,
+			rootLevelSiblingOrderReceives: nil,
+			propertyFactsOfNodes: receives.propertyFactsOfNodes,
+			moduleDeclarationIDs: ids.moduleDeclarationIDs(of: graph.nodes),
+			ids: &ids,
+		)
+		positions = order.positions
+		loops = order.loops
+		recordFactsByRecord.tables = ids.returningTables()
+	}
+
+	/// A child of a declaration.
+	struct Child {
+		let declaration: Int
+		/// The loop of builders the child is a member of, by the position of the loop's first member, or -1.
+		let loop: Int32
+	}
+
+	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// The declaration of each root, in the order given.
+	let roots: [Int]
+
+	/// The children of `declaration`, in the order it builds them.
+	func children(of declaration: Int) -> [Child] {
+		graph.edgeIndices(from: declaration)
+			.sorted { (positions[$0], $0) < (positions[$1], $1) }
+			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0]) }
+	}
+
+	/// Each edge's position among its parent's, and its loop.
+	private let positions: [Int32]
+	private let loops: [Int32]
+}
