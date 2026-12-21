@@ -18,15 +18,31 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The bodies of a module's types, each made once for the module by the first root that reaches its type and read by every
-/// root after it (`TypeBody`).
+/// The bodies of a module's types, each made once for the module and read by every root that reaches its type (`TypeBody`):
+/// what each binds, what it reads from above, and what answers each read, settled for all of them together.
 ///
-/// A root adds the bodies no root before it reached. A body calls only bodies the module holds, so what a body reads from
-/// above, and what answers each read, is settled when its root is added and never changes.
-///
-/// Filled only in the driver's serial phase, and held as long as the module's type facts are being built
-/// (`TypeFactsModuleSet.Builder`).
+/// Made in the driver's serial phase from the module's declarations (`TypeFactsModuleDeclarations`), and dropped once the
+/// roots' code is laid out from it.
 struct TypeBodies: Sendable {
+	/// - Throws: What an initializer's arguments throw.
+	init(of declarations: TypeFactsModuleDeclarations, declaredTypeNames: DeclaredTypeNames) throws {
+		var pending = [(body: Int, declaration: Int)]()
+		for root in declarations.roots {
+			roots.append(index(of: root, in: declarations, isSendable: false, isRoot: true, pending: &pending))
+		}
+		// The first root's bodies come first.
+		pending.reverse()
+		while let next = pending.popLast() {
+			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
+		}
+		settleReads()
+		orderRows()
+		markLoopMembersMadeInSendableFunctions()
+		markCaptures()
+	}
+
+	/// The body of each root of the declarations, in their order.
+	private(set) var roots = [Int]()
 	private(set) var bodies = [TypeBody]()
 	/// Each value some body reads, by its index.
 	private(set) var values = [TypeBody.ReadValue]()
@@ -62,24 +78,8 @@ struct TypeBodies: Sendable {
 		var callers = [(body: Int, call: Int)]()
 	}
 
-	/// Adds the bodies `world`'s root reaches that the module does not hold, and returns the index of the root's.
-	mutating func add(rootOf world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) throws -> Int {
-		let first = bodies.count
-		var pending = [(body: Int, declaration: DeclarationID)]()
-		let root = index(of: world.rootDeclaration, in: world, isSendable: false, isRoot: true, pending: &pending)
-		// What a body's construction throws ends the run, so no root reads a body left unsettled here.
-		while let next = pending.popLast() {
-			try bind(next.body, as: next.declaration, in: world, declaredTypeNames: declaredTypeNames, pending: &pending)
-		}
-		settleReads(from: first)
-		orderRows(from: first)
-		markLoopMembersMadeInSendableFunctions(from: first)
-		markCaptures(from: first)
-		return root
-	}
-
-	private mutating func index(of declaration: DeclarationID, in world: TypeFactsGraph, isSendable: Bool, isRoot: Bool, pending: inout [(body: Int, declaration: DeclarationID)]) -> Int {
-		let scope = world.scope(of: declaration)
+	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, pending: inout [(body: Int, declaration: Int)]) -> Int {
+		let scope = declarations.graph.nodes[declaration].scope
 		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot)
 		if let index = indexByKey[key] {
 			return Int(index)
@@ -113,10 +113,8 @@ struct TypeBodies: Sendable {
 
 	// MARK: What a body binds, reads and calls
 
-	private mutating func bind(_ index: Int, as declaration: DeclarationID, in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: DeclarationID)]) throws {
+	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
 		var body = bodies[index]
-		let edges = Array(world.edges(from: declaration))
-		let facts = Array(world.edgeFacts(from: declaration))
 		let instantiable = body.scope.instantiable
 		var references = [Property: String]()
 		for case let .aliased(property, _, _, _, reference) in body.scope.propertiesToGenerate {
@@ -124,14 +122,17 @@ struct TypeBodies: Sendable {
 		}
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
-		for edge in edges.indices.sorted(by: { (facts[$0].buildPosition, $0) < (facts[$1].buildPosition, $1) }) {
-			let node = world.graph.nodes[Int(edges[edge])]
+		for child in declarations.children(of: declaration) {
+			let node = declarations.graph.nodes[child.declaration]
+			if node.key.leaf == .none {
+				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: false))
+			}
 			guard let property = node.property, bound.insert(property).inserted else { continue }
 			let spot = Int32(body.items.count)
-			var loop = facts[edge].loop
+			var loop = child.loop
 			if loop >= 0 {
 				loop = firstMemberByLoop[loop] ?? spot
-				firstMemberByLoop[facts[edge].loop] = loop
+				firstMemberByLoop[child.loop] = loop
 			}
 			switch node.key.leaf {
 			case .alias, .hole:
@@ -143,17 +144,17 @@ struct TypeBodies: Sendable {
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, loop: -1))
 			case .none:
-				let called = self.index(of: edges[edge], in: world, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, pending: &pending)
+				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, pending: &pending)
 				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called)))
-				body.buildsThroughMismatchedErasedInstantiator = body.buildsThroughMismatchedErasedInstantiator || ErasedInstantiatorForwardedPropertiesMismatchError(
+				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
-					declarationLocation: nil,
+					declarationLocation: instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
 					parent: instantiable.concreteInstantiable,
 					builtInstantiable: node.scope.instantiable,
 					declaringModuleNames: [],
 					declaredTypeNames: declaredTypeNames,
-				) != nil
+				)
 			}
 		}
 		var lastMemberByLoop = [Int32: Int]()
@@ -178,32 +179,30 @@ struct TypeBodies: Sendable {
 
 	// MARK: What a body reads from above
 
-	/// Answers each read and each row of the bodies from `first` on, and finds each body's rows: what it reads itself or
+	/// Answers each read and each row, and finds each body's rows: what it reads itself or
 	/// hands a body it calls, and binds nowhere. A row is added once, turns required once and takes a more explicit
 	/// spelling as often as its value has one, and each time asks every call of its body once.
-	private mutating func settleReads(from first: Int) {
-		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count - first)
+	private mutating func settleReads() {
+		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
-		for index in first..<bodies.count {
+		for index in bodies.indices {
 			for (item, bound) in bodies[index].items.enumerated() {
-				unsettled[index - first].bindingsByLabel[bound.property.label, default: []].append(.item(Int32(item)))
+				unsettled[index].bindingsByLabel[bound.property.label, default: []].append(.item(Int32(item)))
 			}
 			for (position, property) in bodies[index].forwarded.enumerated() {
-				unsettled[index - first].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
+				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
-				if Int(called.body) >= first {
-					unsettled[Int(called.body) - first].callers.append((index, call))
-				}
+				unsettled[Int(called.body)].callers.append((index, call))
 			}
 		}
 		var lookUps = 0
 		func row(of value: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> Int32 {
-			guard let row = unsettled[index - first].rowByValue[value] else {
+			guard let row = unsettled[index].rowByValue[value] else {
 				let row = Int32(bodies[index].rows.count)
-				unsettled[index - first].rowByValue[value] = row
+				unsettled[index].rowByValue[value] = row
 				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired))
 				changedRows.append((index, row))
 				return row
@@ -225,7 +224,7 @@ struct TypeBodies: Sendable {
 		}
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
-			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index - first].bindingsByLabel)
+			let (answer, form) = lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
 			guard let answer else {
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 			}
@@ -242,28 +241,20 @@ struct TypeBodies: Sendable {
 			bodies[index].calls[call].answers[Int(row)] = answer
 			bodies[index].calls[call].forms[Int(row)] = form
 		}
-		for index in first..<bodies.count {
+		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
 				let made = bodies[index].reads[read]
 				let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, spelledAs: made.spelling, in: index)
 				bodies[index].reads[read].answer = answer
 				bodies[index].reads[read].form = form
 			}
-			// A body an earlier root added has its rows already.
-			for call in bodies[index].calls.indices {
-				let called = Int(bodies[index].calls[call].body)
-				guard called < first else { continue }
-				for row in bodies[called].rows.indices {
-					hand(row: Int32(row), ofBody: called, atCall: call, of: index)
-				}
-			}
 		}
 		while let (body, row) = changedRows.popLast() {
-			for (caller, call) in unsettled[body - first].callers {
+			for (caller, call) in unsettled[body].callers {
 				hand(row: row, ofBody: body, atCall: call, of: caller)
 			}
 		}
-		for index in first..<bodies.count {
+		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
@@ -297,7 +288,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it.
-	private static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
+	static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
 		if type == value.property.typeDescription {
 			return declared.propertyType.isSendable ? [.exists, .isCapturable] : [.exists, .isCapturable, .isNotSendableWrapper]
@@ -335,16 +326,11 @@ struct TypeBodies: Sendable {
 	/// type itself receives, in the order it declares them, then what each type it builds takes, in that type's order, then
 	/// what only a call that stays in the body's own loop of calls reads, by label. So the order is settled by the types
 	/// beneath the body, whichever root reaches them first and wherever a root enters a loop.
-	private mutating func orderRows(from first: Int) {
-		// A body an earlier root added calls none of these.
-		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies[first...].map { body in
-			Set(body.calls.compactMap { $0.body < first ? nil : Int($0.body) - first })
-		})
+	private mutating func orderRows() {
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
 		// A loop's number is lower than that of every other that calls into it.
 		for index in loops.indices.sorted(by: { (loops[$0], $0) < (loops[$1], $1) }) {
-			bodies[first + index].rowsInParameterOrder = rowsInOrderRead(by: first + index) { called in
-				called >= first && loops[called - first] == loops[index]
-			}
+			bodies[index].rowsInParameterOrder = rowsInOrderRead(by: index) { loops[$0] == loops[index] }
 		}
 	}
 
@@ -384,8 +370,8 @@ struct TypeBodies: Sendable {
 
 	/// Finds the members of each loop of builders that a `@Sendable` function makes: each `Sendable` builder, and each mate
 	/// one of them makes again.
-	private mutating func markLoopMembersMadeInSendableFunctions(from first: Int) {
-		for index in first..<bodies.count {
+	private mutating func markLoopMembersMadeInSendableFunctions() {
+		for index in bodies.indices {
 			let body = bodies[index]
 			var toVisit = body.items.indices.filter { body.items[$0].loop >= 0 && body.items[$0].property.propertyType.isSendable }
 			if !toVisit.isEmpty {
@@ -415,21 +401,19 @@ struct TypeBodies: Sendable {
 
 	/// Marks each row a `@Sendable` function captures the value of: one a call inside such a function hands on, and one
 	/// whose value a body beneath captures.
-	private mutating func markCaptures(from first: Int) {
-		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count - first)
+	private mutating func markCaptures() {
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
 			guard case let .row(row) = answer, !bodies[index].rows[Int(row)].isCaptured else { return }
 			bodies[index].rows[Int(row)].isCaptured = true
 			toVisit.append((index, Int(row)))
 		}
-		for index in first..<bodies.count {
+		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
-				if Int(called.body) >= first {
-					callers[Int(called.body) - first].append((index, call))
-				}
-				for (row, answer) in called.answers.enumerated() where called.isInSendableFunction || Int(called.body) < first && bodies[Int(called.body)].rows[row].isCaptured {
-					mark(answer, in: index)
+				callers[Int(called.body)].append((index, call))
+				if called.isInSendableFunction {
+					called.answers.forEach { mark($0, in: index) }
 				}
 			}
 			for read in bodies[index].reads where bodies[index].isMadeInSendableFunction(Int(read.spot)) {
@@ -437,7 +421,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		while let (body, row) = toVisit.popLast() {
-			for (caller, call) in callers[body - first] {
+			for (caller, call) in callers[body] {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
 		}

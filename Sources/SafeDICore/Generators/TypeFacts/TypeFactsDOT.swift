@@ -24,8 +24,8 @@
 /// declaration's, and a path that repeats a declaration of its route closes a cycle there and draws only what its
 /// declaration forwards.
 ///
-/// The columns are read from the graph alone (`init(graph:)`), a world with fills included. It holds a column per node
-/// until its owner drops it.
+/// The columns are read from the declarations alone, of a world, fills included (`init(graph:)`), or of a module's
+/// production roots (`init(declarations:)`). It holds a column per node until its owner drops it.
 struct TypeFactsDOT {
 	/// One edge a declaration draws, in the order it draws them.
 	enum Item: Equatable {
@@ -51,8 +51,24 @@ struct TypeFactsDOT {
 		let forwarded: [String]
 	}
 
-	/// Reads each declaration's column from `graph` alone: a declaration draws an edge to each child in the order it builds
-	/// them (`TypeFactsEdge.buildPosition`, a fact of the declaration's edges, a call's fills among them, never of names), a
+	/// The drawing of the world `graph` roots, each declaration's children in the order it builds them
+	/// (`TypeFactsEdge.buildPosition`, a fact of the declaration's edges, a call's fills among them, never of names).
+	init(graph: TypeFactsGraph) {
+		self.init(nodes: graph.graph.nodes) { index in
+			graph.edgeFacts(from: index)
+				.sorted { $0.buildPosition < $1.buildPosition }
+				.map { (declaration: Int($0.child), isFill: $0.isFill) }
+		}
+	}
+
+	/// The drawing of every production root of a module that holds no seam, so no fill.
+	init(declarations: TypeFactsModuleDeclarations) {
+		self.init(nodes: declarations.graph.nodes) { index in
+			declarations.children(of: index).map { (declaration: $0.declaration, isFill: false) }
+		}
+	}
+
+	/// Reads each declaration's column: a declaration draws an edge to each of its children in the order given, a
 	/// child that builds a scope, or a fill, as a declaration and an alias or a
 	/// hole as a leaf that draws nothing beneath it, then an edge to each property it forwards, sorted. A fill is drawn as
 	/// the property it fills (`dotNode(of:in:)`). A place that closes a cycle on a declaration draws what that declaration
@@ -60,42 +76,37 @@ struct TypeFactsDOT {
 	///
 	/// Work and memory: one column per declaration and one item per edge of the world, made only where a run draws the
 	/// graph, and dropped with the drawing.
-	init(graph: TypeFactsGraph) {
-		let nodes = graph.graph.nodes
+	private init(nodes: [TypeFactsDeclaration], children: (_ of: Int) -> [(declaration: Int, isFill: Bool)]) {
 		var columns = [Column?](repeating: nil, count: nodes.count)
 		var closingColumns = [ClosingColumn?](repeating: nil, count: nodes.count)
 		for index in nodes.indices where nodes[index].key.leaf == .none {
-			let edgeFacts = graph.edgeFacts(from: index)
-			let node = Self.dotNode(of: index, in: graph)
-			var items = [(position: Int32, item: Item)]()
-			for edge in edgeFacts.indices {
-				let fact = edgeFacts[edge]
-				let target = Int(fact.child)
-				let targetNode = Self.dotNode(of: target, in: graph)
-				switch nodes[target].key.leaf {
+			let node = Self.dotNode(of: nodes[index])
+			let items = children(index).map { target, isFill in
+				let targetNode = Self.dotNode(of: nodes[target])
+				return switch nodes[target].key.leaf {
 				case .none:
-					items.append((fact.buildPosition, .declaration(node: targetNode, target: target, isFill: fact.isFill)))
+					Item.declaration(node: targetNode, target: target, isFill: isFill)
 				case .alias, .hole:
-					items.append((fact.buildPosition, .leaf(node: targetNode)))
+					Item.leaf(node: targetNode)
 				}
 			}
-			let forwarded = index == 0 ? [] : nodes[index].scope.instantiable.dependencies
+			// A root is built as no property, and forwards nothing.
+			let forwarded = nodes[index].property == nil ? [] : nodes[index].scope.instantiable.dependencies
 				.filter { $0.source == .forwarded }
 				.map(\.property)
 				.sorted()
 				.map { "\"\($0.asSource)\"" }
-			columns[index] = Column(node: node, items: items.sorted { $0.position < $1.position }.map(\.item), forwarded: forwarded)
+			columns[index] = Column(node: node, items: items, forwarded: forwarded)
 			closingColumns[index] = ClosingColumn(node: node, forwarded: forwarded)
 		}
-		self.graph = graph
+		self.nodes = nodes
 		self.columns = columns
 		self.closingColumns = closingColumns
 	}
 
-	/// The DOT node of the declaration at `index` of `graph`, as its place draws it (`ScopeGenerator.ScopeData.asDOTNode`):
+	/// The DOT node of `declaration`, as its place draws it (`ScopeGenerator.ScopeData.asDOTNode`):
 	/// the root's type, a declaration's or a hole's property, and an alias's property with the property it renames.
-	private static func dotNode(of index: Int, in graph: TypeFactsGraph) -> String {
-		let declaration = graph.graph.nodes[index]
+	private static func dotNode(of declaration: TypeFactsDeclaration) -> String {
 		if let alias = declaration.alias {
 			return "\"\(alias.property.asSource) <- \(alias.fulfillingProperty.asSource)\""
 		} else if let property = declaration.property {
@@ -112,14 +123,19 @@ struct TypeFactsDOT {
 		let target: Int
 	}
 
-	let graph: TypeFactsGraph
+	private let nodes: [TypeFactsDeclaration]
 	/// Each node's column, `nil` for a node no place builds the children of.
 	let columns: [Column?]
 	/// Each node's column where a place closes a cycle on it, `nil` for a node no place closes a cycle as.
 	let closingColumns: [ClosingColumn?]
 
-	/// The DOT lines of the world's tree, unfolded from the columns: a path that reaches a declaration whose cycle key a
-	/// declaration of its route has closes a cycle there (`TypeFactsGraph.cycleKey(ofNode:)`), as a place does. A fill's
+	/// The DOT lines of the world's tree.
+	var unfolded: String {
+		unfolded(from: 0)
+	}
+
+	/// The DOT lines of the tree of the root at `root`, unfolded from the columns: a path that reaches a declaration whose cycle key a
+	/// declaration of its route has closes a cycle there (`TypeFactsGraph.cycleKey(of:at:)`), as a place does. A fill's
 	/// tree is built with the stack of the seam or mock it fills, not the caller's path, so the route beneath a fill edge
 	/// starts again from the fills above it: a place there closes a cycle on a fill of the same hole, or on what the fill's
 	/// own tree builds. A call beneath a fill of a call of its type, whichever declaration makes either, passes on every
@@ -127,7 +143,7 @@ struct TypeFactsDOT {
 	/// whose fill edge leads to a fill of any call above it (a seam that passes the enclosing call's place up, called inside
 	/// one of its fills) re-enters that fill by name, as generation does (`SeamSiteWalk.reenteredFills(of:)`), so it draws
 	/// no edge for it either. Walked on an explicit stack, one frame per path.
-	var unfolded: String {
+	func unfolded(from root: Int) -> String {
 		struct Frame {
 			let node: Int
 			let route: [Int]
@@ -135,11 +151,11 @@ struct TypeFactsDOT {
 			let fillsOfCallsAbove: [Int]
 		}
 		var lines = [String]()
-		var frames = [Frame(node: 0, route: [0], fills: [], fillsOfCallsAbove: [])]
+		var frames = [Frame(node: root, route: [root], fills: [], fillsOfCallsAbove: [])]
 		while let frame = frames.popLast() {
 			let (node, route, fills, fillsOfCallsAbove) = (frame.node, frame.route, frame.fills, frame.fillsOfCallsAbove)
-			let routeKeys = route.dropLast().map { graph.cycleKey(ofNode: $0) }
-			if route.count > 1, routeKeys.contains(graph.cycleKey(ofNode: node)) {
+			let routeKeys = route.dropLast().map { TypeFactsGraph.cycleKey(of: nodes[$0], at: $0) }
+			if route.count > 1, routeKeys.contains(TypeFactsGraph.cycleKey(of: nodes[node], at: node)) {
 				if let closing = closingColumns[node] {
 					lines.append(contentsOf: closing.forwarded.map { "    \(closing.node) -- \($0)" })
 				}
@@ -153,7 +169,7 @@ struct TypeFactsDOT {
 			}
 			for item in column.items {
 				if case let .declaration(_, target, true) = item,
-				   fills.contains(where: { $0.callScope == graph.graph.nodes[node].key.record }) || fillsOfCallsAbove.contains(target)
+				   fills.contains(where: { $0.callScope == nodes[node].key.record }) || fillsOfCallsAbove.contains(target)
 				{
 					continue
 				}
@@ -163,7 +179,7 @@ struct TypeFactsDOT {
 					if isFill {
 						// The fill's route holds only the fills above it of the same call's holes: a fill of another call's hole
 						// of the same property and type closes no cycle on it.
-						let callScope = graph.graph.nodes[node].key.record
+						let callScope = nodes[node].key.record
 						let routeOfFills = fills.filter { $0.callScope == callScope }.map(\.target)
 						childFrames.append(Frame(node: target, route: routeOfFills + [target], fills: fills + [FillEdge(callScope: callScope, target: target)], fillsOfCallsAbove: fillsOfCallsAbove + fillsOfCall))
 					} else {

@@ -47,22 +47,12 @@ struct TypeFactsImports: Sendable {
 			}
 			return targets
 		}
-		self.init(declarations: graph.nodes, buildingMock: buildingMock)
-	}
-
-	/// The imports of the root a world's walk is of, read from the declarations it already ordered: its leaves, an alias
-	/// or a hole, build no type, and every other declaration is one the walk above orders too.
-	init(walk: TypeFactsWalk) {
-		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none }, buildingMock: false)
-	}
-
-	private init(declarations: [TypeFactsDeclaration], buildingMock: Bool) {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
-		for declaration in declarations {
+		for declaration in graph.nodes {
 			fulfillers.formUnion(Self.fulfillers(of: declaration, buildingMock: buildingMock))
 		}
 		self.fulfillers = fulfillers
-		GenerationWork.record(declarations.count, by: .collectingTypesOfATree)
+		GenerationWork.record(graph.nodes.count, by: .collectingTypesOfATree)
 	}
 
 	/// The fact of one declaration that builds its type, which the root's union is of: the modules

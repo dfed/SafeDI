@@ -98,10 +98,7 @@ enum SourceRule: String, CaseIterable {
 	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
 	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
 	/// a declaration's `Property` is left out until the graph answers what it reads: `TypeFactsImports.swift`, which hands
-	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules;
-	/// `TypeFactsReceivedValueSupplies.swift`, which reads a receive's label and an alias's properties, until its three
-	/// bridge rules (the bindings before an edge, whether an edge is in a loop, the call a lazy cycle closes on) move to
-	/// the graph, the last move deleting the tree walk.
+	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules.
 	case typeFactsFoldModelName
 	/// A scan of a string's characters in a generator: `split`, `replacingOccurrences` or `components(separatedBy:)`
 	/// called on anything, or `contains` given a string literal. A generator's code runs per place or per node, and such
@@ -121,7 +118,7 @@ enum SourceRule: String, CaseIterable {
 	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
 	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
-	/// `TypeFactsReceivedValueSupplies(root:)`, a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
+	/// a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
 	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
 	/// facts are one set the driver builds and freezes once (`TypeFactsModuleSet`), which every reader reads through a
 	/// root's view, so a reader that builds its own world from a root pays for that root's tree again. The files still
@@ -303,7 +300,7 @@ enum SourceRuleCheck {
 	private static let rootedSiteSpellings = [
 		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
 		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
-		"TypeFactsReceivedValueSupplies(root:", "(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
 		"freezing(rootScope:", "scopesOfWorld",
 	]
 
