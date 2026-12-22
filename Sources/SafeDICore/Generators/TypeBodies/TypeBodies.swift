@@ -37,6 +37,9 @@ struct TypeBodies: Sendable {
 		}
 		settleReads()
 		orderRows()
+		for index in bodies.indices {
+			listUsesOfRows(ofBody: index)
+		}
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 	}
@@ -93,8 +96,8 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// A read of `property`, made at `spot`.
-	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int) -> TypeBody.Read {
+	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
+	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
 		let value = TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional)
 		let valueIndex = indexByValue[value] ?? Int32(values.count)
@@ -108,7 +111,7 @@ struct TypeBodies: Sendable {
 			indexBySpelling[spelling] = spellingIndex
 			spellings.append(unwrapped)
 		}
-		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: spellingIndex, isRequired: !onlyIfAvailable)
+		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: spellingIndex, isRequired: !onlyIfAvailable, dependency: dependency)
 	}
 
 	// MARK: What a body binds, reads and calls
@@ -120,6 +123,10 @@ struct TypeBodies: Sendable {
 		for case let .aliased(property, _, _, _, reference) in body.scope.propertiesToGenerate {
 			references[property] = reference
 		}
+		var dependencyByLabel = [String: Int32]()
+		for (position, dependency) in instantiable.dependencies.enumerated() {
+			dependencyByLabel[dependency.property.label] = Int32(position)
+		}
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		for child in declarations.children(of: declaration) {
@@ -127,7 +134,7 @@ struct TypeBodies: Sendable {
 			if node.key.leaf == .none {
 				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: false))
 			}
-			guard let property = node.property, bound.insert(property).inserted else { continue }
+			guard let property = node.property, bound.insert(property).inserted, let dependency = dependencyByLabel[property.label] else { continue }
 			let spot = Int32(body.items.count)
 			var loop = child.loop
 			if loop >= 0 {
@@ -139,13 +146,13 @@ struct TypeBodies: Sendable {
 				// Only a library type's own tree holds an open place, which renames nothing, and no module with a library type
 				// is built here.
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
-				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), loop: loop))
-				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot)))
+				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
+				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:
-				body.items.append(TypeBody.Item(property: property, kind: .unavailable, loop: -1))
+				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, pending: &pending)
-				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), loop: loop))
+				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), dependency: dependency, loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called)))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
@@ -165,12 +172,12 @@ struct TypeBodies: Sendable {
 		}
 		if !body.isRoot, let initializer = instantiable.initializer {
 			for (argument, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
-				guard case let .received(onlyIfAvailable) = dependency.source else {
+				guard case let .received(onlyIfAvailable) = dependency.source, let position = dependencyByLabel[dependency.property.label] else {
 					body.arguments.append(.spelled(argument.spelled))
 					continue
 				}
 				body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
-				body.reads.append(read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count))
+				body.reads.append(read(dependency.property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: position))
 			}
 		}
 		GenerationWork.record(1 + body.items.count + body.reads.count, by: .bindingTypeBodies)
@@ -192,6 +199,7 @@ struct TypeBodies: Sendable {
 			for (position, property) in bodies[index].forwarded.enumerated() {
 				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
+			bodies[index].ownNames = Set(unsettled[index].bindingsByLabel.keys)
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
@@ -253,9 +261,6 @@ struct TypeBodies: Sendable {
 				hand(row: row, ofBody: body, atCall: call, of: caller)
 			}
 		}
-		for index in bodies.indices {
-			listUsesOfRows(ofBody: index)
-		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 	}
 
@@ -300,14 +305,14 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Lists, for each row of the body, the calls that hand it on.
+	/// Lists, for each row of the body, the calls that hand it on, in build order, and the reads it answers.
 	private mutating func listUsesOfRows(ofBody index: Int) {
 		let body = bodies[index]
 		var usesByRow = [[TypeBody.RowUse]](repeating: [], count: body.rows.count)
 		for (call, called) in body.calls.enumerated() {
-			for (row, answer) in called.answers.enumerated() {
-				if case let .row(above) = answer {
-					usesByRow[Int(above)].append(TypeBody.RowUse(call: Int32(call), row: Int32(row)))
+			for row in bodies[Int(called.body)].rowsInParameterOrder {
+				if case let .row(above) = called.answers[Int(row)] {
+					usesByRow[Int(above)].append(TypeBody.RowUse(call: Int32(call), row: row))
 				}
 			}
 		}
@@ -319,50 +324,175 @@ struct TypeBodies: Sendable {
 		}
 		bodies[index].rowUses = uses
 		bodies[index].rowUseStarts = starts
-	}
-
-	/// Orders the rows of each body as its function takes them, by one rule for every function, in a loop or not: what the
-	/// type itself receives, in the order it declares them, then what each type it builds takes, in that type's order, then
-	/// what only a call that stays in the body's own loop of calls reads, by label. So the order is settled by the types
-	/// beneath the body, whichever root reaches them first and wherever a root enters a loop.
-	private mutating func orderRows() {
-		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
-		// A loop's number is lower than that of every other that calls into it.
-		for index in loops.indices.sorted(by: { (loops[$0], $0) < (loops[$1], $1) }) {
-			bodies[index].rowsInParameterOrder = rowsInOrderRead(by: index) { loops[$0] == loops[index] }
+		var readsByRow = [[Int32]](repeating: [], count: body.rows.count)
+		for (read, made) in body.reads.enumerated() {
+			if case let .row(row) = made.answer {
+				readsByRow[Int(row)].append(Int32(read))
+			}
+		}
+		bodies[index].rowReads = readsByRow.flatMap(\.self)
+		bodies[index].rowReadStarts = readsByRow.reduce(into: [Int32(0)]) { starts, reads in
+			starts.append(starts[starts.count - 1] + Int32(reads.count))
 		}
 	}
 
-	private func rowsInOrderRead(by index: Int, isInLoop: (_ called: Int) -> Bool) -> [Int32] {
+	/// Orders the rows of each body as its function takes them, by one rule for every function: in the order a walk from it
+	/// meets them, what the type itself receives, in the order it declares it, then what each type it builds takes, in the
+	/// order it declares them, going into each type of its own loop of calls once (`orderRows(ofLoop:)`). Only declarations
+	/// decide it: the order a type declares its properties in. No label does, and neither does where a type stands in the
+	/// source, the root that reaches the types first, or the place it enters a loop at.
+	///
+	/// The work grows with the reads and calls of the bodies and what each call hands, and sorts them, and for each
+	/// member of a loop with the members a walk from it enters before it has met its rows: listed growth.
+	private mutating func orderRows() {
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
+		var membersByLoop = [[Int]](repeating: [], count: loops.count)
+		for (index, loop) in loops.enumerated() {
+			membersByLoop[loop].append(index)
+			bodies[index].loopOfCalls = Int32(membersByLoop[loop][0])
+		}
+		// A loop's number is lower than that of every other that calls into it.
+		var steps = 0
+		for members in membersByLoop where !members.isEmpty {
+			steps += orderRows(ofLoop: members)
+		}
+		GenerationWork.record(steps, by: .orderingRowsOfTypeBodies)
+	}
+
+	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
+	///
+	/// A body that calls no member of its own loop takes its rows as `rowsReadOutsideItsLoop` lists them. A member of a loop
+	/// takes them in the order a walk from it meets them (`orderRows(ofMember:)`): its own reads, then each call in the order
+	/// its type declares what the call builds, going into a call of the loop where the walk meets it, and into each member
+	/// once. So a function reads the instances it takes out of their wrappers in the order the types beneath it read them,
+	/// wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
+	/// too, so no call leads back to the plain one.
+	private mutating func orderRows(ofLoop members: [Int]) -> Int {
+		var steps = 0
+		var walked = [Int]()
+		for index in members {
+			if bodies[index].calls.contains(where: { bodies[Int($0.body)].loopOfCalls == bodies[index].loopOfCalls }) {
+				walked.append(index)
+			} else {
+				bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
+			}
+		}
+		guard !walked.isEmpty else { return steps }
+		// What each walked member meets in itself, once for the loop: the values of its own reads, then, for each call as
+		// its type declares what the call builds, the values the call hands a body out of the loop, or the member of the
+		// loop it goes into.
+		var memberByBody = [Int: Int]()
+		for (member, index) in walked.enumerated() {
+			memberByBody[index] = member
+		}
+		var sequences = [[Met]]()
+		for index in walked {
+			let body = bodies[index]
+			var sequence = [Met]()
+			for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
+				if case let .row(row) = read.answer {
+					sequence.append(.value(body.rows[Int(row)].value))
+				}
+			}
+			for call in callsAsDeclared(of: index) {
+				let called = bodies[Int(body.calls[call].body)]
+				if let member = memberByBody[Int(body.calls[call].body)] {
+					sequence.append(.member(member))
+				} else if called.loopOfCalls != body.loopOfCalls {
+					for row in called.rowsInParameterOrder {
+						if case let .row(above) = body.calls[call].answers[Int(row)] {
+							sequence.append(.value(body.rows[Int(above)].value))
+						}
+					}
+				}
+			}
+			steps += body.reads.count + body.calls.count + sequence.count
+			sequences.append(sequence)
+		}
+		// Each walk reads the order the others make of no member: it goes into every member of the loop it meets.
+		for (member, index) in walked.enumerated() {
+			bodies[index].rowsInParameterOrder = rowsMetWalking(from: member, through: sequences, of: walked, steps: &steps)
+		}
+		return steps
+	}
+
+	/// What a walk of a loop meets in a member: a value it reads from above, or another walked member it goes into.
+	private enum Met {
+		case value(Int32)
+		case member(Int)
+	}
+
+	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a value a member the walk
+	/// enters reads is the row of `members[first]` that reads the same value. The walk stops once it has met every row, so it
+	/// grows with the members it enters before then and what they meet.
+	private func rowsMetWalking(from first: Int, through sequences: [[Met]], of members: [Int], steps: inout Int) -> [Int32] {
+		let rowCount = bodies[members[first]].rows.count
+		var rowByValue = [Int32: Int32]()
+		for (row, made) in bodies[members[first]].rows.enumerated() {
+			rowByValue[made.value] = Int32(row)
+		}
+		var isMet = [Bool](repeating: false, count: rowCount)
+		var rows = [Int32]()
+		var isEntered = [Bool](repeating: false, count: members.count)
+		isEntered[first] = true
+		var stack = [(member: first, next: 0)]
+		while rows.count < rowCount, let frame = stack.last {
+			let sequence = sequences[frame.member]
+			guard frame.next < sequence.count else {
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].next += 1
+			steps += 1
+			switch sequence[frame.next] {
+			case let .value(value):
+				if let row = rowByValue[value], !isMet[Int(row)] {
+					isMet[Int(row)] = true
+					rows.append(row)
+				}
+			case let .member(member):
+				if !isEntered[member] {
+					isEntered[member] = true
+					stack.append((member, 0))
+				}
+			}
+		}
+		steps += rowCount
+		// Every row is met: each is what a read or a call out of the loop takes, in a member the walk enters.
+		return rows + isMet.indices.filter { !isMet[$0] }.map { Int32($0) }
+	}
+
+	/// The calls of the body `index`, in the order its type declares what they build.
+	private func callsAsDeclared(of index: Int) -> [Int] {
+		let body = bodies[index]
+		return body.calls.indices.sorted { body.items[Int(body.calls[$0].spot)].dependency < body.items[Int(body.calls[$1].spot)].dependency }
+	}
+
+	/// The rows the body `index` reads itself, in the order its type declares the reads, then those its calls out of its
+	/// loop take, in the order its type declares what they build and each in the order of the type it builds.
+	private func rowsReadOutsideItsLoop(by index: Int, steps: inout Int) -> [Int32] {
 		let body = bodies[index]
 		var isListed = [Bool](repeating: false, count: body.rows.count)
 		var rows = [Int32]()
 		func list(_ answer: TypeBody.Answer) {
+			steps += 1
 			if case let .row(row) = answer, !isListed[Int(row)] {
 				isListed[Int(row)] = true
 				rows.append(row)
 			}
 		}
-		var positionByLabel = [String: Int]()
-		for (position, dependency) in body.scope.instantiable.dependencies.enumerated() {
-			positionByLabel[dependency.property.label] = position
+		for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
+			list(read.answer)
 		}
-		let ownReads = body.reads.map { read in
-			// A read an alias makes stands where the alias is declared.
-			let label = Int(read.spot) < body.items.count ? body.items[Int(read.spot)].property.label : values[Int(read.value)].property.label
-			return (position: positionByLabel[label] ?? .max, answer: read.answer)
-		}
-		for index in ownReads.indices.sorted(by: { (ownReads[$0].position, $0) < (ownReads[$1].position, $1) }) {
-			list(ownReads[index].answer)
-		}
-		let positions = body.calls.map { positionByLabel[body.items[Int($0.spot)].property.label] ?? .max }
-		for call in body.calls.indices.sorted(by: { (positions[$0], $0) < (positions[$1], $1) }) where !isInLoop(Int(body.calls[call].body)) {
-			for row in bodies[Int(body.calls[call].body)].rowsInParameterOrder {
+		for call in callsAsDeclared(of: index) {
+			let called = bodies[Int(body.calls[call].body)]
+			steps += 1
+			guard called.loopOfCalls != body.loopOfCalls else { continue }
+			for row in called.rowsInParameterOrder {
 				list(body.calls[call].answers[Int(row)])
 			}
 		}
-		let spelled = body.rows.map { (label: spellings[Int($0.spelling)].label, type: spellings[Int($0.spelling)].typeDescription.asSource, acceptsOptional: values[Int($0.value)].acceptsOptional ? 1 : 0) }
-		return rows + spelled.indices.filter { !isListed[$0] }.sorted { spelled[$0] < spelled[$1] }.map(Int32.init)
+		return rows
 	}
 
 	// MARK: What `@Sendable` functions capture

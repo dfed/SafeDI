@@ -238,14 +238,14 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 	        let logger = Logger()
 	        func __safeDI_office(tag: Tag?, logger: Logger) -> Office {
 	            let ownerBuilder = Instantiator<Owner> {
-	                __safeDI_ownerBuilder(logger: logger, tag: tag)
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
 	            }
 	            let screenBuilder = Instantiator<Screen> {
 	                __safeDI_screenBuilder(tag: $0, logger: logger)
 	            }
 	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
 	        }
-	        func __safeDI_ownerBuilder(logger: Logger, tag: Tag?) -> Owner {
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
 	            let service: Service = __safeDI_service(tag: tag, logger: logger)
 	            return Owner(service: service)
 	        }

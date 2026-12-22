@@ -78,11 +78,12 @@ struct TypeFactsRecordFacts {
 		}
 		self.declaredAtRoot = declaredAtRoot.sorted()
 		self.declaredBeneathRoot = declaredBeneathRoot.sorted()
-		// An alias whose forms a declaration of its own scope provides reads that declaration, and receives nothing.
+		// An alias whose forms a declaration of its own scope provides reads that declaration, and receives nothing. One that
+		// keeps the label it renames is the scope's one declaration of the label, and reads the declaration above it.
 		var aliasIsDeclaredAtRoot = [Bool]()
 		var aliasIsDeclaredBeneathRoot = [Bool]()
 		for dependency in instantiable.dependencies {
-			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source {
+			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source, fulfillingProperty.label != dependency.property.label {
 				let forms = isOnlyIfAvailable ? fulfillingProperty.formsReadByOnlyIfAvailableReceive : [fulfillingProperty]
 				aliasIsDeclaredAtRoot.append(forms.contains(where: declaredAtRoot.contains))
 				aliasIsDeclaredBeneathRoot.append(forms.contains(where: declaredBeneathRoot.contains))
