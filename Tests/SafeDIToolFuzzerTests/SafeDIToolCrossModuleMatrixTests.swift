@@ -182,7 +182,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -417,6 +417,20 @@ struct SafeDIToolCrossModuleMatrixTests {
 			name: "S0_Root.__safeDI_mock(engineBuilder: each place)",
 			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { S0_Engine(route: place + \" > engine\") }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
 		)])
+	}
+
+	@Test
+	func probes_passEachBuilderAloneWithoutOverrides_whenMockTakesABuilderOfAClassThatErasesAStructure() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.received.source(forSeed: 473).source
+		let probes = source.probes(generatedFiles: ["A.swift": """
+		extension S473_A {
+		    public static func mock(anyABuilder: (() -> S473_AnyA)? = nil, safeDIOverrides: SafeDIOverrides = .init()) -> S473_A {}
+		}
+		"""], seed: 473)
+		#expect(probes.map(\.expression) == [
+			"S473_A.mock()",
+			"S473_A.mock(anyABuilder: { differentialValueSample(S473_AnyA(S473_A(anyABuilder: ErasedInstantiator { differentialValueUnreachableSample() })), named: \"anyABuilder\") })",
+		])
 	}
 
 	@Test

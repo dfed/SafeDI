@@ -57,6 +57,16 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// The matrix's `closures` set: graphs whose loops hand a closure type alias on in every round, from the closure fixes'
 	/// reentry graphs. Three of its apps are `connect` apps already and are left out.
 	case closures
+	/// The matrix's `reentry` set: public mocks of dependency loops that hand a value on, whose place builders a caller
+	/// supplies, from the graphs the mocks' ways back into a loop were first judged by. Its apps that `closures` or `connect`
+	/// lists already are left out.
+	case reentry
+	/// The matrix's `recv` set: loops that close through a builder a type of the loop receives from above, crossed with what
+	/// stands above, beneath and beside the loop and with what generates it: a root, a seam, a mock or a public mock.
+	case received = "recv"
+	/// The matrix's `formmock` set: a seam's or a mock's call of another module's public mock, crossed with the forms in which
+	/// a label is handed to that module and read there.
+	case formMock = "formmock"
 
 	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
 	/// `GraphFuzzerModule.topCaller` above them.
@@ -91,6 +101,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleManual.tables
 		case .closures:
 			GraphFuzzerCrossModuleClosures.tables
+		case .reentry:
+			GraphFuzzerCrossModuleReentry.tables
+		case .received:
+			GraphFuzzerCrossModuleReceived.tables
+		case .formMock:
+			GraphFuzzerCrossModuleFormMock.tables
 		}
 	}
 
@@ -102,7 +118,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// How many of the first apps a pull request judges: the fewest the set's script found that hold every pair of values
 	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value;
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
-	/// and 300 of them, which hold about 90% of their pairs. A release judges every app.
+	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
+	/// apps that hold the most triples. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -117,6 +134,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			300
 		case .closures:
 			97
+		case .reentry:
+			115
+		case .received:
+			250
+		case .formMock:
+			120
 		}
 	}
 
@@ -125,8 +148,13 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// defect `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp, .types, .manual, .closures:
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock:
 			[]
+		case .received:
+			[
+				13, 149, 225, 287, 484, 487, 609, 616, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_317,
+				1_402, 1_454,
+			]
 		}
 	}
 
@@ -138,7 +166,19 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		switch self {
 		case .connect, .above, .openApp:
 			false
-		case .types, .manual, .closures:
+		case .types, .manual, .closures, .reentry, .received, .formMock:
+			true
+		}
+	}
+
+	/// Whether the probes know the `@Instantiable` structures the app's texts declare, whose entries they skip otherwise,
+	/// the classes that erase a type, `AnyA(_: A)`, whose builders they never pass otherwise, and the generic type aliases,
+	/// `Handler<Value>`, whose values they don't write otherwise.
+	var readsStructuresAndErasingClasses: Bool {
+		switch self {
+		case .connect, .above, .openApp, .types, .manual, .closures:
+			false
+		case .reentry, .received, .formMock:
 			true
 		}
 	}
@@ -146,7 +186,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
-		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, readsDeclarationTexts: readsDeclarationTexts) else {
+		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, readsDeclarationTexts: readsDeclarationTexts, readsStructuresAndErasingClasses: readsStructuresAndErasingClasses) else {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		return app
@@ -178,6 +218,21 @@ enum GraphFuzzerCrossModuleManual {
 
 /// The tables of the `closures` set (`GraphFuzzerCrossModuleClosuresGraphs.swift`).
 enum GraphFuzzerCrossModuleClosures {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `reentry` set (`GraphFuzzerCrossModuleReentryGraphs.swift`).
+enum GraphFuzzerCrossModuleReentry {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `recv` set (`GraphFuzzerCrossModuleReceivedGraphs.swift`).
+enum GraphFuzzerCrossModuleReceived {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `formmock` set (`GraphFuzzerCrossModuleFormMockGraphs.swift`).
+enum GraphFuzzerCrossModuleFormMock {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
 }
 
@@ -230,11 +285,15 @@ struct GraphFuzzerCrossModuleListedApp {
 	let modules: [Module]
 	/// Whether the probes read what the app's texts declare (`GraphFuzzerCrossModuleListedSet.readsDeclarationTexts`).
 	let readsDeclarationTexts: Bool
+	/// Whether the probes know the texts' structures and erasing classes
+	/// (`GraphFuzzerCrossModuleListedSet.readsStructuresAndErasingClasses`).
+	let readsStructuresAndErasingClasses: Bool
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
 	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
-	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, readsDeclarationTexts: Bool = false) {
+	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, readsDeclarationTexts: Bool = false, readsStructuresAndErasingClasses: Bool = false) {
 		self.readsDeclarationTexts = readsDeclarationTexts
+		self.readsStructuresAndErasingClasses = readsStructuresAndErasingClasses
 		var read = [(matrixName: String, packageName: String, imports: [String], sees: [String], declarations: [Declaration])]()
 		for word in line.split(separator: " ") {
 			guard let index = Int(word), tables.declarations.indices.contains(index) else { return nil }
@@ -300,12 +359,12 @@ struct GraphFuzzerCrossModuleListedApp {
 		}
 	}
 
-	/// The type an `@Instantiable` class's text declares, its properties those of its lines that begin with a SafeDI
+	/// The type an `@Instantiable` class's text declares, or a structure's where `readsStructures`, its properties those of its lines that begin with a SafeDI
 	/// attribute, or `nil` where the text is not such a class.
-	private static func instantiableType(in text: String) -> GraphFuzzerLoopMatrixSource.InstantiableType? {
+	private static func instantiableType(in text: String, readsStructures: Bool = false) -> GraphFuzzerLoopMatrixSource.InstantiableType? {
 		let lines = text.split(separator: "\n", omittingEmptySubsequences: false).drop { $0 == "@MainActor" }.map(String.init)
 		guard lines.count >= 3, lines[0].hasPrefix("@Instantiable"), lines[1].hasSuffix(" {"),
-		      let classPrefix = ["public final class ", "public class ", "open class "].first(where: lines[1].hasPrefix),
+		      let classPrefix = (["public final class ", "public class ", "open class "] + (readsStructures ? ["public struct "] : [])).first(where: lines[1].hasPrefix),
 		      let colon = lines[1].range(of: ": ")
 		else { return nil }
 		let attributeArguments = lines[0] == "@Instantiable" ? [] : [String(lines[0].dropFirst("@Instantiable(".count).dropLast())]
@@ -384,9 +443,9 @@ struct GraphFuzzerCrossModuleListedApp {
 		}
 	}
 
-	/// The `@Instantiable` classes the app's texts declare in no listed form.
+	/// The `@Instantiable` classes the app's texts declare in no listed form, and the structures where the probes read them.
 	private var textInstantiableTypes: [GraphFuzzerLoopMatrixSource.InstantiableType] {
-		texts.compactMap { _, text in Self.instantiableType(in: text) }
+		texts.compactMap { _, text in Self.instantiableType(in: text, readsStructures: readsStructuresAndErasingClasses) }
 	}
 
 	/// The classes the app's texts declare whose initializer takes only the route they are made on.
@@ -407,6 +466,14 @@ struct GraphFuzzerCrossModuleListedApp {
 	private var plainTypeNames: [String] {
 		texts.flatMap { _, text in
 			Self.matches(of: #"(?:final class|struct) (\w+)[^{\n]*\{\n\s*public init\(\) \{\s*\}"#, in: text)
+		}
+	}
+
+	/// The classes the app's texts declare that erase the type their name ends in, `AnyA(_: A)`, which a probe builds of a
+	/// sample of that type.
+	private var erasingTypeNames: [String] {
+		texts.flatMap { _, text in
+			Self.matches(of: #"(?m)^public final class (Any(\w+))[^{\n]*\{\n\s*public init\(_ value: \2\) \{"#, in: text)
 		}
 	}
 
@@ -475,6 +542,11 @@ struct GraphFuzzerCrossModuleListedApp {
 			source.routeTypeNames = Set(routeTypeNames)
 			source.callsBuildersOfSeveralForwardedProperties = true
 			source.passesNilWhereAnOptionalHasNoSample = true
+		}
+		if readsStructuresAndErasingClasses {
+			source.genericTypeAliases = typeAliases.filter { $0.key.hasSuffix(">") }
+			source.structureNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^public struct (\w+)"#, in: text) })
+			source.supportingDeclarations += erasingTypeNames.map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") }
 		}
 		return source
 	}

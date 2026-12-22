@@ -535,6 +535,14 @@ struct GraphFuzzerLoopMatrixSource {
 	/// The type each type alias the probes write a value of names, by the alias's name, where its text is the app's own
 	/// rather than the fuzzer's (`GraphFuzzerCrossModuleListedSet.readsDeclarationTexts`).
 	var typeAliases = [String: String]()
+
+	/// The type each generic type alias the probes write a value of names, such as `(Value) -> Void`, by the alias's name with
+	/// its parameters, `Handler<Value>`, where its text is the app's own.
+	var genericTypeAliases = [String: String]()
+
+	/// The `@Instantiable` structures among `types`. The describer walks into a structure a probe passes, since a structure
+	/// has no identity to know a sample by, so a probe passes none that holds a builder.
+	var structureNames = Set<String>()
 	/// The plain classes whose initializer takes only the route they are made on, `init(route: String)`.
 	var routeTypeNames = Set<String>()
 	/// Whether the probes call a builder of a type that is forwarded more than one property.
@@ -1571,6 +1579,8 @@ extension GraphFuzzerLoopMatrixSource {
 			supportingTypeNames = Set(source.supportingDeclarations.map(\.name))
 			placeRecordingTypeNames = Set(source.supportingDeclarations.filter { $0.text.contains(Self.placeRecordingInitializer) }.map(\.name))
 			typeAliases = source.typeAliases
+			genericTypeAliases = source.genericTypeAliases
+			structureNames = source.structureNames
 			routeTypeNames = source.routeTypeNames
 			passesNilWhereAnOptionalHasNoSample = source.passesNilWhereAnOptionalHasNoSample
 		}
@@ -1617,6 +1627,8 @@ extension GraphFuzzerLoopMatrixSource {
 		/// The supporting classes whose initializer records the place their builder was called at and what it was handed.
 		private let placeRecordingTypeNames: Set<String>
 		private let typeAliases: [String: String]
+		private let genericTypeAliases: [String: String]
+		private let structureNames: Set<String>
 		private let routeTypeNames: Set<String>
 		private let passesNilWhereAnOptionalHasNoSample: Bool
 
@@ -1662,6 +1674,9 @@ extension GraphFuzzerLoopMatrixSource {
 			// A public mock's builder type is no wrapper: only `BuilderPlaces` writes its value.
 			guard prefixedName != BuilderType.name else { return nil }
 			if let genericArguments {
+				if let aliased = aliasedType(named: bareName(of: prefixedName), genericArguments: genericArguments.arguments.map(\.argument.trimmedDescription)) {
+					return expression(of: type(aliased), naming: naming, visiting: visiting)
+				}
 				return wrapperExpression(named: prefixedName, genericArguments: genericArguments.arguments.compactMap { argument in
 					switch argument.argument {
 					case let .type(type):
@@ -1685,6 +1700,7 @@ extension GraphFuzzerLoopMatrixSource {
 					arguments.append("\(property.label): \(value)")
 				}
 				built = "\(typeNamePrefix)\(name)(\(arguments.joined(separator: ", ")))"
+				guard naming == nil || !structureNames.contains(name) || !built.contains(Self.unreachableSample) else { return nil }
 			} else if supportingTypeNames.contains(name), name.hasPrefix("Any") {
 				guard let value = expression(ofTypeNamed: typeNamePrefix + name.dropFirst("Any".count), genericArguments: nil, naming: nil, visiting: visiting) else { return nil }
 				built = "\(typeNamePrefix)\(name)(\(value))"
@@ -1701,6 +1717,24 @@ extension GraphFuzzerLoopMatrixSource {
 			name.hasPrefix(typeNamePrefix) ? String(name.dropFirst(typeNamePrefix.count)) : name
 		}
 
+		/// What the generic type alias `name` names with its parameters replaced by `genericArguments`, or `nil` for a type that
+		/// is no such alias.
+		private func aliasedType(named name: String, genericArguments: [String]) -> String? {
+			for (declared, aliased) in genericTypeAliases {
+				let parts = declared.dropLast().split(separator: "<", maxSplits: 1)
+				guard parts.count == 2, parts[0] == name else { continue }
+				let parameters = parts[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+				guard parameters.count == genericArguments.count else { return nil }
+				return zip(parameters, genericArguments).reduce(aliased) { type, replacement in
+					type.replacingOccurrences(of: #"\b\#(replacement.0)\b"#, with: replacement.1, options: .regularExpression)
+				}
+			}
+			return nil
+		}
+
+		/// What a builder a sample holds returns, which stops the run when it's called.
+		private static let unreachableSample = "differentialValueUnreachableSample()"
+
 		/// An instantiator or a lazily instantiated value that builds a sample of what it names.
 		private func wrapperExpression(named name: String, genericArguments: [TypeSyntax], naming: ((String) -> String)?, visiting: Set<String>) -> String? {
 			// Any other generic type is the app's own, such as `Box<Int>`, which no sample stands for.
@@ -1708,7 +1742,7 @@ extension GraphFuzzerLoopMatrixSource {
 			let takesForwardedValue = genericArguments.count == 2
 				? genericArguments[0].trimmedDescription != "()"
 				: name.hasSuffix("Instantiator") && propertiesByTypeName[bareName(of: builtType.trimmedDescription)]?.contains { $0.attribute == "@Forwarded" } == true
-			let built = naming == nil ? "differentialValueUnreachableSample()" : expression(of: builtType, naming: naming, visiting: visiting)
+			let built = naming == nil ? Self.unreachableSample : expression(of: builtType, naming: naming, visiting: visiting)
 			return built.map { "\(name) { \(takesForwardedValue ? "_ in " : "")\($0) }" }
 		}
 	}
