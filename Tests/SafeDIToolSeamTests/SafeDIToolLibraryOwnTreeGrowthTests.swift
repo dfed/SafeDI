@@ -1,0 +1,272 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the work of a library's own module grows: the module that declares a library type writes its file and its own code
+/// once per type and place, so its work and its `.safedi` follow what it declares, never the ways through it.
+struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// Every two layers twice as many ways lead to the places, while each layer declares four screens. So the library's own
+	/// work grows by as much for every further layer.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToThePlacesOfTheLibrarysOwnModule() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in [8, 10, 12] {
+			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
+		}
+		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
+		withKnownIssue("The library’s own module writes its signature and lays out its own root once for each way to a place, until its file and its own text are written once per type and place (piece 3’s heads 3 and 4).") {
+			#expect(stepsThatGrowFaster == [])
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchForEachFurtherLayer_whenManyWaysLeadToThePlacesOfTheLibrarysOwnModule() async throws {
+		var sizes = [LibraryOutputSize]()
+		for layers in [8, 10, 12] {
+			try await sizes.append(libraryOutputSize(of: Self.libraryOfLayers(layers)))
+		}
+		let moduleInfoGrowsByAsMuch = (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes).isAtMost(1, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes)
+		let codeGrowsByAsMuch = (sizes[2].codeBytes - sizes[1].codeBytes).isAtMost(1, times: sizes[1].codeBytes - sizes[0].codeBytes)
+		withKnownIssue("A library’s `.safedi` lists its places once for each way there, until it stores one record of levels per type (piece 3’s head 4).") {
+			#expect(moduleInfoGrowsByAsMuch)
+		}
+		#expect(codeGrowsByAsMuch)
+	}
+
+	/// Each library type builds the one before it, so a library type built by another is a call there and the chain's work
+	/// follows its length.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheChain_whenEachLibraryTypeBuildsTheOneBeforeIt() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for length in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.chainOfLibraryTypes(length)]))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
+	/// The value the app supplies stands at the bottom of a chain of types beneath one library type, so the library's work
+	/// follows the depth.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheDepth_whenThePlaceStandsDeepBeneathTheLibraryType() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth)]))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
+	/// Library types that stand on the same chain, which holds a place, each add the same work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let counts = [50, 200, 400]
+		for count in counts {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)]))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let steps = work.map { $0[step, default: 0] }
+			return !((steps[2] - steps[1]) * (counts[1] - counts[0])).isAtMost(1, times: (steps[1] - steps[0]) * (counts[2] - counts[1]))
+		}
+		#expect(stepsThatGrowFaster == [])
+	}
+
+	/// The shape whose library module's peak memory piece 3 measures with a public mock (`libraryOfScreensInCycles`), at a size
+	/// small enough to compile: the measurement's input is code that compiles.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeThatCompiles_whenTypeThatLeadsToThePlaceOfALibraryHasAPublicMock() async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryOfScreensInCycles(layers: 3, publicMock: "Screen1x0"), integration: .moduleInfo, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
+	}
+
+	// MARK: Shapes
+
+	/// A library type over `count` layers of four screens, each holding a place, and a builder of one screen of the next layer
+	/// or, in every second layer, of two.
+	private static func libraryOfLayers(_ count: Int) -> ModuleFixture {
+		let screens = (0..<count).flatMap { layer in
+			(0..<4).map { position in
+				let next = layer + 1 < count ? (0..<(layer % 2 + 1)).map { "\(layer + 1)x\((position + $0) % 4)" } : []
+				return seamFixtureType(
+					named: "Screen\(layer)x\(position)",
+					isSeam: layer == 0 && position == 0,
+					isFinalClass: true,
+					declarations: ["@Instantiated let place: any Place", "@Received let service: Service"] + next.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
+				)
+			}
+		}
+		return module([placeProtocol("Place"), finalClass("Service")] + screens)
+	}
+
+	/// `length` library types, each building the one before it and two types of its own.
+	private static func chainOfLibraryTypes(_ length: Int) -> ModuleFixture {
+		module((0..<length).flatMap { index in
+			[
+				finalClass("Part\(index)x0", ["@Instantiated let part\(index)x1: Part\(index)x1"]),
+				finalClass("Part\(index)x1"),
+				seamFixtureType(
+					named: "Library\(index)",
+					isSeam: true,
+					isFinalClass: true,
+					declarations: (index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []) + ["@Instantiated let part\(index)x0: Part\(index)x0"],
+				),
+			]
+		})
+	}
+
+	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills.
+	private static func placeBeneathChain(libraryTypes: Int, depth: Int) -> ModuleFixture {
+		let chain = (0..<depth).map { index in
+			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [#"@Instantiated(fulfilledByType: "Filler") let api: any Api"#])
+		}
+		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shared0: Shared0"]) }
+		return module([placeProtocol("Api")] + chain + libraries)
+	}
+
+	/// `generate-time-check.py`'s shape H-seam-holes-in-cycles, with `generateMock: .public` on `publicMock`: `layers` layers of two
+	/// screens, each holding a place of `any Tracker` that `App` fills, receiving `service`, and holding builders of three
+	/// screens of the next layer (fewer where it has fewer) and, past the first layer, of the screen at its position in the
+	/// layer before; a screen of the last layer holds one of a first-layer screen instead. Every first-layer screen is a
+	/// library type. At 6 layers this is the input of the memory piece 3's library module may need with a public mock.
+	private static func libraryOfScreensInCycles(layers: Int, publicMock: String) -> [ModuleFixture] {
+		let width = 2
+		var feature = [placeProtocol("Tracker"), finalClass("Service")]
+		for layer in 0..<layers {
+			for position in 0..<width {
+				var children = layer + 1 < layers ? (0..<3).map { "\(layer + 1)x\((position + $0) % width)" } : []
+				if layer > 0 {
+					children.append(layer == layers - 1 ? "0x\((position + 1) % width)" : "\(layer - 1)x\(position)")
+				}
+				var uniqueChildren = [String]()
+				for child in children where !uniqueChildren.contains(child) {
+					uniqueChildren.append(child)
+				}
+				let name = "Screen\(layer)x\(position)"
+				let source = seamFixtureType(
+					named: name,
+					isSeam: layer == 0,
+					isFinalClass: true,
+					declarations: ["@Instantiated let tracker: any Tracker", "@Received let service: Service"] + uniqueChildren.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
+				)
+				feature.append(name == publicMock ? source.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n") : source)
+			}
+		}
+		let app = [
+			"import Feature\n\n" + LibraryAppType("LiveTracker", .fulfilling("Tracker"), ["@Received let service: Service"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let home: Screen0x0"]),
+		]
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app, dependencies: ["Feature"]),
+		]
+	}
+
+	private static func placeProtocol(_ name: String) -> String {
+		"public protocol \(name): AnyObject {}"
+	}
+
+	private static func finalClass(_ name: String, _ declarations: [String] = []) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations)
+	}
+
+	private static func module(_ types: [String]) -> ModuleFixture {
+		ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: types)
+	}
+
+	/// The steps whose counts grow by more over the second step of size than over the first, of three equal steps.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private static func stepsGrowingFasterThanEqualSteps(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step] {
+		GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMost(1, times: counts[1] - counts[0])
+		}
+	}
+
+	/// The steps whose counts grow by more than the sizes, each twice the one before it: the increase over the second doubling
+	/// may be twice that over the first. Increases are compared, not ratios, since a linear count can start with an offset.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private static func stepsGrowingFasterThanTheSize(_ work: [[GenerationWork.Step: Int]], sizes: [Int]) -> [GenerationWork.Step] {
+		GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !((counts[2] - counts[1]) * (sizes[1] - sizes[0])).isAtMost(1, times: (counts[1] - counts[0]) * (sizes[2] - sizes[1]))
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The elements each counted step of `generate` counts over `modules`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWork(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func libraryOutputSize(of library: ModuleFixture) async throws -> LibraryOutputSize {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let module = try #require(output.modules[library.name])
+		let moduleInfoPath = try #require(module.moduleInfoOutputPath)
+		let moduleInfo = try #require(FileManager.default.contents(atPath: moduleInfoPath))
+		return LibraryOutputSize(moduleInfoBytes: moduleInfo.count, codeBytes: module.generatedFiles.values.map(\.utf8.count).reduce(0, +))
+	}
+}
+
+/// The bytes of a library module's `.safedi` and of its generated code.
+private struct LibraryOutputSize {
+	let moduleInfoBytes: Int
+	let codeBytes: Int
+}
+
+extension Int {
+	/// Whether the count is at most `factor` times `smaller`, with a tenth more allowed.
+	fileprivate func isAtMost(_ factor: Int, times smaller: Int) -> Bool {
+		self * 10 <= smaller * factor * 11
+	}
+}

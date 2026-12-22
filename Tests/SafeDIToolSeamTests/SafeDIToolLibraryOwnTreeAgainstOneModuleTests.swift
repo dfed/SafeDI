@@ -191,7 +191,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	]
 
 	/// A library forwards or declares a value and builds a second library of its module, whose place the app fills with a
-	/// type that reads the value, with libraries of other modules between. Today the app's generated code doesn't compile.
+	/// type that reads the value, with libraries of other modules between.
 	/// Where the outer library declares nothing the fill reads of its own (`-none-`), the app's generated code doesn't compile
 	/// today ("cannot find 'user' in scope"); where it forwards a value (`-forwarded-`), it works today and guards the rewrite.
 	private static let innerPlaces = libraryOwnTreeAppSources.keys.filter { $0.hasPrefix("inner-place-") }.sorted().map { name in
