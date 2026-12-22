@@ -29,8 +29,17 @@ struct RootCode {
 		self.reads = reads
 		self.module = module
 		var allocator = GeneratedNameAllocator(reserving: [])
-		functionNames = reads.functions.enumerated().map { index, function in
-			index == 0 ? "" : allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+		functionNames = reads.functions.map { function in
+			let body = module.bodies[function.body]
+			return if body.isRoot {
+				""
+			} else if body.isDeclaredOncePerModule {
+				Self.nameDeclaredOncePerModule(of: body)
+			} else if case .placeBuilder = body.kind {
+				ReservedName.levelPlaceBuilderParameterName
+			} else {
+				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
@@ -38,6 +47,7 @@ struct RootCode {
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
+		handedNames = nameHandedValues()
 	}
 
 	private let reads: RootReads
@@ -48,6 +58,68 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
+	private var handedNames = [HandingCall: [String]]()
+
+	/// A call of a level's function that takes a closure for what the level's places hold.
+	private struct HandingCall: Hashable {
+		let function: Int
+		let call: Int32
+	}
+
+	/// The name of the function of a level that the module's file scope declares, from the level and the library call that
+	/// reaches it: the same on every run, whatever roots there are and whichever comes first.
+	private static func nameDeclaredOncePerModule(of body: TypeBody) -> String {
+		guard case let .level(key) = body.kind else { return "" }
+		var hash = SeamSignatureHash()
+		for type in [body.scope.instantiable.concreteInstantiable, key.seamType, key.holeType.instantiatedType, key.holeType.builtType] + (key.describedType.map { [$0] } ?? []) {
+			hash.combine(type.asSource)
+		}
+		hash.combine("\(key.isSendable) \(body.isSendable)")
+		return ReservedName.levelFunctionName(ofLevelOf: key.seamType, hash: hash.hexadecimal)
+	}
+
+	/// Names what the closures of each member's calls are handed: by the label it is read by, or apart from it where code in
+	/// the closure can read the same name of the member's closure, of its function, or of a closure around it.
+	private func nameHandedValues() -> [HandingCall: [String]] {
+		var names = [HandingCall: [String]]()
+		for (index, function) in reads.functions.enumerated() {
+			let body = module.bodies[function.body]
+			var namesInUse = [Int32: Set<String>]()
+			for (position, call) in body.calls.enumerated() {
+				let placeBuilder = module.bodies[Int(call.body)].placeBuilder
+				guard placeBuilder >= 0 else { continue }
+				var taken = namesInUse[call.spot] ?? Set(body.rows.indices.map { rowNames[function.firstRow + $0] } + memberParameterNames(at: Int(call.spot), in: index))
+				let handed = reads.function(ofBody: placeBuilder)
+				let closure = module.bodies[Int(placeBuilder)]
+				var named = [String](repeating: "_", count: closure.rows.count)
+				for row in closure.rowsInParameterOrder where reads.rows[reads.index(ofRow: row, in: handed)].exists {
+					guard isRead(row, handedByCallAt: Int32(position), of: index) else { continue }
+					let label = rowNames[reads.index(ofRow: row, in: handed)]
+					var name = label
+					var suffix = 1
+					while !taken.insert(name).inserted {
+						name = "\(label)_handed\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
+						suffix += 1
+					}
+					named[Int(row)] = name
+				}
+				names[HandingCall(function: index, call: Int32(position))] = named
+				namesInUse[call.spot] = taken
+			}
+		}
+		return names
+	}
+
+	/// Whether a call the function makes in the closure that its call `call` hands takes the closure's row `row`.
+	private func isRead(_ row: Int32, handedByCallAt call: Int32, of function: Int) -> Bool {
+		let body = module.bodies[reads.functions[function].body]
+		return module.bodies[Int(module.bodies[Int(body.calls[Int(call)].body)].placeBuilder)].handedUses[Int(row)].contains { use in
+			guard Int(use.body) == reads.functions[function].body, body.calls[Int(use.call)].answers[Int(use.row)] == .handed(call: call, row: row) else { return false }
+			let taken = reads.rows[reads.index(ofRow: use.row, in: reads.function(ofBody: body.calls[Int(use.call)].body))]
+			return taken.exists && taken.capturedItem == nil
+		}
+	}
 
 	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
 	/// reads it in two forms. The names are a function's parameters, so each function has names of its own, and a parameter
@@ -118,7 +190,7 @@ struct RootCode {
 			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
-		for function in reads.functions.indices.dropFirst().sorted(by: { positions[$0] < positions[$1] }) {
+		for function in reads.functions.indices.dropFirst().filter(isLocal).sorted(by: { positions[$0] < positions[$1] }) {
 			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
 		}
 		for item in functionsByRootItem.indices {
@@ -127,6 +199,28 @@ struct RootCode {
 			}
 		}
 		return functionsByRootItem
+	}
+
+	/// Whether the root's initializer declares the function: neither the module's file scope does, nor is it the closure a
+	/// level's function takes.
+	private func isLocal(_ function: Int) -> Bool {
+		let body = module.bodies[reads.functions[function].body]
+		return switch body.kind {
+		case .type, .libraryCall, .level: !body.isDeclaredOncePerModule
+		case .placeBuilder: false
+		}
+	}
+
+	/// The functions among those reached that the module's file scope declares once for every root, sorted by name.
+	func functionsDeclaredOncePerModule() throws -> [FunctionDeclaredOncePerModule] {
+		try reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { index in
+			try FunctionDeclaredOncePerModule(name: functionNames[index], code: functionLines(index).joined(separator: "\n"))
+		}.sorted { $0.name < $1.name }
+	}
+
+	/// The names of those functions, in no order.
+	var namesOfFunctionsDeclaredOncePerModule: [String] {
+		reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { functionNames[$0] }
 	}
 
 	/// The function of the body `reads.functions[index]`, each of its lines unindented: what builds a type, what calls a
@@ -139,6 +233,8 @@ struct RootCode {
 			try libraryCallFunctionLines(index)
 		case let .level(key):
 			try levelFunctionLines(index, of: key)
+		case .placeBuilder:
+			[]
 		}
 	}
 
@@ -192,7 +288,8 @@ struct RootCode {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
-		let parameters = rows.initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let rowParameters = rows.initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let parameters = [rowParameters, placeBuilderParameter(of: body)].filter { !$0.isEmpty }.joined(separator: ", ")
 		let calledBuilders = body.scope.seamCall?.calledBuilders
 		let carrier = calledBuilders?.enumsByKey[key]
 		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
@@ -202,20 +299,37 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
-			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
+			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
 				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst ? "{ [level = \(value)] _ in level }" : "{ _ in \(value) }"
 			}
 			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
 			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
-			let member: String = if isLet, case .built = body.items[spot].kind, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
+			let member: String = if isLet, case .built = body.items[spot].kind, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
 				value
 			} else {
 				"{ \(Self.closureParameters(memberParameterNames(at: spot, in: index)))\(value) }"
 			}
 			members.append("\(enumCase.name.spelledAsArgumentLabel): \(member)")
 		}
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: carrierType, writing: [".init(\(members.joined(separator: ", ")))"])
+		return Self.function(
+			named: body.placeBuilder < 0 ? functionNames[index] : "\(functionNames[index])<\(ReservedName.levelBuiltTypeName)>",
+			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: body.isSendable),
+			taking: parameters,
+			returning: carrierType,
+			writing: [".init(\(members.joined(separator: ", ")))"],
+		)
+	}
+
+	/// The parameter through which the function of a level takes what its places hold, where its caller builds that: empty for
+	/// any other level.
+	private func placeBuilderParameter(of body: TypeBody) -> String {
+		guard body.placeBuilder >= 0 else { return "" }
+		let placeBuilder = module.bodies[Int(body.placeBuilder)]
+		let function = reads.function(ofBody: body.placeBuilder)
+		let handed = placeBuilder.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: function) }
+			.map { $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping).asSource }
+		return "\(ReservedName.levelPlaceBuilderParameterName): @escaping \(placeBuilder.isSendable ? "@Sendable " : "")(\(handed.joined(separator: ", "))) -> \(ReservedName.levelBuiltTypeName)"
 	}
 
 	/// The body the item at `spot` of the function's body is built by, or -1 where it is built by none.
@@ -235,7 +349,7 @@ struct RootCode {
 		let called = calledBody(at: spot, in: function)
 		guard called >= 0 else { return "nil" }
 		switch module.bodies[Int(called)].kind {
-		case .level:
+		case .level, .placeBuilder:
 			return levelCall(at: spot, in: function)
 		case .type, .libraryCall:
 			let body = module.bodies[reads.functions[function].body]
@@ -247,7 +361,7 @@ struct RootCode {
 			if property.propertyType.isAnyInstantiator {
 				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
 				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function)
+				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function).map(\.spelled)
 				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
 				// An erased place's instantiator builds the place's own type around the fill.
 				let built = isErased ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType) : call
@@ -255,17 +369,43 @@ struct RootCode {
 			} else {
 				// A lazy place takes the instance: the library wraps it itself.
 				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
-				return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).joined(separator: ", ")).erased(to: instanceType.unwrapped, where: isErased).spelled
+				return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).map(\.spelled).joined(separator: ", ")).erased(to: instanceType.unwrapped, where: isErased).spelled
 			}
 		}
 	}
 
-	/// The call of the level function the item at `spot` is built by.
+	/// The call of the level function the item at `spot` is built by, and in the closure it takes for what the level's places
+	/// hold, where it takes one, the member's next call.
 	private func levelCall(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
-		let called = reads.function(ofBody: built)
-		return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).joined(separator: ", ")).spelled
+		var spelled = ""
+		// The last call is the innermost.
+		for index in body.calls.indices.reversed() where body.calls[index].spot == Int32(spot) {
+			let call = body.calls[index]
+			let called = reads.function(ofBody: call.body)
+			let arguments = arguments(of: call, calling: called, in: function)
+			switch module.bodies[Int(call.body)].kind {
+			case .placeBuilder:
+				// A closure's arguments have no labels.
+				spelled = Expression.call(function: functionNames[called], arguments: arguments.map(\.value).joined(separator: ", ")).spelled
+			case .type, .libraryCall, .level:
+				let closure = module.bodies[Int(call.body)].placeBuilder >= 0
+					? ["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function)))\(spelled) }"]
+					: []
+				spelled = Expression.call(function: functionNames[called], arguments: (arguments.map(\.spelled) + closure).joined(separator: ", ")).spelled
+			}
+		}
+		return spelled
+	}
+
+	/// The names the closure handed at the call of index `call` takes its values under, in the order the level's function
+	/// hands them.
+	private func closureParameterNames(ofCallAt call: Int32, in function: Int) -> [String] {
+		let level = module.bodies[Int(module.bodies[reads.functions[function].body].calls[Int(call)].body)]
+		let placeBuilder = reads.function(ofBody: level.placeBuilder)
+		let names = handedNames[HandingCall(function: function, call: call)] ?? []
+		return module.bodies[Int(level.placeBuilder)].rowsInParameterOrder.filter { reads.rows[reads.index(ofRow: $0, in: placeBuilder)].exists }.map { names[Int($0)] }
 	}
 
 	/// The names the closure of the member at `spot` of a level's function takes the values its case is handed under: a
@@ -336,7 +476,11 @@ struct RootCode {
 	}
 
 	private static func function(named name: String, taking parameters: String, isSendable: Bool, returning type: TypeDescription, writing lines: [String]) -> [String] {
-		["\(ScopeGenerator.localFunctionPrefix(isSendable: isSendable))func \(name)(\(parameters)) -> \(type.asSource) {"]
+		function(named: name, prefix: ScopeGenerator.localFunctionPrefix(isSendable: isSendable), taking: parameters, returning: type, writing: lines)
+	}
+
+	private static func function(named name: String, prefix: String, taking parameters: String, returning type: TypeDescription, writing lines: [String]) -> [String] {
+		["\(prefix)func \(name)(\(parameters)) -> \(type.asSource) {"]
 			+ lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }
 			+ ["}"]
 	}
@@ -409,7 +553,7 @@ struct RootCode {
 				return Expression.spelledConstruction(construction).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			}
 			let called = reads.function(ofBody: built)
-			let arguments = arguments(of: call, calling: called, in: function)
+			let arguments = arguments(of: call, calling: called, in: function).map(\.spelled)
 			if property.propertyType.isConstant {
 				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			} else if property.propertyType.isAnyInstantiator {
@@ -439,7 +583,7 @@ struct RootCode {
 	}
 
 	/// What `call` of the function `called` hands each parameter that is a row of its body.
-	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [String] {
+	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [Argument] {
 		let body = module.bodies[Int(call.body)]
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
@@ -449,7 +593,17 @@ struct RootCode {
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
-			return "\(rowNames[index].spelledAsArgumentLabel): \(value)"
+			return Argument(label: rowNames[index], value: value)
+		}
+	}
+
+	/// An argument of a call the root writes.
+	private struct Argument {
+		let label: String
+		let value: String
+
+		var spelled: String {
+			"\(label.spelledAsArgumentLabel): \(value)"
 		}
 	}
 
@@ -522,6 +676,12 @@ struct RootCode {
 			} else {
 				Source()
 			}
+		case let .handed(call, row):
+			if reads.rows[reads.index(ofRow: row, handedByCallAt: call, of: function)].exists {
+				Source(expression: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", form: reads.form(of: answer, given: form, in: function))
+			} else {
+				Source()
+			}
 		case .nothing:
 			Source()
 		case let .field(member, field):
@@ -537,4 +697,10 @@ struct RootCode {
 			}
 		}
 	}
+}
+
+/// A function a module declares once at file scope, which each root that needs it calls.
+public struct FunctionDeclaredOncePerModule: Sendable {
+	public let name: String
+	public let code: String
 }

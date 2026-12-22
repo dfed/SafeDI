@@ -1038,6 +1038,14 @@ public struct Generate: AsyncParsableCommand {
 						fulfillers: Set(roots.flatMap(\.fulfillers)),
 					))
 				}
+				// The functions the module declares once at file scope stand before the first root that needs them, in the first file
+				// that holds one.
+				var namesDeclared = Set<String>()
+				func appendDependencyTreeWrite(destination: URL?, roots: [DependencyTreeGenerator.GeneratedRoot]) {
+					appendWrite(destination: destination, holdsMockCode: false, roots: roots)
+					let functions = roots.flatMap(\.functionsDeclaredOncePerModule).filter { namesDeclared.insert($0.name).inserted }
+					writes[writes.count - 1].pieces.insert(contentsOf: functions.map(\.code), at: 0)
+				}
 				let separator = "\n\n"
 
 				// ---- Dependency tree ----
@@ -1054,9 +1062,8 @@ public struct Generate: AsyncParsableCommand {
 					).sorted()
 				}
 				for sourceFile in dependencyTreeSourcesInOrder {
-					appendWrite(
+					appendDependencyTreeWrite(
 						destination: dependencyTreeDestinationsBySource[sourceFile],
-						holdsMockCode: false,
 						roots: sourceFileToExtensions[sourceFile, default: []],
 					)
 				}

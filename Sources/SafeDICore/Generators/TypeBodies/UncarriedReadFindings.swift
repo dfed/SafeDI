@@ -158,6 +158,12 @@ extension TypeBodies {
 					toVisit.append((call.body, Int32(calledRow)))
 				}
 			}
+			// What a level's function is handed and hands its closure, the calls made in the closure read.
+			if Int(row) < reader.handedUses.count {
+				for use in reader.handedUses[Int(row)].reversed() {
+					toVisit.append((bodies[Int(use.body)].calls[Int(use.call)].body, use.row))
+				}
+			}
 		}
 		return nil
 	}

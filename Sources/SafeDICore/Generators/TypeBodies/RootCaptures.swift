@@ -73,9 +73,9 @@ struct RootCaptures {
 
 	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
 	/// by the `@Sendable` function the call is made in, unless one captured it before.
-	private func handing(_ wrapper: Wrapper, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
+	private func handing(_ wrapper: Wrapper, answering answer: TypeBody.Answer, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
 		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction)
-		guard handed.builder == nil, handed.isInLibrarysFunction || call.isInSendableFunction else { return handed }
+		guard handed.builder == nil, handed.isInLibrarysFunction || body.captures(answer, for: call) else { return handed }
 		switch body.kind {
 		case .type, .libraryCall:
 			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
@@ -86,6 +86,9 @@ struct RootCaptures {
 			} else {
 				handed.isInLibrarysFunction = true
 			}
+		case .placeBuilder:
+			// It makes no call.
+			break
 		}
 		return handed
 	}
@@ -145,11 +148,12 @@ struct RootCaptures {
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
 					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations[0])
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
-					let handed = if case .field = call.answers[row] {
-						wrapper
+					let isParameter = if case .field = call.answers[row] {
+						!call.within.contains { body.calls[Int($0)].handsSendableClosure }
 					} else {
-						handing(wrapper, to: Int32(row), by: call, in: body, ofIndex: state.body)
+						false
 					}
+					let handed = isParameter ? wrapper : handing(wrapper, answering: call.answers[row], to: Int32(row), by: call, in: body, ofIndex: state.body)
 					let reached = reach(handed, in: Int(call.body), from: index)
 					for declaration in declarations {
 						states[reached].declarations.append(self.index(of: declaration))
@@ -168,7 +172,15 @@ struct RootCaptures {
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
 			let call = body.calls[Int(use.call)]
-			let reached = reach(handing(passed, to: use.row, by: call, in: body, ofIndex: state.body), in: Int(call.body), from: index)
+			let reached = reach(handing(passed, answering: .row(passed.row), to: use.row, by: call, in: body, ofIndex: state.body), in: Int(call.body), from: index)
+			states[reached].callers.append(index)
+		}
+		guard Int(passed.row) < body.handedUses.count else { return }
+		for use in body.handedUses[Int(passed.row)] where reads.reaches(body: use.body) {
+			steps += 1
+			let caller = module.bodies[Int(use.body)]
+			let call = caller.calls[Int(use.call)]
+			let reached = reach(handing(passed, answering: call.answers[Int(use.row)], to: use.row, by: call, in: caller, ofIndex: Int(use.body)), in: Int(call.body), from: index)
 			states[reached].callers.append(index)
 		}
 	}
@@ -215,7 +227,7 @@ struct RootCaptures {
 		let declarationLocation = switch module.bodies[body].kind {
 		case .type:
 			instantiable.dependencies[Int(dependency)].declarationLocation
-		case .libraryCall, .level:
+		case .libraryCall, .level, .placeBuilder:
 			nil as Dependency.DeclarationLocation?
 		}
 		return ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
@@ -250,7 +262,7 @@ struct RootCaptures {
 		while let state = caller {
 			steps += 1
 			// A level of a library is the library's call, which the chain names once.
-			if case .level = module.bodies[states[state].body].kind {} else {
+			if !module.bodies[states[state].body].formsLevel {
 				chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
 			}
 			caller = states[state].caller
@@ -370,7 +382,7 @@ extension TypeBody {
 		case let .field(member, field):
 			// A field is no dependency of the body's type: its declarations are the field's (`declarationsOfFields`).
 			return (members[Int(member)].fields[Int(field)], -1)
-		case .row, .nothing:
+		case .row, .handed, .nothing:
 			return nil
 		}
 	}

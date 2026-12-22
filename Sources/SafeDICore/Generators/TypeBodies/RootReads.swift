@@ -71,10 +71,22 @@ struct RootReads {
 
 	/// - Parameter root: The index of the root's body among the module's.
 	init(root: Int, in module: TypeBodies) {
+		self.init(from: [root], in: module)
+	}
+
+	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
+	/// none reads anything of a root. `nil` where the module declares none.
+	init?(functionsDeclaredOnceIn module: TypeBodies) {
+		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
+		guard !functions.isEmpty else { return nil }
+		self.init(from: functions, in: module)
+	}
+
+	private init(from starts: [Int], in module: TypeBodies) {
 		bodies = module.bodies
 		values = module.values
 		var functionByBody = [Int: Int]()
-		var toVisit = [(body: root, label: "", firstRootItem: 0)]
+		var toVisit = starts.reversed().map { (body: $0, label: "", firstRootItem: 0) }
 		var rowCount = 0
 		while let next = toVisit.popLast() {
 			guard functionByBody[next.body] == nil else { continue }
@@ -108,6 +120,17 @@ struct RootReads {
 		functionByBody[Int(body)] ?? 0
 	}
 
+	/// Whether the root reaches the body of index `body`.
+	func reaches(body: Int32) -> Bool {
+		functionByBody[Int(body)] != nil
+	}
+
+	/// Where the root's answer to what `call`, of the function `caller`, hands its closure as the row `row` is.
+	func index(ofRow row: Int32, handedByCallAt call: Int32, of caller: Int) -> Int {
+		let level = bodies[Int(bodies[functions[caller].body].calls[Int(call)].body)]
+		return index(ofRow: row, in: function(ofBody: level.placeBuilder))
+	}
+
 	/// Where the root's answer to the row `row` of the function `function` is.
 	func index(ofRow row: Int32, in function: Int) -> Int {
 		functions[function].firstRow + Int(row)
@@ -115,8 +138,15 @@ struct RootReads {
 
 	/// The form a read answered by `answer` finds its value in, where `form` is the form the body itself gives it in.
 	func form(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> ReadForm {
-		guard case let .row(row) = answer else { return form }
-		let above = rows[index(ofRow: row, in: function)]
+		let above: Row
+		switch answer {
+		case let .row(row):
+			above = rows[index(ofRow: row, in: function)]
+		case let .handed(call, row):
+			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
+		case .item, .made, .forwarded, .field, .nothing:
+			return form
+		}
 		guard above.exists else { return [] }
 		var form = above.form
 		if above.isCaptured {
@@ -156,6 +186,17 @@ struct RootReads {
 				rowSteps += 1
 				let call = body.calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
+				let called = function(ofBody: call.body)
+				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
+					changed.append((called, Int(use.row)))
+				}
+			}
+			guard row < body.handedUses.count else { continue }
+			// A caller another root alone reaches, by a copy of the level's callers, is none of this root's.
+			for use in body.handedUses[row] {
+				rowSteps += 1
+				guard let caller = functionByBody[Int(use.body)] else { continue }
+				let call = bodies[Int(use.body)].calls[Int(use.call)]
 				let called = function(ofBody: call.body)
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
@@ -238,7 +279,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .field:
+			case .made, .forwarded, .nothing, .field, .handed:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
@@ -248,7 +289,10 @@ struct RootReads {
 		let rootItems = bodies[functions[0].body].items
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
-			guard !body.rows.isEmpty else { continue }
+			// A level's function hands its closure what the closure reads.
+			if case .placeBuilder = body.kind {
+				continue
+			}
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property

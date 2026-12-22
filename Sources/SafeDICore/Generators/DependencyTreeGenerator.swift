@@ -208,6 +208,9 @@ public actor DependencyTreeGenerator {
 		public let code: String
 		/// The types `code` builds that the properties it builds them for do not name, whose modules the header can need.
 		public let fulfillers: Set<FulfillerImports.Fulfiller>
+		/// The functions `code` calls that the module declares once at file scope, for every root that needs one, sorted by
+		/// name: the first file that holds a root that needs it declares it.
+		public var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 	}
 
 	public struct MockGenerationResult: Sendable {
@@ -498,6 +501,7 @@ public actor DependencyTreeGenerator {
 						sourceFilePath: rootInfo.sourceFilePath,
 						code: code,
 						fulfillers: rootInfo.fulfillers,
+						functionsDeclaredOncePerModule: rootInfo.functionsDeclaredOncePerModule,
 					)
 				}
 			}
@@ -726,6 +730,8 @@ public actor DependencyTreeGenerator {
 		/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), which the module reports
 		/// (`validateCycleLabelsArePassable(_:)`), whatever the root's code is made from.
 		var unpassableCycleLabels: [UnpassableCycleLabel]
+		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
+		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 
 		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
@@ -780,6 +786,8 @@ public actor DependencyTreeGenerator {
 		let sourceFilePath: String?
 		let code: GeneratedCode
 		let fulfillers: Set<FulfillerImports.Fulfiller>
+		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
+		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 	}
 
 	/// The text of each root's plan.
@@ -790,6 +798,7 @@ public actor DependencyTreeGenerator {
 				sourceFilePath: plannedRoot.sourceFilePath,
 				code: plannedRoot.code.spelled(),
 				fulfillers: plannedRoot.fulfillers,
+				functionsDeclaredOncePerModule: plannedRoot.functionsDeclaredOncePerModule,
 			)
 		}
 	}
@@ -1020,6 +1029,8 @@ public actor DependencyTreeGenerator {
 		seamTierOmissions: (ConstructionScope) -> [ScopeGenerator.SeamTierOmission]? = { _ in nil },
 	) throws -> [RootScopeInfo] {
 		var roots = [RootScopeInfo]()
+		// Made once for all the roots, which only name those they call.
+		let functionsDeclaredOnce = try RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies).functionsDeclaredOncePerModule() } ?? []
 		let dotGraph = declarations.map { (drawing: TypeFactsDOT(declarations: $0), roots: $0.roots) }
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() where !refused.contains(index) {
 			let reads = RootReads(root: bodies.roots[index], in: bodies)
@@ -1028,10 +1039,11 @@ public actor DependencyTreeGenerator {
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 				throw mismatch
 			} else {
-				let statements = try RootCode(of: reads, in: bodies).statements()
+				let rootCode = RootCode(of: reads, in: bodies)
+				let statements = try rootCode.statements()
 				let code = try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
 				let omissions = seamTierOmissions(scope)
-				roots.append(RootScopeInfo(
+				var root = RootScopeInfo(
 					typeDescription: typeDescription,
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
@@ -1044,7 +1056,10 @@ public actor DependencyTreeGenerator {
 					seamTierOmissions: omissions,
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph.map { $0.drawing.unfolded(from: $0.roots[index]) },
-				))
+				)
+				let namesCalled = Set(rootCode.namesOfFunctionsDeclaredOncePerModule)
+				root.functionsDeclaredOncePerModule = functionsDeclaredOnce.filter { namesCalled.contains($0.name) }
+				roots.append(root)
 			}
 		}
 		return roots

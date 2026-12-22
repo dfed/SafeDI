@@ -70,6 +70,9 @@ struct TypeBody: Sendable {
 		case field(member: Int32, field: Int32)
 		/// What the body itself reads from above, by the row's index.
 		case row(Int32)
+		/// What a level's function hands the closure that builds what its places hold (`Kind.placeBuilder`), in which a later
+		/// call of the same member is made: the index of the call of that level's function, and the closure's row.
+		case handed(call: Int32, row: Int32)
 		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
 		/// needs one is an error before any body is made (`validateChildrenDoNotRequireEachOther`).
 		case nothing
@@ -92,9 +95,16 @@ struct TypeBody: Sendable {
 	}
 
 	/// A call of a type's body, for the item it builds.
+	///
+	/// A member of a level's body that holds a level whose places hold other levels makes several calls: the first forms the
+	/// level, and each after it is made in the closure the one before it takes for what its places hold.
 	struct Call: Sendable {
 		let spot: Int32
 		let body: Int32
+		/// The calls of the same member whose closures this one is made in, outermost first.
+		var within = [Int32]()
+		/// Whether the closure the call hands the function it calls, in which the member's later calls are made, is `@Sendable`.
+		var handsSendableClosure = false
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -121,6 +131,14 @@ struct TypeBody: Sendable {
 		let row: Int32
 	}
 
+	/// A read of what a level's function hands its closure, by a call made in the closure: the body that makes the call, the
+	/// call's index, and the called body's row it answers.
+	struct HandedUse: Sendable {
+		let body: Int32
+		let call: Int32
+		let row: Int32
+	}
+
 	/// What a body's function stands for.
 	enum Kind: Sendable {
 		/// A type the module builds, or a root.
@@ -132,6 +150,10 @@ struct TypeBody: Sendable {
 		/// A level of a library a call reaches (`SeamSignature.ScopeEnum`), of the call's declaration: one item for each case
 		/// of the level's enum, in the enum's order, which builds the case's fill or the level the case holds.
 		case level(SeamSignature.ScopeEnum.Key)
+		/// The closure a level's function takes for what the level's places hold, where a library the called library calls
+		/// publishes the level: its rows are the values the function hands it, and what each caller's closure builds is the
+		/// caller's (`Call.within`).
+		case placeBuilder
 	}
 
 	/// A read of a fill that reaches the member `member` of a level's body, whose place the library cannot hand the value
@@ -190,7 +212,7 @@ struct TypeBody: Sendable {
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
 			isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
-		case .level:
+		case .level, .placeBuilder:
 			[]
 		}
 		forwarded = forwardedDependencies.map { dependencies[Int($0)].property }
@@ -203,10 +225,16 @@ struct TypeBody: Sendable {
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
 	/// any other body.
 	var carrierType: TypeDescription?
-	/// For a level of a library the called library calls (`SeamSignature.ScopeEnum.Case.Kind.fill`), the called library's
-	/// level each of its places holds, then the levels that level's places hold in turn, which the level's carrier is spelled
-	/// over; empty for any other body.
-	var placesHold = [SeamSignature.ScopeEnum.Key]()
+	/// For a level of a library the called library calls (`SeamSignature.ScopeEnum.Case.Kind.fill`), the body of the closure
+	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
+	/// caller's, so one function serves every level that holds this one, and is generic over it.
+	var placeBuilder: Int32 = -1
+	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders); -1 for any other
+	/// body.
+	var levelPosition: Int32 = -1
+	/// For a level with a `placeBuilder`, whether nothing the function writes is read from the code around it, by it or by a
+	/// function it calls: then the module's file scope declares it once, for every root.
+	var isDeclaredOncePerModule = false
 	/// The reads of fills a level's body cannot answer from what its library hands, in the order they are met.
 	var uncarriedReads = [UncarriedRead]()
 	/// The reads of fills a level's body meets of fields bound from a library's parameter, in the order they are met.
@@ -233,6 +261,8 @@ struct TypeBody: Sendable {
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
+	/// For the closure a level's function takes, the calls that read what the function hands it, by row.
+	var handedUses = [[HandedUse]]()
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
 	var rowReads = [Int32]()
 	var rowReadStarts = [Int32]()
@@ -250,6 +280,25 @@ struct TypeBody: Sendable {
 		case read(label: String, read: Int32)
 		/// A property the body binds or is forwarded, spelled already.
 		case spelled(String)
+	}
+
+	/// Whether a `@Sendable` function or closure stands between `call` and where `answer`, one of its answers, is bound.
+	func captures(_ answer: Answer, for call: Call) -> Bool {
+		switch answer {
+		case let .handed(handing, _):
+			// The closure of the call that hands the value binds it, and those within it capture it.
+			call.within.contains { $0 > handing && calls[Int($0)].handsSendableClosure }
+		case .item, .made, .forwarded, .field, .row, .nothing:
+			call.isInSendableFunction || call.within.contains { calls[Int($0)].handsSendableClosure }
+		}
+	}
+
+	/// Whether the body forms a level of a library, or is what a level's function takes to form what its places hold.
+	var formsLevel: Bool {
+		switch kind {
+		case .level, .placeBuilder: true
+		case .type, .libraryCall: false
+		}
 	}
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
