@@ -70,8 +70,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoopAndItsLabels_whenEachBuilderOfALoopReadsAValueOfItsOwn() async throws {
-		// Each member takes every value of the loop, so the parameters grow with the square of the size: a row for each,
-		// and six steps for each member's own.
+		// Each member takes every value of the loop, so the parameters grow with the square of the size: the walk from each
+		// member enters every other before it has met them all, a few steps for each parameter it orders.
 		let work = try await work(ofSizes: [10, 20, 40]) { size in
 			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let value\($0): Value" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
@@ -80,7 +80,25 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [162, 522, 1_842])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [311, 1_221, 4_841])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_walksTheLoopFromEachMember_whenLoopThatOnlyOneMemberReadsFromDoubles() async throws {
+		// One member of a loop of builders reads two values, every other only hands them on, and each member builds the next
+		// and, for a branch, the one after it. The walk from each member enters the members up to the reader: listed
+		// growth with the square of the loop.
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let zed: LazilyInstantiated<Value>", "@Instantiated let amber: LazilyInstantiated<Other>", "@Instantiated let member0Builder: Instantiator<Member0>"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"] + (member == size - 1 ? ["@Received let zed: Value", "@Received let amber: Other"] : []))
+			}
+		}
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [90, 275, 945])
 	}
 
 	@Test

@@ -272,6 +272,41 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Zed
 		Sendable Zulu
 		"""),
+		// The same values handed on by a loop that branches: `Fork` builds `Left`, which reads `zed`, then `Right`, which reads
+		// `amber`, and each builds `Hop`, which builds `Page` again. The `@Sendable` function of `Fork` reads `zed` first,
+		// as a walk from `Fork` meets it, wherever the types stand in the source.
+		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Left = - zed: Zed; + hop: Hop
+		Right = - amber: Amber; + hop: Hop
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + right: Right
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrderForkFirst", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Fork = + left: Left; + right: Right
+		Left = - zed: Zed; + hop: Hop
+		Right = - amber: Amber; + hop: Hop
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// `Fork` builds `Left`, in the loop, which reads `zed`, then `Side`, outside it, which reads `amber`: `zed` first, as
+		// `Fork` declares them.
+		ReadsFromAboveShape("LoopAndSideHandOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Left = - zed: Zed; + hop: Hop
+		Side = - amber: Amber
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + side: Side
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """
 		Root = + copyBuilder: Instantiator<Copy>; + sendableCopyBuilder: SendableInstantiator<Copy>; + value: Value
