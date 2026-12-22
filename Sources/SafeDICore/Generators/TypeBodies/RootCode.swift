@@ -167,7 +167,7 @@ struct RootCode {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
-		let parameters = rows.initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let instantiable = body.scope.instantiable
 		var arguments = body.arguments.map { argument in
 			switch argument {
@@ -230,7 +230,15 @@ struct RootCode {
 		case .level:
 			return levelCall(at: spot, in: function)
 		case .type, .libraryCall:
-			return value(at: spot, in: function)
+			let body = module.bodies[reads.functions[function].body]
+			// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
+			guard body.items[spot].property.propertyType.isAnyInstantiator, case let .built(built, call, _) = body.items[spot].kind else {
+				return value(at: spot, in: function)
+			}
+			let called = reads.function(ofBody: built)
+			let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+			let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function)
+			return "{ \(forwarded.isEmpty ? "_ in " : "")\(functionNames[called])(\(arguments.joined(separator: ", "))) }"
 		}
 	}
 

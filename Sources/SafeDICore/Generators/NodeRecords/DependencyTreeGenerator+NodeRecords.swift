@@ -177,6 +177,22 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where
+	/// The findings of the fills of a root of a module whose roots are written from the module's facts (`TypeBodies`), as
+	/// its world judges them (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), or `nil`
+	/// where it finds none. Until the judge reads the module's facts, the root's walk and world are made for it alone.
+	/// - Throws: The error of an erased instantiator that does not forward the properties of the type it builds, as the
+	///   root's layout throws it (`seamWorldRootLayout`).
+	static func fillFindingsOfRootWrittenFromFacts(_ constructionScope: ConstructionScope, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) async throws -> FillFindingsFromFacts.Recorded? {
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' dispatchers are made at once; each is kept by its record, in no completion order.
+		try await recordFacts.makeCallDispatchers(of: constructionScope.table.scopesOfCallsPassingFills(reachedFrom: constructionScope.identity), width: ProcessInfo.processInfo.activeProcessorCount)
+		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
+		if let error = erasedInstantiatorForwardedPropertiesMismatchAtHole(in: walk, declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
+		return FillFindingsFromFacts.reportedInPlaceOfTree(in: TypeFactsGraph(walk: walk, forMockGeneration: false), callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+	}
+
 	/// `instantiable` is a root of a module with seams that is none of the module's own seams, and what forces its tree
 	/// (`TreeForcer`): the kind node records refused, then the checks of the world's seam calls that read the tree
 	/// (`seamCallChecks(of:)`), then `readersOfEveryTree`. The layout is `nil` wherever anything forces the tree.

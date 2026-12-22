@@ -1011,14 +1011,16 @@ public actor DependencyTreeGenerator {
 	/// - Parameters:
 	///   - bodies: The module's bodies, whose roots are `rootScopes`, in their order.
 	///   - declarations: The module's declarations, where the run draws the DOT graph of each root.
+	///   - refused: The positions among `rootScopes` of the roots whose fills' findings the run reports in place of their code.
 	func rootTrees(
 		of rootScopes: [(typeDescription: TypeDescription, scope: ConstructionScope)],
 		bodies: TypeBodies,
 		drawing declarations: TypeFactsModuleDeclarations?,
+		leavingOut refused: Set<Int> = [],
 	) throws -> [RootScopeInfo] {
 		var roots = [RootScopeInfo]()
 		let dotGraph = declarations.map { (drawing: TypeFactsDOT(declarations: $0), roots: $0.roots) }
-		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
+		for (index, (typeDescription, scope)) in rootScopes.enumerated() where !refused.contains(index) {
 			let reads = RootReads(root: bodies.roots[index], in: bodies)
 			let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, [])

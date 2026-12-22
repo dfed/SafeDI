@@ -580,7 +580,14 @@ extension DependencyTreeGenerator {
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				return (typeDescription: typeDescription, scope: constructionScope)
 			}
-			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil).map(Optional.some)
+			// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
+			var refused = Set<Int>()
+			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
+				guard let recorded = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) else { continue }
+				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
+				refused.insert(index)
+			}
+			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil, leavingOut: refused).map(Optional.some)
 		}
 		for (rootIndex, (typeDescription, scope)) in rootScopesToGenerate.rootScopes.enumerated() where moduleBodies == nil {
 			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)

@@ -176,9 +176,12 @@ struct TypeBodies: Sendable {
 				firstMemberByLoop[child.loop] = loop
 			}
 			switch node.key.leaf {
-			case .alias, .hole:
-				// Only a library type's own tree holds an open place, which renames nothing, and no module with a library type
-				// is built here.
+			case .hole:
+				// Only a library type's own tree holds an open place, and no module with a library type is built here: a hole
+				// of a module that calls a library is a property instantiated only if available that no type fulfills, which
+				// a root's tree binds to `nil` (`DependencyTreeGenerator.unavailableDependency(_:)`).
+				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
+			case .alias:
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
