@@ -127,10 +127,21 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
+	/// Whether the probes write a value of a type alias the app declares, as the type it names: the sets whose apps hand
+	/// closures through type aliases. The earlier sets' probes skip an entry that requires one.
+	var resolvesTypeAliases: Bool {
+		switch self {
+		case .connect, .above, .openApp:
+			false
+		case .types, .manual, .closures:
+			true
+		}
+	}
+
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
-		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables) else {
+		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, resolvesTypeAliases: resolvesTypeAliases) else {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		return app
@@ -202,10 +213,13 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	let modules: [Module]
+	/// Whether the probes write a value of a type alias the app's texts declare (`GraphFuzzerCrossModuleListedSet.resolvesTypeAliases`).
+	let resolvesTypeAliases: Bool
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
 	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
-	init?(line: String, tables: GraphFuzzerCrossModuleListedTables) {
+	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, resolvesTypeAliases: Bool = false) {
+		self.resolvesTypeAliases = resolvesTypeAliases
 		var read = [(matrixName: String, packageName: String, imports: [String], sees: [String], declarations: [Declaration])]()
 		for word in line.split(separator: " ") {
 			guard let index = Int(word), tables.declarations.indices.contains(index) else { return nil }
@@ -363,9 +377,22 @@ struct GraphFuzzerCrossModuleListedApp {
 		protocols.map(\.name).filter { name in !instantiableTypes.contains { $0.protocolNames.contains(name) } }.map(standInName(of:))
 	}
 
+	/// The type aliases the app's texts declare, each with the type it names.
+	private var typeAliases: [String: String] {
+		var aliases = [String: String]()
+		for (_, text) in texts {
+			for line in text.split(separator: "\n") where line.hasPrefix("public typealias ") {
+				let declaration = line.dropFirst("public typealias ".count)
+				guard let equals = declaration.range(of: " = ") else { continue }
+				aliases[String(declaration[..<equals.lowerBound])] = String(declaration[equals.upperBound...])
+			}
+		}
+		return aliases
+	}
+
 	/// What the probes read: the app's `@Instantiable` classes, the plain types they can build and the stand-ins.
 	var source: GraphFuzzerLoopMatrixSource {
-		GraphFuzzerLoopMatrixSource(
+		var source = GraphFuzzerLoopMatrixSource(
 			namesModules: true,
 			isSendable: true,
 			takesDefaultedParameter: false,
@@ -373,6 +400,10 @@ struct GraphFuzzerCrossModuleListedApp {
 			supportingDeclarations: (plainTypeNames + standInNames).map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") },
 			fulfillingTypeNames: fulfillingTypeNames,
 		)
+		if resolvesTypeAliases {
+			source.typeAliases = typeAliases
+		}
+		return source
 	}
 
 	/// Every type name the app declares, the stand-ins' included, which the seed's prefix goes before.

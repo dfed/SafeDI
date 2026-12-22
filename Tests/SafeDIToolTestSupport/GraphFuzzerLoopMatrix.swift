@@ -532,6 +532,9 @@ struct GraphFuzzerLoopMatrixSource {
 	let supportingDeclarations: [SupportingDeclaration]
 	/// The class that fulfills each protocol and type alias, by its name.
 	let fulfillingTypeNames: [String: String]
+	/// The type each type alias the probes write a value of names, by the alias's name, where its text is the app's own
+	/// rather than the fuzzer's (`GraphFuzzerCrossModuleListedSet.resolvesTypeAliases`).
+	var typeAliases = [String: String]()
 }
 
 /// Builds a graph's source from its properties, or finds that they contradict each other.
@@ -1552,7 +1555,13 @@ extension GraphFuzzerLoopMatrixSource {
 			propertiesByTypeName = Dictionary(uniqueKeysWithValues: source.types.map { ($0.name, $0.properties) })
 			fulfillingTypeNames = source.fulfillingTypeNames
 			supportingTypeNames = Set(source.supportingDeclarations.map(\.name))
+			placeRecordingTypeNames = Set(source.supportingDeclarations.filter { $0.text.contains(Self.placeRecordingInitializer) }.map(\.name))
+			typeAliases = source.typeAliases
 		}
+
+		/// What the initializer of a class that records where its builder was called says, which a listed app's class of the
+		/// same name, as the test matrix wrote it, may lack.
+		private static let placeRecordingInitializer = "public init(place: String = \"\", handed: [Any] = [])"
 
 		let typeNamePrefix: String
 
@@ -1571,7 +1580,7 @@ extension GraphFuzzerLoopMatrixSource {
 		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
 		/// its sample, which tells neither; or `nil` where it has no sample.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
-			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), supportingTypeNames.contains(bareName(of: prefixedName)) else {
+			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
 				return expression(of: type(prefixedName), named: "built").map { Self.closure(takingUnused: parameterCount, returning: $0) }
 			}
 			let handed = (0..<parameterCount).map { "$\($0)" }
@@ -1586,6 +1595,9 @@ extension GraphFuzzerLoopMatrixSource {
 		private let propertiesByTypeName: [String: [Property]]
 		private let fulfillingTypeNames: [String: String]
 		private let supportingTypeNames: Set<String>
+		/// The supporting classes whose initializer records the place their builder was called at and what it was handed.
+		private let placeRecordingTypeNames: Set<String>
+		private let typeAliases: [String: String]
 
 		/// - Parameters:
 		///   - naming: Marks an object the sample holds, or `nil` for what another sample holds, which the describer never
@@ -1632,7 +1644,9 @@ extension GraphFuzzerLoopMatrixSource {
 			}
 			let name = bareName(of: prefixedName)
 			let built: String
-			if let fulfillingTypeName = fulfillingTypeNames[name] {
+			if let aliased = typeAliases[name] {
+				return expression(of: type(aliased), naming: naming, visiting: visiting.union([name]))
+			} else if let fulfillingTypeName = fulfillingTypeNames[name] {
 				return expression(ofTypeNamed: typeNamePrefix + fulfillingTypeName, genericArguments: nil, naming: naming, visiting: visiting)
 			} else if let properties = propertiesByTypeName[name] {
 				guard !visiting.contains(name) else { return nil }
