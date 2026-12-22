@@ -182,6 +182,55 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func receivedBuilderLoopFeatures_areReadFromFunctionsThatMakeALoopsMembers() {
+		let features = { (code: String, onlyIfAvailableLabels: [String: Set<String>]) in
+			GraphFuzzerFeature.receivedBuilderLoopFeatures(of: code, instantiatedLabelsByTypeName: [:], onlyIfAvailableReceivedLabelsByTypeName: onlyIfAvailableLabels).sorted()
+		}
+		// `T4`'s builder is handed to `T4` itself, beside a `t2Builder` that the order leaves `nil`.
+		let selfReceiving = """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_t4Builder(t4Builder: Instantiator<T4>?) -> T4 {
+		            T4(t4Builder: t4Builder, t2Builder: nil)
+		        }
+		        func __safeDI_make_t4Builder() -> Instantiator<T4> {
+		            Instantiator<T4> {
+		                __safeDI_t4Builder(t4Builder: __safeDI_make_t4Builder())
+		            }
+		        }
+		        let t4Builder = __safeDI_make_t4Builder()
+		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		        self.init(t2Builder: t2Builder, t4Builder: t4Builder)
+		    }
+		}
+		"""
+		#expect(features(selfReceiving, ["T4": ["t4Builder", "t2Builder"]]) == [.builderReceivedInsideItsTree, .builderReceivedInsideItsTreeBesideBuilderLeftNil, .receivedLoopMemberWithCycleParameters])
+		#expect(features(selfReceiving, ["T4": ["t2Builder"]]) == [.builderReceivedInsideItsTree, .receivedLoopMemberWithCycleParameters])
+		// A builder that is handed only what its caller forwards takes no cycle parameters.
+		#expect(features(selfReceiving.replacingOccurrences(of: "t4Builder: __safeDI_make_t4Builder()", with: "id: $0"), [:]) == [])
+		// Two `Sendable` builders are handed to each other.
+		#expect(features("""
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_make_aBuilder() -> SendableInstantiator<A> {
+		            SendableInstantiator<A> {
+		                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+		            }
+		        }
+		        @Sendable nonisolated func __safeDI_make_bBuilder() -> SendableInstantiator<B> {
+		            SendableInstantiator<B> {
+		                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+		            }
+		        }
+		        let aBuilder = __safeDI_make_aBuilder()
+		        let bBuilder = __safeDI_make_bBuilder()
+		        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
+		    }
+		}
+		""", [:]) == [.sendableBuildersReceivingEachOther, .sendableReceivedLoopMemberWithCycleParameters])
+	}
+
+	@Test
 	func receivedBuilderLoopFeatures_areReadFromBindings_thatWrapBuilderFunctionsOfTheirFunctionsScopeFirst() {
 		// A loop member's builder function begins by wrapping again a function its scope declares: its own, or the function
 		// that wraps its own with cycle arguments, for an instantiator received inside its tree, and another member's
@@ -3640,7 +3689,7 @@ struct SafeDIToolGraphFuzzerTests {
 		            return S731_Link1(t1AliasAliasAlias: t1AliasAliasAlias)
 		        }
 		        @Sendable nonisolated func __safeDI_lazyT0() -> S731_T0 {
-		            let anyT1Alias: S731_AnyT1? = S731_AnyT1(t1) // Declared as S731_T0.anyT1Alias
+		            let anyT1Alias: S731_AnyT1? = (t1 as S731_T1?).map { S731_AnyT1($0) } // Declared as S731_T0.anyT1Alias
 		            let t1Alias: S731_T1? = t1 // Declared as S731_T0.t1Alias
 		            let link0: S731_Link0 = __safeDI_link0(t1Alias: t1Alias)
 		            return S731_T0(anyT1Alias: anyT1Alias, t1Alias: t1Alias, link0: link0)
