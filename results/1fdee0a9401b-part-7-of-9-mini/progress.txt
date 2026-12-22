@@ -1,17 +1,4 @@
-15:40:58Z taken: waiting for the shared build of 1fdee0a9401be9ea3dfdd9d0f92b511a63af32ea
-15:40:59Z building
-15:41:13Z started: 42 suites
-15:42:13Z building
-15:43:13Z suites finished: 0 of 42
-15:44:13Z suites finished: 0 of 42
-15:45:13Z suites finished: 0 of 42
-15:46:13Z suites finished: 3 of 42
-15:47:14Z suites finished: 7 of 42
-15:48:14Z suites finished: 10 of 42
-15:49:14Z suites finished: 12 of 42
-15:50:14Z suites finished: 14 of 42
-15:51:14Z suites finished: 21 of 42
-15:52:14Z suites finished: 35 of 42
-15:53:14Z suites finished: 39 of 42
-15:54:14Z suites finished: 39 of 42
-15:55:14Z suites finished: 39 of 42
+16:07:16Z taken: waiting for the shared build of 1fdee0a9401be9ea3dfdd9d0f92b511a63af32ea
+16:07:16Z building
+16:07:18Z started: 42 suites
+16:08:18Z suites finished: 7 of 42
