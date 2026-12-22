@@ -1326,7 +1326,12 @@ extension DependencyTreeGenerator {
 			// the call is to the place graph: a fulfilling call made in a `@Sendable` fill is a plain place there
 			// (`SeamDeclarationGraph.placeHolding`), and its fill is reached from both root enums all the same.
 			if Set(places.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1, let place = emittingFill.firstPlaceBuilt() {
-				findings.append(.init(hole: firstPlace, kind: .placeInsideFillOfCaseOfBothRootEnums(place: place, callerModule: callerModule, seamModule: firstPlace.scopeSeamModule)))
+				// The case's places are of a builder of either root enum, so the message names both, whichever the call presents first.
+				findings.append(.init(
+					hole: firstPlace,
+					kind: .placeInsideFillOfCaseOfBothRootEnums(place: place, callerModule: callerModule, seamModule: firstPlace.scopeSeamModule),
+					mergedPlaces: DependencyTreeGeneratorError.FillFinding.eachPlaceOnce(places.map(SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.init)),
+				))
 			}
 		}
 		return findings
@@ -2017,12 +2022,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// order, which decides nothing it prints.
 		private func merged(with other: FillFinding) -> FillFinding {
 			var merged = precedesInSourceOrder(other) ? self : other
-			var places = [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]()
-			for place in (namedPlaces + other.namedPlaces).sorted(by: { $0.nameOrder.lexicographicallyPrecedes($1.nameOrder) }) where places.last?.nameOrder != place.nameOrder {
-				places.append(place)
-			}
-			merged.mergedPlaces = places
+			merged.mergedPlaces = Self.eachPlaceOnce(namedPlaces + other.namedPlaces)
 			return merged
+		}
+
+		/// `places`, each once, in the order of their types, then their labels.
+		static func eachPlaceOnce(_ places: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]) -> [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace] {
+			var placesOnce = [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]()
+			for place in places.sorted(by: { $0.nameOrder.lexicographicallyPrecedes($1.nameOrder) }) where placesOnce.last?.nameOrder != place.nameOrder {
+				placesOnce.append(place)
+			}
+			return placesOnce
 		}
 
 		/// What identifies the finding: its kind and where it is reported, and, for a label the seam's tree receives in two
@@ -2586,7 +2596,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				let placeDescription = "`\(place.ownerType.asSource)`’s `\(place.property.asSource)`"
 				let placeRemedy = SeamAccessExplanation.fulfillRemedy(fulfilling: place.instantiatedType, seamModuleName: callerModule.moduleName, effect: nil)
 				return [
-					SourceDiagnostic(severity: .error, location: place.declarationLocation ?? hole.declarationLocation, message: "SafeDI fills every place of \(builderDescription(of: hole)) with one function, whose tree builds \(placeDescription), which no type that \(module(callerModule)) can see fulfills. \(seamName) builds `\(hole.ownerType.asSource)` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, \(placeRemedy), or \(fulfillRemedy(seamModule))."),
+					SourceDiagnostic(severity: .error, location: place.declarationLocation ?? hole.declarationLocation, message: "SafeDI fills every place of \(namedBuilders) with one function, whose tree builds \(placeDescription), which no type that \(module(callerModule)) can see fulfills. \(seamName) builds `\(hole.ownerType.asSource)` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, \(placeRemedy), or \(fulfillRemedy(seamModule))."),
 					SourceDiagnostic(severity: .note, location: hole.declarationLocation, message: "`\(hole.ownerType.asSource)` instantiates `\(hole.property.asSource)` here."),
 				]
 			}
