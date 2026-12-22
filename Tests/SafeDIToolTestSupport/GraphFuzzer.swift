@@ -352,6 +352,13 @@ struct GraphFuzzerFixture: Equatable {
 		for module in presentModules {
 			lists[module] = (modulesListingEveryModuleBeneath.contains(module) ? module.transitiveDependencies : moduleInfoDependencies[module] ?? module.dependencies).filter(presentModules.contains)
 		}
+		// A module whose file names what its build lists (`GraphFuzzerModule.listedModulesMarker`) lists that, whatever the
+		// integration, as the cross-module matrix's apps say.
+		for (module, content) in zip(modules, swiftFileContent) {
+			if let listedModules = GraphFuzzerModule.listedModules(declaredIn: content) {
+				lists[module] = listedModules.filter(presentModules.contains)
+			}
+		}
 		return lists
 	}
 
@@ -476,6 +483,19 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 	/// Whether `content`'s first line says its file declares a type that fills a hole.
 	static func fillsHole(declaredIn content: String) -> Bool {
 		content.hasPrefix(marker) && content.prefix { $0 != "\n" }.hasSuffix(holeFulfillerMarker)
+	}
+
+	/// What follows the module's name on a file's first line, then the modules its build lists, space-separated: the
+	/// `.safedi` files the tool is handed for it, in place of those `GraphFuzzerFixture.dependencyLists` would list. The
+	/// cross-module matrix's apps (`GraphFuzzerCrossModuleConnect`) list every module beneath, or only those a build that
+	/// names its direct dependencies hands the tool.
+	static let listedModulesMarker = ", lists "
+
+	/// The modules `content`'s first line says its module's build lists, or `nil` where it says nothing of them.
+	static func listedModules(declaredIn content: String) -> [GraphFuzzerModule]? {
+		let firstLine = content.prefix { $0 != "\n" }
+		guard content.hasPrefix(marker), let range = firstLine.range(of: listedModulesMarker) else { return nil }
+		return firstLine[range.upperBound...].split(separator: " ").compactMap { GraphFuzzerModule(rawValue: String($0)) }
 	}
 
 	var name: String {

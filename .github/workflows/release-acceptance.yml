@@ -207,7 +207,9 @@ jobs:
   # Each cross-module matrix family's shard judges the graphs that hold every
   # pair of its values (110 filled apps, 388 fills apps), or, with
   # `long_draws`, its whole list (1,493 and 2,512), which runs before a release
-  # cut and never in ci.yml's call.
+  # cut and never in ci.yml's call. The cross-module matrix's connect apps take
+  # two shards: the 921 that hold every pair of their kits' values, or, with
+  # `long_draws`, all 3,225.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
@@ -237,6 +239,8 @@ jobs:
           - { corpus: loop-matrix, shard: 0, shards: 1 }
           - { corpus: cross-module-filled, shard: 0, shards: 1 }
           - { corpus: cross-module-fills, shard: 0, shards: 1 }
+          - { corpus: cross-module-connect, shard: 0, shards: 2 }
+          - { corpus: cross-module-connect, shard: 1, shards: 2 }
     defaults:
       run:
         shell: bash
@@ -407,4 +411,4 @@ jobs:
         # through the API, which serves no step summary.
         env:
           SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
-        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=1 cross-module-filled=1 cross-module-fills=1 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=1 cross-module-filled=1 cross-module-fills=1 cross-module-connect=2 | tee -a "$GITHUB_STEP_SUMMARY"

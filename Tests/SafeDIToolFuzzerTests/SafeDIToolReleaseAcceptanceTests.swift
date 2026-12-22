@@ -662,7 +662,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -849,6 +849,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.loopMatrix: [187, 452],
 		.crossModuleFilled: [51, 53],
 		.crossModuleFills: [1, 12],
+		.crossModuleConnect: [0, 1],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.
@@ -950,8 +951,12 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		var seeds = startingSeed..<(startingSeed + UInt64(corpusSeedCount))
 		// A pull request judges the first graphs of a cross-module matrix family, which hold every pair of its values; a release,
 		// with `SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST` set to 1, every graph.
-		if let family = corpus.crossModuleFamily, environment["SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST"] != "1" {
-			seeds = 0..<UInt64(GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family))
+		if environment["SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST"] != "1" {
+			if let family = corpus.crossModuleFamily {
+				seeds = 0..<UInt64(GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family))
+			} else if corpus == .crossModuleConnect {
+				seeds = 0..<UInt64(GraphFuzzerCrossModuleConnect.pullRequestGraphCount)
+			}
 		}
 		if let shardDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_SHARD"] {
 			let parts = shardDescription.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
@@ -991,6 +996,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			GraphFuzzerCrossModuleMatrix.graphs(of: .filled).count
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.graphs(of: .fills).count
+		case .crossModuleConnect:
+			GraphFuzzerCrossModuleConnect.graphCount
 		}
 	}
 }
