@@ -80,7 +80,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [311, 1_221, 4_841])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [351, 1_301, 5_001])
 	}
 
 	@Test
@@ -98,7 +98,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"] + (member == size - 1 ? ["@Received let zed: Value", "@Received let amber: Other"] : []))
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [90, 275, 945])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [134, 359, 1_109])
 	}
 
 	@Test

@@ -390,60 +390,84 @@ struct TypeBodies: Sendable {
 				bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
 			}
 		}
-		// Each walk reads the order the others make of no member: it goes into every member of the loop it meets.
-		var orders = [[Int32]]()
-		for index in walked {
-			orders.append(rowsMetWalking(from: index, steps: &steps))
+		guard !walked.isEmpty else { return steps }
+		// What each walked member meets in itself, once for the loop: the values of its own reads, then, for each call as
+		// its type declares what the call builds, the values the call hands a body out of the loop, or the member of the
+		// loop it goes into.
+		var memberByBody = [Int: Int]()
+		for (member, index) in walked.enumerated() {
+			memberByBody[index] = member
 		}
-		for (index, order) in zip(walked, orders) {
-			bodies[index].rowsInParameterOrder = order
+		var sequences = [[Met]]()
+		for index in walked {
+			let body = bodies[index]
+			var sequence = [Met]()
+			for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
+				if case let .row(row) = read.answer {
+					sequence.append(.value(body.rows[Int(row)].value))
+				}
+			}
+			for call in callsAsDeclared(of: index) {
+				let called = bodies[Int(body.calls[call].body)]
+				if let member = memberByBody[Int(body.calls[call].body)] {
+					sequence.append(.member(member))
+				} else if called.loopOfCalls != body.loopOfCalls {
+					for row in called.rowsInParameterOrder {
+						if case let .row(above) = body.calls[call].answers[Int(row)] {
+							sequence.append(.value(body.rows[Int(above)].value))
+						}
+					}
+				}
+			}
+			steps += body.reads.count + body.calls.count + sequence.count
+			sequences.append(sequence)
+		}
+		// Each walk reads the order the others make of no member: it goes into every member of the loop it meets.
+		for (member, index) in walked.enumerated() {
+			bodies[index].rowsInParameterOrder = rowsMetWalking(from: member, through: sequences, of: walked, steps: &steps)
 		}
 		return steps
 	}
 
-	/// The rows of the body `first`, a member of a loop, in the order a walk from it meets them: a row of a member the walk
-	/// enters is the row of `first` that reads the same value. The walk stops once it has met every row of `first`, so it
-	/// grows with the members it enters before then and what they read and hand out of the loop.
-	private func rowsMetWalking(from first: Int, steps: inout Int) -> [Int32] {
-		let loop = bodies[first].loopOfCalls
-		let rowCount = bodies[first].rows.count
+	/// What a walk of a loop meets in a member: a value it reads from above, or another walked member it goes into.
+	private enum Met {
+		case value(Int32)
+		case member(Int)
+	}
+
+	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a value a member the walk
+	/// enters reads is the row of `members[first]` that reads the same value. The walk stops once it has met every row, so it
+	/// grows with the members it enters before then and what they meet.
+	private func rowsMetWalking(from first: Int, through sequences: [[Met]], of members: [Int], steps: inout Int) -> [Int32] {
+		let rowCount = bodies[members[first]].rows.count
 		var rowByValue = [Int32: Int32]()
-		for (row, made) in bodies[first].rows.enumerated() {
+		for (row, made) in bodies[members[first]].rows.enumerated() {
 			rowByValue[made.value] = Int32(row)
 		}
 		var isMet = [Bool](repeating: false, count: rowCount)
 		var rows = [Int32]()
-		var isEntered: Set = [first]
-		func meet(_ answer: TypeBody.Answer, in body: Int) {
-			steps += 1
-			if case let .row(row) = answer, let rowOfFirst = rowByValue[bodies[body].rows[Int(row)].value], !isMet[Int(rowOfFirst)] {
-				isMet[Int(rowOfFirst)] = true
-				rows.append(rowOfFirst)
-			}
-		}
-		/// A member the walk stands in, and the calls it has yet to go into, in the order its type declares what they build.
-		func enter(_ body: Int) -> (body: Int, calls: [Int], next: Int) {
-			for read in bodies[body].reads.sorted(by: { $0.dependency < $1.dependency }) {
-				meet(read.answer, in: body)
-			}
-			return (body, callsAsDeclared(of: body), 0)
-		}
-		var stack = [enter(first)]
+		var isEntered = [Bool](repeating: false, count: members.count)
+		isEntered[first] = true
+		var stack = [(member: first, next: 0)]
 		while rows.count < rowCount, let frame = stack.last {
-			guard frame.next < frame.calls.count else {
+			let sequence = sequences[frame.member]
+			guard frame.next < sequence.count else {
 				stack.removeLast()
 				continue
 			}
 			stack[stack.count - 1].next += 1
-			let call = bodies[frame.body].calls[frame.calls[frame.next]]
-			let called = Int(call.body)
 			steps += 1
-			if bodies[called].loopOfCalls != loop {
-				for row in bodies[called].rowsInParameterOrder {
-					meet(call.answers[Int(row)], in: frame.body)
+			switch sequence[frame.next] {
+			case let .value(value):
+				if let row = rowByValue[value], !isMet[Int(row)] {
+					isMet[Int(row)] = true
+					rows.append(row)
 				}
-			} else if isEntered.insert(called).inserted {
-				stack.append(enter(called))
+			case let .member(member):
+				if !isEntered[member] {
+					isEntered[member] = true
+					stack.append((member, 0))
+				}
 			}
 		}
 		steps += rowCount
