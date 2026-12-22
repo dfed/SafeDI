@@ -1957,6 +1957,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merged(with:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
+		/// Where the finding names several places, the first declared of the properties each place's declaration has to stand
+		/// before (`ownPropertyToDeclareBefore`), or `nil` where one of the places has none.
+		var mergedPropertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty?
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -1989,6 +1992,28 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 		}
 
+		/// The property on the way to the finding's own place that its declaration can be moved before, so that the library
+		/// builds the declaration first and hands it to the place: `nil` where the declaration already stands before it, as
+		/// where its tree waits for that property, and where its tree receives a label no type above the seam holds, since
+		/// that may be the property itself or a sibling that waits for it.
+		private var ownPropertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty? {
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
+			      case .other = declaration.reason,
+			      declaration.isBuildableAboveSeam,
+			      let declarationLocation = declaration.declarationLocation,
+			      let next = hole.declaredSitePath.first(where: { $0.property == declaration.builtAfter && $0.declaringType == declaration.declaringType }),
+			      let nextLocation = next.declarationLocation,
+			      nextLocation.filePath == declarationLocation.filePath,
+			      Dependency.DeclarationLocation.precedesInSourceOrder(nextLocation, declarationLocation)
+			else { return nil }
+			return next
+		}
+
+		/// The property the message says to declare the finding's declaration before.
+		private var propertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty? {
+			mergedPlaces == nil ? ownPropertyToDeclareBefore : mergedPropertyToDeclareBefore
+		}
+
 		/// The places the message names, in the order of their types, then their labels.
 		var namedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace] {
 			mergedPlaces ?? [ownPlace]
@@ -2014,6 +2039,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		private var diagnosticsWithoutPlaces: [String] {
 			var finding = self
 			finding.mergedPlaces = []
+			finding.mergedPropertyToDeclareBefore = nil
 			return finding.sourceDiagnostics.map(\.formatted)
 		}
 
@@ -2023,6 +2049,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		private func merged(with other: FillFinding) -> FillFinding {
 			var merged = precedesInSourceOrder(other) ? self : other
 			merged.mergedPlaces = Self.eachPlaceOnce(namedPlaces + other.namedPlaces)
+			// Before the first of them, the declaration is before every one.
+			merged.mergedPropertyToDeclareBefore = if let property = propertyToDeclareBefore, let otherProperty = other.propertyToDeclareBefore {
+				Dependency.DeclarationLocation.precedesInSourceOrder(otherProperty.declarationLocation, property.declarationLocation) ? otherProperty : property
+			} else {
+				nil
+			}
 			return merged
 		}
 
@@ -2307,6 +2339,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					remedies += receiveInstantiatorRemedies(declaration, reader: reader)
 				}
 				remedies.append(fulfillRemedy(seamModule))
+				if let propertyToDeclareBefore {
+				remedies.append("declare `\(declaration.property.label)` before `\(propertyToDeclareBefore.property.label)` in `\(declaration.declaringType.asSource)`")
+				}
 				// What a message about a place built inside a `@Sendable` function, `functionProperty`'s, says of the values its
 				// builder is handed, and the remedy every such message ends with when it has no other.
 				func outside(_ functionProperty: Property) -> String {
