@@ -234,6 +234,16 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenAThousandTypesDeclareTheWrapperThatOneReaderCaptures() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (250, 500, 1000)) { size in
+			Self.pages(count: size, building: "Reader") + [
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let value: Value"]),
+			]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheFunctions_whenTwiceAsManyTypesTakeInstanceOfLazyWrapperForSendableFunction() async throws {
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
 			[
@@ -337,13 +347,12 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much
-	/// where the size grows by twice as much, or an eighth more: adding one declaration to a set takes a step for each level
-	/// at which the set is halved. Work with the square of the size would add four times as much.
+	/// where the size grows by twice as much: a join keeps a fixed number of declarations, however many reach it.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func expectLinearSearchForCaptures(inSizes sizes: (Int, Int, Int), of fixture: (Int) -> [String]) async throws {
 		let work = try await work(ofSizes: [sizes.0, sizes.1, sizes.2], isRefused: true, in: fixture)
 		let steps = [sizes.0, sizes.1, sizes.2].map { work[$0][.findingCapturesOfRoot] }
 		#expect(steps[0] > 0)
-		#expect(4 * (steps[2] - steps[1]) <= 9 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 }

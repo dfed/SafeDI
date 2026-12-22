@@ -57,11 +57,25 @@ struct NonSendableWrapperCapture: Hashable, Sendable {
 	/// The other declarations of the wrapper's label that the receive reads first on some path above it, which no capture
 	/// reports where the function that captures the wrapper is laid out once for every path (`WorldCaptureFold`): the
 	/// receive's type must match them too, so the error's remedy names them.
+	/// Where the root is laid out from the module's bodies of types (`RootCaptures`), only the first
+	/// `namedOtherWrapperDeclarationCount` in source order.
 	var otherWrapperDeclarations = [OtherWrapperDeclaration]()
+	/// Whether the receive reads more declarations than `otherWrapperDeclarations` holds.
+	var hasMoreOtherWrapperDeclarations = false
+
+	/// How many declarations of the wrapper's label the error's remedy names, in source order, before it says that there are
+	/// others.
+	static let namedOtherWrapperDeclarationCount = 5
 
 	/// A declaration of the wrapper's label that the receive also reads (`otherWrapperDeclarations`).
 	struct OtherWrapperDeclaration: Hashable, Sendable {
 		let declaringType: TypeDescription
 		let declarationLocation: Dependency.DeclarationLocation?
+
+		/// Orders declarations by location, and by type name where neither precedes the other.
+		static func precedesInSourceOrder(_ lhs: Self, _ rhs: Self) -> Bool {
+			Dependency.DeclarationLocation.precedesInSourceOrder(lhs.declarationLocation, rhs.declarationLocation)
+				|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.declarationLocation, lhs.declarationLocation) && lhs.declaringType.asSource < rhs.declaringType.asSource)
+		}
 	}
 }

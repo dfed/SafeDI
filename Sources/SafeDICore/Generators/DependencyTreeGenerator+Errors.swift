@@ -567,9 +567,10 @@ extension DependencyTreeGenerator {
 		}
 
 		/// An `error:` line that names the type declaring the wrapper, since Xcode drops notes from build-tool
-		/// output, and a `note:` at that declaration so command-line builds can navigate to it. The remedy names
-		/// every type that declares a wrapper `captures` reports captured at the same receive: each named declaration
-		/// feeds that receive, and changing all of them clears every one of these errors.
+		/// output, and a `note:` at that declaration so command-line builds can navigate to it. The remedy names the
+		/// types that declare a wrapper `captures` reports captured at the same receive, the first five in source order and
+		/// then "others" where there are more: each declaration feeds that receive, and changing all of them clears every
+		/// one of these errors.
 		private static func sourceDiagnostics(of capture: ScopeGenerator.NonSendableWrapperCapture, among captures: [ScopeGenerator.NonSendableWrapperCapture]) -> [SourceDiagnostic] {
 			let wrapperProperty = capture.wrapperProperty
 			let label = wrapperProperty.label
@@ -582,15 +583,20 @@ extension DependencyTreeGenerator {
 			let fix: String
 			if let declaringType = capture.wrapperDeclaringType {
 				capturedProperty = "`\(wrapperProperty.asSource)` on `\(declaringType.asSource)`"
-				// In source order, each type once. A wrapper the tree receives from outside it is left to that capture's
-				// own error, whose remedy names no declaration.
-				let declaringTypes = captures
-					.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
+				// In source order, each type once, the first few of them. A wrapper the tree receives from outside it is left
+				// to that capture's own error, whose remedy names no declaration.
+				let receiving = captures.filter { $0.declarationLocation == capture.declarationLocation && $0.receivedProperty == capture.receivedProperty }
+				let allDeclaringTypes = receiving
 					.flatMap { other in (other.wrapperDeclaringType.map { [WrapperDeclaration(typeName: $0.asSource, location: other.wrapperDeclarationLocation)] } ?? []) + other.otherWrapperDeclarations.map { WrapperDeclaration(typeName: $0.declaringType.asSource, location: $0.declarationLocation) } }
 					.sorted(by: WrapperDeclaration.precedesInSourceOrder)
 					.map { "`\($0.typeName)`" }
 					.uniqued()
-					.joinedAsList
+				let namedCount = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount
+				let declaringTypes = if allDeclaringTypes.count > namedCount || receiving.contains(where: \.hasMoreOtherWrapperDeclarations) {
+					(Array(allDeclaringTypes.prefix(namedCount)) + ["others"]).joinedAsList
+				} else {
+					allDeclaringTypes.joinedAsList
+				}
 				fix = receivesWrapper
 					? "Declare `\(label)` on \(declaringTypes), and this property, as `\(sendableWrapperType)` to fix."
 					: "Declare `\(label)` on \(declaringTypes) as `\(sendableWrapperType)` to fix."

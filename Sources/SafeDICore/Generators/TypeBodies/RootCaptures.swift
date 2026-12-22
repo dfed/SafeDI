@@ -25,10 +25,10 @@
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
 /// in the order the function takes it. So the first chain it meets for a read is the shortest, and the first in that order
 /// among the shortest. It visits each body once, and each row of a body once captured and once not, however many declarations
-/// reach the row, and notes each call that hands a visited row on. Along those notes the declarations that reach each row
-/// are joined into sets, and equal sets are one set (`DeclarationSets`). So the walk grows with the functions the root
-/// writes and what each takes, joining the sets with the notes and, where a note adds declarations to a set, with the depth
-/// at which the two differ, and naming a report's chain and declarations with the types and declarations it names. What a body reads, and
+/// reach the row, and notes each call that hands a visited row on. Along those notes the first declarations in source order
+/// that reach each row are joined, a fixed number of them and whether there are more (`FirstDeclarations`). So the walk grows
+/// with the functions the root writes and what each takes, joining the declarations with the notes in a bounded number of
+/// steps each, and naming a report's chain and declarations with the types and declarations it names. What a body reads, and
 /// which dependency a read is made for, the module holds already.
 struct RootCaptures {
 	/// What the walk stands at: a body, with or without the wrapper one of its rows is answered by.
@@ -215,136 +215,88 @@ struct RootCaptures {
 		))
 	}
 
-	/// Names, for each capture, every other declaration whose wrapper reaches its receive.
+	/// Names, for each capture, the first other declarations in source order whose wrapper reaches its receive, and whether
+	/// there are more (`NonSendableWrapperCapture.namedOtherWrapperDeclarationCount`).
 	private mutating func nameOtherDeclarations() {
 		guard !captures.isEmpty else { return }
+		// Each declaration's place in source order, so that a set keeps its first declarations by comparing two numbers.
+		let declarationsInSourceOrder = declarations.indices.sorted {
+			ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration.precedesInSourceOrder(declarations[$0], declarations[$1])
+		}
+		var rankByDeclaration = [Int](repeating: 0, count: declarations.count)
+		for (rank, declaration) in declarationsInSourceOrder.enumerated() {
+			rankByDeclaration[declaration] = rank
+		}
+		steps += declarations.count
 		// Every state that hands a row on is in a lower component than what it hands the row to, but for one of its loop.
 		let componentByState = ScopeGenerator.stronglyConnectedComponents(of: states.map { Set($0.callers) })
 		var statesByComponent = [[Int]](repeating: [], count: states.count)
 		for (state, component) in componentByState.enumerated() {
 			statesByComponent[component].append(state)
 		}
-		var sets = DeclarationSets()
-		var setByComponent = [Int?](repeating: nil, count: states.count)
+		var setByComponent = [FirstDeclarations](repeating: FirstDeclarations(), count: states.count)
 		for (component, members) in statesByComponent.enumerated() {
 			for member in members {
-				steps += states[member].declarations.count + states[member].callers.count
 				for declaration in states[member].declarations {
-					setByComponent[component] = sets.union(of: setByComponent[component], and: sets.set(of: declaration))
+					steps += setByComponent[component].join(FirstDeclarations(rank: rankByDeclaration[declaration]))
 				}
 				for caller in states[member].callers {
-					setByComponent[component] = sets.union(of: setByComponent[component], and: setByComponent[componentByState[caller]])
+					steps += setByComponent[component].join(setByComponent[componentByState[caller]])
 				}
 			}
 		}
 		for capture in captures.indices {
 			let first = captures[capture]
-			var reaching: Int?
+			var reaching = FirstDeclarations()
 			for state in statesByReceive[receives[capture]] ?? [] {
-				steps += 1
-				reaching = sets.union(of: reaching, and: setByComponent[componentByState[state]])
+				steps += reaching.join(setByComponent[componentByState[state]])
 			}
-			captures[capture].otherWrapperDeclarations = sets.declarations(in: reaching).map { declarations[$0] }.filter {
+			let others = reaching.ranks.map { declarations[declarationsInSourceOrder[$0]] }.filter {
 				$0.declaringType != first.wrapperDeclaringType || $0.declarationLocation != first.wrapperDeclarationLocation
 			}
+			let named = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount
+			captures[capture].otherWrapperDeclarations = Array(others.prefix(named))
+			captures[capture].hasMoreOtherWrapperDeclarations = reaching.hasMore || others.count > named
 		}
-		steps += sets.steps
 	}
 }
 
-/// Sets of declarations, by their indexes, in which equal sets are one set and parts that sets share are held once.
-///
-/// A set of several is a tree that halves the range of its indexes at the highest bit they differ in, so its shape follows
-/// from its members alone, and it has fewer than two nodes for each. Two sets are joined by going down both trees only
-/// where the two differ: joining a set with one it is made of, or the same two again, is one step.
-private struct DeclarationSets {
-	private struct Pair: Hashable {
-		let first: Int
-		let second: Int
+/// The first declarations of a set in source order, by their places in that order, and whether the set holds more: one more
+/// than a capture names (`NonSendableWrapperCapture.namedOtherWrapperDeclarationCount`), since the declaration of the
+/// capture's own wrapper may be among them. Joining two sets keeps the first of both, so a join costs at most as many steps
+/// as the two keep, however many declarations they hold.
+private struct FirstDeclarations {
+	private(set) var ranks = [Int]()
+	private(set) var hasMore = false
+
+	init() {}
+
+	init(rank: Int) {
+		ranks = [rank]
 	}
 
-	/// A set's lowest declaration, and its halves where it holds several: the declarations without the bit `bit`, and those
-	/// with it.
-	private struct Node {
-		let lowest: Int
-		var bit = 0
-		var halves: Pair?
-	}
-
-	private var nodes = [Node]()
-	private var setByDeclaration = [Int: Int]()
-	private var setByHalves = [Pair: Int]()
-	private var unionByPair = [Pair: Int]()
-	private(set) var steps = 0
-
-	/// The set of the one declaration.
-	mutating func set(of declaration: Int) -> Int {
-		if let set = setByDeclaration[declaration] {
-			return set
-		} else {
-			setByDeclaration[declaration] = nodes.count
-			nodes.append(Node(lowest: declaration))
-			return nodes.count - 1
-		}
-	}
-
-	mutating func union(of set: Int?, and other: Int?) -> Int? {
-		guard let set, let other else { return set ?? other }
-		return union(set, other)
-	}
-
-	private mutating func union(_ set: Int, _ other: Int) -> Int {
-		steps += 1
-		guard set != other else { return set }
-		let pair = Pair(first: min(set, other), second: max(set, other))
-		if let union = unionByPair[pair] {
-			return union
-		} else {
-			let (wide, narrow) = nodes[set].bit >= nodes[other].bit ? (set, other) : (other, set)
-			let bit = nodes[wide].bit
-			let differing = nodes[wide].lowest ^ nodes[narrow].lowest
-			let union: Int = if let halves = nodes[wide].halves, differing < bit << 1 {
-				if let narrowHalves = nodes[narrow].halves, nodes[narrow].bit == bit {
-					self.set(ofHalves: Pair(first: union(halves.first, narrowHalves.first), second: union(halves.second, narrowHalves.second)))
-				} else if nodes[narrow].lowest & bit == 0 {
-					self.set(ofHalves: Pair(first: union(halves.first, narrow), second: halves.second))
-				} else {
-					self.set(ofHalves: Pair(first: halves.first, second: union(halves.second, narrow)))
-				}
+	/// Joins `other` into the set, and returns the steps that took.
+	mutating func join(_ other: FirstDeclarations) -> Int {
+		var joined = [Int]()
+		var index = 0
+		var otherIndex = 0
+		while index < ranks.count || otherIndex < other.ranks.count {
+			let next: Int
+			if otherIndex == other.ranks.count || (index < ranks.count && ranks[index] <= other.ranks[otherIndex]) {
+				next = ranks[index]
+				index += 1
 			} else {
-				self.set(ofHalves: nodes[wide].lowest < nodes[narrow].lowest ? Pair(first: wide, second: narrow) : Pair(first: narrow, second: wide))
+				next = other.ranks[otherIndex]
+				otherIndex += 1
 			}
-			unionByPair[pair] = union
-			return union
-		}
-	}
-
-	/// The set of the declarations of both halves, each in a range of its own.
-	private mutating func set(ofHalves halves: Pair) -> Int {
-		if let set = setByHalves[halves] {
-			return set
-		} else {
-			let differing = nodes[halves.first].lowest ^ nodes[halves.second].lowest
-			setByHalves[halves] = nodes.count
-			nodes.append(Node(lowest: nodes[halves.first].lowest, bit: 1 << (Int.bitWidth - 1 - differing.leadingZeroBitCount), halves: halves))
-			return nodes.count - 1
-		}
-	}
-
-	/// The declarations of `set`, in ascending order.
-	mutating func declarations(in set: Int?) -> [Int] {
-		var toVisit = set.map { [$0] } ?? []
-		var declarations = [Int]()
-		while let next = toVisit.popLast() {
-			steps += 1
-			if let halves = nodes[next].halves {
-				toVisit.append(halves.second)
-				toVisit.append(halves.first)
-			} else {
-				declarations.append(nodes[next].lowest)
+			if joined.last != next {
+				joined.append(next)
 			}
 		}
-		return declarations
+		let kept = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount + 1
+		hasMore = hasMore || other.hasMore || joined.count > kept
+		ranks = Array(joined.prefix(kept))
+		return 1 + index + otherIndex
 	}
 }
 
