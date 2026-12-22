@@ -869,7 +869,7 @@ extension DependencyTreeGenerator {
 				/// Judges each hole `call` takes, reached along `callChain` through `callRootDependency`: a fill's scope is
 				/// visited after the call's, and a hole passed up is reported.
 				func judgeHoles(of call: Scope, callChain: [TypeDescription], callRootDependency: Dependency?) {
-					for holeArgument in call.holeArguments {
+					for holeArgument in call.argumentsOfEveryPlace {
 						let hole = holeArgument.hole
 						// The first property on the way is the called seam's, which `callChain` ends with.
 						let holeChain = callChain + (hole.passedUpRoute + hole.declaredSitePath).dropFirst().compactMap(\.declaringType)

@@ -45,7 +45,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	// MARK: Tests
 
 	/// Every level adds a value that every fill reads, so twice the levels may write four times the names, the levels times
-	/// what each reads, and twice the functions.
+	/// what each reads. The functions grow with the levels an app fills for each other.
 	@Test(arguments: LibraryLevels.allCases, [LevelsAndPlaces([2, 4, 8], places: 2), LevelsAndPlaces([3, 6], places: 3), LevelsAndPlaces([2, 4], places: 4)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_growsWithLevelsNotWithWaysThroughThem_whenLibrariesStandOverLibraries(levels: LibraryLevels, sizes: LevelsAndPlaces) async throws {
@@ -53,11 +53,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for count in sizes.levels {
 			try await counts.append(appCodeCount(of: levels.modules(levels: count, places: sizes.places)))
 		}
-		levels.recordingWhatIsOpen {
-			for (smaller, larger) in zip(counts, counts.dropFirst()) {
-				#expect(larger.names.isAtMost(4, times: smaller.names))
-				#expect(larger.functions.isAtMost(2, times: smaller.functions))
-			}
+		for (index, (smaller, larger)) in zip(counts, counts.dropFirst()).enumerated() {
+			#expect(larger.names.isAtMost(4, times: smaller.names))
+			let filledLevels = sizes.levels.map(levels.filledLevels(of:))
+			#expect(larger.functions * filledLevels[index] * 10 <= smaller.functions * filledLevels[index + 1] * 11)
 		}
 	}
 
@@ -85,10 +84,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for levels in [2, 4, 8] {
 			try await counts.append(appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: levels, places: 2, values: 4)))
 		}
-		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
-			for (smaller, larger) in zip(counts, counts.dropFirst()) {
-				#expect(larger.names.isAtMost(2, times: smaller.names))
-			}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
 		}
 	}
 
@@ -120,7 +117,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		if handed.growsPlaces {
-			withKnownIssue("Each value a fill reads is spelled through one `previous` for each place before the fill’s, so the names grow with the square of the places, until a place’s values are bound once (piece 2 of the generator’s rewrite).", expectations)
+			withKnownIssue("Each value a fill reads is spelled through one `previous` for each place before the fill’s, so the names grow with the square of the places, until each level of a library has a function that hands on its values.", expectations)
 		} else {
 			expectations()
 		}
@@ -149,9 +146,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let twoRoots = try await appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: levels, places: 2, roots: ["Root0", "Root1"]))
 			functionsAnotherRootAdds.append(twoRoots.functions - oneRoot.functions)
 		}
-		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
-			#expect(functionsAnotherRootAdds[0] == functionsAnotherRootAdds[1])
-		}
+		#expect(functionsAnotherRootAdds[0] == functionsAnotherRootAdds[1])
 	}
 
 	/// The SwiftPM and Xcode plugins plan one file for each root, and `Entry`'s stands before every other.
@@ -159,9 +154,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesSharedFunctionsInFirstFileWhoseRootNeedsThem_whenSeveralRootsHaveFiles() async throws {
 		let functions = try await sharedFunctionsByFile(roots: ["Root0", "Root1"], rootsWithoutLibrary: ["Entry"])
-		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
-			#expect(functions.keys.sorted() == ["Root0+SafeDI.swift"])
-		}
+		#expect(functions.keys.sorted() == ["Root0+SafeDI.swift"])
 	}
 
 	@Test
@@ -169,11 +162,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	mutating func generate_writesTheSameSharedFunctionsInNextRootsFile_whenFirstRootThatNeedsThemIsRemoved() async throws {
 		let withBothRoots = try await sharedFunctionsByFile(roots: ["Root0", "Root1"])
 		let withSecondRoot = try await sharedFunctionsByFile(roots: ["Root1"])
-		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
-			let functions = withBothRoots["Root0+SafeDI.swift"]
-			#expect(functions != nil)
-			#expect(withSecondRoot["Root1+SafeDI.swift"] == functions)
-		}
+		let functions = withBothRoots["Root0+SafeDI.swift"]
+		#expect(functions != nil)
+		#expect(withSecondRoot["Root1+SafeDI.swift"] == functions)
 	}
 
 	@Test
@@ -188,12 +179,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	mutating func generate_writesNoParameterItsFunctionDoesNotRead_whenLibrariesStandOverLibraries(levels: LibraryLevels) async throws {
 		// Compiled, so that the smallest shape of each kind the other tests count is code that compiles.
 		let count = try await appCodeCount(of: levels.modules(levels: 3, places: 2), compileVerification: .recordingIssues)
-		let expectation = { #expect(count.unreadParameters == []) }
-		if levels == .librariesOpenedByFills {
-			withKnownIssue("A fill’s function takes the places before its own, which it does not read, until a function takes what it reads (piece 2 of the generator’s rewrite).", expectation)
-		} else {
-			expectation()
-		}
+		#expect(count.unreadParameters == [])
 	}
 
 	/// The app's work reads the library types its calls reach, never the whole library. The run asks once of every file it
@@ -212,25 +198,28 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
-	/// Every type is declared for one place, so the work may grow as the declarations do.
+	/// Every type is declared for one place, so the work may grow as the declarations do. What a fill reads from above is
+	/// judged at each library around it, so `readingFillTrees` may grow as the declarations times the levels.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var declarationCounts = [Int]()
-		for levels in [1, 2] {
+		for levels in [1, 2, 3, 4] {
 			let modules = Self.treeOfLibraries(levels: levels, places: 2)
 			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
 			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
 			declarationCounts.append(modules.map(\.swiftFileContent.count).reduce(0, +))
 		}
-		let growth = (from: declarationCounts[0], to: declarationCounts[1])
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
-			appWork[1][step, default: 0] * growth.from * 10 > appWork[0][step, default: 0] * growth.to * 11
+			let counts = appWork.map { $0[step, default: 0] }
+			return (1..<3).contains { index in
+				let levelsRead = step == .readingFillTrees ? (from: index + 1, to: index + 2) : (from: 1, to: 1)
+				let declared = (from: declarationCounts[index] - declarationCounts[index - 1], to: declarationCounts[index + 1] - declarationCounts[index])
+				return (counts[index + 1] - counts[index]) * declared.from * levelsRead.from * 10 > (counts[index] - counts[index - 1]) * declared.to * levelsRead.to * 11
+			}
 		}
-		withKnownIssue("The analysis of a root enters the library again on every way to it, so four levels do not finish within a minute. It goes with the root’s own analysis (piece 2 of the generator’s rewrite), and then this test takes three and four levels.") {
-			#expect(stepsThatGrowFaster == [])
-		}
+		#expect(stepsThatGrowFaster == [])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
@@ -262,7 +251,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
-		withKnownIssue("An app reads a library’s places once for each way there, until what stands above a place is a row of its type (piece 2 of the generator’s rewrite).") {
+		withKnownIssue("A library’s `.safedi` file publishes a place once for each way there, and the app judges its fill at each, until the file publishes a place once.") {
 			#expect(stepsThatGrowFaster == [])
 		}
 	}
@@ -278,13 +267,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		/// Libraries that each call the one before and fill its places with types that hold places of their own.
 		case librariesThatCallOneAnother
 
-		/// Runs `expectations`, which fail for the kinds whose code grows with the ways through the levels today.
-		func recordingWhatIsOpen(_ expectations: () -> Void) {
+		/// The levels of `levels` whose places the app fills with functions of their own. The first library of
+		/// `librariesThatCallOneAnother` calls none, so its places are filled beneath the next library's.
+		func filledLevels(of levels: Int) -> Int {
 			switch self {
-			case .typesOfOneLibrary:
-				expectations()
-			case .librariesOpenedByFills, .librariesThatCallOneAnother:
-				withKnownIssue("An app’s functions for library calls follow the ways through the levels until each level has one function (piece 2 of the generator’s rewrite).", expectations)
+			case .typesOfOneLibrary, .librariesOpenedByFills:
+				levels
+			case .librariesThatCallOneAnother:
+				levels - 1
 			}
 		}
 
@@ -507,7 +497,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
 		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}

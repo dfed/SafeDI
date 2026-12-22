@@ -66,7 +66,7 @@ struct TypeFactsModuleDeclarations {
 		)
 		positions = order.positions
 		loops = order.loops
-		filledHoleByEdge = Dictionary(uniqueKeysWithValues: walk.fillHoles.lazy.map { ($0.edge, $0.hole) })
+		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
 	}
 
