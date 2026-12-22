@@ -375,7 +375,7 @@ struct TypeBodies: Sendable {
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
 	/// A body that calls no member of its own loop takes its rows as `rowsReadOutsideItsLoop` lists them. A member of a loop
-	/// takes them in the order a walk from it meets them (`orderRows(ofMember:)`): its own reads, then each call in the order
+	/// takes them in the order a walk from it meets them (`rowsMetWalking(from:through:of:steps:)`): its own reads, then each call in the order
 	/// its type declares what the call builds, going into a call of the loop where the walk meets it, and into each member
 	/// once. So a function reads the instances it takes out of their wrappers in the order the types beneath it read them,
 	/// wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
@@ -471,7 +471,8 @@ struct TypeBodies: Sendable {
 			}
 		}
 		steps += rowCount
-		// Every row is met: each is what a read or a call out of the loop takes, in a member the walk enters.
+		// Each row is what a read or a call out of the loop takes in a member the walk enters, so the walk meets every row
+		// and nothing is added here; the list stays whole if a row were missed.
 		return rows + isMet.indices.filter { !isMet[$0] }.map { Int32($0) }
 	}
 
