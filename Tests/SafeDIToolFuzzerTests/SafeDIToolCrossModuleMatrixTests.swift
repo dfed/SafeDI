@@ -278,78 +278,78 @@ struct SafeDIToolCrossModuleMatrixTests {
 	func manualFixture_prefixesNestedTypeWhereItIsDeclaredAndNamed_whenItSharesItsNameWithATypeAlias() throws {
 		let fixture = try GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 299).fixture(seed: 299)
 		#expect(fixture.swiftFileContent.last == """
-			// module: FuzzApp, lists FuzzFeature
-			// file: App.swift
-			import FuzzFeature
+		// module: FuzzApp, lists FuzzFeature
+		// file: App.swift
+		import FuzzFeature
 
-			@Instantiable
-			public final class S299_Grid: Instantiable {
-			    public struct S299_Handler {
-			        public init() {}
-			    }
+		@Instantiable
+		public final class S299_Grid: Instantiable {
+		    public struct S299_Handler {
+		        public init() {}
+		    }
 
-			    public init(onTap: S299_Handler, cBuilder: Instantiator<S299_C>, secondBuilder: Instantiator<S299_C>) {
-			        self.onTap = onTap
-			        self.cBuilder = cBuilder
-			        self.secondBuilder = secondBuilder
-			    }
+		    public init(onTap: S299_Handler, cBuilder: Instantiator<S299_C>, secondBuilder: Instantiator<S299_C>) {
+		        self.onTap = onTap
+		        self.cBuilder = cBuilder
+		        self.secondBuilder = secondBuilder
+		    }
 
-			    @Forwarded public let onTap: S299_Handler
-			    @Instantiated public let cBuilder: Instantiator<S299_C>
-			    @Instantiated public let secondBuilder: Instantiator<S299_C>
+		    @Forwarded public let onTap: S299_Handler
+		    @Instantiated public let cBuilder: Instantiator<S299_C>
+		    @Instantiated public let secondBuilder: Instantiator<S299_C>
 
-			    let differentialValueCreationStamp = S299_CreationCounter.next()
-			}
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+		}
 
-			@Instantiable
-			public final class S299_C: Instantiable {
-			    public init(dBuilder: Instantiator<S299_D>, gridreader: S299_GridReader) {
-			        self.dBuilder = dBuilder
-			        self.gridreader = gridreader
-			    }
+		@Instantiable
+		public final class S299_C: Instantiable {
+		    public init(dBuilder: Instantiator<S299_D>, gridreader: S299_GridReader) {
+		        self.dBuilder = dBuilder
+		        self.gridreader = gridreader
+		    }
 
-			    @Instantiated public let dBuilder: Instantiator<S299_D>
-			    @Instantiated public let gridreader: S299_GridReader
+		    @Instantiated public let dBuilder: Instantiator<S299_D>
+		    @Instantiated public let gridreader: S299_GridReader
 
-			    let differentialValueCreationStamp = S299_CreationCounter.next()
-			}
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+		}
 
-			@Instantiable
-			public final class S299_D: Instantiable {
-			    public init(c: S299_C) {
-			        self.c = c
-			    }
+		@Instantiable
+		public final class S299_D: Instantiable {
+		    public init(c: S299_C) {
+		        self.c = c
+		    }
 
-			    @Instantiated public let c: S299_C
+		    @Instantiated public let c: S299_C
 
-			    let differentialValueCreationStamp = S299_CreationCounter.next()
-			}
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+		}
 
-			@Instantiable
-			public final class S299_GridReader: Instantiable {
-			    public init(onTap: S299_Grid.S299_Handler) {
-			        self.onTap = onTap
-			    }
+		@Instantiable
+		public final class S299_GridReader: Instantiable {
+		    public init(onTap: S299_Grid.S299_Handler) {
+		        self.onTap = onTap
+		    }
 
-			    @Received public let onTap: S299_Grid.S299_Handler
+		    @Received public let onTap: S299_Grid.S299_Handler
 
-			    let differentialValueCreationStamp = S299_CreationCounter.next()
-			}
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+		}
 
-			@Instantiable(isRoot: true)
-			public final class S299_Root: Instantiable {
-			    public init(listBuilder: Instantiator<S299_List>, gridBuilder: Instantiator<S299_Grid>) {
-			        self.listBuilder = listBuilder
-			        self.gridBuilder = gridBuilder
-			    }
+		@Instantiable(isRoot: true)
+		public final class S299_Root: Instantiable {
+		    public init(listBuilder: Instantiator<S299_List>, gridBuilder: Instantiator<S299_Grid>) {
+		        self.listBuilder = listBuilder
+		        self.gridBuilder = gridBuilder
+		    }
 
-			    @Instantiated public let listBuilder: Instantiator<S299_List>
-			    @Instantiated public let gridBuilder: Instantiator<S299_Grid>
+		    @Instantiated public let listBuilder: Instantiator<S299_List>
+		    @Instantiated public let gridBuilder: Instantiator<S299_Grid>
 
-			    let differentialValueCreationStamp = S299_CreationCounter.next()
-			}
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+		}
 
-			""")
+		""")
 	}
 
 	@Test
