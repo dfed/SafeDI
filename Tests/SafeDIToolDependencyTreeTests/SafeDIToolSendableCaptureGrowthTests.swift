@@ -61,17 +61,14 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_ordersRowsWithWorkAtMostSquareOfLevels_whenDeepestMemberOfNestedCyclesReceivesRootsBuilder() async throws {
+	mutating func run_ordersRowsWithWorkOfWalkFromEachMember_whenDeepestMemberOfNestedCyclesReceivesRootsBuilder() async throws {
 		// The levels form one loop of calls that hands values to `@Sendable` builders, so ordering its rows walks the loop
-		// from each member: listed growth debt ("Listed growth debt" in `.claude/rules/generator-design.md`), which grows
-		// with the square of the loop and no faster.
-		let (workByLevel, _) = try await workAndErrors(ofSizes: Self.sizes, countingOnly: [.orderingRowsOfTypeBodies]) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
-		for (smaller, larger) in zip(Self.sizes, Self.sizes.dropFirst()) {
-			let smallerWork = workByLevel[smaller] ?? 0
-			let largerWork = workByLevel[larger] ?? 0
-			#expect(smallerWork > 0)
-			#expect(Double(largerWork) / Double(max(smallerWork, 1)) <= 4 * 1.1, "Ordering rows does \(smallerWork) units of work at size \(smaller) and \(largerWork) at size \(larger)")
-		}
+		// from each member: the entry on the walk from each loop member under "Listed growth debt" in
+		// `.claude/rules/generator-design.md`. The work is held to that walk's count, its constant included, so that a
+		// second walk inside it fails here; a linear order of the loop's rows replaces this bound with `expectLinear`.
+		let sizes = [16, 32, 64]
+		let (workByLevel, _) = try await workAndErrors(ofSizes: sizes, countingOnly: [.orderingRowsOfTypeBodies]) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
+		#expect(sizes.map { workByLevel[$0] ?? 0 } == sizes.map { 3 * $0 * $0 + 33 * $0 - 13 })
 	}
 
 	@Test
