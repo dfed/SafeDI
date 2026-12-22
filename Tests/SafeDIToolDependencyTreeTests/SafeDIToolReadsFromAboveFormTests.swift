@@ -1108,7 +1108,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenRenameReadsLazyWrapperInsideSendableFunction() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: LazilyInstantiated<Token>` cannot be received inside a `@Sendable` function in chain: Root -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Root` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Root`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Root`, and this property, as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
+			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: LazilyInstantiated<Token>` cannot be received inside a `@Sendable` function in chain: Root -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Root` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Root`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Root`, and this property, as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `Root` as `Instantiator<Reader>`.
 			\(fixtures["Root.swift"]):8:5: note: `token: LazilyInstantiated<Token>` is declared here
 			""" },
 		) {
@@ -1153,7 +1153,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenInstanceOfForwardedLazyWrapperIsReadInsideSendableFunction() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Page` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
+			\(fixtures["Reader.swift"]):7:5: error: @Received property `token: Token` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Page` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Page`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Page` as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `Page` as `Instantiator<Reader>`.
 			\(fixtures["Page.swift"]):8:5: note: `token: LazilyInstantiated<Token>` is declared here
 			""" },
 		) {
@@ -1208,7 +1208,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenSendableFunctionHandsLazyWrapperToTypeThatTakesInstanceElsewhere() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Cell.swift"]):7:5: error: @Received property `service: Service` cannot be received inside a `@Sendable` function in chain: Root -> Left -> Frame -> Grid -> Cell. SafeDI builds `gridBuilder: SendableInstantiator<Grid>` on `Frame` in a `@Sendable` function, which cannot capture `service: LazilyInstantiated<Service>` on `Left`, because `LazilyInstantiated<Service>` is not `Sendable`. Declare `service` on `Left` as `SendableLazilyInstantiated<Service>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Service`, to be `Sendable`.
+			\(fixtures["Cell.swift"]):7:5: error: @Received property `service: Service` cannot be received inside a `@Sendable` function in chain: Root -> Left -> Frame -> Grid -> Cell. SafeDI builds `gridBuilder: SendableInstantiator<Grid>` on `Frame` in a `@Sendable` function, which cannot capture `service: LazilyInstantiated<Service>` on `Left`, because `LazilyInstantiated<Service>` is not `Sendable`. Declare `service` on `Left` as `SendableLazilyInstantiated<Service>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Service`, to be `Sendable`. Or, where it need not be `Sendable`, declare `gridBuilder` on `Frame` as `Instantiator<Grid>`.
 			\(fixtures["Left.swift"]):8:5: note: `service: LazilyInstantiated<Service>` is declared here
 			""" },
 		) {
@@ -1297,7 +1297,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 	mutating func run_throwsCaptureError_whenSendableFunctionHandsLazyWrapperToLoopThatTakesInstanceElsewhere() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Cell.swift"]):8:5: error: @Received property `service: Service` cannot be received inside a `@Sendable` function in chain: Root -> Left -> Frame -> Grid -> Cell. SafeDI builds `gridBuilder: SendableInstantiator<Grid>` on `Frame` in a `@Sendable` function, which cannot capture `service: LazilyInstantiated<Service>` on `Left`, because `LazilyInstantiated<Service>` is not `Sendable`. Declare `service` on `Left` as `SendableLazilyInstantiated<Service>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Service`, to be `Sendable`.
+			\(fixtures["Cell.swift"]):8:5: error: @Received property `service: Service` cannot be received inside a `@Sendable` function in chain: Root -> Left -> Frame -> Grid -> Cell. SafeDI builds `gridBuilder: SendableInstantiator<Grid>` on `Frame` in a `@Sendable` function, which cannot capture `service: LazilyInstantiated<Service>` on `Left`, because `LazilyInstantiated<Service>` is not `Sendable`. Declare `service` on `Left` as `SendableLazilyInstantiated<Service>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Service`, to be `Sendable`. Or, where it need not be `Sendable`, declare `gridBuilder` on `Frame` as `Instantiator<Grid>`.
 			\(fixtures["Left.swift"]):8:5: note: `service: LazilyInstantiated<Service>` is declared here
 			""" },
 		) {
