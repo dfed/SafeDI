@@ -228,7 +228,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: GraphFuzzerLoopOwnerAgainDraw.draw(seed: Self.dOneReFindingSeeds[0]))], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nlet brokenOnPurpose: Int = \"not an integer\"\n"
 		})
-		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:61:28: error: cannot convert value of type 'String' to specified type 'Int'")])
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:45:28: error: cannot convert value of type 'String' to specified type 'Int'")])
 	}
 
 	/// The oracle fails a graph whose generated code draws a warning its fixture does not, with `ExistentialAny` on.
@@ -239,7 +239,7 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: draw)], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nfunc drawsAWarningOnPurpose(_ valuing: \(draw.typePrefix)Valuing) {}\n"
 		})
-		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:61:40: warning: use of protocol 'S0_Valuing' as a type must be written 'any S0_Valuing'; this will be an error in a future Swift language mode [#ExistentialAny]")])
+		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:45:40: warning: use of protocol 'S0_Valuing' as a type must be written 'any S0_Valuing'; this will be an error in a future Swift language mode [#ExistentialAny]")])
 	}
 
 	/// Where compile verification is off, nothing judges what a graph builds, so no accepted graph passes.
@@ -572,48 +572,32 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	extension Root {
 	    public convenience init() {
 	        let againValue = Value()
-	        func __safeDI_againOwner() -> Owner {
-	            func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>) -> Member {
-	                let againValue = Value()
-	                let againOwnerBuilder = Instantiator<Owner> {
-	                    __safeDI_againOwnerBuilder(againValue: againValue)
+	        func __safeDI_againOwner(againValue: Value) -> Owner {
+	            func __safeDI_make_againMemberBuilder() -> Instantiator<Member> {
+	                Instantiator<Member> {
+	                    __safeDI_againMemberBuilder(againMateBuilder: __safeDI_make_againMateBuilder())
 	                }
-	                return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
 	            }
-	            func __safeDI_againOwnerBuilder(againValue: Value) -> Owner {
-	                let againMemberBuilder = Instantiator<Member> {
-	                    __safeDI_againMemberBuilder_received(againValue: againValue)
+	            func __safeDI_make_againMateBuilder() -> Instantiator<Mate> {
+	                Instantiator<Mate> {
+	                    __safeDI_againMateBuilder(againMemberBuilder: __safeDI_make_againMemberBuilder(), againValue: againValue)
 	                }
-	                let againMateBuilder = Instantiator<Mate> {
-	                    __safeDI_againMateBuilder(againValue: againValue)
-	                }
-	                return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder)
 	            }
-	            func __safeDI_againMemberBuilder_received(againValue: Value) -> Member {
-	                let againMateBuilder = Instantiator<Mate> {
-	                    __safeDI_againMateBuilder(againValue: againValue)
-	                }
-	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
-	            }
-	            func __safeDI_againMateBuilder(againValue: Value) -> Mate {
-	                let againMemberBuilder = Instantiator<Member> {
-	                    __safeDI_againMemberBuilder_received(againValue: againValue)
-	                }
-	                return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
-	            }
-	            func __safeDI_againMemberBuilder_received_() -> Member {
-	                let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder_)
-	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder)
-	            }
-	            let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received_)
-	            func __safeDI_againMateBuilder_() -> Mate {
-	                let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received_)
-	                return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
-	            }
-	            let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder_)
+	            let againMemberBuilder = __safeDI_make_againMemberBuilder()
+	            let againMateBuilder = __safeDI_make_againMateBuilder()
 	            return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder)
 	        }
-	        let againOwner: Owner = __safeDI_againOwner()
+	        func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>) -> Member {
+	            let againValue = Value()
+	            let againOwnerBuilder = Instantiator<Owner> {
+	                __safeDI_againOwner(againValue: againValue)
+	            }
+	            return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
+	        }
+	        func __safeDI_againMateBuilder(againMemberBuilder: Instantiator<Member>, againValue: Value) -> Mate {
+	            Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	        }
+	        let againOwner: Owner = __safeDI_againOwner(againValue: againValue)
 	        self.init(againOwner: againOwner, againValue: againValue)
 	    }
 	}
@@ -690,35 +674,26 @@ struct SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests {
 	    public convenience init() {
 	        func __safeDI_againOwner() -> Owner {
 	            let againValue = Value()
-	            func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>, againValue: Value) -> Member {
-	                func __safeDI_againOwnerBuilder() -> Owner {
-	                    let againValue = Value()
-	                    func __safeDI_againMemberBuilder_received() -> Member {
-	                        let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
-	                        return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder, againValue: againValue)
-	                    }
-	                    let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
-	                    func __safeDI_againMateBuilder() -> Mate {
-	                        let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
-	                        return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
-	                    }
-	                    let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
-	                    return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	            func __safeDI_make_againMemberBuilder() -> Instantiator<Member> {
+	                Instantiator<Member> {
+	                    __safeDI_againMemberBuilder(againMateBuilder: __safeDI_make_againMateBuilder(), againValue: againValue)
 	                }
-	                let againOwnerBuilder = Instantiator<Owner>(__safeDI_againOwnerBuilder)
-	                return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
 	            }
-	            func __safeDI_againMateBuilder() -> Mate {
-	                let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
-	                return Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
+	            func __safeDI_make_againMateBuilder() -> Instantiator<Mate> {
+	                Instantiator<Mate> {
+	                    __safeDI_againMateBuilder(againMemberBuilder: __safeDI_make_againMemberBuilder(), againValue: againValue)
+	                }
 	            }
-	            func __safeDI_againMemberBuilder_received() -> Member {
-	                let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
-	                return __safeDI_againMemberBuilder(againMateBuilder: againMateBuilder, againValue: againValue)
-	            }
-	            let againMemberBuilder = Instantiator<Member>(__safeDI_againMemberBuilder_received)
-	            let againMateBuilder = Instantiator<Mate>(__safeDI_againMateBuilder)
+	            let againMemberBuilder = __safeDI_make_againMemberBuilder()
+	            let againMateBuilder = __safeDI_make_againMateBuilder()
 	            return Owner(againMemberBuilder: againMemberBuilder, againMateBuilder: againMateBuilder, againValue: againValue)
+	        }
+	        func __safeDI_againMemberBuilder(againMateBuilder: Instantiator<Mate>, againValue: Value) -> Member {
+	            let againOwnerBuilder = Instantiator<Owner>(__safeDI_againOwner)
+	            return Member(againMateBuilder: againMateBuilder, againValue: againValue, againOwnerBuilder: againOwnerBuilder)
+	        }
+	        func __safeDI_againMateBuilder(againMemberBuilder: Instantiator<Member>, againValue: Value) -> Mate {
+	            Mate(againMemberBuilder: againMemberBuilder, againValue: againValue)
 	        }
 	        let againOwner: Owner = __safeDI_againOwner()
 	        self.init(againOwner: againOwner)

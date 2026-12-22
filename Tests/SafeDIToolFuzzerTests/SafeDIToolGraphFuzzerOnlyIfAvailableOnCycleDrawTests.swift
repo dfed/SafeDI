@@ -136,17 +136,6 @@ struct SafeDIToolGraphFuzzerOnlyIfAvailableOnCycleDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerOnlyIfAvailableOnCycleOracle.Outcome] = [
-		// `Target` receives `target` erased under that same label, declared before its edge into the cycle: the `Target` the
-		// cycle builds again beneath `Flow` reads `nil`, where the first one reads the `target` above `Flow`. Declared after
-		// the edge (seeds 95, 121, 149), it reads that `target`, as 2.4.5 does.
-		17: .readsOtherValues(causeLine: #"Root editorBuilder flowBuilder targetBuilder detailBuilder targetBuilder: reads String "nil" where the draw reads n1.target"#),
-		48: .readsOtherValues(causeLine: #"Root flowBuilder targetBuilder detail targetBuilder: reads String "nil" where the draw reads n0.target"#),
-		94: .readsOtherValues(causeLine: #"Root flow targetBuilder detail panelBuilder targetBuilder: reads String "nil" where the draw reads n0.target"#),
-		111: .readsOtherValues(causeLine: #"Root editor flowBuilder targetBuilder detailBuilder targetBuilder: reads String "nil" where the draw reads n1.target"#),
-		151: .readsOtherValues(causeLine: #"Root flow targetBuilder detailBuilder targetBuilder: reads String "nil" where the draw reads n0.target"#),
-		170: .readsOtherValues(causeLine: #"Root editorBuilder flowBuilder targetBuilder detail targetBuilder: reads String "nil" where the draw reads n1.target"#),
-		172: .readsOtherValues(causeLine: #"Root flowBuilder targetBuilder detail targetBuilder: reads String "nil" where the draw reads n0.target"#),
-		183: .readsOtherValues(causeLine: #"Root flow targetBuilder detailBuilder targetBuilder: reads String "nil" where the draw reads n0.target"#),
 		// The erased receive under its own label, declared again along the branch the cycle closes: the tool rejects the
 		// label as hidden in that chain, as 2.4.5 rejects the unrolled form. Intended, so these stay listed with no fix to come.
 		2: .rejected(causeLine: "App.swift:33:5: error: @Received property `target: S2_Target` is hidden in chain: S2_Root -> S2_Flow -> Instantiator<S2_Target> -> Instantiator<S2_Detail> -> S2_Target. `S2_Target` declares `target: (any S2_Displayable)?` with the same label, so the types below `S2_Target` receive `target: (any S2_Displayable)?` instead. Give `target: (any S2_Displayable)?` on `S2_Target` a different label to fix."),
