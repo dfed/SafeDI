@@ -1748,7 +1748,7 @@ extension DependencyTreeGenerator {
 		let declarations = GenerationWork.counted(as: .makingCallsWithOnePlacePerCase) {
 			self.declarationsWithOnePlacePerCase(ofRoots: roots, reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, typeFacts: &typeFacts)
 		}
-		return try ModuleBodies(bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames), fillJudgeWorld: declarations.fillJudgeWorld, rootDeclarations: declarations.roots)
+		return try ModuleBodies(bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap), fillJudgeWorld: declarations.fillJudgeWorld, rootDeclarations: declarations.roots)
 	}
 
 	/// The bodies of a module's types, and its declarations as the fill judge reads them (`ModuleFillJudgeWorld`), with the

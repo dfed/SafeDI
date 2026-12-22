@@ -174,12 +174,15 @@ struct TypeBody: Sendable {
 		let isInAnotherForm: Bool
 	}
 
-	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
+	/// The value a library's own lazy wrapper is made around, by who declares it.
 	enum HandedWrapper: Sendable {
-		/// The call whose level this is hands it, so the call's own callers declare it.
+		/// The callers of the call whose level this is declare it: the called library is handed it, and hands it on.
 		case ofCallersValue
-		/// A library beneath the one the call calls is handed it, by a library whose code the module can't see.
+		/// A type between the called library and the library that makes the wrapper declares it, which no read of the caller's
+		/// finds.
 		case ofLibrarysValue
+		/// The same, declared as a `LazilyInstantiated`, which no `@Sendable` function captures.
+		case ofLibrarysLazyValue
 	}
 
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
