@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; idle
+running 1: 1 parts, 0 macbuilds, 0 values; shared build 9caf2036035e2d7582694efe2faa53757f864f8a-release; load 4/3/4 on 18 cores
