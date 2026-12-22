@@ -182,7 +182,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_070), (.manual, 1_046), (.closures, 97)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -190,6 +190,94 @@ struct SafeDIToolCrossModuleMatrixTests {
 			let app = try listedSet.source(forSeed: seed)
 			#expect((1...GraphFuzzerCrossModuleListedSet.maximumModuleCount).contains(app.modules.count))
 		}
+	}
+
+	@Test
+	func typesFixture_writesClassInTheMatrixKitsFormWholeWithItsStamp_whenAppHasOneModule() throws {
+		let fixture = try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 725).fixture(seed: 725)
+		#expect(fixture.swiftFileContent == [
+			"""
+			// module: FuzzApp
+			// file: App.swift
+
+			public enum S725_CreationCounter {
+				nonisolated(unsafe) private static var lastStamp = 0
+
+				public static func next() -> Int {
+					lastStamp += 1
+					return lastStamp
+				}
+			}
+
+			public final class S725_Mark: @unchecked Sendable {
+			    public init() {}
+			}
+
+			public typealias S725_Handler = () -> S725_Mark
+			public typealias S725_SendableHandler = @Sendable () -> S725_Mark
+
+			@Instantiable
+			public final class S725_A: Instantiable {
+			    public init(b: LazilyInstantiated<S725_B>, leaf: @escaping S725_Handler) {
+			        self.b = b
+			        self.leaf = leaf
+			        self.leafMade = leaf()
+			    }
+
+			    @Instantiated public let b: LazilyInstantiated<S725_B>
+			    @Received public let leaf: S725_Handler
+			    public let leafMade: S725_Mark
+
+			    let differentialValueCreationStamp = S725_CreationCounter.next()
+			}
+
+			@Instantiable
+			public final class S725_B: Instantiable {
+			    public init() {
+			    }
+
+			    let differentialValueCreationStamp = S725_CreationCounter.next()
+			}
+
+			@Instantiable(generateMock: true)
+			public final class S725_Root: Instantiable {
+			    public init(midBuilder: Instantiator<S725_Mid>) {
+			        self.midBuilder = midBuilder
+			    }
+
+			    @Instantiated public let midBuilder: Instantiator<S725_Mid>
+
+			    let differentialValueCreationStamp = S725_CreationCounter.next()
+			}
+
+			@Instantiable
+			public final class S725_Mid: Instantiable {
+			    public init(a: S725_A, otherBuilder: Instantiator<S725_A>) {
+			        self.a = a
+			        self.otherBuilder = otherBuilder
+			    }
+
+			    @Instantiated public let a: S725_A
+			    @Instantiated public let otherBuilder: Instantiator<S725_A>
+
+			    let differentialValueCreationStamp = S725_CreationCounter.next()
+			}
+
+			""",
+		])
+	}
+
+	@Test
+	func typesSource_readsPropertiesOfClassInTheMatrixKitsFormFromItsText_whenAppIsRead() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 725).source
+		#expect(source.types.map(\.name) == ["A", "B", "Root", "Mid"])
+		#expect(source.types.first?.properties.map { "\($0.attribute) \($0.label): \($0.type)" } == ["@Instantiated b: LazilyInstantiated<B>", "@Received leaf: Handler"])
+	}
+
+	@Test
+	func listedSource_namesTypeAliasesTheAppDeclares_whenSetResolvesThem() throws {
+		#expect(try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 725).source.typeAliases == ["Handler": "() -> Mark", "SendableHandler": "@Sendable () -> Mark"])
+		#expect(try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).source.typeAliases.isEmpty)
 	}
 
 	@Test

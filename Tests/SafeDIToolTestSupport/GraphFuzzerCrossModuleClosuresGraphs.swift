@@ -400,7 +400,7 @@ extension GraphFuzzerCrossModuleClosures {
 	"""
 
 	/// The apps, one a line: the numbers of their declarations in `declarationTable`, in order. A line's index is its seed.
-	/// The first 97 hold every value each of the matrix's kits gives its apps; the rest follow in the set's order. A
+	/// The first 97 hold every pair of values each of the matrix's kits gives its apps; the rest follow in the set's order. A
 	/// new app goes at the end, so that the seeds of the others stay.
 	static let list = """
 	0 1 2 3 4 5 6

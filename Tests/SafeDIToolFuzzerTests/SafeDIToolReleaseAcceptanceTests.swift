@@ -425,6 +425,56 @@ struct SafeDIToolReleaseAcceptanceTests {
 				634, 645, 654, 660, 672, 678, 698, 711, 745, 747, 769, 782, 831, 847, 852, 856, 873, 879, 919, 923,
 				936, 955, 957, 978,
 			]),
+			openDefects(.crossModuleTypes, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				162, 627, 804, 825, 853, 986, 1_014,
+			]),
+			openDefects(.crossModuleTypes, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				514, 964,
+			]),
+			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				43, 59, 82, 86, 112, 115, 144, 179, 187, 204, 207, 214, 215, 226, 248, 456, 467, 525, 540, 542, 559,
+				565, 583, 610, 626, 628, 648, 662, 715, 733, 742, 751, 766, 767, 809, 820, 821, 861, 865, 870, 880,
+				886, 926, 975, 976, 978, 979, 1_001, 1_009,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				293, 298, 299, 1_058, 1_060, 1_063, 1_064, 1_066, 1_068, 1_070, 1_072, 1_134, 1_136, 1_139, 1_140,
+				1_142, 1_144, 1_146, 1_148, 2_024, 2_040, 2_055, 2_058,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				282, 283, 284, 285, 286, 294, 295, 296, 1_062, 1_138, 1_187, 2_009, 2_012, 2_015, 2_018, 2_021, 2_043,
+				2_046, 2_049,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
+				140,
+			]),
+			openDefects(.crossModuleTypes, .valuesNotCompared, reason: probesDoNotCompileGenericClassReason, seeds: [
+				40, 422, 433, 899, 962, 1_019,
+			]),
+			openDefects(.crossModuleManual, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				791,
+			]),
+			openDefects(.crossModuleManual, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				76, 109, 202, 793,
+			]),
+			openDefects(.crossModuleManual, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				81, 88, 89, 91, 92, 101, 108, 110, 111, 128, 136, 145, 148, 153, 175, 181, 197, 199, 200, 201, 224,
+				240, 383, 471, 483, 504, 512, 524, 562, 585, 588, 645,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				322, 371,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				488,
+			]),
+			openDefects(.crossModuleClosures, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				70, 73,
+			]),
+			openDefects(.crossModuleClosures, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				6, 14, 43, 56, 62, 91, 95,
+			]),
+			openDefects(.crossModuleClosures, .valuesNotCompared, reason: probesDoNotCompileReason, seeds: [
+				2, 4, 7, 16, 19, 21, 22, 23, 89, 96,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -477,6 +527,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
 	static let probesDoNotCompileReason = "the fuzzer’s probes don’t compile: they read a builder of forwarded properties or a closure property as the app declares it"
+	/// The probes don't build a value of a generic class the app declares (`Box<V>`), so they don't compile.
+	static let probesDoNotCompileGenericClassReason = "the fuzzer’s probes don’t compile: they don’t build a value of a generic class the app declares"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
 
@@ -619,6 +671,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	/// The issues of those checks on the cross-module matrix's connect apps.
 	static let crossModuleConnectCheckIssues = Set([1_949].map { CheckIssue(seed: $0, check: .moduleRow) })
+	static let crossModuleTypesCheckIssues = Set([107, 115, 117, 144, 214, 226, 259, 624, 633, 715, 737, 742, 809, 821, 853, 865, 902, 978].map { CheckIssue(seed: $0, check: .moduleRow) })
 
 	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
 	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
@@ -626,6 +679,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleFilled: crossModuleFilledCheckIssues,
 		.crossModuleFills: crossModuleFillsCheckIssues,
 		.crossModuleConnect: crossModuleConnectCheckIssues,
+		.crossModuleTypes: crossModuleTypesCheckIssues,
 	]
 
 	// MARK: Classes
@@ -992,8 +1046,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleConnect: [0, 5],
 		.crossModuleAbove: [0, 1],
 		.crossModuleOpenApp: [0, 1],
-		.crossModuleTypes: [0, 1],
-		.crossModuleManual: [44, 45],
+		.crossModuleTypes: [0, 3],
+		.crossModuleManual: [288, 289],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.

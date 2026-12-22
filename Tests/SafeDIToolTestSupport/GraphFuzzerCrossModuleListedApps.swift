@@ -46,11 +46,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	case openApp = "openapp"
 	/// The matrix's `types` set: its loop graphs with a label of an unusual type (a closure, a closure type alias, `@Sendable`
 	/// or optional, a structure or a generic class as value, lazy value or builder), and one label declared at two places of
-	/// a loop in two forms, crossed with every reader (`route-*`), in the matrix kit's written order.
+	/// a loop in two forms, crossed with every reader (`route-*`), in the matrix kit's written order. The 9 apps 2.4.6's
+	/// macros reject are left out.
 	case types
 	/// The matrix's `manual` set: its loop graphs each with one more way the manual allows to write something (an actor, a
 	/// structure, a main-actor type, a hand-written mock, an extension's `instantiate()`, and the like), in the kit's
-	/// written order.
+	/// written order. The 147 apps 2.4.6's macros reject, most for a dependency declared `var`, are left out.
 	case manual
 	/// The matrix's `closures` set: graphs whose loops hand a closure type alias on in every round, from the closure fixes'
 	/// reentry graphs. Three of its apps are `connect` apps already and are left out.
@@ -98,8 +99,9 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	}
 
 	/// How many of the first apps a pull request judges: the fewest the set's script found that hold every pair of values
-	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value. A
-	/// release judges every app.
+	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value;
+	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 300 of
+	/// each, which hold 94% and 89% of their pairs. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -109,9 +111,9 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		case .openApp:
 			98
 		case .types:
-			45
+			300
 		case .manual:
-			49
+			300
 		case .closures:
 			97
 		}
