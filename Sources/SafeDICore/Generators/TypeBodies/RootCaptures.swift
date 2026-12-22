@@ -45,11 +45,33 @@ struct RootCaptures {
 	private struct Wrapper {
 		let row: Int32
 		let property: Property
-		/// The body that declares it.
-		let declaringBody: Int
-		/// The item built by the outermost `@Sendable` function between the declaration and the state, and the body that
-		/// binds the item.
-		var builder: (property: Property, body: Int)?
+		/// Where it is declared.
+		let declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration
+		/// The outermost `@Sendable` function between the declaration and the state.
+		var builder: Builder?
+	}
+
+	/// A `@Sendable` function that captures what it reads from outside it: the item a body builds in it, or the function
+	/// that fills a library's place.
+	private struct Builder {
+		let property: Property
+		let declaringType: TypeDescription
+		/// The library whose place the function fills, or `nil` for a body's item.
+		var fillSeamType: TypeDescription?
+		/// Whether the fill is `@Sendable` only for where it is passed on, not for a `@Sendable` function of the library's
+		/// tree that builds the place.
+		var fillIsPassedOn = false
+	}
+
+	/// The `@Sendable` function `call` of `body`, the body of the index `bodyIndex`, is made in, or `nil` where it is made in
+	/// none.
+	private func builder(of call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Builder? {
+		guard call.isInSendableFunction else { return nil }
+		if let place = body.members.indices.contains(Int(call.spot)) ? body.members[Int(call.spot)].place : nil {
+			return Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType, fillIsPassedOn: place.enumPlace?.isBuiltBySendableBuilder != true)
+		} else {
+			return Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
+		}
 	}
 
 	private struct VisitedRow: Hashable {
@@ -108,9 +130,12 @@ struct RootCaptures {
 					guard let declared = body.wrapper(answering: answer, of: module.values[Int(called.rows[row].value)], in: call.forms[row]),
 					      call.isInSendableFunction || !isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
 					else { continue }
-					let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil
-					let reached = reach(Wrapper(row: Int32(row), property: declared, declaringBody: state.body, builder: builder), in: Int(call.body), from: index)
-					states[reached].declarations.insert(self.index(ofDeclarationOf: declared, in: state.body))
+					let builder = builder(of: call, in: body, ofIndex: state.body)
+					let declarations = declarations(of: declared, answering: answer, in: state.body)
+					let reached = reach(Wrapper(row: Int32(row), property: declared, declaration: declarations[0], builder: builder), in: Int(call.body), from: index)
+					for declaration in declarations {
+						states[reached].declarations.insert(self.index(of: declaration))
+					}
 				}
 				if !call.isInPlace, visitedBodies.insert(Int(call.body)).inserted {
 					states.append(State(body: Int(call.body), caller: index))
@@ -125,8 +150,8 @@ struct RootCaptures {
 			steps += 1
 			let call = body.calls[Int(use.call)]
 			guard passed.builder != nil || call.isInSendableFunction || !isHeldInstance(row: Int(use.row), ofBody: call.body, calledInPlace: call.isInPlace) else { continue }
-			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
-			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, builder: builder), in: Int(call.body), from: index)
+			let builder = passed.builder ?? builder(of: call, in: body, ofIndex: state.body)
+			let reached = reach(Wrapper(row: use.row, property: passed.property, declaration: passed.declaration, builder: builder), in: Int(call.body), from: index)
 			states[reached].callers.insert(index)
 		}
 	}
@@ -175,8 +200,19 @@ struct RootCaptures {
 		return dependenciesByBody[body]?[label]
 	}
 
-	private mutating func index(ofDeclarationOf wrapper: Property, in body: Int) -> Int {
-		let declaration = declaration(of: wrapper, in: body)
+	/// Where `wrapper`, which `answer` gives in the body of the index `body`, is declared: the body's type's declaration, or,
+	/// for what a library hands, each declaration of the field (`TypeBody.Member.declarationsOfFields`), the first first.
+	private mutating func declarations(of wrapper: Property, answering answer: TypeBody.Answer, in body: Int) -> [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration] {
+		if case let .field(member, field) = answer {
+			module.bodies[body].members[Int(member)].declarationsOfFields[Int(field)].map {
+				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: $0.declaringType, declarationLocation: $0.declarationLocation)
+			}
+		} else {
+			[declaration(of: wrapper, in: body)]
+		}
+	}
+
+	private mutating func index(of declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration) -> Int {
 		if let index = indexByDeclaration[declaration] {
 			return index
 		} else {
@@ -220,20 +256,23 @@ struct RootCaptures {
 		var caller: Int? = index
 		while let state = caller {
 			steps += 1
-			chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
+			// A level of a library is the library's call, which the chain names once.
+			if case .level = module.bodies[states[state].body].kind {} else {
+				chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
+			}
 			caller = states[state].caller
 		}
-		let declaration = declaration(of: wrapper.property, in: wrapper.declaringBody)
+		let declaration = wrapper.declaration
 		captureByReceive[receive] = captures.count
 		captures.append(ScopeGenerator.NonSendableWrapperCapture(
 			receivedProperty: received,
 			declarationLocation: dependency(labeled: label, of: bodyIndex)?.declarationLocation,
 			chain: chain.reversed(),
 			sendableBuilder: builder.property,
-			sendableBuilderDeclaringType: module.bodies[builder.body].scope.instantiable.concreteInstantiable,
+			sendableBuilderDeclaringType: builder.declaringType,
 			capturingSeamType: nil,
-			capturingFillSeamType: nil,
-			capturingFillIsPassedOn: false,
+			capturingFillSeamType: builder.fillSeamType,
+			capturingFillIsPassedOn: builder.fillIsPassedOn,
 			wrapperProperty: wrapper.property,
 			wrapperDeclaringType: declaration.declaringType,
 			wrapperDeclarationLocation: declaration.declarationLocation,
@@ -330,6 +369,8 @@ extension TypeBody {
 			return items[Int(item)].property
 		case let .forwarded(position):
 			return forwarded[Int(position)]
+		case let .field(member, field):
+			return members[Int(member)].fields[Int(field)]
 		case .row, .nothing:
 			return nil
 		}

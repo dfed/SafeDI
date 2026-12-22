@@ -343,7 +343,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing:
+			case .made, .forwarded, .nothing, .field:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }

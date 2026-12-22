@@ -1663,11 +1663,31 @@ public struct SeamSignature: Sendable {
 	}
 
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them.
-	/// No signature numbers a case of its own (`SeamBuilderParameters.HolesAndPlaces.caseIndexBySite` has no entry), so
-	/// each place is a case of its own (`casePlaces`) and a caller is handed every place, with no other list of them
-	/// (`everyPlace` is `nil`).
-	var placesHandedToCallers: (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int], everyPlace: SeamCall.EveryPlace?) {
-		(holes, scopeEnums, caseIndexByHole, nil)
+	/// Where `onePlacePerCase` is `false`, every place, with no other list of them (`everyPlace` is `nil`).
+	///
+	/// Where `onePlacePerCase` is `true`, one place for each case of the seam's enums, however many paths of its tree reach
+	/// the case (`Hole.fillCaseKey`: the seam, the enum and the case): the case's first place in builder order, the one a
+	/// name made from a path is made from (`CasePlace.hole`), and in each enum's case of places only that place's site. So
+	/// what the caller does for each place it holds grows with the seam's cases, never with its paths. Choosing them is one
+	/// look at each place the signature publishes, as decoding the signature is; `everyPlace` keeps every place.
+	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int], everyPlace: SeamCall.EveryPlace?) {
+		guard onePlacePerCase else { return (holes, scopeEnums, caseIndexByHole, nil) }
+		var keptCases = Set<String>()
+		let kept = holes.indices.filter { keptCases.insert(holes[$0].fillCaseKey).inserted }
+		guard kept.count < holes.count else { return (holes, scopeEnums, caseIndexByHole, nil) }
+		let keptSites = Set(kept.map { holes[$0].site })
+		let keptEnums = scopeEnums.map { scopeEnum in
+			var scopeEnum = scopeEnum
+			for (index, enumCase) in scopeEnum.cases.enumerated() {
+				if case let .place(sites) = enumCase.kind {
+					scopeEnum.cases[index].kind = .place(sites: sites.filter(keptSites.contains))
+				}
+			}
+			return scopeEnum
+		}
+		// A signature made in a test may number no case (`caseIndexByHole` is empty), and then the call numbers none either.
+		let keptCaseIndices = caseIndexByHole.isEmpty ? [] : kept.map { caseIndexByHole[$0] }
+		return (kept.map { holes[$0] }, keptEnums, keptCaseIndices, SeamCall.EveryPlace(holes: holes, caseIndexByHole: caseIndexByHole))
 	}
 
 	/// The builders the generated initializer takes, after every parameter and on every tier: per hole type in label order,

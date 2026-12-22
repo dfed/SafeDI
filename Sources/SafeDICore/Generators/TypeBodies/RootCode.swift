@@ -335,6 +335,9 @@ struct RootCode {
 			}
 		case .nothing:
 			Source()
+		case let .field(member, field):
+			// A library's field, which a level's function reads out of the values its member is handed.
+			Source(expression: "values_\(body.members[Int(member)].fields[Int(field)].label)", form: form)
 		}
 	}
 }

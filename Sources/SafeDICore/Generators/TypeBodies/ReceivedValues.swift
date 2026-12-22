@@ -161,6 +161,9 @@ struct ReceivedValues {
 			return .passedNil(.providerNotYetBuilt)
 		case .row:
 			return nil
+		case let .field(member, field):
+			// What a library hands at a level's member: the library declares it.
+			label = body.members[Int(member)].fields[Int(field)].label
 		}
 		return .declaration(ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: label))
 	}

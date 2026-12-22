@@ -60,6 +60,8 @@ struct TypeBody: Sendable {
 		case made(Int32)
 		/// The body's forwarded property of the index.
 		case forwarded(Int32)
+		/// What a library hands at a member of a level's body: the field of the index among the member's (`Member.fields`).
+		case field(member: Int32, field: Int32)
 		/// What the body itself reads from above, by the row's index.
 		case row(Int32)
 		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
@@ -109,14 +111,57 @@ struct TypeBody: Sendable {
 		let row: Int32
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool) {
+	/// What a body's function stands for.
+	enum Kind: Sendable {
+		/// A type the module builds, or a root.
+		case type
+		/// A call of another module's library type: it reads the parameters of the tier it calls, and hands each of the
+		/// library's builders the function of the builder's level, one item each, in the order the library lists its
+		/// builders.
+		case libraryCall
+		/// A level of a library a call reaches (`SeamSignature.ScopeEnum`), of the call's declaration: one item for each case
+		/// of the level's enum, in the enum's order, which builds the case's fill or the level the case holds.
+		case level(SeamSignature.ScopeEnum.Key)
+	}
+
+	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
+	struct Member: Sendable {
+		/// The values the library hands at the case, as the case's struct holds them, in its order.
+		let fields: [Property]
+		/// Whether each field is the library's own lazy wrapper around a value its caller handed it: no declaration, so a read
+		/// of the label finds what the caller declares.
+		let wrapsHandedValue: [Bool]
+		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
+		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
+		/// all.
+		let declarationsOfFields: [[FieldDeclaration]]
+		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
+		let place: SeamSignature.Hole?
+	}
+
+	/// A declaration of a field a library hands at a case.
+	struct FieldDeclaration: Hashable, Sendable {
+		let declaringType: TypeDescription
+		let declarationLocation: Dependency.DeclarationLocation?
+	}
+
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
-		forwarded = isRoot ? [] : scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
+		self.kind = kind
+		forwarded = switch kind {
+		case .type, .libraryCall:
+			isRoot ? [] : scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
+		case .level:
+			[]
+		}
 	}
 
 	let scope: ConstructionScope
+	let kind: Kind
+	/// The members of a level's body, by item; empty for any other body.
+	var members = [Member]()
 	let isSendable: Bool
 	let isRoot: Bool
 	let forwarded: [Property]

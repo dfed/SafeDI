@@ -64,6 +64,7 @@ struct TypeFactsModuleDeclarations {
 		)
 		positions = order.positions
 		loops = order.loops
+		filledHoleByEdge = Dictionary(uniqueKeysWithValues: walk.fillHoles.lazy.map { ($0.edge, $0.hole) })
 		recordFactsByRecord.tables = ids.returningTables()
 	}
 
@@ -72,6 +73,8 @@ struct TypeFactsModuleDeclarations {
 		let declaration: Int
 		/// The loop of builders the child is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
+		/// The place of a library call the child fills, `nil` for a child that is no fill.
+		let filledHole: SeamSignature.Hole?
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
@@ -82,10 +85,12 @@ struct TypeFactsModuleDeclarations {
 	func children(of declaration: Int) -> [Child] {
 		graph.edgeIndices(from: declaration)
 			.sorted { (positions[$0], $0) < (positions[$1], $1) }
-			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0]) }
+			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]
+	/// The place each fill's edge fills, by the edge: asked by edge alone, never walked.
+	private let filledHoleByEdge: [Int32: SeamSignature.Hole]
 }
