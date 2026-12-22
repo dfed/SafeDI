@@ -1710,6 +1710,21 @@ extension DependencyTreeGenerator {
 		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		typeFacts: inout TypeFactsModuleSet,
 	) throws -> TypeBodies {
+		// The calls, their records and declarations are counted apart (`GenerationWork.Step.makingCallsWithOnePlacePerCase`);
+		// the bodies are counted as in a module without seams.
+		let declarations = GenerationWork.counted(as: .makingCallsWithOnePlacePerCase) {
+			self.declarationsWithOnePlacePerCase(ofRoots: roots, reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, typeFacts: &typeFacts)
+		}
+		return try TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames)
+	}
+
+	/// The module's declarations of `roots`, made from calls that hold one place per case of each seam's levels.
+	private func declarationsWithOnePlacePerCase(
+		ofRoots roots: [TypeDescription],
+		reachableTypeDescriptions: Set<TypeDescription>,
+		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
+		typeFacts: inout TypeFactsModuleSet,
+	) -> TypeFactsModuleDeclarations {
 		let scopeMap = Self.createSeamScopeMapping(
 			in: typeDescriptionToFulfillingInstantiableMap,
 			reachableTypeDescriptions: reachableTypeDescriptions,
@@ -1724,8 +1739,7 @@ extension DependencyTreeGenerator {
 		let frozenScopeMap = FrozenScopeMap(freezing: scopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(scopeMap.values)))
 		// The roots are frozen together, so that a type several of them build has one record.
 		let (table, records) = frozenScopeMap.freezing(seamRoots: roots.compactMap { scopeMap[$0] })
-		let declarations = typeFacts.declarations(of: records.map { ConstructionScope(table: table, record: $0) })
-		return try TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames)
+		return typeFacts.declarations(of: records.map { ConstructionScope(table: table, record: $0) })
 	}
 
 	/// The scopes of the world in which every reach of a seam with a signature calls its generated initializer: each

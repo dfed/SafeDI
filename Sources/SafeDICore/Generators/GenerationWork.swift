@@ -859,6 +859,11 @@ public struct GenerationWork: Sendable {
 		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
+		/// Making again, for the module's shared facts, the calls of another module's seams with one place per case of each
+		/// seam's levels (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`), and their records and declarations: every
+		/// step that runs inside counts here instead (`counted(as:_:)`). Once per module whose roots call seams and which
+		/// generates no seam of its own. Temporary, beside the calls with every place, which the roots' code still reads.
+		case makingCallsWithOnePlacePerCase
 	}
 
 	/// The step that did the work.
@@ -879,10 +884,19 @@ public struct GenerationWork: Sendable {
 		try $observer.withValue(nil, operation: work)
 	}
 
+	/// The step every counted step inside `counted(as:_:)` counts as, or `nil` outside it.
+	@TaskLocal static var countsEveryStepAs: Step?
+
+	/// What `work` returns, each of its counted steps counted as `step`. Never inlined, as `unobserved(_:)` is not.
+	@inline(never)
+	static func counted<Result>(as step: Step, _ work: () throws -> Result) rethrows -> Result {
+		try $countsEveryStepAs.withValue(step, operation: work)
+	}
+
 	/// Hands `observer`, when set, the work `step` did, when `step` is not `nil`.
 	static func record(_ elementCount: Int, by step: Step?) {
 		if let observer, let step {
-			observer(GenerationWork(step: step, elementCount: elementCount))
+			observer(GenerationWork(step: countsEveryStepAs ?? step, elementCount: elementCount))
 		}
 	}
 
