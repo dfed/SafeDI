@@ -20300,11 +20300,13 @@ enum GraphFuzzerOracle {
 		let presentModules = Set(modules)
 		let dependencyLists = fixture.dependencyLists(modules: modules, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies)
 		let moduleFixtures = GraphFuzzerModule.allCases.filter(presentModules.contains).map { module in
-			ModuleFixture(
+			let contentByFilePath = Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], swiftFileContent[$0]) })
+			return ModuleFixture(
 				name: module.name,
 				packageName: module.packageName,
-				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], swiftFileContent[$0]) }),
+				swiftFileContentByFilePath: contentByFilePath,
 				dependencies: (dependencyLists[module] ?? []).map(\.name),
+				mockConditionalCompilation: contentByFilePath.keys.sorted().lazy.compactMap { mockConditionalCompilation(declaredIn: contentByFilePath[$0] ?? "") }.first,
 				omitsPackageName: fixture.modulesOmittingPackageName.contains(module),
 			)
 		}
@@ -20350,6 +20352,16 @@ enum GraphFuzzerOracle {
 		} catch {
 			throw GraphFuzzerInfrastructureError(description: "The test harness failed for seed \(fixture.seed) before or after SafeDITool ran: \(error)")
 		}
+	}
+
+	/// The condition the `#SafeDIConfiguration` of `content` wraps mocks in, which the harness expects the module's fixture
+	/// to name, or `nil` where it names none: the cross-module matrix's listed apps spell their configurations as the matrix
+	/// wrote them.
+	private static func mockConditionalCompilation(declaredIn content: String) -> String? {
+		guard let range = content.range(of: #"#SafeDIConfiguration\([^\n]*mockConditionalCompilation: "([^"]*)""#, options: .regularExpression) else { return nil }
+		let declaration = content[range]
+		guard let start = declaration.range(of: "mockConditionalCompilation: \"")?.upperBound else { return nil }
+		return String(declaration[start...].prefix { $0 != "\"" })
 	}
 
 	/// `contents`, a module's combined output, as the files `executeSafeDIToolTest` writes for one module, each with the
