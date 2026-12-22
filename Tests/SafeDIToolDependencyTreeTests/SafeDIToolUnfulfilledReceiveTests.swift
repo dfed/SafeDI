@@ -414,6 +414,26 @@ struct SafeDIToolUnfulfilledReceiveTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: GrowingDimension.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_judgesEachLabelOfEachTypeAsOftenInLargerModule_whenOneDimensionGrows(dimension: GrowingDimension) async throws {
+		// What a type keeps of one label it or a type beneath it reads is a fixed number of states, whatever grows. So the work
+		// for each type and label is the same at 6 and at 8, with a tenth left for what does not grow. A state for each
+		// combination of renames, or for each set of declarations a route has built, doubles with every one of them. The
+		// change that replaces the walk counts the states it passes on here, and takes sizes of 10, 20 and 40. Until then the
+		// count is the walk's: its routes, or nothing where the pass before it accepts the module.
+		let small = try await validatedScopeCount(of: dimension.fixture(size: 6))
+		let large = try await validatedScopeCount(of: dimension.fixture(size: 8))
+		let smallReads = dimension.typesTimesLabels(size: 6)
+		let largeReads = dimension.typesTimesLabels(size: 8)
+		withKnownIssue("The walk over every route visits routes, and no state is counted") {
+			#expect(small > 0 && large * smallReads * 10 <= small * largeReads * 11)
+		} when: {
+			// The walk is linear here, but a state that remembers which declarations a route has built is not.
+			dimension != .declarationsOfOneLabel
+		}
+	}
+
 	// MARK: Private
 
 	/// Whether each type declares its properties as written or in the reverse order.
@@ -464,6 +484,101 @@ struct SafeDIToolUnfulfilledReceiveTests: ~Copyable {
 				break
 			}
 			return files
+		}
+	}
+
+	/// Valid modules in which one thing grows, each in a loop of builders.
+	enum GrowingDimension: CaseIterable {
+		/// Labels that every type of a loop receives.
+		case labels
+		/// Reads only if available, some of whose labels a type of the loop declares again.
+		case readsOnlyIfAvailable
+		/// Renames only if available of a rename in the type above, each of whose sources is there on some routes only.
+		case renamesInChain
+		/// Types that declare one label, each as a builder of a type of its own that leads back into the loop.
+		case declarationsOfOneLabel
+		/// All of these in one loop.
+		case everything
+
+		/// The labels one type can keep a state of, times the types.
+		func typesTimesLabels(size: Int) -> Int {
+			switch self {
+			case .labels, .readsOnlyIfAvailable:
+				size * 4
+			case .renamesInChain:
+				size * size * 3
+			case .declarationsOfOneLabel:
+				size * 2
+			case .everything:
+				size * size * 5
+			}
+		}
+
+		func fixture(size: Int) -> [String] {
+			let types: [(name: String, declarations: [String])] = switch self {
+			case .labels:
+				Self.stops { _ in
+					(0..<size).map { "@Received let label\($0): Token" }
+				} + [("Root", ["@Instantiated let next: Instantiator<Stop0>"] + (0..<size).map { "@Instantiated let label\($0): Token" })]
+			case .readsOnlyIfAvailable:
+				Self.stops { stop in
+					(0..<size).map { label in
+						(stop + label).isMultiple(of: 4) ? "@Instantiated let label\(label): Token" : "@Received(onlyIfAvailable: true) let label\(label): Token?"
+					}
+				} + [("Root", ["@Instantiated let next: Instantiator<Stop0>"])]
+			case .renamesInChain:
+				Self.renames(count: size, end: []) + [("Root", ["@Instantiated let source: Instantiator<Source0>"])]
+			case .declarationsOfOneLabel:
+				Self.panels(count: size, hub: []) + [("Root", ["@Instantiated let hub: Instantiator<Hub>"])]
+			case .everything:
+				Self.renames(count: size, end: ["@Instantiated let hub: Instantiator<Hub>"] + (0..<size).filter { $0.isMultiple(of: 2) }.map { "@Instantiated let offered\($0): Token" })
+					+ Self.panels(
+						count: size,
+						hub: ["@Instantiated let source: Instantiator<Source0>"]
+							+ (0..<size).map { "@Received let label\($0): Token" }
+							+ (0..<size).map { "@Received(onlyIfAvailable: true) let offered\($0): Token?" },
+					)
+					+ [("Root", ["@Instantiated let hub: Instantiator<Hub>"] + (0..<size).map { "@Instantiated let label\($0): Token" })]
+			}
+			return types.map { seamFixtureType(named: $0.name, isRoot: $0.name == "Root", declarations: $0.declarations) }
+				+ [seamFixtureType(named: "Token", declarations: [])]
+		}
+
+		/// A loop of four types, each with the declarations `declarations` gives for its place.
+		private static func stops(declarations: (Int) -> [String]) -> [(name: String, declarations: [String])] {
+			(0..<4).map { ("Stop\($0)", declarations($0) + ["@Instantiated let next: Instantiator<Stop\(($0 + 1) % 4)>"]) }
+		}
+
+		/// `Source0` to `Source<count>`, each of which leads to the next with and without a type that declares a value, and
+		/// beneath them `Rename0` to `Rename<count - 1>`, each of which renames the value the one above renamed.
+		private static func renames(count: Int, end: [String]) -> [(name: String, declarations: [String])] {
+			var types = [(name: String, declarations: [String])]()
+			for index in 0...count {
+				let next = index < count ? "@Instantiated let next: Instantiator<Source\(index + 1)>" : "@Instantiated let next: Instantiator<Rename0>"
+				types.append(("Source\(index)", [next, "@Instantiated let provider: Instantiator<Provider\(index)>"]))
+				types.append(("Provider\(index)", ["@Instantiated let value\(index): Token", next]))
+				types.append(("Rename\(index)", index < count
+						? [
+							"@Received(fulfilledByDependencyNamed: \"value\(index)\", ofType: Token?.self, onlyIfAvailable: true) let value\(index + 1): Token?",
+							"@Instantiated let next: Instantiator<Rename\(index + 1)>",
+						]
+						: ["@Received let value\(index): Token?"] + end))
+			}
+			return types
+		}
+
+		/// `Hub` builds `Panel0` to `Panel<count - 1>`, each of which declares the label `shared` as a builder of its own
+		/// `Page`, which leads back to `Hub`, and `Reader`, which reads that label.
+		private static func panels(count: Int, hub: [String]) -> [(name: String, declarations: [String])] {
+			[
+				("Hub", (0..<count).map { "@Instantiated let panel\($0): Instantiator<Panel\($0)>" } + ["@Instantiated let reader: Instantiator<Reader>"] + hub),
+				("Reader", ["@Received(onlyIfAvailable: true) let shared: Instantiator<Token>?"]),
+			] + (0..<count).flatMap { index in
+				[
+					("Panel\(index)", ["@Instantiated let shared: Instantiator<Page\(index)>"]),
+					("Page\(index)", ["@Instantiated let hub: Instantiator<Hub>"]),
+				]
+			}
 		}
 	}
 
