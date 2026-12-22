@@ -206,7 +206,7 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: GraphFuzzerLabelAfterCycleMemberDraw.draw(seed: Self.reFindingSeeds[0]))], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nlet brokenOnPurpose: Int = \"not an integer\"\n"
 		})
-		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"App: App+SafeDI.swift:67:28: error: cannot convert value of type 'String' to specified type 'Int'"#)])
+		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"App: App+SafeDI.swift:63:28: error: cannot convert value of type 'String' to specified type 'Int'"#)])
 	}
 
 	/// The oracle fails a graph whose generated code draws a warning its fixture does not, with `ExistentialAny` on.
@@ -216,7 +216,7 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [Self.graph(of: GraphFuzzerLabelAfterCycleMemberDraw.draw(seed: Self.reFindingSeeds[0]))], editingGeneratedCode: { generatedCode in
 			generatedCode + "\nfunc drawsAWarningOnPurpose(_ describing: CustomStringConvertible) {}\n"
 		})
-		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:67:43: warning: use of protocol 'CustomStringConvertible' as a type must be written 'any CustomStringConvertible'; this will be an error in a future Swift language mode [#ExistentialAny]")])
+		#expect(outcomes == [.generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:63:43: warning: use of protocol 'CustomStringConvertible' as a type must be written 'any CustomStringConvertible'; this will be an error in a future Swift language mode [#ExistentialAny]")])
 	}
 
 	/// Where compile verification is off, nothing judges what a graph builds, so no accepted graph passes.
