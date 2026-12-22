@@ -1,0 +1,399 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// A library type's own tree, written in the module that declares the library, against the same types in one module: what
+/// `Root()` builds, and which instances it keeps alive, with the library's places filled by the app, its loops, the libraries
+/// it builds, and the values it declares or receives. Each app is judged with its properties as written and with every type's
+/// properties in reverse, since a value must never depend on which property a type declares first. A shape that should work
+/// compiles the generated code and runs it, in a process of its own, so that an app that traps fails its test alone.
+struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: fillsThatBuildTheLibraryAgain, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheReadBeneathTheValueBeingBuiltNothing_whenFillBuildsTheLibraryAgainBeneathThatValue(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: levelsInHand, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachBuilderItsOwnLevel_whenLibraryHoldsBuilderBesideLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: innerPlaces, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheOuterLibrarysValue_whenLibraryBuildsLibraryOfItsModuleBeneathAnotherModulesLibrary(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsBuilderBuiltWhereItIsCalled_whenLibraryBuildsNearerBuilderOfTheFill(reversed: Bool) async throws {
+		// Not claimed by the rewrite: where it is not built, it keeps 2.4.6's error.
+		let modules = Self.nearerBuilder.modules(reversed: reversed)
+		let error = try #require(await messages(ofRunning: modules))
+		if let reason = Self.nearerBuilder.openUntil(reversed: reversed) {
+			withKnownIssue(Comment(rawValue: reason)) {
+				#expect(error.first == Self.nearerBuilderRejection)
+			}
+		} else {
+			#expect(error.first == Self.nearerBuilderRejection)
+		}
+	}
+
+	@Test(arguments: librariesThatBuildLibraries, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheOuterLibrarysValue_whenLibraryBuildsLibraryOfItsModule(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachLibraryItsOwnValue_whenTwoLibrariesOfOneModuleBuildOneType(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app("two-libraries-build-one-type"), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueBuiltAfterPlace_whenLibraryDeclaresTheValueAfterThePlaceThatReadsIt(reversed: Bool) async throws {
+		// A deliberate limit: one module reads the value where it stands, and a library cannot know that a fill reads it.
+		let error = try #require(await messages(ofRunning: Self.app("declared-not-handed").modules(reversed: reversed)))
+		#expect(error == (reversed ? Self.declaredNotHandedReversedRejection : Self.declaredNotHandedRejection))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsPath_whenLibraryReachesOnePlaceOverTwoPaths(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app("plain"), reversed: reversed)
+	}
+
+	@Test(arguments: shapesRefusedWhenSplit, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillWhatOneModuleHands_whenOneModuleBuildsTheShape(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: eagerForms, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsDependencyCycle_whenShapeIsBuiltEagerly(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
+		#expect(error.first == app.rejection(reversed: reversed))
+	}
+
+	@Test(arguments: loopsAbovePlace, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillWhatOneModuleHands_whenLoopFunctionTakesOtherParametersAtEachPlace(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsReopenedAbovePlace, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredInsideLoop_whenFillReadsLabelTheLoopDeclaresAgain(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
+		#expect(error.first == app.rejection(reversed: reversed))
+	}
+
+	// MARK: Apps
+
+	private static let pieceThreeHeadThree = "A library type’s own tree is written from the module’s bodies in piece 3’s head 3 of the generator’s rewrite."
+
+	/// filled-1-739 and filled-1-686 of the fuzzer's matrix: a fill of `Top`'s `x` builds the library `S`, which reads `x`
+	/// only if available; one module hands it `nil`, since `x` is still being built there. `Main` calls `Top`.
+	private static let fillsThatBuildTheLibraryAgain = ["filled-1-739", "filled-1-686"].map { name in
+		app(name, openUntil: pieceThreeHeadThree)
+	}
+
+	/// The two apps of "levels in hand": a library type holds a builder beside a loop. They work today and guard the rewrite.
+	private static let levelsInHand = [
+		app("levels-in-hand-plain-builder-beside-loop"),
+		app("levels-in-hand-sendable-builder-beside-plain-loop"),
+	]
+
+	/// A library forwards or declares a value and builds a second library of its module, whose place the app fills with a
+	/// type that reads the value, with libraries of other modules between. Today the app's generated code doesn't compile.
+	/// Where the outer library declares nothing the fill reads of its own (`-none-`), the app's generated code doesn't compile
+	/// today ("cannot find 'user' in scope"); where it forwards a value (`-forwarded-`), it works today and guards the rewrite.
+	private static let innerPlaces = libraryOwnTreeAppSources.keys.filter { $0.hasPrefix("inner-place-") }.sorted().map { name in
+		app(name, openUntil: name.contains("-none-") ? pieceThreeHeadThree : nil)
+	}
+
+	/// A fill of a library reached through a library of another module reads a builder the library is building where it calls
+	/// the fill's builder. 2.4.6 refuses it in both orders; today the app's root is refused before that check is reached.
+	private static let nearerBuilder = app("nearer-builder-erased_panelpass_othertype_decl_mid", openUntil: "The app’s root is refused as a tree SafeDI cannot yet generate until piece 2’s head 3 of the generator’s rewrite reads its library calls from the module’s bodies.")
+
+	/// 2.4.6's first message for `nearerBuilder`, in both orders.
+	private static let nearerBuilderRejection = "error: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `DefaultWidget` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies."
+
+	/// A library declares a value and builds another library of its module whose place the app fills with a type that reads
+	/// it; in `inner-library-value-declared` the app builds the inner library itself too, beneath a type of its own.
+	private static let librariesThatBuildLibraries = [
+		app("inner-library-value-declared", openUntil: pieceThreeHeadThree),
+		app("library-builds-library-of-its-module", openUntil: pieceThreeHeadThree),
+	]
+
+	/// What `generate` refuses `declared-not-handed` with, as written.
+	private static let declaredNotHandedRejection = [
+		"error: `Fill` receives `token: Token?`, which `A` builds only after `Lib`’s tree calls the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies.",
+		"note: `A` declares `token: Token` here.",
+		"error: `Fill` receives `token: Token?`, which `Lib`’s tree builds only after it calls the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies.",
+		"note: `Lib` declares `token: Token` here.",
+	]
+
+	/// What `generate` refuses `declared-not-handed` with, every type's properties in reverse.
+	private static let declaredNotHandedReversedRejection = [
+		"error: `Fill` receives `token: Token?`, which `A` builds only after `Lib`’s tree calls the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies.",
+		"note: `A` declares `token: Token` here.",
+		"error: `Fill` receives `token: Token?`, which `Lib`’s dependency tree builds after `b`, since `Token` requires `shared`, which carries another builder, so SafeDI does not hand it to the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`). Declare `token` before `b` in `Lib`, or declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies.",
+		"note: `Lib` declares `token: Token` here.",
+		"error: `Fill` receives `token: Token?`, which `Lib`’s tree builds only after it calls the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies.",
+		"note: `Lib` declares `token: Token` here.",
+	]
+
+	/// Shapes 2.4.6 refuses when split and builds in one module: a loop reopened beneath the place's type (`loop`), a fill that
+	/// builds a type being built above it (`closes`), a fill that builds the library again (`again`), a value declared outside
+	/// a `Sendable` builder's function (`sendable`).
+	private static let shapesRefusedWhenSplit = ["loop", "closes", "again", "sendable"].map { name in
+		app(name, openUntil: pieceThreeHeadThree)
+	}
+
+	/// The eager forms of `loop`, `closes` and `again`, which the ordinary cycle check refuses.
+	private static let eagerForms = [
+		app("loop-eager", rejection: "error: Dependency cycle: `Shared` -> `A` -> `Shared`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `shared: Shared`, `aBuilder: A` to an instantiator."),
+		app("closes-eager", rejection: "error: Dependency cycle: `Shared` -> `any V` -> `A` -> `Shared`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `shared: Shared`, `hole: any V`, `aBuilder: A` to an instantiator."),
+		app("again-eager", rejection: "error: Dependency cycle: `A` -> `Shared` -> `any V` -> `Lib` -> `A`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `a: A`, `shared: Shared`, `hole: any V`, `libBuilder: Lib` to an instantiator.", reversedRejection: "error: Dependency cycle: `B` -> `Shared` -> `any V` -> `Lib` -> `B`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `b: B`, `shared: Shared`, `hole: any V`, `libBuilder: Lib` to an instantiator."),
+	]
+
+	/// A loop `A` -> `B` -> `A` through builders inside the library `Hub`, which builds `A` itself and through `C`'s builder,
+	/// so `A`'s loop function takes `tag`, which `B` declares, at the place inside the loop and nothing at the places outside
+	/// it, since `Reader`, a library type beneath `A`, reads `tag`. The app fills `A`'s `api`; its fill reads `token` and `mark`
+	/// from outside the loop, and in `fillReadsTag` `tag` too. In `twoEntries` `Hub` builds `B` as well.
+	private static let loopsAbovePlace = [
+		app("loop-innerReader"),
+		app("loop-innerReader-twoEntries"),
+		app("loop-fillReadsTag", openAsWrittenUntil: fillReadsLoopParameterIsDropped),
+		app("loop-fillReadsTag-twoEntries", openAsWrittenUntil: fillReadsLoopParameterIsDropped),
+	]
+
+	private static let fillReadsLoopParameterIsDropped = "A fill that reads a loop function’s parameter gets `nil` where the parameter is built before the place, until piece 2’s head 3 of the generator’s rewrite hands it the parameter."
+
+	/// The loop of `loopsAbovePlace` with no library type that reads `tag`: the fill reads a label the loop declares again,
+	/// which today's documented error refuses.
+	private static let loopsReopenedAbovePlace = [
+		app("loop-noReader-plain", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
+		app("loop-noReader-markInLoop", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies.", reversedRejection: "error: `LiveApi` receives `mark: Mark?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `mark`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let mark: Mark?` on `A`, so each `A` receives the `mark` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
+		app("loop-noReader-deep", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `Part`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
+	]
+
+	private static func app(_ name: String, openUntil: String? = nil, openAsWrittenUntil: String? = nil, rejection: String? = nil, reversedRejection: String? = nil) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: name,
+			text: libraryOwnTreeAppSources[name]!,
+			openAsWrittenUntil: openAsWrittenUntil ?? openUntil,
+			openReversedUntil: openUntil,
+			rejection: rejection,
+			reversedRejection: reversedRejection,
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects `app`, each module generated on its own, to build for `Root()` what the same types build in one module, and to
+	/// keep no more of it alive. An app open in this order is expected to fail, so the test fails once it no longer does.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		if let reason = app.openUntil(reversed: reversed) {
+			await withKnownIssue(Comment(rawValue: reason)) {
+				try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
+			}
+		} else {
+			try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool, filesToDelete: inout [URL]) async throws {
+		let modules = app.modules(reversed: reversed)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles and runs it.")
+		let oneModule = app.oneModule(reversed: reversed)
+		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let graph = try DifferentialValueGraph(
+			name: app.name,
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
+			probes: [DifferentialValueProbe("Root()")],
+			judgesRetention: true,
+		)
+		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
+		#expect(comparison.differences == [])
+		#expect(comparison.retentionDifferences == [])
+	}
+
+	/// The messages `generate` fails with for `modules`, each without the place it points at, or `nil` where it succeeds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func messages(ofRunning modules: [ModuleFixture]) async throws -> [String]? {
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			return nil
+		} catch let error as SafeDIToolMultiModuleTestError {
+			return "\(error.underlyingError)".split(separator: "\n").map { line in
+				["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
+			}
+		}
+	}
+}
+
+/// An app whose modules are written as one text, each module after a `// module: Name package: Package` line, in the order
+/// the modules depend on one another; each module depends on every module before it.
+struct LibraryOwnTreeApp: CustomTestStringConvertible {
+	let name: String
+	let text: String
+	/// Why the app fails today with its properties as written, and what makes it work: the entry goes with the change that
+	/// repairs it.
+	let openAsWrittenUntil: String?
+	/// Why the app fails today with every type's properties in reverse.
+	let openReversedUntil: String?
+	/// The first message `generate` rejects the app with, where it does.
+	let rejection: String?
+	/// The first message with every type's properties in reverse, where it differs from `rejection`.
+	let reversedRejection: String?
+
+	var testDescription: String {
+		name
+	}
+
+	func openUntil(reversed: Bool) -> String? {
+		reversed ? openReversedUntil : openAsWrittenUntil
+	}
+
+	func rejection(reversed: Bool) -> String? {
+		reversed ? reversedRejection ?? rejection : rejection
+	}
+
+	/// Each module of the app, generated on its own.
+	func modules(reversed: Bool) -> [ModuleFixture] {
+		let sections = self.sections(reversed: reversed)
+		return sections.enumerated().map { index, section in
+			ModuleFixture(
+				name: section.name,
+				packageName: section.packageName,
+				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
+				dependencies: sections.prefix(index).map(\.name),
+			)
+		}
+	}
+
+	/// Every type in one module, with no library type, so `Root`'s tree is built inline.
+	func oneModule(reversed: Bool) -> [ModuleFixture] {
+		let sections = self.sections(reversed: reversed)
+		let moduleNames = Set(sections.map(\.name))
+		let source = sections.map(\.source).joined(separator: "\n")
+			.split(separator: "\n", omittingEmptySubsequences: false)
+			.filter { line in
+				!(line.hasPrefix("import ") && moduleNames.contains(String(line.dropFirst("import ".count))))
+			}
+			.joined(separator: "\n")
+			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
+			.replacingOccurrences(of: ", generateDependencyTree: true", with: "")
+			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
+		return [ModuleFixture(name: "App", packageName: sections.last!.packageName, swiftFileContentByFilePath: ["App.swift": source])]
+	}
+
+	private struct Section {
+		let name: String
+		let packageName: String
+		let source: String
+	}
+
+	/// The app's modules, each with every run of property declarations in reverse where `reversed`.
+	private func sections(reversed: Bool) -> [Section] {
+		var sections = [Section]()
+		var name: String?
+		var packageName = ""
+		var lines = [String]()
+		func close() {
+			if let name {
+				sections.append(Section(name: name, packageName: packageName, source: (reversed ? Self.reversingProperties(of: lines) : lines).joined(separator: "\n")))
+			}
+		}
+		for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+			if line.hasPrefix("// module: ") {
+				close()
+				let words = line.split(separator: " ")
+				name = String(words[2])
+				packageName = String(words[4])
+				lines = []
+			} else {
+				lines.append(line)
+			}
+		}
+		close()
+		return sections
+	}
+
+	/// `lines` with the property declarations of each run of declarations and empty lines in reverse.
+	private static func reversingProperties(of lines: [String]) -> [String] {
+		func isProperty(_ line: String) -> Bool {
+			let trimmed = line.trimmingCharacters(in: .whitespaces)
+			return ["@Instantiated", "@Received", "@Forwarded"].contains { trimmed.hasPrefix($0) } && trimmed.contains(" let ")
+		}
+		var result = lines
+		var start = 0
+		while start < lines.count {
+			guard isProperty(lines[start]) else {
+				start += 1
+				continue
+			}
+			var end = start
+			while end < lines.count, isProperty(lines[end]) || lines[end].trimmingCharacters(in: .whitespaces).isEmpty {
+				end += 1
+			}
+			let positions = (start..<end).filter { isProperty(lines[$0]) }
+			for (position, line) in zip(positions, positions.reversed().map { lines[$0] }) {
+				result[position] = line
+			}
+			start = end
+		}
+		return result
+	}
+}
