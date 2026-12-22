@@ -79,7 +79,7 @@ if judges_whole_lists:
 # Cross-module connect: line 399 compared 879 of the pull-request part and 2901
 # of the whole list.
 # Cross-module above and openapp: line 399 compared 253 and 33 graphs of the
-# pull-request parts, and 2412 and 337 of the whole lists.
+# pull-request parts, and 2434 and 337 of the whole lists.
 # Cross-module types, manual and closures: line 399 compared 210, 235 and 88
 # graphs of the pull-request parts, and 1865, 757 and 88 of the whole lists.
 COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 225, "cross-module-openapp": 29, "cross-module-types": 189, "cross-module-manual": 211, "cross-module-closures": 79}
