@@ -1,0 +1,533 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import SwiftParser
+import SwiftSyntax
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the code an app generates for its calls of library types grows. The ways through levels of libraries multiply, so an
+/// app whose code follows the ways grows with the places to the power of the levels; the declarations grow with the levels
+/// alone. The names an app's code writes are counted, not its lines, since a call with twice the arguments is still a line.
+struct SafeDIToolSeamCallGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// Every level adds a value that every fill reads, so twice the levels may write four times the names, the levels times
+	/// what each reads, and twice the functions.
+	@Test(arguments: LibraryLevels.allCases, [LevelsAndPlaces([2, 4, 8], places: 2), LevelsAndPlaces([3, 6], places: 3), LevelsAndPlaces([2, 4], places: 4)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_growsWithLevelsNotWithWaysThroughThem_whenLibrariesStandOverLibraries(levels: LibraryLevels, sizes: LevelsAndPlaces) async throws {
+		var counts = [AppCodeCount]()
+		for count in sizes.levels {
+			try await counts.append(appCodeCount(of: levels.modules(levels: count, places: sizes.places)))
+		}
+		levels.recordingWhatIsOpen {
+			for (smaller, larger) in zip(counts, counts.dropFirst()) {
+				#expect(larger.names.isAtMost(4, times: smaller.names))
+				#expect(larger.functions.isAtMost(2, times: smaller.functions))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_growsNoFasterThanTheLevels_whenOnlyLevelsAreAdded() async throws {
+		var counts = [AppCodeCount]()
+		for levels in [2, 4, 8] {
+			try await counts.append(appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: levels, places: 2, values: 4)))
+		}
+		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
+			for (smaller, larger) in zip(counts, counts.dropFirst()) {
+				#expect(larger.names.isAtMost(2, times: smaller.names))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_growsNoFasterThanTheValues_whenOnlyValuesFillsReadAreAdded() async throws {
+		var counts = [AppCodeCount]()
+		for values in [10, 20, 40] {
+			try await counts.append(appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: 3, places: 2, values: values)))
+		}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
+			#expect(larger.functions == smaller.functions)
+		}
+	}
+
+	/// `Screen` hands each of its places every value it declares, and each fill reads them all, so twice the values may write
+	/// twice the names, twice the places twice, and twice of both four times.
+	@Test(arguments: HandedValues.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_growsWithPlacesTimesWhatEachIsHanded_whenLibraryHandsItsValuesAtItsPlaces(handed: HandedValues) async throws {
+		var counts = [AppCodeCount]()
+		for size in [10, 20, 40] {
+			try await counts.append(appCodeCount(of: Self.libraryHandingValues(values: handed.growsValues ? size : 10, places: handed.growsPlaces ? size : 10)))
+		}
+		let expectations = {
+			for (smaller, larger) in zip(counts, counts.dropFirst()) {
+				#expect(larger.names.isAtMost(handed == .moreOfBoth ? 4 : 2, times: smaller.names))
+			}
+		}
+		if handed.growsPlaces {
+			withKnownIssue("Each value a fill reads is spelled through one `previous` for each place before the fill’s, so the names grow with the square of the places, until a place’s values are bound once (piece 2 of the generator’s rewrite).", expectations)
+		} else {
+			expectations()
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_growsNoFasterThanTheCalls_whenOneTypeCallsManyLibraryTypes() async throws {
+		var counts = [AppCodeCount]()
+		for calls in [10, 20, 40] {
+			try await counts.append(appCodeCount(of: Self.typeWithCalls(calls)))
+		}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
+			#expect(larger.functions.isAtMost(2, times: smaller.functions))
+		}
+	}
+
+	/// A function that forms a level of a library another library calls reads nothing of a root, so roots share it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_addsAsManyFunctionsForAnotherRoot_whateverTheLevelsBeneathIt() async throws {
+		var functionsAnotherRootAdds = [Int]()
+		for levels in [2, 4] {
+			let oneRoot = try await appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: levels, places: 2))
+			let twoRoots = try await appCodeCount(of: LibraryLevels.librariesThatCallOneAnother.modules(levels: levels, places: 2, roots: ["Root0", "Root1"]))
+			functionsAnotherRootAdds.append(twoRoots.functions - oneRoot.functions)
+		}
+		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
+			#expect(functionsAnotherRootAdds[0] == functionsAnotherRootAdds[1])
+		}
+	}
+
+	/// The SwiftPM and Xcode plugins plan one file for each root, and `Entry`'s stands before every other.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsInFirstFileWhoseRootNeedsThem_whenSeveralRootsHaveFiles() async throws {
+		let functions = try await sharedFunctionsByFile(roots: ["Root0", "Root1"], rootsWithoutLibrary: ["Entry"])
+		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
+			#expect(functions.keys.sorted() == ["Root0+SafeDI.swift"])
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameSharedFunctionsInNextRootsFile_whenFirstRootThatNeedsThemIsRemoved() async throws {
+		let withBothRoots = try await sharedFunctionsByFile(roots: ["Root0", "Root1"])
+		let withSecondRoot = try await sharedFunctionsByFile(roots: ["Root1"])
+		LibraryLevels.librariesThatCallOneAnother.recordingWhatIsOpen {
+			let functions = withBothRoots["Root0+SafeDI.swift"]
+			#expect(functions != nil)
+			#expect(withSecondRoot["Root1+SafeDI.swift"] == functions)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesNoSharedFunction_whenNoRootCallsTheLibraries() async throws {
+		let functions = try await sharedFunctionsByFile(roots: [], rootsWithoutLibrary: ["Entry"])
+		#expect(functions == [:])
+	}
+
+	@Test(arguments: LibraryLevels.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesNoParameterItsFunctionDoesNotRead_whenLibrariesStandOverLibraries(levels: LibraryLevels) async throws {
+		// Compiled, so that the smallest shape of each kind the other tests count is code that compiles.
+		let count = try await appCodeCount(of: levels.modules(levels: 3, places: 2), compileVerification: .recordingIssues)
+		let expectation = { #expect(count.unreadParameters == []) }
+		if levels == .librariesOpenedByFills {
+			withKnownIssue("A fill’s function takes the places before its own, which it does not read, until a function takes what it reads (piece 2 of the generator’s rewrite).", expectation)
+		} else {
+			expectation()
+		}
+	}
+
+	/// The app's work reads the library types its calls reach, never the whole library. The run asks once of every file it
+	/// knows whether the file is its own, which `askingWhetherFileIsOwn` counts.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_countsTheSameWorkForTheApp_whenLibraryHoldsMoreTypesNoCallReaches() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		for unrelated in [100, 200, 400] {
+			let modules = Self.libraryWithUnrelatedTypes(unrelated)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+		}
+		let stepsThatGrow = GenerationWork.Step.allCases.filter { step in step != .askingWhetherFileIsOwn && Set(appWork.map { $0[step, default: 0] }).count > 1 }
+		#expect(stepsThatGrow == [])
+	}
+
+	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
+	/// Every type is declared for one place, so the work may grow as the declarations do.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		var declarationCounts = [Int]()
+		for levels in [1, 2] {
+			let modules = Self.treeOfLibraries(levels: levels, places: 2)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+			declarationCounts.append(modules.map(\.swiftFileContent.count).reduce(0, +))
+		}
+		let growth = (from: declarationCounts[0], to: declarationCounts[1])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			appWork[1][step, default: 0] * growth.from * 10 > appWork[0][step, default: 0] * growth.to * 11
+		}
+		withKnownIssue("The analysis of a root enters the library again on every way to it, so four levels do not finish within a minute. It goes with the root’s own analysis (piece 2 of the generator’s rewrite), and then this test takes three and four levels.") {
+			#expect(stepsThatGrowFaster == [])
+		}
+	}
+
+	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
+	/// hold the places, so it grows by as much for every two layers.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchForEachFurtherLayer_whenManyWaysLeadToTheLibrarysPlaces() async throws {
+		var counts = [AppCodeCount]()
+		for layers in [6, 8, 10, 12] {
+			try await counts.append(appCodeCount(of: Self.libraryOfLayers(layers)))
+		}
+		// The ways reach all four screens of a layer only from the sixth layer on, so the first step is not compared.
+		#expect(counts[3].names - counts[2].names == counts[2].names - counts[1].names)
+		#expect(counts[3].functions - counts[2].functions == counts[2].functions - counts[1].functions)
+	}
+
+	/// What a library declares above a place follows the place's type, not the ways there, so the app's work grows with the
+	/// layers.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToTheLibrarysPlaces() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		for layers in [6, 8, 10, 12] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
+		}
+		withKnownIssue("An app reads a library’s places once for each way there, until what stands above a place is a row of its type (piece 2 of the generator’s rewrite).") {
+			#expect(stepsThatGrowFaster == [])
+		}
+	}
+
+	// MARK: Shapes
+
+	/// Levels of places whose ways multiply while the declarations do not.
+	enum LibraryLevels: CaseIterable {
+		/// One library, whose types are a chain that each holds every place and two builders of the next.
+		case typesOfOneLibrary
+		/// Libraries that the app's fills open one beneath another, the last fills opening the first again.
+		case librariesOpenedByFills
+		/// Libraries that each call the one before and fill its places with types that hold places of their own.
+		case librariesThatCallOneAnother
+
+		/// Runs `expectations`, which fail for the kinds whose code grows with the ways through the levels today.
+		func recordingWhatIsOpen(_ expectations: () -> Void) {
+			switch self {
+			case .typesOfOneLibrary:
+				expectations()
+			case .librariesOpenedByFills, .librariesThatCallOneAnother:
+				withKnownIssue("An app’s functions for library calls follow the ways through the levels until each level has one function (piece 2 of the generator’s rewrite).", expectations)
+			}
+		}
+
+		/// - Parameters:
+		///   - values: The values the first level declares, or `nil` for each level to declare one. Every fill reads them all.
+		///   - roots: The app's roots that call the last library. Only `librariesThatCallOneAnother` takes other than one.
+		///   - rootsWithoutLibrary: The app's roots that call no library, in `librariesThatCallOneAnother`.
+		func modules(levels: Int, places: Int, values: Int? = nil, roots: [String] = ["Root0"], rootsWithoutLibrary: [String] = []) -> [ModuleFixture] {
+			switch self {
+			case .typesOfOneLibrary:
+				Self.typesOfOneLibrary(levels: levels, places: places)
+			case .librariesOpenedByFills:
+				Self.librariesOpenedByFills(levels: levels, places: places)
+			case .librariesThatCallOneAnother:
+				Self.librariesThatCallOneAnother(levels: levels, places: places, values: values, roots: roots, rootsWithoutLibrary: rootsWithoutLibrary)
+			}
+		}
+
+		private static func typesOfOneLibrary(levels: Int, places: Int) -> [ModuleFixture] {
+			var library = (0..<places).map { placeProtocol("Place\($0)") }
+			for level in 0..<levels {
+				let next = level + 1 < levels ? ["left", "right"].map { "@Instantiated let \($0)Builder\(level + 1): Instantiator<Step\(level + 1)>" } : []
+				library.append(finalClass("Mark\(level)"))
+				library.append(finalClass("Step\(level)", ["@Instantiated let mark\(level): Mark\(level)"] + (0..<places).map { "@Instantiated let place\($0): any Place\($0)" } + next))
+			}
+			library.append(seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let step0: Step0"]))
+			let fills = (0..<places).map { fill("Fill\($0)", of: "Place\($0)", ["@Received let mark0: Mark0", "@Received let store: Store"]) }
+			return [module("Lib", library), module("App", [finalClass("Store")] + fills + [root("Root", ["@Instantiated let store: Store", "@Instantiated let screen: Screen"])], importing: ["Lib"])]
+		}
+
+		private static func librariesOpenedByFills(levels: Int, places: Int) -> [ModuleFixture] {
+			var library = [String]()
+			var app = [finalClass("Store")]
+			for level in 0..<levels {
+				library += (0..<places).map { placeProtocol("Place\(level)x\($0)") } + [finalClass("Mark\(level)")]
+				library.append(seamFixtureType(named: "Page\(level)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let mark\(level): Mark\(level)"] + (0..<places).map { "@Instantiated let place\(level)x\($0): any Place\(level)x\($0)" }))
+				let declarations = level + 1 < levels
+					? ["@Instantiated let page\(level + 1): Page\(level + 1)"]
+					: (0..<levels).map { "@Received let mark\($0): Mark\($0)" } + ["@Received let store: Store", "@Instantiated let page0Builder: Instantiator<Page0>"]
+				app += (0..<places).map { fill("Fill\(level)x\($0)", of: "Place\(level)x\($0)", declarations) }
+			}
+			app.append(root("Root", ["@Instantiated let store: Store", "@Instantiated let page0: Page0"]))
+			return [module("Lib", library), module("App", app, importing: ["Lib"])]
+		}
+
+		private static func librariesThatCallOneAnother(levels: Int, places: Int, values: Int?, roots: [String], rootsWithoutLibrary: [String]) -> [ModuleFixture] {
+			let marks = Array(0..<(values ?? levels))
+			let libraryNames = (0..<levels).map { "Lib\($0)" }
+			var modules = [ModuleFixture]()
+			for level in 0..<levels {
+				let marksHere = values == nil ? [level] : level == 0 ? marks : []
+				let markDeclarations = marksHere.map { "@Instantiated let mark\($0): Mark\($0)" }
+				let placeDeclarations = (0..<places).map { "@Instantiated let place\(level)x\($0): any Place\(level)x\($0)" }
+				var types = (0..<places).map { placeProtocol("Place\(level)x\($0)") } + marksHere.map { finalClass("Mark\($0)") }
+				if level == 0 {
+					types.append(seamFixtureType(named: "Page0", isSeam: true, isFinalClass: true, declarations: markDeclarations + placeDeclarations))
+				} else {
+					types += (0..<places).map { fill("Part\(level)x\($0)", of: "Place\(level - 1)x\($0)", placeDeclarations) }
+					types.append(seamFixtureType(named: "Page\(level)", isSeam: true, isFinalClass: true, declarations: markDeclarations + ["@Instantiated let page\(level - 1): Page\(level - 1)"]))
+				}
+				modules.append(module("Lib\(level)", types, importing: Array(libraryNames[..<level])))
+			}
+			let reads = marks.map { "@Received let mark\($0): Mark\($0)" } + ["@Received let store: Store"]
+			let app = [finalClass("Store")]
+				+ (0..<places).map { fill("Fill\($0)", of: "Place\(levels - 1)x\($0)", reads) }
+				+ roots.map { root($0, ["@Instantiated let store: Store", "@Instantiated let page: Page\(levels - 1)"]) }
+				+ rootsWithoutLibrary.map { root($0, ["@Instantiated let store: Store"]) }
+			return modules + [module("App", app, importing: libraryNames)]
+		}
+	}
+
+	/// What doubles in a library that hands its values at its places.
+	enum HandedValues: CaseIterable {
+		case moreValues
+		case morePlaces
+		case moreOfBoth
+
+		var growsValues: Bool {
+			self != .morePlaces
+		}
+
+		var growsPlaces: Bool {
+			self != .moreValues
+		}
+	}
+
+	/// Numbers of levels, each twice the one before it, with the same number of places on each level.
+	struct LevelsAndPlaces: CustomTestStringConvertible {
+		init(_ levels: [Int], places: Int) {
+			self.levels = levels
+			self.places = places
+		}
+
+		let levels: [Int]
+		let places: Int
+
+		var testDescription: String {
+			"\(levels) levels of \(places) places"
+		}
+	}
+
+	private static func treeOfLibraries(levels: Int, places: Int) -> [ModuleFixture] {
+		var library = [String]()
+		var app = [finalClass("Hall", ["@Instantiated let page: Page"])]
+		var paths = [""]
+		for level in 0..<levels {
+			for path in paths {
+				let placesHere = (0..<places).map { "\(path)x\($0)" }
+				library += placesHere.map { placeProtocol("Place\($0)") }
+				library.append(seamFixtureType(named: "Page\(path)", isSeam: true, isFinalClass: true, declarations: placesHere.map { "@Instantiated let place\($0): any Place\($0)" }))
+				app += placesHere.map { fill("Fill\($0)", of: "Place\($0)", level + 1 < levels ? ["@Instantiated let page\($0): Page\($0)"] : ["@Instantiated let hallBuilder: Instantiator<Hall>"]) }
+			}
+			paths = paths.flatMap { path in (0..<places).map { "\(path)x\($0)" } }
+		}
+		return [module("Lib", library), module("App", app + [root("Root", ["@Instantiated let hallBuilder: Instantiator<Hall>"])], importing: ["Lib"])]
+	}
+
+	/// A library type over `count` layers of four screens, each holding a place, and a builder of one screen of the next layer or, in every
+	/// second layer, of two.
+	private static func libraryOfLayers(_ count: Int) -> [ModuleFixture] {
+		let screens = (0..<count).flatMap { layer in
+			(0..<4).map { position in
+				let next = layer + 1 < count ? (0..<(layer % 2 + 1)).map { "\(layer + 1)x\((position + $0) % 4)" } : []
+				return seamFixtureType(
+					named: "Screen\(layer)x\(position)",
+					isSeam: layer == 0 && position == 0,
+					isFinalClass: true,
+					declarations: ["@Instantiated let place: any Place", "@Received let service: Service"] + next.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
+				)
+			}
+		}
+		return [
+			module("Lib", [placeProtocol("Place"), finalClass("Service")] + screens),
+			module("App", [fill("Fill", of: "Place", ["@Received let service: Service"]), root("Root", ["@Instantiated let service: Service", "@Instantiated let screen: Screen0x0"])], importing: ["Lib"]),
+		]
+	}
+
+	private static func libraryHandingValues(values: Int, places: Int) -> [ModuleFixture] {
+		let library = (0..<places).map { placeProtocol("Place\($0)") } + (0..<values).map { finalClass("Mark\($0)") } + [
+			seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<values).map { "@Instantiated let mark\($0): Mark\($0)" } + (0..<places).map { "@Instantiated let place\($0): any Place\($0)" }),
+		]
+		let fills = (0..<places).map { fill("Fill\($0)", of: "Place\($0)", (0..<values).map { "@Received let mark\($0): Mark\($0)" }) }
+		return [module("Lib", library), module("App", fills + [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	private static func typeWithCalls(_ calls: Int) -> [ModuleFixture] {
+		let library = (0..<calls).flatMap { [placeProtocol("Place\($0)"), seamFixtureType(named: "Screen\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let place\($0): any Place\($0)"])] }
+		let fills = (0..<calls).map { fill("Fill\($0)", of: "Place\($0)", ["@Received let value\($0): Value\($0)"]) }
+		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
+		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
+		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryWithUnrelatedTypes(_ count: Int) -> [ModuleFixture] {
+		let library = [placeProtocol("Place"), seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let place: any Place"])]
+			+ (0..<count).map { finalClass("Unrelated\($0)", $0 + 1 < count ? ["@Instantiated let next: Unrelated\($0 + 1)"] : []) }
+		return [module("Lib", library), module("App", [fill("Fill", of: "Place", []), root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	private static func placeProtocol(_ name: String) -> String {
+		"public protocol \(name): AnyObject {}"
+	}
+
+	private static func finalClass(_ name: String, _ declarations: [String] = []) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations)
+	}
+
+	private static func root(_ name: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: declarations)
+	}
+
+	private static func fill(_ name: String, of fulfilled: String, _ declarations: [String]) -> String {
+		LibraryAppType(name, .fulfilling(fulfilled), declarations).source(reversed: false, isInOneModule: false, isSendable: false)
+	}
+
+	private static func module(_ name: String, _ types: [String], importing dependencies: [String] = []) -> ModuleFixture {
+		let imports = dependencies.map { "import \($0)\n" }.joined()
+		return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { imports.isEmpty ? $0 : "\(imports)\n\($0)" }, dependencies: dependencies)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// What `App`'s generated code holds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func appCodeCount(of modules: [ModuleFixture], compileVerification: MultiModuleCompileVerification = .skipped) async throws -> AppCodeCount {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: compileVerification, filesToDelete: &filesToDelete)
+		return try AppCodeCount(of: #require(output.modules["App"]?.generatedFiles["App.swift"]))
+	}
+
+	/// The functions every file of `App` can call, by the generated file that declares them, where `roots` stand over three
+	/// libraries that call one another. Compiled, so a function missing or declared twice fails the test.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func sharedFunctionsByFile(roots: [String], rootsWithoutLibrary: [String] = []) async throws -> [String: [String]] {
+		let modules = LibraryLevels.librariesThatCallOneAnother.modules(levels: 3, places: 2, roots: roots, rootsWithoutLibrary: rootsWithoutLibrary)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
+		return try #require(output.modules["App"]).generatedFiles.compactMapValues { source in
+			let functions = Parser.parse(source: source).statements.compactMap { $0.item.as(FunctionDeclSyntax.self) }.filter { function in
+				!function.modifiers.contains { ["private", "fileprivate"].contains($0.name.text) }
+			}
+			return functions.isEmpty ? nil : functions.map(\.trimmedDescription)
+		}
+	}
+
+	/// The elements each counted step of `generate` counts over `modules`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWork(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
+	}
+}
+
+/// What a file of generated code holds: the names it writes, its functions, and the parameters no function body reads.
+private struct AppCodeCount {
+	init(of source: String) {
+		let file = Parser.parse(source: source)
+		names = file.tokens(viewMode: .sourceAccurate).reduce(into: 0) { count, token in
+			if case .identifier = token.tokenKind {
+				count += 1
+			}
+		}
+		let functions = FunctionFinder(viewMode: .sourceAccurate).functions(in: file)
+		self.functions = functions.count
+		unreadParameters = functions.flatMap { function in
+			let read = Set(function.body?.tokens(viewMode: .sourceAccurate).map(\.text) ?? [])
+			return function.signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).text }
+				.filter { $0 != "_" && !read.contains($0) }
+				.map { "\(function.name.text)(\($0):)" }
+		}
+	}
+
+	let names: Int
+	let functions: Int
+	let unreadParameters: [String]
+
+	private final class FunctionFinder: SyntaxVisitor {
+		func functions(in file: SourceFileSyntax) -> [FunctionDeclSyntax] {
+			walk(file)
+			return found
+		}
+
+		override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+			found.append(node)
+			return .visitChildren
+		}
+
+		private var found = [FunctionDeclSyntax]()
+	}
+}
+
+extension Int {
+	/// Whether the count is at most `factor` times `smaller`, with a tenth more allowed: enough for the lines a file writes
+	/// once, and not for a factor more on each level.
+	fileprivate func isAtMost(_ factor: Int, times smaller: Int) -> Bool {
+		self * 10 <= smaller * factor * 11
+	}
+}
