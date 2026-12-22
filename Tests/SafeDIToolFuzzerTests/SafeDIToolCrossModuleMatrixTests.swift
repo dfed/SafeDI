@@ -365,6 +365,72 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func manualSource_readsClassWrittenInNoListedForm_whenItIsIsolatedToTheMainActor() throws {
+		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 355).source.types.first { $0.name == "Root" })
+		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [["@Instantiated", "mid", "Mid"]])
+	}
+
+	@Test
+	func manualSource_readsPropertiesPastThePropertyWrapper_whenAppWrapsItsProperties() throws {
+		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 9).source.types.first { $0.name == "Root" })
+		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [
+			["@Instantiated", "twin", "SendableInstantiator<Leaf>"],
+			["@Instantiated", "leaf", "SendableInstantiator<Leaf>"],
+			["@Instantiated", "mid", "Mid"],
+		])
+	}
+
+	@Test
+	func closuresSource_readsTypeAliasNestedInAnEnumeration_whenAppNamesItAfterTheEnumeration() throws {
+		#expect(try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 5).source.typeAliases == ["Handler": "() -> Void"])
+	}
+
+	@Test
+	func closuresSource_readsPropertyAsTheTypeItsNestedAliasNames_whenAStructureOutsideSharesTheName() throws {
+		let other = try #require(GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 50).source.types.first { $0.name == "Other" })
+		#expect(other.properties.map(\.type) == ["() -> Void"])
+	}
+
+	@Test
+	func forwardedPropertiesSamples_writeEveryForwardedProperty_whenBuilderTakesTwo() throws {
+		let samples = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 2).source.forwardedPropertiesSamples(seed: 2)
+		#expect(samples.filter { $0.type == "S2_Root.ForwardedProperties" } == [
+			DifferentialValueSample(type: "S2_Root.ForwardedProperties", expression: "(tap0: { () }, tap1: { () })"),
+		])
+	}
+
+	@Test
+	func probes_nameThePlaceEachBuilderIsCalledFor_whenPublicMockTakesBuildersOfAClassMadeOnARoute() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 0).source
+		let probes = source.probes(generatedFiles: ["Root.swift": """
+		extension S0_Root {
+		    public enum Scope {
+		        public struct __safeDI_Builder<__safeDI_Built> {
+		            let engine: () -> __safeDI_Built
+		        }
+		    }
+
+		    public static func __safeDI_mock(engineBuilder: S0_Root.Scope.__safeDI_Builder<S0_Engine>) -> S0_Root {}
+		}
+		"""], seed: 0)
+		#expect(probes == [DifferentialValueProbe(
+			name: "S0_Root.__safeDI_mock(engineBuilder: each place)",
+			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { S0_Engine(route: place + \" > engine\") }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
+		)])
+	}
+
+	@Test
+	func probes_passNil_whenEntryRequiresAnOptionalNoSampleStandsFor() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 0).source
+		let probes = source.probes(generatedFiles: ["Root.swift": """
+		extension S0_Root {
+		    public init(unknown: S0_Unknown?) {}
+		}
+		"""], seed: 0)
+		#expect(probes.map(\.expression) == ["S0_Root(unknown: nil)"])
+	}
+
+	@Test
 	func listedSource_namesTypeAliasesTheAppDeclares_whenSetResolvesThem() throws {
 		#expect(try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 698).source.typeAliases == ["Handler": "() -> Mark", "SendableHandler": "@Sendable () -> Mark"])
 		#expect(try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).source.typeAliases.isEmpty)

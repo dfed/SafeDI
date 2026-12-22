@@ -475,8 +475,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleClosures, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				6, 14, 43, 56, 62, 91, 95,
 			]),
-			openDefects(.crossModuleClosures, .valuesNotCompared, reason: probesDoNotCompileReason, seeds: [
-				2, 4, 7, 16, 19, 21, 22, 23, 89, 96,
+			openDefects(.crossModuleClosures, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				0, 2, 7, 16, 21, 34, 36, 53, 59, 89,
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }

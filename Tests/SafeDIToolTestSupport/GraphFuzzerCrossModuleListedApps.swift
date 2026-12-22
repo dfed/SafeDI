@@ -130,9 +130,11 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// Whether the probes write a value of a type alias the app declares, as the type it names: the sets whose apps hand
-	/// closures through type aliases. The earlier sets' probes skip an entry that requires one.
-	var resolvesTypeAliases: Bool {
+	/// Whether the probes read what the app's own texts declare: the type each type alias names, an `@Instantiable` class
+	/// written in no listed form, and a plain class whose initializer takes the route it is made on. They also call a
+	/// builder of several forwarded properties. The earlier sets' probes skip an entry that needs one of these, or don't
+	/// compile, as their open defects list.
+	var readsDeclarationTexts: Bool {
 		switch self {
 		case .connect, .above, .openApp:
 			false
@@ -144,7 +146,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
-		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, resolvesTypeAliases: resolvesTypeAliases) else {
+		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, readsDeclarationTexts: readsDeclarationTexts) else {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		return app
@@ -226,13 +228,13 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	let modules: [Module]
-	/// Whether the probes write a value of a type alias the app's texts declare (`GraphFuzzerCrossModuleListedSet.resolvesTypeAliases`).
-	let resolvesTypeAliases: Bool
+	/// Whether the probes read what the app's texts declare (`GraphFuzzerCrossModuleListedSet.readsDeclarationTexts`).
+	let readsDeclarationTexts: Bool
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
 	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
-	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, resolvesTypeAliases: Bool = false) {
-		self.resolvesTypeAliases = resolvesTypeAliases
+	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, readsDeclarationTexts: Bool = false) {
+		self.readsDeclarationTexts = readsDeclarationTexts
 		var read = [(matrixName: String, packageName: String, imports: [String], sees: [String], declarations: [Declaration])]()
 		for word in line.split(separator: " ") {
 			guard let index = Int(word), tables.declarations.indices.contains(index) else { return nil }
@@ -298,28 +300,37 @@ struct GraphFuzzerCrossModuleListedApp {
 		}
 	}
 
-	/// The type an `@Instantiable` final class's text declares, its properties those of its lines that begin with a SafeDI
+	/// The type an `@Instantiable` class's text declares, its properties those of its lines that begin with a SafeDI
 	/// attribute, or `nil` where the text is not such a class.
 	private static func instantiableType(in text: String) -> GraphFuzzerLoopMatrixSource.InstantiableType? {
-		let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-		guard lines.count >= 3, lines[0].hasPrefix("@Instantiable"), lines[1].hasPrefix("public final class "), lines[1].hasSuffix(" {"),
+		let lines = text.split(separator: "\n", omittingEmptySubsequences: false).drop { $0 == "@MainActor" }.map(String.init)
+		guard lines.count >= 3, lines[0].hasPrefix("@Instantiable"), lines[1].hasSuffix(" {"),
+		      let classPrefix = ["public final class ", "public class ", "open class "].first(where: lines[1].hasPrefix),
 		      let colon = lines[1].range(of: ": ")
 		else { return nil }
 		let attributeArguments = lines[0] == "@Instantiable" ? [] : [String(lines[0].dropFirst("@Instantiable(".count).dropLast())]
-		let name = String(lines[1][lines[1].index(lines[1].startIndex, offsetBy: "public final class ".count)..<colon.lowerBound])
+		let name = String(lines[1][lines[1].index(lines[1].startIndex, offsetBy: classPrefix.count)..<colon.lowerBound])
 		let conformances = lines[1][colon.upperBound...].dropLast(" {".count).components(separatedBy: ", ")
-		// A structure the class nests hides a type of its name outside it, so the probes read its name after the class's.
+		// A type the class nests hides one of its name outside it, so the probes read a structure's name after the class's,
+		// and a type alias as the type it names.
 		let nestedNames = nestedStructureNames(in: text)
+		var nestedAliases = [String: String]()
+		for line in lines.dropFirst(2) {
+			let words = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " = ")
+			guard words.count == 2, words[0].hasPrefix("public typealias ") else { continue }
+			nestedAliases[String(words[0].dropFirst("public typealias ".count))] = words[1]
+		}
 		var properties = [GraphFuzzerLoopMatrixSource.Property]()
 		for line in lines.dropFirst(2) {
-			let trimmed = line.trimmingCharacters(in: .whitespaces)
+			// A property wrapper of the app's own says nothing of the property's value.
+			let trimmed = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@Boxed ", with: "")
 			guard ["@Instantiated", "@Received", "@Forwarded"].contains(where: { trimmed.hasPrefix($0) }) else { continue }
-			guard let declaration = trimmed.range(of: " public let "), let typeSeparator = trimmed[declaration.upperBound...].range(of: ": ") else { return nil }
+			guard let declaration = trimmed.range(of: " public let ") ?? trimmed.range(of: " public var "), let typeSeparator = trimmed[declaration.upperBound...].range(of: ": ") else { return nil }
 			let type = String(trimmed[typeSeparator.upperBound...])
 			properties.append(GraphFuzzerLoopMatrixSource.Property(
 				attribute: String(trimmed[..<declaration.lowerBound]),
 				label: String(trimmed[declaration.upperBound..<typeSeparator.lowerBound]),
-				type: nestedNames.contains(type) ? "\(name).\(type)" : type,
+				type: nestedNames.contains(type) ? "\(name).\(type)" : nestedAliases[type] ?? type,
 			))
 		}
 		return GraphFuzzerLoopMatrixSource.InstantiableType(
@@ -373,6 +384,25 @@ struct GraphFuzzerCrossModuleListedApp {
 		}
 	}
 
+	/// The `@Instantiable` classes the app's texts declare in no listed form.
+	private var textInstantiableTypes: [GraphFuzzerLoopMatrixSource.InstantiableType] {
+		texts.compactMap { _, text in Self.instantiableType(in: text) }
+	}
+
+	/// The classes the app's texts declare whose initializer takes only the route they are made on.
+	private var routeTypeNames: [String] {
+		texts.flatMap { _, text in
+			Self.matches(of: #"final class (\w+)[^{\n]*\{\s*public init\(route: String\) \{"#, in: text)
+		}
+	}
+
+	/// The classes and structures the app's texts declare on one line that a probe builds with `Name()`.
+	private var oneLineTypeNames: [String] {
+		texts.flatMap { _, text in
+			Self.matches(of: #"(?m)^public (?:final class|struct) (\w+)[^{\n]*\{ public init\(\) \{\}"#, in: text)
+		}
+	}
+
 	/// The classes and structures the app's texts declare that a probe builds with `Name()`.
 	private var plainTypeNames: [String] {
 		texts.flatMap { _, text in
@@ -414,10 +444,15 @@ struct GraphFuzzerCrossModuleListedApp {
 	private var typeAliases: [String: String] {
 		var aliases = [String: String]()
 		for (_, text) in texts {
-			for line in text.split(separator: "\n") where line.hasPrefix("public typealias ") {
-				let declaration = line.dropFirst("public typealias ".count)
-				guard let equals = declaration.range(of: " = ") else { continue }
-				aliases[String(declaration[..<equals.lowerBound])] = String(declaration[equals.upperBound...])
+			for line in text.split(separator: "\n") {
+				// An alias an enumeration nests on one line, `public enum Types { public typealias Handler = () -> Void }`, is read
+				// by its own name, as the probes read a nested type's.
+				let isNested = line.hasPrefix("public enum ") && line.hasSuffix(" }")
+				guard isNested || line.hasPrefix("public typealias "),
+				      let start = line.range(of: "public typealias "),
+				      let equals = line[start.upperBound...].range(of: " = ")
+				else { continue }
+				aliases[String(line[start.upperBound..<equals.lowerBound])] = String(line[equals.upperBound...].dropLast(isNested ? " }".count : 0))
 			}
 		}
 		return aliases
@@ -433,8 +468,13 @@ struct GraphFuzzerCrossModuleListedApp {
 			supportingDeclarations: (plainTypeNames + nestedStructures.map { "\($0.outerName).\($0.name)" } + standInNames).map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") },
 			fulfillingTypeNames: fulfillingTypeNames,
 		)
-		if resolvesTypeAliases {
+		if readsDeclarationTexts {
 			source.typeAliases = typeAliases
+			source.types += textInstantiableTypes
+			source.supportingDeclarations += (oneLineTypeNames + routeTypeNames).map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") }
+			source.routeTypeNames = Set(routeTypeNames)
+			source.callsBuildersOfSeveralForwardedProperties = true
+			source.passesNilWhereAnOptionalHasNoSample = true
 		}
 		return source
 	}

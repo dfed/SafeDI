@@ -528,13 +528,19 @@ struct GraphFuzzerLoopMatrixSource {
 	let namesModules: Bool
 	let isSendable: Bool
 	let takesDefaultedParameter: Bool
-	let types: [InstantiableType]
-	let supportingDeclarations: [SupportingDeclaration]
+	var types: [InstantiableType]
+	var supportingDeclarations: [SupportingDeclaration]
 	/// The class that fulfills each protocol and type alias, by its name.
 	let fulfillingTypeNames: [String: String]
 	/// The type each type alias the probes write a value of names, by the alias's name, where its text is the app's own
-	/// rather than the fuzzer's (`GraphFuzzerCrossModuleListedSet.resolvesTypeAliases`).
+	/// rather than the fuzzer's (`GraphFuzzerCrossModuleListedSet.readsDeclarationTexts`).
 	var typeAliases = [String: String]()
+	/// The plain classes whose initializer takes only the route they are made on, `init(route: String)`.
+	var routeTypeNames = Set<String>()
+	/// Whether the probes call a builder of a type that is forwarded more than one property.
+	var callsBuildersOfSeveralForwardedProperties = false
+	/// Whether an entry that requires an optional no sample stands for is called with `nil`, rather than skipped.
+	var passesNilWhereAnOptionalHasNoSample = false
 }
 
 /// Builds a graph's source from its properties, or finds that they contradict each other.
@@ -1388,9 +1394,17 @@ extension GraphFuzzerLoopMatrixSource {
 	func forwardedPropertiesSamples(seed: UInt64) -> [DifferentialValueSample] {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
 		return [.callingErasedInstantiators] + types.compactMap { type in
-			guard let property = type.properties.first(where: { $0.attribute == "@Forwarded" }),
-			      let expression = samples.expression(of: samples.type(property.type), named: property.label)
-			else { return nil }
+			let forwarded = type.properties.filter { $0.attribute == "@Forwarded" }
+			guard let property = forwarded.first else { return nil }
+			let written = forwarded.compactMap { samples.expression(of: samples.type($0.type), named: $0.label) }
+			let expression: String
+			if forwarded.count > 1, callsBuildersOfSeveralForwardedProperties {
+				guard written.count == forwarded.count else { return nil }
+				expression = "(\(zip(forwarded, written).map { "\($0.label): \($1)" }.joined(separator: ", ")))"
+			} else {
+				guard let first = samples.expression(of: samples.type(property.type), named: property.label) else { return nil }
+				expression = first
+			}
 			return DifferentialValueSample(type: "\(samples.typeNamePrefix)\(type.name).ForwardedProperties", expression: expression)
 		}
 	}
@@ -1557,6 +1571,8 @@ extension GraphFuzzerLoopMatrixSource {
 			supportingTypeNames = Set(source.supportingDeclarations.map(\.name))
 			placeRecordingTypeNames = Set(source.supportingDeclarations.filter { $0.text.contains(Self.placeRecordingInitializer) }.map(\.name))
 			typeAliases = source.typeAliases
+			routeTypeNames = source.routeTypeNames
+			passesNilWhereAnOptionalHasNoSample = source.passesNilWhereAnOptionalHasNoSample
 		}
 
 		/// What the initializer of a class that records where its builder was called says, which a listed app's class of the
@@ -1578,8 +1594,11 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// A builder of a type `GraphFuzzerLoopMatrixSource.builtTypeNames` names, whose value tells `place` and the
 		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
-		/// its sample, which tells neither; or `nil` where it has no sample.
+		/// its sample, which tells neither; or `nil` where it has no sample. A class made on a route tells `place` alone.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
+			if routeTypeNames.contains(bareName(of: prefixedName)) {
+				return Self.closure(takingUnused: parameterCount, returning: "\(prefixedName)(route: \(place))")
+			}
 			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
 				return expression(of: type(prefixedName), named: "built").map { Self.closure(takingUnused: parameterCount, returning: $0) }
 			}
@@ -1598,6 +1617,8 @@ extension GraphFuzzerLoopMatrixSource {
 		/// The supporting classes whose initializer records the place their builder was called at and what it was handed.
 		private let placeRecordingTypeNames: Set<String>
 		private let typeAliases: [String: String]
+		private let routeTypeNames: Set<String>
+		private let passesNilWhereAnOptionalHasNoSample: Bool
 
 		/// - Parameters:
 		///   - naming: Marks an object the sample holds, or `nil` for what another sample holds, which the describer never
@@ -1606,7 +1627,8 @@ extension GraphFuzzerLoopMatrixSource {
 		///     it, has no sample.
 		private func expression(of type: TypeSyntax, naming: ((String) -> String)?, visiting: Set<String>) -> String? {
 			if let optional = type.as(OptionalTypeSyntax.self) {
-				return naming == nil ? "nil" : expression(of: optional.wrappedType, naming: naming, visiting: visiting)
+				guard naming != nil else { return "nil" }
+				return expression(of: optional.wrappedType, naming: naming, visiting: visiting) ?? (passesNilWhereAnOptionalHasNoSample ? "nil" : nil)
 			} else if let attributed = type.as(AttributedTypeSyntax.self) {
 				let isAutoclosure = attributed.attributes.contains { $0.trimmedDescription == "@autoclosure" }
 				return isAutoclosure
@@ -1667,7 +1689,7 @@ extension GraphFuzzerLoopMatrixSource {
 				guard let value = expression(ofTypeNamed: typeNamePrefix + name.dropFirst("Any".count), genericArguments: nil, naming: nil, visiting: visiting) else { return nil }
 				built = "\(typeNamePrefix)\(name)(\(value))"
 			} else if supportingTypeNames.contains(name) {
-				built = "\(typeNamePrefix)\(name)()"
+				built = "\(typeNamePrefix)\(name)(\(routeTypeNames.contains(name) ? "route: \"probe\"" : ""))"
 			} else {
 				return nil
 			}
