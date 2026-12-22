@@ -447,9 +447,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleTypes, .valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
 				115,
 			]),
-			openDefects(.crossModuleTypes, .valuesNotCompared, reason: probesDoNotCompileGenericClassReason, seeds: [
-				34, 377, 389, 881, 947, 1_012,
-			]),
 			openDefects(.crossModuleManual, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				219, 791,
 			]),
@@ -530,8 +527,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
 	static let probesDoNotCompileReason = "the fuzzer’s probes don’t compile: they read a builder of forwarded properties or a closure property as the app declares it"
-	/// The probes don't build a value of a generic class the app declares (`Box<V>`), so they don't compile.
-	static let probesDoNotCompileGenericClassReason = "the fuzzer’s probes don’t compile: they don’t build a value of a generic class the app declares"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
 

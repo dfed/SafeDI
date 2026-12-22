@@ -431,6 +431,18 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func probes_skipTheEntry_whenItRequiresAGenericClassTheAppDeclares() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 376).source
+		let probes = source.probes(generatedFiles: ["Root.swift": """
+		extension S376_Root {
+		    public init(leaf: S376_Box<Int>) {}
+		    public init() {}
+		}
+		"""], seed: 376)
+		#expect(probes.map(\.expression) == ["S376_Root()"])
+	}
+
+	@Test
 	func listedSource_namesTypeAliasesTheAppDeclares_whenSetResolvesThem() throws {
 		#expect(try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 698).source.typeAliases == ["Handler": "() -> Mark", "SendableHandler": "@Sendable () -> Mark"])
 		#expect(try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).source.typeAliases.isEmpty)

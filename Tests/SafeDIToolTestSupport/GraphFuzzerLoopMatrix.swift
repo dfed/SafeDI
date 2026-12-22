@@ -1703,7 +1703,8 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// An instantiator or a lazily instantiated value that builds a sample of what it names.
 		private func wrapperExpression(named name: String, genericArguments: [TypeSyntax], naming: ((String) -> String)?, visiting: Set<String>) -> String? {
-			guard let builtType = genericArguments.last else { return nil }
+			// Any other generic type is the app's own, such as `Box<Int>`, which no sample stands for.
+			guard let builtType = genericArguments.last, name.hasSuffix("Instantiator") || name.hasSuffix("LazilyInstantiated") else { return nil }
 			let takesForwardedValue = genericArguments.count == 2
 				? genericArguments[0].trimmedDescription != "()"
 				: name.hasSuffix("Instantiator") && propertiesByTypeName[bareName(of: builtType.trimmedDescription)]?.contains { $0.attribute == "@Forwarded" } == true
