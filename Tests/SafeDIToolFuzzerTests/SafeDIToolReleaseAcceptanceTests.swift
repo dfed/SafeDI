@@ -485,22 +485,23 @@ struct SafeDIToolReleaseAcceptanceTests {
 				497, 523, 529, 536, 545, 561, 582, 604, 615, 632, 633, 649,
 			]),
 			openDefects(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
-				8, 17, 26, 35, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 62, 64, 66, 69, 70, 71, 76, 77,
-				79, 82, 84, 86, 87, 89, 92, 94, 98, 99, 101, 104, 106, 108, 109, 111, 112, 133, 158, 167, 215, 245,
-				260, 270, 271, 272, 274, 275, 278, 281, 283, 284, 285, 286, 288, 289, 290, 291, 293, 294, 295, 296,
-				297, 299, 300, 303, 305, 306, 307, 308, 309, 310, 311, 312, 314, 318, 319, 320, 321, 322, 323, 324,
-				327, 328, 329, 330, 331, 332, 333, 335, 336, 337, 339, 341, 342, 346, 350, 351, 354, 355, 356, 357,
-				358, 359, 360, 362, 365, 366, 368, 370, 371, 373, 374, 376, 378, 380, 382, 383, 384, 387, 388, 389,
-				390, 393, 394, 396, 398, 401, 402, 403, 404, 405, 407, 408, 409, 410, 413, 415, 416, 417, 418, 419,
-				423, 424, 426, 427, 428, 433, 435, 436, 437, 438, 442, 443, 444, 446, 447, 448, 449, 452, 453, 454,
-				457, 460, 461, 467, 468, 469, 470, 471, 475, 476, 478, 479, 480, 481, 482, 483, 484, 485, 487, 488,
-				492, 493, 494, 495, 499, 501, 503, 504, 505, 507, 508, 509, 512, 513, 514, 515, 516, 517, 521, 522,
-				526, 528, 530, 531, 532, 533, 534, 535, 537, 539, 540, 541, 542, 543, 544, 546, 548, 549, 550, 551,
-				552, 553, 554, 555, 556, 557, 559, 560, 562, 564, 565, 566, 568, 569, 570, 571, 572, 574, 575, 576,
-				577, 578, 579, 580, 583, 588, 593, 595, 596, 597, 598, 599, 602, 603, 606, 607, 609, 610, 611, 612,
-				613, 614, 617, 618, 619, 620, 621, 623, 624, 625, 626, 627, 628, 630, 631, 634, 636, 637, 638, 640,
-				642, 644, 646, 647, 650, 651, 652, 653, 654, 656, 657, 658, 659, 660, 661, 662, 666, 667, 668, 669,
-				673, 674,
+				17, 35, 45, 62, 71, 108, 112, 167, 215, 284, 293, 319, 327, 346, 366, 376, 449, 469, 487, 494, 530, 531,
+				540, 546, 571, 579, 588, 634, 662, 668, 669,
+			]),
+			exemptions(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				8, 26, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 64, 66, 69, 70, 76, 77, 79, 82, 84, 86, 87,
+				89, 92, 94, 98, 99, 101, 104, 106, 109, 111, 133, 158, 245, 260, 270, 271, 272, 274, 275, 278, 281, 283,
+				285, 286, 288, 289, 290, 291, 294, 295, 296, 297, 299, 300, 303, 305, 306, 307, 308, 309, 310, 311, 312,
+				314, 318, 320, 321, 322, 323, 324, 328, 329, 330, 331, 332, 333, 335, 336, 337, 339, 341, 342, 350, 351,
+				354, 355, 356, 357, 358, 359, 360, 362, 365, 368, 370, 371, 373, 374, 378, 380, 382, 383, 384, 387, 388,
+				389, 390, 393, 394, 396, 398, 401, 402, 403, 404, 405, 407, 408, 409, 410, 413, 415, 416, 417, 418, 419,
+				423, 424, 426, 427, 428, 433, 435, 436, 437, 438, 442, 443, 444, 446, 447, 448, 452, 453, 454, 457, 460,
+				461, 467, 468, 470, 471, 475, 476, 478, 479, 480, 481, 482, 483, 484, 485, 488, 492, 493, 495, 499, 501,
+				503, 504, 505, 507, 508, 509, 512, 513, 514, 515, 516, 517, 521, 522, 526, 528, 532, 533, 534, 535, 537,
+				539, 541, 542, 543, 544, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 559, 560, 562, 564, 565, 566,
+				568, 569, 570, 572, 574, 575, 576, 577, 578, 580, 583, 593, 595, 596, 597, 598, 599, 602, 603, 606, 607,
+				609, 610, 611, 612, 613, 614, 617, 618, 619, 620, 621, 623, 624, 625, 626, 627, 628, 630, 631, 636, 637,
+				638, 640, 642, 644, 646, 647, 650, 651, 652, 653, 654, 656, 657, 658, 659, 660, 661, 666, 667, 673, 674,
 			]),
 			openDefects(.crossModuleReceived, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				144, 145, 171, 246, 476, 585, 686, 1_275,
@@ -527,6 +528,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	private static func openDefects(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
 		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
+	}
+
+	private static func exemptions(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .exemption, verdictClass: verdictClass, reason: reason) }
 	}
 
 	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
@@ -563,6 +568,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The builder is a parameter of a public mock's `__safeDI_mock`, one for each place that needs the value.
 	static let suppliedBuilderIsHandedOtherValuesReason = "a builder supplied to a public mock is handed other values than by 2.4.6"
 	static let suppliedBuilderOfAnotherPlaceReason = "a public mock calls the builder supplied for another place than 2.4.6 calls"
+	/// `__safeDI_mock` takes one builder for each place, and only code SafeDI generates calls it. In a loop that comes round
+	/// again, this tree calls the builder of the nearest place, as both releases do when each round’s types are declared
+	/// apart, where 2.4.6 calls another round’s: 2.4.6’s defect, which this tree fixed.
+	static let suppliedBuilderOfItsOwnPlaceReason = "a public mock in a loop calls the builder supplied for the place it is in, where 2.4.6 calls another round’s"
 
 	/// #892: a mock passes `nil`, as production does, to a receive only if available of the other `LazilyInstantiated`
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
