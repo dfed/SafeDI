@@ -68,7 +68,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 		// second walk inside it fails here; a linear order of the loop's rows replaces this bound with `expectLinear`.
 		let sizes = [16, 32, 64]
 		let (workByLevel, _) = try await workAndErrors(ofSizes: sizes, countingOnly: [.orderingRowsOfTypeBodies]) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
-		#expect(sizes.map { workByLevel[$0] ?? 0 } == sizes.map { 3 * $0 * $0 + 33 * $0 - 13 })
+		#expect(sizes.map { workByLevel[$0] ?? 0 } == sizes.map { 3 * $0 * $0 + 42 * $0 - 18 })
 	}
 
 	@Test

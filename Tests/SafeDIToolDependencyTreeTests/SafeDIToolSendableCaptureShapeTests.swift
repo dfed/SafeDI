@@ -103,6 +103,80 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_reportsCapturedWrapper_whenRootBuildsLoopTypeHoldingThePlainWrapperAsConstant() async {
+		// `Page` is in a loop of calls that comes back through `Hop`'s own plain `zed`, as in
+		// `LoopTakesInstanceOfEachRoundsWrapper` (`SafeDIToolReadsFromAboveValueTests`), but `Root` builds `Page` as a
+		// constant: taking the instance there would make the lazy value with `Root`, so the capture is reported, as 2.4.6
+		// reports it. Only `Root`'s declaration is named: `Hop`'s wrapper reaches `Page` through a builder, which takes its
+		// instance when it runs, so declaring `Root`'s alone as `SendableLazilyInstantiated` compiles.
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Left.swift"]):7:5: error: @Received property `zed: Zed` cannot be received inside a `@Sendable` function in chain: Root -> Page -> Left. SafeDI builds `leftBuilder: SendableInstantiator<Left>` on `Page` in a `@Sendable` function, which cannot capture `zed: LazilyInstantiated<Zed>` on `Root`, because `LazilyInstantiated<Zed>` is not `Sendable`. Declare `zed` on `Root` as `SendableLazilyInstantiated<Zed>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Zed`, to be `Sendable`.
+				\(fixtures["Root.swift"]):7:5: note: `zed: LazilyInstantiated<Zed>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(zed: LazilyInstantiated<Zed>, page: Page) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let zed: LazilyInstantiated<Zed>
+					    @Instantiated let page: Page
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Page: Instantiable {
+					    public init(leftBuilder: SendableInstantiator<Left>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let leftBuilder: SendableInstantiator<Left>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Left: Instantiable {
+					    public init(zed: Zed, hopBuilder: Instantiator<Hop>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Received let zed: Zed
+					    @Instantiated let hopBuilder: Instantiator<Hop>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Hop: Instantiable {
+					    public init(zed: LazilyInstantiated<Zed>, pageBuilder: Instantiator<Page>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
+
+					    @Instantiated let zed: LazilyInstantiated<Zed>
+					    @Instantiated let pageBuilder: Instantiator<Page>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Zed: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_namesBothParentsInEachReport_whenTwoParentsEachBuildTwoSendableReadersOfWrapperTheyDeclare() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in

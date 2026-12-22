@@ -307,6 +307,81 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Zed
 		Sendable Amber
 		"""),
+		// A loop whose `@Sendable` function reads a value that every caller of `Page` holds as a plain wrapper: the root's,
+		// then `Hop`'s own on every later round. Each builds `Page` through a builder, which takes the instance when it runs,
+		// so `Left` reads the root's `zed`, then `Hop`'s.
+		ReadsFromAboveShape("LoopTakesInstanceOfEachRoundsWrapper", """
+		Root = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Page = + leftBuilder: SendableInstantiator<Left>
+		Left = - zed: Zed; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		"""),
+		// The branching loop above, with `Hop` holding both values as plain wrappers of its own.
+		ReadsFromAboveShape("BranchingLoopTakesInstancesOfOwnWrappers", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Left = - zed: Zed; + hopBuilder: Instantiator<Hop>
+		Right = - amber: Amber; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + right: Right
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// A loop in which a type beneath the walk's start declares again a value the start takes: what that type's own
+		// receivers read is its value, not the start's, so the start reads `amber` first, which `Reader` receives from above,
+		// and `zed` only where `Step`, beneath `Fork`'s own `step`, receives it.
+		ReadsFromAboveShape("LoopReadsPastADeclarationAgain", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Reader = - amber: Amber
+		Step = - zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Hop = + zed: Zed; + step: Step
+		Fork = + hop: Hop; + reader: Reader; + step: Step
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// `Own` declares `zed` again above the `Left` it builds, so `Right`'s read of `amber` comes first, then `Left`'s read
+		// of `zed` beneath `Fork`.
+		ReadsFromAboveShape("BranchingLoopReadsPastADeclarationAgain", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Right = - amber: Amber; + end: End
+		Left = - zed: Zed; + end: End
+		End = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Own = + zed: Zed; + left: Left
+		Fork = + own: Own; + right: Right; + left: Left
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// `Hop` declares both values again, so `Tail`'s read of `zed` beneath it is `Hop`'s: the start reads `amber` first,
+		// through its own builder of `NeedsAmber`, then `zed`.
+		ReadsFromAboveShape("LoopOfBuildersReadsPastADeclarationAgain", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		NeedsAmber = - amber: Amber
+		NeedsZed = - zed: Zed
+		Tail = - zed: Zed; + pageBuilder: Instantiator<Page>
+		Hop = + zed: Zed; + amber: Amber; + tailBuilder: Instantiator<Tail>
+		Fork = + hopBuilder: Instantiator<Hop>; + amberBuilder: Instantiator<NeedsAmber>; + zedBuilder: Instantiator<NeedsZed>
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// Three values, each read by one branch of `Fork`, and `Hop` beneath each branch declares all three again: only the
+		// branches' own reads count, in the order `Fork` declares the branches.
+		ReadsFromAboveShape("BranchesReadPastADeclarationAgainInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + coral: LazilyInstantiated<Coral>; + page: Page
+		Gate = - coral: Coral; + pageBuilder: Instantiator<Page>
+		Hop = + zed: Zed; + amber: Amber; + coral: Coral; + gateBuilder: Instantiator<Gate>
+		Left = - zed: Zed; + hop: Hop
+		Right = - amber: Amber; + hop: Hop
+		Last = - coral: Coral; + hop: Hop
+		Fork = + left: Left; + right: Right; + last: Last
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		Sendable Coral
+		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """
 		Root = + copyBuilder: Instantiator<Copy>; + sendableCopyBuilder: SendableInstantiator<Copy>; + value: Value

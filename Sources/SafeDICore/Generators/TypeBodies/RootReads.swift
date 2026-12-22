@@ -201,6 +201,12 @@ struct RootReads {
 		let value: Int32
 	}
 
+	/// A value in a loop of calls, by the loop's number (`TypeBody.loopOfCalls`).
+	private struct LoopValue: Hashable {
+		let loop: Int32
+		let value: Int32
+	}
+
 	/// Has a function take the instance of a plain `LazilyInstantiated` that a caller hands it, where a `@Sendable` function
 	/// it makes captures the value: the caller reads the instance, as 2.4.6 does. A value that something beneath needs, and
 	/// that every call of the type's functions holds in such a wrapper, is left as the wrapper, which the root's build
@@ -212,21 +218,40 @@ struct RootReads {
 		// Both functions of a type, the plain one and the `@Sendable` one, count: a loop that enters the plain one from
 		// outside with a value closes on the other.
 		var capturable = Set<TypeRow>()
+		// A type a loop of calls goes through, in either function, where a member of the loop holds the value as a plain
+		// wrapper and hands it on around the loop: the value reaches the `@Sendable` function in no other form. A caller
+		// that builds the type through a builder takes the instance when the builder runs, as line 399 does; one that builds
+		// it as a constant would make the value with itself, and is refused as 2.4.6 refuses it. A loop that only hands on a
+		// wrapper declared outside it is refused too, as 2.4.6 refuses it.
+		var loopOfType = [ObjectIdentifier: Int32]()
+		var wrappedInLoops = Set<LoopValue>()
 		for function in functions {
 			let body = bodies[function.body]
-			rowSteps += body.rows.count
+			rowSteps += body.rows.count + body.calls.count
+			for call in body.calls where bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
+				loopOfType[ObjectIdentifier(body.scope.identity)] = body.loopOfCalls
+				rowSteps += call.answers.count
+				for (row, answer) in call.answers.enumerated() where call.forms[row].contains(.isDeclaredLazy) {
+					if case .item = answer {
+						wrappedInLoops.insert(LoopValue(loop: body.loopOfCalls, value: bodies[Int(call.body)].rows[row].value))
+					}
+				}
+			}
 			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].form.contains(.isCapturable) {
 				capturable.insert(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
 			}
 		}
 		var mayHold = [Bool](repeating: false, count: rows.count)
+		var mayHoldThroughBuilder = [Bool](repeating: false, count: rows.count)
 		for (caller, function) in functions.enumerated() {
 			let body = bodies[function.body]
+			let loop = loopOfType[ObjectIdentifier(body.scope.identity)]
 			func hold(_ answer: TypeBody.Answer) {
 				rowSteps += 1
 				guard case let .row(row) = answer else { return }
 				let held = body.rows[Int(row)]
 				mayHold[index(ofRow: row, in: caller)] = !held.isRequired || capturable.contains(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
+				mayHoldThroughBuilder[index(ofRow: row, in: caller)] = loop.map { wrappedInLoops.contains(LoopValue(loop: $0, value: held.value)) } ?? false
 			}
 			for call in body.calls where call.isInSendableFunction {
 				call.answers.forEach(hold)
@@ -244,7 +269,7 @@ struct RootReads {
 				call.forms[row].contains(.isDeclaredLazy)
 			}
 			guard holdsWrapper, !takesWrapper[called] else { return false }
-			if mayHold[called] {
+			if mayHold[called] || mayHoldThroughBuilder[called] && !reads.bodies[reads.functions[caller].body].items[Int(call.spot)].property.propertyType.isConstant {
 				reads.rows[called].isHeldInstance = true
 				return false
 			} else {
