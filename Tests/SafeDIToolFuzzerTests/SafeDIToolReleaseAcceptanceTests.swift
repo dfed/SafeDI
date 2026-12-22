@@ -209,7 +209,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.1": [
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
-		"2.4.6": [
+		"2.4.6": ([
 			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
@@ -217,7 +217,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + loopMatrixOpenDefects + crossModuleOpenDefects,
+		] + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleAboveBeyondComparator).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
 	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
@@ -259,6 +259,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 		]
 		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
 	}()
+
+	/// The above apps whose values the fuzzer's probes can't yet read: the probes don't compile, where they read a builder
+	/// of forwarded properties or a closure property as these apps declare them. The matrix judges every one right.
+	static let crossModuleAboveBeyondComparator: [ListedSeed] = [
+		127, 133, 134, 135, 138, 140, 149, 153, 162, 171, 173, 176, 177, 180, 181, 292, 2_085, 2_094, 2_100, 2_119,
+		2_125, 2_127, 2_128, 2_134, 2_136, 2_149, 2_150, 2_151, 2_156, 2_163, 2_168, 2_169, 2_178, 2_180, 2_183, 2_191,
+		2_195, 2_203, 2_209, 2_213, 2_217, 2_226, 2_233, 2_244, 2_249, 2_259, 2_269,
+	].map { ListedSeed(corpus: .crossModuleAbove, seed: $0, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: probesDoNotCompileReason) }
 
 	/// The open defects the cross-module matrix found against 2.4.6, by corpus, class and what each graph shows. The fix
 	/// that removes one removes its seed here.
@@ -352,6 +360,71 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleConnect, .currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
 				3_080, 3_116,
 			]),
+			openDefects(.crossModuleAbove, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				3, 4, 63, 191, 272, 359, 369, 373, 379, 403, 413, 420, 426, 438, 441, 444, 488, 502, 505, 508, 519,
+				528, 529, 533, 548, 555, 557, 562, 573, 577, 580, 581, 587, 707, 724, 926, 1_133, 1_309, 1_315, 1_325,
+				1_343, 1_455, 1_528, 1_594, 1_696, 1_701, 1_753, 1_802, 1_992, 2_018, 2_030, 2_455, 2_643, 2_692,
+				2_774, 3_023, 3_157,
+			]),
+			openDefects(.crossModuleAbove, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				366, 378, 389, 399, 414, 421, 429, 450, 460, 468, 471, 477, 496, 504, 506, 507, 536, 544, 552, 563,
+				566, 570, 811, 909, 1_042, 1_326, 2_572, 2_598, 2_665, 2_734, 2_789, 2_901, 2_927, 2_935,
+			]),
+			openDefects(.crossModuleAbove, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				7, 11, 20, 56, 68, 72, 77, 95, 98, 113, 158, 161, 183, 184, 227, 232, 243, 248, 257, 271, 274, 297,
+				299, 303, 312, 328, 331, 344, 348, 352, 353, 385, 393, 398, 408, 409, 424, 447, 464, 550, 571, 583,
+				591, 599, 608, 618, 623, 627, 631, 637, 640, 641, 657, 677, 687, 692, 715, 721, 726, 732, 734, 741,
+				743, 757, 767, 783, 784, 797, 802, 807, 817, 823, 825, 845, 918, 929, 936, 948, 951, 954, 959, 977,
+				978, 982, 988, 1_004, 1_028, 1_035, 1_041, 1_047, 1_063, 1_120, 1_123, 1_135, 1_144, 1_158, 1_162,
+				1_167, 1_170, 1_181, 1_191, 1_199, 1_206, 1_215, 1_222, 1_226, 1_236, 1_238, 1_247, 1_251, 1_271,
+				1_297, 1_307, 1_323, 1_328, 1_330, 1_369, 1_371, 1_376, 1_380, 1_403, 1_446, 1_468, 1_507, 1_523,
+				1_527, 1_561, 1_605, 1_619, 1_644, 1_645, 1_651, 1_669, 1_680, 1_687, 1_723, 1_725, 2_225, 2_353,
+				2_356, 2_385, 2_387, 2_407, 2_444, 2_450, 2_451, 2_463, 2_471, 2_475, 2_482, 2_487, 2_495, 2_498,
+				2_504, 2_518, 2_543, 2_544, 2_550, 2_552, 2_553, 2_554, 2_559, 2_566, 2_567, 2_574, 2_581, 2_583,
+				2_590, 2_601, 2_604, 2_609, 2_623, 2_624, 2_626, 2_627, 2_633, 2_651, 2_653, 2_654, 2_658, 2_660,
+				2_664, 2_666, 2_669, 2_680, 2_681, 2_688, 2_691, 2_705, 2_715, 2_731, 2_738, 2_750, 2_752, 2_759,
+				2_766, 2_780, 2_786, 2_810, 2_847, 2_862, 2_884, 2_893, 2_894, 2_903, 2_905, 2_906, 2_907, 2_908,
+				2_919, 2_921, 2_926, 2_939, 2_952, 2_953, 2_958, 2_959, 2_962, 2_963, 2_971, 2_976, 2_988, 2_989,
+				2_992, 2_996, 3_006, 3_009, 3_018, 3_019, 3_025, 3_027, 3_034, 3_038, 3_046, 3_048, 3_055, 3_061,
+				3_062, 3_065, 3_073, 3_090, 3_093, 3_106, 3_117, 3_120, 3_122, 3_123, 3_126, 3_131, 3_138, 3_140,
+				3_144, 3_147, 3_153, 3_154, 3_159, 3_162, 3_163,
+			]),
+			openDefects(.crossModuleAbove, .currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				592, 639, 669, 678, 995, 1_282, 1_364, 2_897, 2_924, 2_925, 2_954,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				259, 1_098, 1_104, 1_125, 1_243, 1_253, 1_451, 1_459, 2_506, 2_972,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				367, 376, 377, 387, 388, 390, 410, 415, 435, 457, 458, 470, 476, 479, 486, 492, 501, 510, 511, 512,
+				523, 525, 531, 540, 545, 584,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
+				2_873,
+			]),
+			openDefects(.crossModuleOpenApp, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				10, 25, 70, 88, 103, 114, 118, 133, 152, 161, 182, 194, 199, 209, 219, 222, 227, 236, 240, 252, 263,
+				278, 297, 305, 322, 333, 338, 343, 349, 382, 388, 407, 452, 463, 467, 480, 482, 483, 518, 527, 535,
+				568, 577, 578, 592, 594, 608, 631, 640, 643, 650, 658, 659, 664, 666, 691, 696, 697, 706, 713, 732,
+				739, 743, 754, 762, 786, 802, 809, 827, 832, 860, 892, 905, 913, 950, 953,
+			]),
+			openDefects(.crossModuleOpenApp, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				8, 41, 111, 135, 136, 150, 163, 187, 257, 298, 299, 300, 306, 309, 325, 328, 347, 355, 395, 413, 415,
+				417, 421, 432, 435, 442, 459, 485, 491, 507, 515, 525, 528, 538, 541, 551, 558, 559, 566, 604, 610,
+				612, 614, 644, 657, 663, 670, 693, 702, 717, 718, 736, 740, 741, 748, 763, 776, 779, 796, 798, 816,
+				817, 821, 836, 838, 840, 844, 855, 880, 894, 911, 925, 931, 941, 942, 948, 952, 965, 970, 983, 985,
+			]),
+			openDefects(.crossModuleOpenApp, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				12, 49, 60, 66, 69, 97, 112, 120, 183, 195, 332, 363, 372, 426, 446, 449, 503, 510, 560, 565, 567, 583,
+				626, 699, 708, 750, 820, 823, 882, 968, 971, 974, 977,
+			]),
+			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				0, 4, 27, 47, 76, 81, 90, 98, 102, 106, 109, 126, 139, 146, 147, 164, 165, 173, 210, 224, 229, 250,
+				251, 254, 266, 270, 275, 283, 289, 291, 304, 311, 319, 330, 348, 357, 384, 397, 401, 418, 431, 439,
+				447, 448, 451, 464, 465, 475, 502, 514, 523, 542, 543, 553, 563, 569, 570, 575, 576, 596, 598, 615,
+				634, 645, 654, 660, 672, 678, 698, 711, 745, 747, 769, 782, 831, 847, 852, 856, 873, 879, 919, 923,
+				936, 955, 957, 978,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -386,6 +459,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
 	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
+	static let onlyIfAvailableGetsValueWhereLastReleasePassesNilReason = "a receive only if available gets a value where 2.4.6 passes nil"
 	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
 	/// 2.4.6's does not.
 	static let overrideReachesOtherPlacesReason = "an instantiator passed to a mock builds at other places than with 2.4.6"
@@ -402,6 +476,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// each value a bounded number of times, found both graphs' values and creation order equal to 2.4.5's in both of its
 	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
+	static let probesDoNotCompileReason = "the fuzzer’s probes don’t compile: they read a builder of forwarded properties or a closure property as the app declares it"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
 
