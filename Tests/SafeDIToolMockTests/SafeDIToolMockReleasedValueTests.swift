@@ -139,6 +139,51 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Top` is built with its initializer by `topBuilder` and with its hand-written `mockOnly` mock method `fake` by `topP`, both
+	/// round a loop through the `middleBuilder` each `Top` instantiates; `Middle.mock` is the loop's only mock. A `Top` the loop
+	/// builds again reads the entry of the nearest place above it that builds `Top` the same way, and has none (the
+	/// configuration's defaults) where no place above builds it that way, as the manual says and as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsAgainWithEntryOfNearestPlaceBuildingTheSameWay_whenLoopBuildsTypeByInitializerAndByMockOnlyMethod(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.sameWayFixture : Self.sameWayReversedFixture,
+			running: propertyOrder == .declared ? Self.sameWayProgram : Self.sameWayReversedProgram,
+			printed: #"""
+			Middle.mock, route iii: | 1 init=fake | 2 init=fake | 3 init=fake
+			Middle.mock I, route iii: | 1 init=I | 2 init=I | 3 init=I
+			Middle.mock F, route iii: | 1 init=fake | 2 init=fake | 3 init=fake
+			Middle.mock I/F, route iii: | 1 init=I | 2 init=I | 3 init=I
+			Middle.mock custom, route iii: | 1 init=custom init fake | 2 init=custom init fake | 3 init=custom init fake
+			Middle.mock, route fff: | 1 fake=made by fake, fake | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock I, route fff: | 1 fake=made by fake, fake | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock F, route fff: | 1 fake=made by fake, F | 2 fake=made by fake, F | 3 fake=made by fake, F
+			Middle.mock I/F, route fff: | 1 fake=made by fake, F | 2 fake=made by fake, F | 3 fake=made by fake, F
+			Middle.mock custom, route fff: | 1 fake=custom fake fake | 2 fake=custom fake fake | 3 fake=custom fake fake
+			Middle.mock, route ifi: | 1 init=fake | 2 fake=made by fake, fake | 3 init=fake
+			Middle.mock I, route ifi: | 1 init=I | 2 fake=made by fake, fake | 3 init=I
+			Middle.mock F, route ifi: | 1 init=fake | 2 fake=made by fake, fake | 3 init=fake
+			Middle.mock I/F, route ifi: | 1 init=I | 2 fake=made by fake, fake | 3 init=I
+			Middle.mock custom, route ifi: | 1 init=custom init fake | 2 fake=made by fake, fake | 3 init=custom init fake
+			Middle.mock, route fif: | 1 fake=made by fake, fake | 2 init=fake | 3 fake=made by fake, fake
+			Middle.mock I, route fif: | 1 fake=made by fake, fake | 2 init=fake | 3 fake=made by fake, fake
+			Middle.mock F, route fif: | 1 fake=made by fake, F | 2 init=fake | 3 fake=made by fake, F
+			Middle.mock I/F, route fif: | 1 fake=made by fake, F | 2 init=fake | 3 fake=made by fake, F
+			Middle.mock custom, route fif: | 1 fake=custom fake fake | 2 init=fake | 3 fake=custom fake fake
+			Middle.mock, route iff: | 1 init=fake | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock I, route iff: | 1 init=I | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock F, route iff: | 1 init=fake | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock I/F, route iff: | 1 init=I | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock custom, route iff: | 1 init=custom init fake | 2 fake=made by fake, fake | 3 fake=made by fake, fake
+			Middle.mock, route fii: | 1 fake=made by fake, fake | 2 init=fake | 3 init=fake
+			Middle.mock I, route fii: | 1 fake=made by fake, fake | 2 init=fake | 3 init=fake
+			Middle.mock F, route fii: | 1 fake=made by fake, F | 2 init=fake | 3 init=fake
+			Middle.mock I/F, route fii: | 1 fake=made by fake, F | 2 init=fake | 3 init=fake
+			Middle.mock custom, route fii: | 1 fake=custom fake fake | 2 init=fake | 3 init=fake
+			"""#,
+		)
+	}
+
 	/// An optional value nobody provides (`detecting`) is an override of the mock; the `Feed` a `SendableInstantiator` builds gets
 	/// the passed one too, as in 2.4.6.
 	@Test(arguments: PropertyOrder.allCases)
@@ -635,6 +680,124 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	let leaf = Leaf.mock(safeDIOverrides: .init(greeting: F(title: "G"), again: F(title: "A")))
 	print(walk("Leaf.mock A/G again", from: leaf.again, route: "isi"))
 	print(walk("Leaf.mock A/G greeting", from: leaf.greeting, route: "sis"))
+	"""#
+
+	private static let sameWayFixture = #"""
+	public protocol TopProtocol: AnyObject {
+	    var title: String { get }
+	    var middleBuilder: Instantiator<Middle> { get }
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [TopProtocol.self])
+	public final class Top: Instantiable, TopProtocol {
+	    public init(middleBuilder: Instantiator<Middle>, title: String = "init") {
+	        self.middleBuilder = middleBuilder
+	        self.title = title
+	    }
+	    @Instantiated public let middleBuilder: Instantiator<Middle>
+	    public let title: String
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [TopProtocol.self], mockOnly: true, customMockName: "fake")
+	extension Top {
+	    static func fake(middleBuilder: Instantiator<Middle> = Instantiator { Middle.mock() }, title: String = "fake") -> TopProtocol {
+	        Top(middleBuilder: middleBuilder, title: "made by fake, " + title)
+	    }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Middle: Instantiable {
+	    public init(topBuilder: Instantiator<Top>, topP: TopProtocol) {
+	        self.topBuilder = topBuilder
+	        self.topP = topP
+	    }
+	    @Instantiated let topBuilder: Instantiator<Top>
+	    @Instantiated let topP: TopProtocol
+	}
+	"""#
+
+	private static let sameWayReversedFixture = #"""
+	public protocol TopProtocol: AnyObject {
+	    var title: String { get }
+	    var middleBuilder: Instantiator<Middle> { get }
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [TopProtocol.self])
+	public final class Top: Instantiable, TopProtocol {
+	    public init(middleBuilder: Instantiator<Middle>, title: String = "init") {
+	        self.middleBuilder = middleBuilder
+	        self.title = title
+	    }
+	    public let title: String
+	    @Instantiated public let middleBuilder: Instantiator<Middle>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [TopProtocol.self], mockOnly: true, customMockName: "fake")
+	extension Top {
+	    static func fake(middleBuilder: Instantiator<Middle> = Instantiator { Middle.mock() }, title: String = "fake") -> TopProtocol {
+	        Top(middleBuilder: middleBuilder, title: "made by fake, " + title)
+	    }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Middle: Instantiable {
+	    public init(topBuilder: Instantiator<Top>, topP: TopProtocol) {
+	        self.topBuilder = topBuilder
+	        self.topP = topP
+	    }
+	    @Instantiated let topP: TopProtocol
+	    @Instantiated let topBuilder: Instantiator<Top>
+	}
+	"""#
+
+	private static let sameWayProgram = #"""
+	typealias T = Top.SafeDIMockConfiguration
+	// Goes round the loop three times from a Middle, each time through `topBuilder` (Top built with its initializer) or
+	// `topP` (Top built with its mock method `fake`), as `route` says, and prints the title of each Top it meets.
+	func walk(_ name: String, from start: Middle, route: String) -> String {
+	    var line = name + ", route \(route):"
+	    var middle = start
+	    for (round, step) in route.enumerated() {
+	        let top: any TopProtocol = step == "i" ? middle.topBuilder.instantiate() : middle.topP
+	        line += " | \(round + 1) \(step == "i" ? "init" : "fake")=\(top.title)"
+	        middle = top.middleBuilder.instantiate()
+	    }
+	    return line
+	}
+	let both = Middle.SafeDIOverrides(topBuilder: T(title: "I"), topP: T(title: "F"))
+	let custom = Middle.SafeDIOverrides(topBuilder: T { middleBuilder, title in Top(middleBuilder: middleBuilder, title: "custom init " + title) }, topP: T { middleBuilder, title in Top(middleBuilder: middleBuilder, title: "custom fake " + title) })
+	for route in ["iii", "fff", "ifi", "fif", "iff", "fii"] {
+	    print(walk("Middle.mock", from: Middle.mock(), route: route))
+	    print(walk("Middle.mock I", from: Middle.mock(safeDIOverrides: .init(topBuilder: T(title: "I"))), route: route))
+	    print(walk("Middle.mock F", from: Middle.mock(safeDIOverrides: .init(topP: T(title: "F"))), route: route))
+	    print(walk("Middle.mock I/F", from: Middle.mock(safeDIOverrides: both), route: route))
+	    print(walk("Middle.mock custom", from: Middle.mock(safeDIOverrides: custom), route: route))
+	}
+	"""#
+
+	private static let sameWayReversedProgram = #"""
+	typealias T = Top.SafeDIMockConfiguration
+	// Goes round the loop three times from a Middle, each time through `topBuilder` (Top built with its initializer) or
+	// `topP` (Top built with its mock method `fake`), as `route` says, and prints the title of each Top it meets.
+	func walk(_ name: String, from start: Middle, route: String) -> String {
+	    var line = name + ", route \(route):"
+	    var middle = start
+	    for (round, step) in route.enumerated() {
+	        let top: any TopProtocol = step == "i" ? middle.topBuilder.instantiate() : middle.topP
+	        line += " | \(round + 1) \(step == "i" ? "init" : "fake")=\(top.title)"
+	        middle = top.middleBuilder.instantiate()
+	    }
+	    return line
+	}
+	let both = Middle.SafeDIOverrides(topP: T(title: "F"), topBuilder: T(title: "I"))
+	let custom = Middle.SafeDIOverrides(topP: T { middleBuilder, title in Top(middleBuilder: middleBuilder, title: "custom fake " + title) }, topBuilder: T { middleBuilder, title in Top(middleBuilder: middleBuilder, title: "custom init " + title) })
+	for route in ["iii", "fff", "ifi", "fif", "iff", "fii"] {
+	    print(walk("Middle.mock", from: Middle.mock(), route: route))
+	    print(walk("Middle.mock I", from: Middle.mock(safeDIOverrides: .init(topBuilder: T(title: "I"))), route: route))
+	    print(walk("Middle.mock F", from: Middle.mock(safeDIOverrides: .init(topP: T(title: "F"))), route: route))
+	    print(walk("Middle.mock I/F", from: Middle.mock(safeDIOverrides: both), route: route))
+	    print(walk("Middle.mock custom", from: Middle.mock(safeDIOverrides: custom), route: route))
+	}
 	"""#
 
 	private static let group4OptionalOverrideArrivesNilFixture = #"""
