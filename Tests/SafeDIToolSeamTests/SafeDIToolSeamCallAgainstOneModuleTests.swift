@@ -73,6 +73,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheForwardedClosure_whenLoopThatOpensTheLibraryIsEnteredWithAndWithoutIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.optionalClosureInLoop, reversed: reversed)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheLazyValue_whenFillOpensTheLibraryAgainInSendableBuilder() async throws {
@@ -264,6 +270,23 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		),
 	]
 
+	/// A loop of the app's builders opens the library in every round: `Panel` forwards a closure to the rounds it enters, and
+	/// `Drawer` enters the same loop with none, so the fill holds the closure in every round of the one and `nil` in the other's.
+	private static let optionalClosureInLoop = LibraryApp(
+		name: "a loop hands a closure on, if available",
+		protocols: ["Service"],
+		library: [LibraryAppType("Home", .seam, ["@Instantiated let service: any Service"])],
+		app: [
+			LibraryAppType("LocalService", .fulfilling("Service"), ["@Received(onlyIfAvailable: true) let onRefresh: (() -> Void)?"]),
+			LibraryAppType("Panel", .plain, ["@Forwarded let onRefresh: () -> Void", "@Instantiated let row: Row"]),
+			LibraryAppType("Row", .plain, ["@Instantiated let cellBuilder: Instantiator<Cell>"]),
+			LibraryAppType("Cell", .plain, ["@Instantiated let home: Home", "@Instantiated let rowBuilder: Instantiator<Row>"]),
+			LibraryAppType("Drawer", .plain, ["@Instantiated let rowBuilder: Instantiator<Row>"]),
+			LibraryAppType("Root", .root, ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let drawer: Drawer"]),
+		],
+		probes: ["Root()", "Root().panelBuilder.instantiate({})"],
+	)
+
 	/// A place reads a lazy place as a value, and its fill opens the library again in a `Sendable` builder, which builds a lazy
 	/// value of its own and captures none.
 	private static let lazyValueBesideSendableBuilder = LibraryApp(
@@ -384,7 +407,7 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			name: app.name,
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
-			probes: [DifferentialValueProbe("Root()")],
+			probes: app.probes.map { DifferentialValueProbe($0) },
 			judgesRetention: true,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
@@ -461,6 +484,8 @@ struct LibraryApp: CustomTestStringConvertible {
 	var rejection: String?
 	/// The first message with every type's properties in reverse, where it names another receive than `rejection`.
 	var reversedRejection: String?
+	/// The expressions whose values are compared.
+	var probes = ["Root()"]
 
 	var testDescription: String {
 		name
