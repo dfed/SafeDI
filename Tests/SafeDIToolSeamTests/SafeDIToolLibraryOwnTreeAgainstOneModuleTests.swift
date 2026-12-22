@@ -129,6 +129,51 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		#expect(error.first == app.rejection(reversed: reversed))
 	}
 
+	@Test(arguments: sendableFamilyWithValueNotSendable, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNothingThatRuns_whenOneModuleCannotCaptureTheValueInSendableFunction(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		// One module captures the value in the `@Sendable` function and doesn't compile; the split app may be refused or
+		// generate code that fails alike, but never builds.
+		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles it.")
+		let oneModule = try await executeSafeDIToolMultiModuleTest(modules: app.oneModule(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		#expect(try #require(oneModule.compilation).failure != nil)
+		do {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+			#expect(try #require(output.compilation).failure != nil)
+		} catch is SafeDIToolMultiModuleTestError {}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsInternalType_whenFillBuildsLibraryTypeThatBuildsInternalType(reversed: Bool) async throws {
+		// A deliberate limit: the app can't name the library's internal type, which one module builds.
+		let error = try #require(await messages(ofRunning: Self.app("internal-type-beneath-fill").modules(reversed: reversed)))
+		#expect(error.filter { $0.hasPrefix("error: ") || $0.hasPrefix("note: ") } == Self.internalTypeRejection)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeThatCompiles_whenLibraryNestsFunctionsPerPathAndRootIsIsolatedToGlobalActor(reversed: Bool) async throws {
+		// 200102's root is isolated to a global actor, which the comparator's probes, run on the main actor, cannot build, so
+		// this app is judged by its generated code compiling alone.
+		_ = try await executeSafeDIToolMultiModuleTest(modules: FrozenApp(seed: "200102").modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: ["200116", "200740"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryNestsFunctionsPerPathTextRewriteCannotMerge(seed: String, reversed: Bool) async throws {
+		let app = FrozenApp(seed: seed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		if let reason = app.openUntil {
+			await withKnownIssue(Comment(rawValue: reason)) {
+				try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+			}
+		} else {
+			try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		}
+	}
+
 	// MARK: Apps
 
 	private static let pieceThreeHeadThree = "A library type’s own tree is written from the module’s bodies in piece 3’s head 3 of the generator’s rewrite."
@@ -220,6 +265,18 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		app("loop-noReader-deep", rejection: "error: `LiveApi` receives `tag: Tag?`, which `B` declares between where `C` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `tag`, but SafeDI hands the builder for `Part`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let tag: Tag?` on `A`, so each `A` receives the `tag` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Lib` or a module it lists among its SafeDI dependencies."),
 	]
 
+	/// The `sendable` shape with a `Token` that is not `Sendable`, read as required and only if available.
+	private static let sendableFamilyWithValueNotSendable = [
+		app("sendable-nonSendableValue-required"),
+		app("sendable-nonSendableValue-onlyIfAvailable"),
+	]
+
+	/// The errors and notes `internal-type-beneath-fill` is refused with, in both orders.
+	private static let internalTypeRejection = [
+		"error: `Hidden` is `internal`, so module `App`, in another package, cannot construct it in the code SafeDI generates. Make `Hidden` `public` to fix, or declare `Box` with `generateDependencyTree: true`, so that module `Lib` generates its tree and this module calls the initializer it generates.",
+		"error: `Hidden`’s initializer is `internal`, so module `App`, in another package, cannot call it in the code SafeDI generates. Make the initializer `public` to fix, or declare `Box` with `generateDependencyTree: true`, so that module `Lib` generates its tree and this module calls the initializer it generates.",
+	]
+
 	private static func app(_ name: String, openUntil: String? = nil, openAsWrittenUntil: String? = nil, rejection: String? = nil, reversedRejection: String? = nil) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(
 			name: name,
@@ -252,16 +309,19 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool, filesToDelete: inout [URL]) async throws {
-		let modules = app.modules(reversed: reversed)
+		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "Root()", filesToDelete: &filesToDelete)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles and runs it.")
-		let oneModule = app.oneModule(reversed: reversed)
 		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let graph = try DifferentialValueGraph(
-			name: app.name,
+			name: name,
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
-			probes: [DifferentialValueProbe("Root()")],
+			probes: [DifferentialValueProbe(probe)],
 			judgesRetention: true,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
@@ -372,10 +432,10 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	}
 
 	/// `lines` with the property declarations of each run of declarations and empty lines in reverse.
-	private static func reversingProperties(of lines: [String]) -> [String] {
+	static func reversingProperties(of lines: [String]) -> [String] {
 		func isProperty(_ line: String) -> Bool {
 			let trimmed = line.trimmingCharacters(in: .whitespaces)
-			return ["@Instantiated", "@Received", "@Forwarded"].contains { trimmed.hasPrefix($0) } && trimmed.contains(" let ")
+			return ["@Instantiated", "@Received", "@Forwarded", "@SafeDI.Instantiated", "@SafeDI.Received", "@SafeDI.Forwarded"].contains { trimmed.hasPrefix($0) } && trimmed.contains(" let ")
 		}
 		var result = lines
 		var start = 0
@@ -395,5 +455,94 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 			start = end
 		}
 		return result
+	}
+}
+
+/// A module of a frozen app of the closing run: its files by path inside the module.
+struct FrozenAppModule {
+	let name: String
+	let packageName: String
+	let runsSafeDI: Bool
+	let dependencies: [String]
+	let files: [String: String]
+}
+
+/// A frozen app of the closing run (`libraryOwnTreeFrozenApps`), each module generated as SwiftPM's plugin generates it,
+/// with `DEBUG` active, and judged against its SafeDI types in one module.
+struct FrozenApp {
+	init(seed: String) {
+		self.seed = seed
+		frozenModules = libraryOwnTreeFrozenApps[seed]!
+	}
+
+	let seed: String
+
+	/// What `Root()` is in this app: the type `isRoot: true` marks.
+	var probe: String {
+		for module in frozenModules {
+			for text in module.files.values {
+				guard let range = text.range(of: "@Instantiable(isRoot: true)") else { continue }
+				let declaration = text[range.upperBound...].split(separator: "{")[0]
+				let words = declaration.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == ":" })
+				if let index = words.firstIndex(where: { ["class", "struct", "actor"].contains($0) }) {
+					return "\(words[index + 1])()"
+				}
+			}
+		}
+		return "Root()"
+	}
+
+	/// Why the app fails today, where it does.
+	var openUntil: String? {
+		seed == "200740" ? "The app’s root is refused as a tree SafeDI cannot yet generate (kind fill) until piece 2’s head 3 of the generator’s rewrite reads its library calls from the module’s bodies." : nil
+	}
+
+	/// Each module, depending on every module its own dependencies reach, as SwiftPM hands the plugin.
+	func modules(reversed: Bool) -> [ModuleFixture] {
+		let byName = Dictionary(uniqueKeysWithValues: frozenModules.map { ($0.name, $0) })
+		func reached(from name: String, into reachedNames: inout [String]) {
+			for dependency in byName[name]!.dependencies where !reachedNames.contains(dependency) {
+				reachedNames.append(dependency)
+				reached(from: dependency, into: &reachedNames)
+			}
+		}
+		return frozenModules.map { module in
+			var reachedNames = [String]()
+			reached(from: module.name, into: &reachedNames)
+			return ModuleFixture(
+				name: module.name,
+				packageName: module.packageName,
+				swiftFileContentByFilePath: files(of: module, reversed: reversed),
+				dependencies: frozenModules.map(\.name).filter { reachedNames.contains($0) },
+				activeCompilationConditions: ["DEBUG"],
+				runsSafeDI: module.runsSafeDI,
+			)
+		}
+	}
+
+	/// The modules SafeDI runs for as one module `App`, beside the modules it doesn't run for.
+	func oneModule(reversed: Bool) -> [ModuleFixture] {
+		let safeDIModules = frozenModules.filter(\.runsSafeDI)
+		let names = Set(safeDIModules.map(\.name))
+		var files = [String: String]()
+		for module in safeDIModules {
+			for (path, text) in self.files(of: module, reversed: reversed) {
+				files["\(module.name)_\(path)"] = text.split(separator: "\n", omittingEmptySubsequences: false)
+					.filter { !($0.hasPrefix("import ") && names.contains(String($0.dropFirst("import ".count)))) }
+					.joined(separator: "\n")
+			}
+		}
+		let plainModules = frozenModules.filter { !$0.runsSafeDI }
+		return plainModules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContentByFilePath: $0.files, runsSafeDI: false) }
+			+ [ModuleFixture(name: "App", packageName: safeDIModules.last!.packageName, swiftFileContentByFilePath: files, dependencies: plainModules.map(\.name), activeCompilationConditions: ["DEBUG"])]
+	}
+
+	private let frozenModules: [FrozenAppModule]
+
+	/// The module's files, each at the top of the module's directory, since the comparator compiles a module's files from there.
+	private func files(of module: FrozenAppModule, reversed: Bool) -> [String: String] {
+		let files = Dictionary(uniqueKeysWithValues: module.files.map { ($0.key.replacingOccurrences(of: "/", with: "_"), $0.value) })
+		guard reversed, module.runsSafeDI else { return files }
+		return files.mapValues { LibraryOwnTreeApp.reversingProperties(of: $0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)).joined(separator: "\n") }
 	}
 }
