@@ -1,5 +1,0 @@
-kind matrix
-set closures-again
-texts 72
-limit 5400
-asked 2026-12-22T21:24:17Z
