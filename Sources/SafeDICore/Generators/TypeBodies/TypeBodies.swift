@@ -402,7 +402,20 @@ struct TypeBodies: Sendable {
 			case .type, .libraryCall:
 				lookUp(values[Int(value)], at: spot, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
 			case .level:
-				Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index], fromHeldLevel: fromHeldLevel)
+				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
+					(TypeBody.Answer.nothing, ReadForm())
+				} else {
+					Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index], fromHeldLevel: fromHeldLevel)
+				}
+			}
+			if answer == nil, !fromHeldLevel, let declaration = Self.uncarriedDeclaration(of: values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
+				let read = TypeBody.UncarriedRead(member: spot, value: value, declaration: declaration)
+				if !bodies[index].uncarriedReads.contains(read) {
+					bodies[index].uncarriedReads.append(read)
+				}
+			}
+			if !fromHeldLevel, let read = Self.parameterRead(of: values[Int(value)], value: value, at: spot, inLevel: bodies[index]), !bodies[index].parameterReads.contains(read) {
+				bodies[index].parameterReads.append(read)
 			}
 			guard let answer else {
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
@@ -481,7 +494,7 @@ struct TypeBodies: Sendable {
 		guard body.members.indices.contains(Int(spot)) else { return (nil, []) }
 		let member = body.members[Int(spot)]
 		let fields = member.fields
-		for field in fields.indices.reversed() {
+		for field in fields.indices.reversed() where fields[field].label == value.property.label {
 			guard let form = form(of: value, givenBy: fields[field]) else { continue }
 			guard member.wrapsHandedValue[field] else {
 				return (.field(member: spot, field: Int32(field)), form)
@@ -496,6 +509,54 @@ struct TypeBodies: Sendable {
 			return (.field(member: spot, field: Int32(field)), instance)
 		}
 		return (nil, [])
+	}
+
+	/// The declaration of `value`'s label that the library binds on the path to the place of the member `spot` of a level's
+	/// body and cannot hand a fill there, by its index among the place's (`SeamSignature.Hole.uncarriedDeclarations`), where
+	/// the place carries no field of the label: inline, a reader in the fill would read it. `nil` where the member fills no
+	/// place, and for a read only if available of the place's own property, which inline finds still being built and is
+	/// handed `nil`, unless the place is a builder.
+	private static func uncarriedDeclaration(of value: TypeBody.ReadValue, isRequired: Bool, at spot: Int32, inLevel body: TypeBody) -> Int32? {
+		guard case .level = body.kind, body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place else { return nil }
+		let label = value.property.label
+		guard !place.fields.contains(where: { $0.property.label == label }), !readsPlaceBeingBuilt(value, isRequired: isRequired, place: place) else { return nil }
+		return place.uncarriedDeclarations.firstIndex { $0.property.label == label }.map(Int32.init)
+	}
+
+	/// Whether `value`, read at a member of a level's body that fills `place`, is a read only if available of the place's
+	/// own property, which inline finds still being built and is handed `nil`, unless the place is a builder.
+	private static func readsPlaceBeingBuilt(_ value: TypeBody.ReadValue, isRequired: Bool, place: SeamSignature.Hole) -> Bool {
+		guard !isRequired, !ScopeGenerator.isBuilder(place.property) else { return false }
+		return [place.property, place.property.asLazilyInstantiatedInstanceProperty]
+			.compactMap(\.self)
+			.contains { $0 == value.property || $0 == value.property.asUnwrappedProperty }
+	}
+
+	/// Whether `value`, read at the member `spot` of a level's body, reads the place the member fills while it is built: the
+	/// place's own declaration hides every one further out, so the read finds nothing.
+	private static func readsPlaceBeingBuilt(_ value: TypeBody.ReadValue, isRequired: Bool, at spot: Int32, inLevel body: TypeBody) -> Bool {
+		guard body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place,
+		      !place.fields.contains(where: { $0.property.label == value.property.label })
+		else { return false }
+		return readsPlaceBeingBuilt(value, isRequired: isRequired, place: place)
+	}
+
+	/// The read of `value` at the member `spot` of a level's body, where the member's place carries a field of its label that
+	/// a library's parameter binds (`SeamSignature.Hole.Field.seamParameterOrigin`), as the tree's check judges it: the field
+	/// is in another form where it does not give the read, and the field is the library's own property or no one parameter
+	/// takes both forms. `nil` where the place carries no such field, or a public mock's root
+	/// binds it, whose origin serves no library's two forms.
+	private static func parameterRead(of read: TypeBody.ReadValue, value: Int32, at spot: Int32, inLevel body: TypeBody) -> TypeBody.ParameterRead? {
+		guard case .level = body.kind, body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place,
+		      let field = place.fields.firstIndex(where: { $0.property.label == read.property.label }),
+		      !place.fields[field].isBoundByPublicMockRoot, let origin = place.fields[field].seamParameterOrigin
+		else { return nil }
+		// The read as the reader declares it: a read of an optional, or only if available, takes the optional form.
+		let property = read.acceptsOptional ? read.property.asOptionalProperty : read.property
+		// The field as the library takes it, not the wrapper a library that defers it holds, which a fill's read passes by.
+		let isInAnotherForm = form(of: read, givenBy: place.fields[field].property) == nil
+			&& (!origin.isPassThrough || DependencyTreeGenerator.providingForm(among: [place.fields[field].property, property]) == nil)
+		return .init(member: spot, value: value, field: Int32(field), isInAnotherForm: isInAnotherForm)
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it.

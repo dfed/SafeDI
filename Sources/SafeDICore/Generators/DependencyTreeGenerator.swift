@@ -1017,6 +1017,7 @@ public actor DependencyTreeGenerator {
 		bodies: TypeBodies,
 		drawing declarations: TypeFactsModuleDeclarations?,
 		leavingOut refused: Set<Int> = [],
+		seamTierOmissions: (ConstructionScope) -> [ScopeGenerator.SeamTierOmission]? = { _ in nil },
 	) throws -> [RootScopeInfo] {
 		var roots = [RootScopeInfo]()
 		let dotGraph = declarations.map { (drawing: TypeFactsDOT(declarations: $0), roots: $0.roots) }
@@ -1029,16 +1030,18 @@ public actor DependencyTreeGenerator {
 			} else {
 				let statements = try RootCode(of: reads, in: bodies).statements()
 				let code = try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
+				let omissions = seamTierOmissions(scope)
 				roots.append(RootScopeInfo(
 					typeDescription: typeDescription,
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
-					built: .nodeRecords(NodeRecordsLayout(code: code)),
+					built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: omissions != nil)),
 					fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
 					rootScope: RootScopeInfo.kept(scope),
 					// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
 					// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
 					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
+					seamTierOmissions: omissions,
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph.map { $0.drawing.unfolded(from: $0.roots[index]) },
 				))

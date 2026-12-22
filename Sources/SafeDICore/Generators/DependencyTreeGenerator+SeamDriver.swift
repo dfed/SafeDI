@@ -583,11 +583,17 @@ extension DependencyTreeGenerator {
 			// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 			var refused = Set<Int>()
 			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
-				guard let recorded = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) else { continue }
+				guard let recorded = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+					?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
+				else { continue }
 				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
 				refused.insert(index)
 			}
-			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil, leavingOut: refused).map(Optional.some)
+			// For now the tier omissions are judged from each root's world, as the fill findings are
+			// (`fillFindingsOfRootWrittenFromFacts`), only where its table holds a seam call omitting a parameter.
+			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil, leavingOut: refused) { scope in
+				seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: scope, seamSignature: nil, typeFacts: &typeFacts)
+			}.map(Optional.some)
 		}
 		for (rootIndex, (typeDescription, scope)) in rootScopesToGenerate.rootScopes.enumerated() where moduleBodies == nil {
 			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)

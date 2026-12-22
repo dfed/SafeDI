@@ -129,6 +129,24 @@ struct TypeBody: Sendable {
 		case level(SeamSignature.ScopeEnum.Key)
 	}
 
+	/// A read of a fill that reaches the member `member` of a level's body, whose place the library cannot hand the value
+	/// at: the place's uncarried declaration of the read's label, by its index (`SeamSignature.Hole.uncarriedDeclarations`).
+	struct UncarriedRead: Hashable, Sendable {
+		let member: Int32
+		let value: Int32
+		let declaration: Int32
+	}
+
+	/// A read of a fill that reaches the member `member` of a level's body, whose place carries a field of the read's label
+	/// bound from a library's parameter: the field, by its index among the place's (`SeamSignature.Hole.fields`), and
+	/// whether no one parameter of that library takes the field's form and the read's together, the library's two forms.
+	struct ParameterRead: Hashable, Sendable {
+		let member: Int32
+		let value: Int32
+		let field: Int32
+		let isInAnotherForm: Bool
+	}
+
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
 	struct Member: Sendable {
 		/// The values the library hands at the case, as the case's struct holds them, in its order.
@@ -172,6 +190,10 @@ struct TypeBody: Sendable {
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
 	/// any other body.
 	var carrierType: TypeDescription?
+	/// The reads of fills a level's body cannot answer from what its library hands, in the order they are met.
+	var uncarriedReads = [UncarriedRead]()
+	/// The reads of fills a level's body meets of fields bound from a library's parameter, in the order they are met.
+	var parameterReads = [ParameterRead]()
 	let isSendable: Bool
 	let isRoot: Bool
 	/// What the type is forwarded, in the order it declares it.
