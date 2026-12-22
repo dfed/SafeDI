@@ -119,10 +119,11 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
-		// The loop above with four values, where every second member declares one of them again: each reaches the reader from
-		// many members, and a member still meets it once for each call that hands it on.
-		try await expectLinearWork(inSizes: (16, 32, 64)) { size in
-			Self.loopReadByItsLastMember(size: size, valueCount: 4) { member in member % 2 == 1 && member < size - 1 ? [member / 2 % 4] : [] }
+		// The loop above, where every second member declares one of them again: each reaches the reader from
+		// many members, and a member still meets it once for each call that hands it on. The sizes stay small because the test
+		// support checks each graph's receives over every route too, and those double with every few members of this loop.
+		try await expectLinearWork(inSizes: (8, 12, 20)) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: 2) { member in member % 2 == 1 && member < size - 1 ? [member / 2 % 2] : [] }
 		}
 	}
 
