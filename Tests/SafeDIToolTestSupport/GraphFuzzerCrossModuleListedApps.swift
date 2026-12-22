@@ -67,6 +67,10 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// The matrix's `formmock` set: a seam's or a mock's call of another module's public mock, crossed with the forms in which
 	/// a label is handed to that module and read there.
 	case formMock = "formmock"
+	/// The matrix's graphs that a fix made for 2.4.7 repaired and that no other corpus lists: each was refused, didn't compile
+	/// or built other values than 2.4.6 on the line before one of those fixes, in its written or its reversed property order
+	/// (which the other listed sets don't run), so that a repaired fault that comes back fails here.
+	case landings
 
 	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
 	/// `GraphFuzzerModule.topCaller` above them.
@@ -107,6 +111,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleReceived.tables
 		case .formMock:
 			GraphFuzzerCrossModuleFormMock.tables
+		case .landings:
+			GraphFuzzerCrossModuleLandings.tables
 		}
 	}
 
@@ -119,7 +125,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value;
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
 	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
-	/// apps that hold the most triples. A release judges every app.
+	/// apps that hold the most triples; for `landings`, every value, the fix and the fault it repaired among them, and then
+	/// the most pairs. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -140,6 +147,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			250
 		case .formMock:
 			120
+		case .landings:
+			240
 		}
 	}
 
@@ -148,7 +157,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// defect `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock:
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings:
 			[]
 		case .received:
 			[
@@ -166,7 +175,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		switch self {
 		case .connect, .above, .openApp:
 			false
-		case .types, .manual, .closures, .reentry, .received, .formMock:
+		case .types, .manual, .closures, .reentry, .received, .formMock, .landings:
 			true
 		}
 	}
@@ -178,7 +187,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		switch self {
 		case .connect, .above, .openApp, .types, .manual, .closures:
 			false
-		case .reentry, .received, .formMock:
+		case .reentry, .received, .formMock, .landings:
 			true
 		}
 	}
@@ -233,6 +242,11 @@ enum GraphFuzzerCrossModuleReceived {
 
 /// The tables of the `formmock` set (`GraphFuzzerCrossModuleFormMockGraphs.swift`).
 enum GraphFuzzerCrossModuleFormMock {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `landings` set (`GraphFuzzerCrossModuleLandingsGraphs.swift`).
+enum GraphFuzzerCrossModuleLandings {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
 }
 

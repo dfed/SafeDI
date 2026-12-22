@@ -522,6 +522,35 @@ struct SafeDIToolReleaseAcceptanceTests {
 				149, 225, 287, 484, 487, 609, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_402,
 				1_454,
 			]),
+			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				185, 202, 914, 946,
+			]),
+			openDefects(.crossModuleLandings, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				696, 856,
+			]),
+			openDefects(.crossModuleLandings, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				186, 187, 885, 892, 936,
+			]),
+			openDefects(.crossModuleLandings, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				57, 280, 331, 404,
+			]),
+			openDefects(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				180, 908, 924, 929, 950,
+			]),
+			exemptions(.crossModuleLandings, .valuesDiffer, reason: lastReleaseBuildsATestFakeReason, seeds: [
+				213, 214, 215, 216, 219, 220, 951, 952, 953, 954, 955, 956, 957, 958, 961, 962, 963, 964, 965, 966, 969,
+				970, 972, 973, 974, 975, 976, 977, 978, 979, 980, 981, 982, 983, 984, 985, 988, 989, 990, 991, 992, 993,
+				994, 998, 999, 1_001, 1_002, 1_003, 1_004, 1_005, 1_006, 1_007, 1_008, 1_009, 1_011, 1_012, 1_013, 1_014,
+				1_015, 1_016, 1_017, 1_018, 1_019, 1_020, 1_021, 1_022, 1_025, 1_026, 1_027, 1_031, 1_032, 1_033, 1_037,
+				1_038, 1_041, 1_042, 1_043, 1_044, 1_045, 1_046, 1_047, 1_049, 1_052, 1_053, 1_056, 1_057, 1_058, 1_059,
+				1_061, 1_062, 1_063, 1_064, 1_065, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072, 1_073, 1_074, 1_075,
+				1_076, 1_077, 1_078, 1_079, 1_080, 1_082, 1_083, 1_084, 1_085, 1_087, 1_088, 1_089, 1_090, 1_095, 1_096,
+				1_099, 1_100, 1_101, 1_103, 1_104, 1_105, 1_106, 1_107, 1_108, 1_109, 1_112, 1_113, 1_114, 1_115, 1_116,
+				1_117, 1_118, 1_119, 1_120, 1_121,
+			]),
+			exemptions(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				178, 184, 189, 192, 210, 927,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -572,6 +601,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// again, this tree calls the builder of the nearest place, as both releases do when each round’s types are declared
 	/// apart, where 2.4.6 calls another round’s: 2.4.6’s defect, which this tree fixed.
 	static let suppliedBuilderOfItsOwnPlaceReason = "a public mock in a loop calls the builder supplied for the place it is in, where 2.4.6 calls another round’s"
+
+	/// 2.4.6 builds a class only mocks may use, `mockOnly: true`, in a production root whose dependency it fulfills beside the
+	/// production class, whichever comes first by name; this tree builds the production class.
+	static let lastReleaseBuildsATestFakeReason = "a production root builds the production class, where 2.4.6 builds the test fake that fulfills the same type"
 
 	/// #892: a mock passes `nil`, as production does, to a receive only if available of the other `LazilyInstantiated`
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
@@ -734,6 +767,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The issues of those checks on the cross-module matrix's manual apps.
 	static let crossModuleManualCheckIssues = Set([152].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
 
+	/// The issues of those checks on the cross-module matrix's landings apps.
+	static let crossModuleLandingsCheckIssues = Set([24, 49, 50, 51, 52, 176].map { CheckIssue(seed: $0, check: .moduleRow) })
+
 	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
 	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
 		.loopMatrix: loopMatrixCheckIssues,
@@ -742,6 +778,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleConnect: crossModuleConnectCheckIssues,
 		.crossModuleTypes: crossModuleTypesCheckIssues,
 		.crossModuleManual: crossModuleManualCheckIssues,
+		.crossModuleLandings: crossModuleLandingsCheckIssues,
 	]
 
 	// MARK: Classes
@@ -918,7 +955,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -1112,6 +1149,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleManual: [288, 289],
 		.crossModuleReceived: [3, 4],
 		.crossModuleFormMock: [0, 1],
+		.crossModuleLandings: [124, 125],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.
@@ -1276,6 +1314,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			GraphFuzzerCrossModuleListedSet.received.graphCount
 		case .crossModuleFormMock:
 			GraphFuzzerCrossModuleListedSet.formMock.graphCount
+		case .crossModuleLandings:
+			GraphFuzzerCrossModuleListedSet.landings.graphCount
 		}
 	}
 }
