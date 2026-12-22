@@ -183,17 +183,18 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A public mock receives a `SendableInstantiator<Row>` that a type of its tree also instantiates under the same label: 2.4.6
-	/// hands the passed builder to that type too.
+	/// A public mock receives a `SendableInstantiator<Row>` that a type of its tree also instantiates under the same label: that
+	/// type keeps the builder it instantiates, and the cell its row builds receives that builder, as in 2.4.6; only the mocked
+	/// type holds the passed one.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsPassedBuilderToTypeThatBuildsItsOwn_whenPublicMockReceivesThreadSafeBuilderItsTreeAlsoBuilds() async throws {
+	mutating func mock_keepsOwnBuilderOfTypeThatInstantiatesIt_whenPublicMockReceivesThreadSafeBuilderItsTreeAlsoBuilds() async throws {
 		try await expectReleasedPrint(
 			of: Self.sendableBuilderReplacedFixture,
 			running: Self.sendableBuilderReplacedProgram,
 			printed: #"""
 			Panel.mock, nothing passed: panel=own store=own cell=own
-			Panel.mock, row builder passed: panel=passed store=passed
+			Panel.mock, row builder passed: panel=passed store=own cell=own
 			"""#,
 		)
 	}
@@ -1081,10 +1082,10 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 	"""#
 
 	private static let mateMadeAgainProgram = #"""
-	// Counts the rows the passed builder makes, and prints, along the loop, whether each row comes from it.
-	nonisolated(unsafe) var passedRows = [ObjectIdentifier]()
-	func passed(_ row: Row) -> Row { passedRows.append(ObjectIdentifier(row)); return row }
-	func from(_ row: Row) -> String { passedRows.contains(ObjectIdentifier(row)) ? "passed" : "own" }
+	// Keeps the rows the passed builder makes alive, and prints, along the loop, whether each row comes from it.
+	nonisolated(unsafe) var passedRows = [Row]()
+	func passed(_ row: Row) -> Row { passedRows.append(row); return row }
+	func from(_ row: Row) -> String { passedRows.contains { $0 === row } ? "passed" : "own" }
 	func walk(_ name: String, _ panel: Panel) -> String {
 	    var line = name + ":"
 	    line += " panel row=\(from(panel.rowBuilder.instantiate()))"
@@ -1139,10 +1140,11 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 	"""#
 
 	private static let sendableBuilderReplacedProgram = #"""
-	// Prints whether each row builder of the tree is the one passed to the mock, by the row it makes.
-	nonisolated(unsafe) var passedRows = [ObjectIdentifier]()
-	func from(_ row: Row) -> String { passedRows.contains(ObjectIdentifier(row)) ? "passed" : "own" }
-	let passedBuilder = SendableInstantiator<Row> { let row = Row(cellBuilder: Instantiator { fatalError() }); passedRows.append(ObjectIdentifier(row)); return row }
+	// Prints whether each row builder of the tree is the one passed to the mock, by the row it makes. The passed rows are kept
+	// alive, so that a later row cannot take a freed one's identity.
+	nonisolated(unsafe) var passedRows = [Row]()
+	func from(_ row: Row) -> String { passedRows.contains { $0 === row } ? "passed" : "own" }
+	let passedBuilder = SendableInstantiator<Row> { let row = Row(cellBuilder: Instantiator { fatalError() }); passedRows.append(row); return row }
 	func walk(_ name: String, _ panel: Panel) -> String {
 	    var line = name + ":"
 	    line += " panel=\(from(panel.rowBuilder.instantiate()))"

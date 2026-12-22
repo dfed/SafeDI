@@ -1,0 +1,1318 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// What a generated `mock()` builds outside the loop tests of `SafeDIToolMockLoopReleasedValueTests`, compared with what
+/// published SafeDI 2.4.6 built from the same fixture, for the mock code of 2.4.7: a label the mock binds in two forms,
+/// configurations set deep in the tree, a type built both by its hand-written mock method and by its initializer, and an
+/// optional value nobody provides. Each test compiles the fixture and its generated code with a program that prints the
+/// values it meets, and compares the print with 2.4.6's, which is written in the test, in both orders of each type's
+/// properties. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+struct SafeDIToolMockReleasedValueTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Other` receives `tracker` only if available as `(any Tracking)?`, and `Home` beneath it requires `tracker: Tracker`, so the
+	/// mock binds the label in two forms: `Other` is passed `nil`, also by its custom builder, while `Badge` beside `Home` reads the
+	/// override, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReceiveOfOtherForm_whenMockBindsOneLabelInTwoForms(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.twoFormsFixture : Self.twoFormsReversedFixture,
+			running: Self.twoFormsProgram,
+			printed: #"""
+			Screen.mock, tracker T: other=nil home=T badge=nil title=badge
+			Screen.mock, tracker T, override O: other=nil home=T badge=O title=badge
+			Screen.mock, tracker T, override O, other custom: other=custom got nil home=T badge=O title=badge
+			Screen.mock, tracker T, override O, badge custom: other=nil home=T badge=O title=custom got O
+			Other.mock, tracker T: other=nil home=T badge=nil title=badge
+			Other.mock, tracker T, override O: other=nil home=T badge=O title=badge
+			Other.mock, tracker T, override O, home custom: other=nil home=home got T badge=O title=badge
+			"""#,
+		)
+	}
+
+	/// A configuration set three and four levels beneath the mock, through a plain child and through an instantiator, and a
+	/// custom builder there, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_appliesConfiguration_whenFieldIsSetThreeLevelsDown(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.threeLevelsFixture : Self.threeLevelsReversedFixture,
+			running: Self.threeLevelsProgram,
+			printed: #"""
+			Screen.mock, default: title=screen limit=1 | row row=row cell=cell badge=badge | built row=row cell=cell badge=badge
+			Screen.mock, cell label three down: title=screen limit=1 | row row=row cell=deep badge=badge | built row=row cell=cell badge=badge
+			Screen.mock, badge text four down: title=screen limit=1 | row row=row cell=cell badge=deeper | built row=row cell=cell badge=badge
+			Screen.mock, builder's cell three down: title=screen limit=1 | row row=row cell=cell badge=badge | built row=row cell=built deep badge=badge
+			Screen.mock, builder row name and title: title=T limit=1 | row row=row cell=cell badge=badge | built row=second cell=cell badge=badge
+			Screen.mock, cell custom three down: title=screen limit=1 | row row=row cell=custom x badge=custom badge | built row=row cell=cell badge=badge
+			Screen.mock, row custom two down: title=screen limit=1 | row row=custom row cell=inner badge=badge | built row=row cell=cell badge=badge
+			Cell.mock, badge text: badge=own
+			"""#,
+		)
+	}
+
+	/// `Fern`, declared through an `@Instantiable` extension, is built with its `instantiate()` as `Fern` and with its
+	/// hand-written mock method as `any Greeting`, by the mock root and again by `Leaf` in each round of a loop through the
+	/// `leafBuilder` that each `Fern` receives. Each build reads the entry of its own place, also when set through the loop's
+	/// configuration, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEachPlaceWithItsOwnEntry_whenLoopBuildsTypeByMockMethodAndByInstantiate(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.mockMethodAndInitFixture : Self.mockMethodAndInitReversedFixture,
+			running: propertyOrder == .declared ? Self.mockMethodAndInitProgram : Self.mockMethodAndInitReversedProgram,
+			printed: #"""
+			Root.mock fern, route iii: start=sample | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock greeting, route iii: start=made by sample, sample | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock F/G fern, route iii: start=F | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock F/G greeting, route iii: start=made by sample, G | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock custom fern, route iii: start=custom fern sample | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock custom greeting, route iii: start=custom greeting sample | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Fern.mock title M, route iii: start=made by sample, M | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock leaf's again LA, fern, route iii: start=sample | 1 again=LA leaf=leaf | 2 again=LA leaf=leaf | 3 again=LA leaf=leaf
+			Root.mock leaf's greeting LG, greeting, route iii: start=made by sample, sample | 1 again=sample leaf=leaf | 2 again=sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock fern, route sss: start=sample | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock greeting, route sss: start=made by sample, sample | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock F/G fern, route sss: start=F | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock F/G greeting, route sss: start=made by sample, G | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock custom fern, route sss: start=custom fern sample | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock custom greeting, route sss: start=custom greeting sample | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Fern.mock title M, route sss: start=made by sample, M | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock leaf's again LA, fern, route sss: start=sample | 1 greeting=made by sample, sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock leaf's greeting LG, greeting, route sss: start=made by sample, sample | 1 greeting=made by sample, LG leaf=leaf | 2 greeting=made by sample, LG leaf=leaf | 3 greeting=made by sample, LG leaf=leaf
+			Root.mock fern, route isi: start=sample | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock greeting, route isi: start=made by sample, sample | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock F/G fern, route isi: start=F | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock F/G greeting, route isi: start=made by sample, G | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock custom fern, route isi: start=custom fern sample | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock custom greeting, route isi: start=custom greeting sample | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Fern.mock title M, route isi: start=made by sample, M | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock leaf's again LA, fern, route isi: start=sample | 1 again=LA leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=LA leaf=leaf
+			Root.mock leaf's greeting LG, greeting, route isi: start=made by sample, sample | 1 again=sample leaf=leaf | 2 greeting=made by sample, LG leaf=leaf | 3 again=sample leaf=leaf
+			Root.mock fern, route sis: start=sample | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock greeting, route sis: start=made by sample, sample | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock F/G fern, route sis: start=F | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock F/G greeting, route sis: start=made by sample, G | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock custom fern, route sis: start=custom fern sample | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock custom greeting, route sis: start=custom greeting sample | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Fern.mock title M, route sis: start=made by sample, M | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock leaf's again LA, fern, route sis: start=sample | 1 greeting=made by sample, sample leaf=leaf | 2 again=LA leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			Root.mock leaf's greeting LG, greeting, route sis: start=made by sample, sample | 1 greeting=made by sample, LG leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, LG leaf=leaf
+			Leaf.mock A/G again, route isi: start=A | 1 again=sample leaf=leaf | 2 greeting=made by sample, sample leaf=leaf | 3 again=sample leaf=leaf
+			Leaf.mock A/G greeting, route sis: start=made by sample, G | 1 greeting=made by sample, sample leaf=leaf | 2 again=sample leaf=leaf | 3 greeting=made by sample, sample leaf=leaf
+			"""#,
+		)
+	}
+
+	/// An optional value nobody provides (`detecting`) is an override of the mock; the `Feed` a `SendableInstantiator` builds gets
+	/// the passed one too, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalOverrideToThreadSafeBuilder_whenNothingProvidesOptionalValue(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.group4OptionalOverrideArrivesNilFixture : Self.group4OptionalOverrideArrivesNilReversedFixture,
+			running: Self.group4OptionalOverrideArrivesNilProgram,
+			printed: #"""
+			screen's feed: the passed one
+			row's feed: the passed one
+			nothing passed: nil
+			"""#,
+		)
+	}
+
+	/// A type that receives its own `SendableInstantiator` and instantiates an optional value nobody provides: the passed override
+	/// reaches every round, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalOverrideToEveryRound_whenThreadSafeLoopInstantiatesOptionalValueNobodyProvides(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.group4OptionalOverrideArrivesNilOneTypeFixture : Self.group4OptionalOverrideArrivesNilOneTypeReversedFixture,
+			running: Self.group4OptionalOverrideArrivesNilOneTypeProgram,
+			printed: #"""
+			the mocked node: the passed one
+			round 2: the passed one
+			round 3: the passed one
+			"""#,
+		)
+	}
+
+	/// A loop of three mocked types, `Parser`, `Client` and `Screen`, behind thread-safe builders: once a mock above the loop
+	/// enters it at `Parser`, the loop is cut at `Screen`’s `parserBuilder`, which leaves `Screen.SafeDIMockConfiguration`
+	/// and adds `clientBuilder` to `Parser`’s. The configurations are compared in full with 2.4.6’s text, which they keep in
+	/// 2.4.7 (the field that disappears is listed for a later release).
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_dropsConfigurationFieldWhereLoopIsCut_whenAnotherMockEntersLoopFromAbove(propertyOrder: PropertyOrder) async throws {
+		let loop = propertyOrder == .declared ? Self.cutLoopFixture : Self.cutLoopReversedFixture
+		let above = propertyOrder == .declared ? Self.cutLoopAboveFixture : Self.cutLoopAboveReversedFixture
+		let alone = try await executeSafeDIToolTest(swiftFileContent: [loop], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let entered = try await executeSafeDIToolTest(swiftFileContent: [loop, above], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(Self.configurationDeclarations(in: alone.generatedFiles ?? [:]) == (propertyOrder == .declared ? Self.cutLoopAloneConfiguration : Self.cutLoopAloneReversedConfiguration))
+		#expect(Self.configurationDeclarations(in: entered.generatedFiles ?? [:]) == (propertyOrder == .declared ? Self.cutLoopEnteredConfiguration : Self.cutLoopEnteredReversedConfiguration))
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	enum PropertyOrder: CaseIterable, CustomTestStringConvertible {
+		/// Each type's properties in the order the fixture declares them.
+		case declared
+		/// Each type's properties in the other order.
+		case reversed
+
+		var testDescription: String {
+			switch self {
+			case .declared: "declared"
+			case .reversed: "reversed"
+			}
+		}
+	}
+
+	/// Every type’s `SafeDIMockConfiguration` extension in `generatedFiles`, whichever file holds it, sorted and joined: the
+	/// configurations a test can set, compared in full and independent of how the mocks around them are written.
+	private static func configurationDeclarations(in generatedFiles: [String: String]) -> String {
+		let marker = "    /// Configuration for how this type is constructed within a mock tree.\n"
+		var declarations = [String]()
+		for text in generatedFiles.values {
+			var rest = Substring(text)
+			while let markerRange = rest.range(of: marker),
+			      let extensionStart = rest[..<markerRange.lowerBound].range(of: "\nextension ", options: .backwards),
+			      let end = rest[markerRange.upperBound...].range(of: "\n}\n")
+			{
+				declarations.append(String(rest[rest.index(after: extensionStart.lowerBound)..<end.upperBound]))
+				rest = rest[end.upperBound...]
+			}
+		}
+		return declarations.sorted().joined(separator: "\n")
+	}
+
+	/// Generates `fixture`'s code with this checkout's tool, compiles it with `program`, the body of a `main.swift`, runs
+	/// it, and expects it to print `expected`, what it printed with published 2.4.6's code.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectReleasedPrint(of fixture: String, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let fixtureFiles = ["Types.swift": fixture]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
+			running: program,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
+	}
+
+	private static let twoFormsFixture = #"""
+	public protocol Tracking: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(other: Other) {
+	        self.other = other
+	    }
+	    @Instantiated let other: Other
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Home: Instantiable {
+	    public init(tracker: Tracker) {
+	        self.tracker = tracker
+	    }
+	    @Received let tracker: Tracker
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Other: Instantiable {
+	    public init(tracker: (any Tracking)?, home: Home, badge: Badge) {
+	        self.tracker = tracker
+	        self.home = home
+	        self.badge = badge
+	    }
+	    @Received(onlyIfAvailable: true) let tracker: (any Tracking)?
+	    @Instantiated let home: Home
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Badge: Instantiable {
+	    public init(tracker: (any Tracking)?, title: String = "badge") {
+	        self.tracker = tracker
+	        self.title = title
+	    }
+	    @Received(onlyIfAvailable: true) let tracker: (any Tracking)?
+	    let title: String
+	}
+
+	public final class Tracker: Tracking {
+	    public init(name: String) { self.name = name }
+	    public let name: String
+	}
+	"""#
+
+	private static let twoFormsReversedFixture = #"""
+	public protocol Tracking: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(other: Other) {
+	        self.other = other
+	    }
+	    @Instantiated let other: Other
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Home: Instantiable {
+	    public init(tracker: Tracker) {
+	        self.tracker = tracker
+	    }
+	    @Received let tracker: Tracker
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Other: Instantiable {
+	    public init(tracker: (any Tracking)?, home: Home, badge: Badge) {
+	        self.tracker = tracker
+	        self.home = home
+	        self.badge = badge
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let home: Home
+	    @Received(onlyIfAvailable: true) let tracker: (any Tracking)?
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Badge: Instantiable {
+	    public init(tracker: (any Tracking)?, title: String = "badge") {
+	        self.tracker = tracker
+	        self.title = title
+	    }
+	    let title: String
+	    @Received(onlyIfAvailable: true) let tracker: (any Tracking)?
+	}
+
+	public final class Tracker: Tracking {
+	    public init(name: String) { self.name = name }
+	    public let name: String
+	}
+	"""#
+
+	private static let twoFormsProgram = #"""
+	func trackerName(_ tracker: (any Tracking)?) -> String { tracker?.name ?? "nil" }
+	func describe(_ name: String, _ other: Other) -> String {
+	    "\(name): other=\(trackerName(other.tracker)) home=\(other.home.tracker.name) badge=\(trackerName(other.badge.tracker)) title=\(other.badge.title)"
+	}
+	let t = Tracker(name: "T")
+	let o = Tracker(name: "O")
+	print(describe("Screen.mock, tracker T", Screen.mock(tracker_Tracker: t).other))
+	print(describe("Screen.mock, tracker T, override O", Screen.mock(tracker_Tracker: t, safeDIOverrides: .init(tracker: o)).other))
+	print(describe("Screen.mock, tracker T, override O, other custom", Screen.mock(tracker_Tracker: t, safeDIOverrides: .init(other: .init(home: nil) { tracker, home, badge in Other(tracker: Tracker(name: "custom got \(trackerName(tracker))"), home: home, badge: badge) }, tracker: o)).other))
+	print(describe("Screen.mock, tracker T, override O, badge custom", Screen.mock(tracker_Tracker: t, safeDIOverrides: .init(other: .init(badge: .init(title: "x") { tracker, title in Badge(tracker: tracker, title: "custom got \(trackerName(tracker))") }), tracker: o)).other))
+	print(describe("Other.mock, tracker T", Other.mock(tracker_Tracker: t)))
+	print(describe("Other.mock, tracker T, override O", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(tracker: o))))
+	print(describe("Other.mock, tracker T, override O, home custom", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(home: { tracker in Home(tracker: Tracker(name: "home got \(tracker.name)")) }, tracker: o))))
+	"""#
+
+	private static let threeLevelsFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(panel: Panel, title: String = "screen") {
+	        self.panel = panel
+	        self.title = title
+	    }
+	    @Instantiated let panel: Panel
+	    let title: String
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(row: Row, rowBuilder: Instantiator<Row>, limit: Int = 1) {
+	        self.row = row
+	        self.rowBuilder = rowBuilder
+	        self.limit = limit
+	    }
+	    @Instantiated let row: Row
+	    @Instantiated let rowBuilder: Instantiator<Row>
+	    let limit: Int
+	}
+
+	@Instantiable
+	public final class Row: Instantiable {
+	    public init(cell: Cell, name: String = "row") {
+	        self.cell = cell
+	        self.name = name
+	    }
+	    @Instantiated let cell: Cell
+	    let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Cell: Instantiable {
+	    public init(badge: Badge, label: String = "cell") {
+	        self.badge = badge
+	        self.label = label
+	    }
+	    @Instantiated let badge: Badge
+	    let label: String
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(text: String = "badge") {
+	        self.text = text
+	    }
+	    let text: String
+	}
+	"""#
+
+	private static let threeLevelsReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(panel: Panel, title: String = "screen") {
+	        self.panel = panel
+	        self.title = title
+	    }
+	    let title: String
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(row: Row, rowBuilder: Instantiator<Row>, limit: Int = 1) {
+	        self.row = row
+	        self.rowBuilder = rowBuilder
+	        self.limit = limit
+	    }
+	    let limit: Int
+	    @Instantiated let rowBuilder: Instantiator<Row>
+	    @Instantiated let row: Row
+	}
+
+	@Instantiable
+	public final class Row: Instantiable {
+	    public init(cell: Cell, name: String = "row") {
+	        self.cell = cell
+	        self.name = name
+	    }
+	    let name: String
+	    @Instantiated let cell: Cell
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Cell: Instantiable {
+	    public init(badge: Badge, label: String = "cell") {
+	        self.badge = badge
+	        self.label = label
+	    }
+	    let label: String
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(text: String = "badge") {
+	        self.text = text
+	    }
+	    let text: String
+	}
+	"""#
+
+	private static let threeLevelsProgram = #"""
+	typealias P = Panel.SafeDIMockConfiguration
+	typealias R = Row.SafeDIMockConfiguration
+	typealias C = Cell.SafeDIMockConfiguration
+	typealias B = Badge.SafeDIMockConfiguration
+	func describe(_ row: Row) -> String { "row=\(row.name) cell=\(row.cell.label) badge=\(row.cell.badge.text)" }
+	func describe(_ name: String, _ screen: Screen) -> String {
+	    "\(name): title=\(screen.title) limit=\(screen.panel.limit) | row \(describe(screen.panel.row)) | built \(describe(screen.panel.rowBuilder.instantiate()))"
+	}
+	print(describe("Screen.mock, default", Screen.mock()))
+	print(describe("Screen.mock, cell label three down", Screen.mock(safeDIOverrides: .init(panel: P(row: R(cell: C(label: "deep")))))))
+	print(describe("Screen.mock, badge text four down", Screen.mock(safeDIOverrides: .init(panel: P(row: R(cell: C(badge: B(text: "deeper"))))))))
+	print(describe("Screen.mock, builder's cell three down", Screen.mock(safeDIOverrides: .init(panel: P(rowBuilder: R(cell: C(label: "built deep")))))))
+	print(describe("Screen.mock, builder row name and title", Screen.mock(title: "T", safeDIOverrides: .init(panel: P(rowBuilder: R(name: "second"))))))
+	print(describe("Screen.mock, cell custom three down", Screen.mock(safeDIOverrides: .init(panel: P(row: R(cell: C(label: "x") { badge, label in Cell(badge: Badge(text: "custom " + badge.text), label: "custom " + label) }))))))
+	print(describe("Screen.mock, row custom two down", Screen.mock(safeDIOverrides: .init(panel: P(row: R(cell: C(label: "inner")) { cell, name in Row(cell: cell, name: "custom " + name) })))))
+	print("Cell.mock, badge text: badge=\(Cell.mock(safeDIOverrides: .init(badge: B(text: "own"))).badge.text)")
+	"""#
+
+	private static let mockMethodAndInitFixture = #"""
+	public protocol Greeting: AnyObject {
+	    var text: String { get }
+	    var leafBuilder: Instantiator<Leaf> { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(fern: Fern, greeting: any Greeting) {
+	        self.fern = fern
+	        self.greeting = greeting
+	    }
+	    @Instantiated let fern: Fern
+	    @Instantiated(fulfilledByType: "Fern") let greeting: any Greeting
+	}
+
+	public final class Fern: Greeting {
+	    public init(leafBuilder: Instantiator<Leaf>, title: String) {
+	        self.leafBuilder = leafBuilder
+	        self.text = title
+	    }
+	    public let leafBuilder: Instantiator<Leaf>
+	    public let text: String
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Greeting).self], generateMock: true, customMockName: "sample")
+	extension Fern: Instantiable {
+	    public static func instantiate(leafBuilder: Instantiator<Leaf>, title: String = "init") -> Fern {
+	        Fern(leafBuilder: leafBuilder, title: title)
+	    }
+
+	    public static func sample(leafBuilder: Instantiator<Leaf>, title: String = "sample") -> any Greeting {
+	        Fern(leafBuilder: leafBuilder, title: "made by sample, " + title)
+	    }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Leaf: Instantiable {
+	    public init(again: Fern, greeting: any Greeting, name: String = "leaf") {
+	        self.again = again
+	        self.greeting = greeting
+	        self.name = name
+	    }
+	    @Instantiated let again: Fern
+	    @Instantiated(fulfilledByType: "Fern") let greeting: any Greeting
+	    let name: String
+	}
+	"""#
+
+	private static let mockMethodAndInitReversedFixture = #"""
+	public protocol Greeting: AnyObject {
+	    var text: String { get }
+	    var leafBuilder: Instantiator<Leaf> { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(fern: Fern, greeting: any Greeting) {
+	        self.fern = fern
+	        self.greeting = greeting
+	    }
+	    @Instantiated(fulfilledByType: "Fern") let greeting: any Greeting
+	    @Instantiated let fern: Fern
+	}
+
+	public final class Fern: Greeting {
+	    public init(leafBuilder: Instantiator<Leaf>, title: String) {
+	        self.leafBuilder = leafBuilder
+	        self.text = title
+	    }
+	    public let leafBuilder: Instantiator<Leaf>
+	    public let text: String
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Greeting).self], generateMock: true, customMockName: "sample")
+	extension Fern: Instantiable {
+	    public static func instantiate(leafBuilder: Instantiator<Leaf>, title: String = "init") -> Fern {
+	        Fern(leafBuilder: leafBuilder, title: title)
+	    }
+
+	    public static func sample(leafBuilder: Instantiator<Leaf>, title: String = "sample") -> any Greeting {
+	        Fern(leafBuilder: leafBuilder, title: "made by sample, " + title)
+	    }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Leaf: Instantiable {
+	    public init(again: Fern, greeting: any Greeting, name: String = "leaf") {
+	        self.again = again
+	        self.greeting = greeting
+	        self.name = name
+	    }
+	    let name: String
+	    @Instantiated(fulfilledByType: "Fern") let greeting: any Greeting
+	    @Instantiated let again: Fern
+	}
+	"""#
+
+	private static let mockMethodAndInitProgram = #"""
+	typealias F = Fern.SafeDIMockConfiguration
+	// Goes round the loop three times from `start`, each time through `again` (built with the initializer) or `greeting`
+	// (built with the mock method), as `route` says, and prints the text of each Fern it meets.
+	func walk(_ name: String, from start: any Greeting, route: String) -> String {
+	    var line = name + ", route \(route): start=\(start.text)"
+	    var current = start
+	    for (round, step) in route.enumerated() {
+	        let leaf = current.leafBuilder.instantiate()
+	        current = step == "i" ? leaf.again : leaf.greeting
+	        line += " | \(round + 1) \(step == "i" ? "again" : "greeting")=\(current.text) leaf=\(leaf.name)"
+	    }
+	    return line
+	}
+	let both = Root.SafeDIOverrides(fern: F(title: "F"), greeting: F(title: "G"))
+	let custom = Root.SafeDIOverrides(fern: F { leafBuilder, title in Fern(leafBuilder: leafBuilder, title: "custom fern " + title) }, greeting: F { leafBuilder, title in Fern(leafBuilder: leafBuilder, title: "custom greeting " + title) })
+	for route in ["iii", "sss", "isi", "sis"] {
+	    print(walk("Root.mock fern", from: Root.mock().fern, route: route))
+	    print(walk("Root.mock greeting", from: Root.mock().greeting, route: route))
+	    print(walk("Root.mock F/G fern", from: Root.mock(safeDIOverrides: both).fern, route: route))
+	    print(walk("Root.mock F/G greeting", from: Root.mock(safeDIOverrides: both).greeting, route: route))
+	    print(walk("Root.mock custom fern", from: Root.mock(safeDIOverrides: custom).fern, route: route))
+	    print(walk("Root.mock custom greeting", from: Root.mock(safeDIOverrides: custom).greeting, route: route))
+	    print(walk("Fern.mock title M", from: Fern.mock(title: "M"), route: route))
+	    print(walk("Root.mock leaf's again LA, fern", from: Root.mock(safeDIOverrides: .init(leafBuilder: .init(again: F(title: "LA")))).fern, route: route))
+	    print(walk("Root.mock leaf's greeting LG, greeting", from: Root.mock(safeDIOverrides: .init(leafBuilder: .init(greeting: F(title: "LG")))).greeting, route: route))
+	}
+	let leaf = Leaf.mock(safeDIOverrides: .init(again: F(title: "A"), greeting: F(title: "G")))
+	print(walk("Leaf.mock A/G again", from: leaf.again, route: "isi"))
+	print(walk("Leaf.mock A/G greeting", from: leaf.greeting, route: "sis"))
+	"""#
+
+	private static let mockMethodAndInitReversedProgram = #"""
+	typealias F = Fern.SafeDIMockConfiguration
+	// Goes round the loop three times from `start`, each time through `again` (built with the initializer) or `greeting`
+	// (built with the mock method), as `route` says, and prints the text of each Fern it meets.
+	func walk(_ name: String, from start: any Greeting, route: String) -> String {
+	    var line = name + ", route \(route): start=\(start.text)"
+	    var current = start
+	    for (round, step) in route.enumerated() {
+	        let leaf = current.leafBuilder.instantiate()
+	        current = step == "i" ? leaf.again : leaf.greeting
+	        line += " | \(round + 1) \(step == "i" ? "again" : "greeting")=\(current.text) leaf=\(leaf.name)"
+	    }
+	    return line
+	}
+	let both = Root.SafeDIOverrides(greeting: F(title: "G"), fern: F(title: "F"))
+	let custom = Root.SafeDIOverrides(greeting: F { leafBuilder, title in Fern(leafBuilder: leafBuilder, title: "custom greeting " + title) }, fern: F { leafBuilder, title in Fern(leafBuilder: leafBuilder, title: "custom fern " + title) })
+	for route in ["iii", "sss", "isi", "sis"] {
+	    print(walk("Root.mock fern", from: Root.mock().fern, route: route))
+	    print(walk("Root.mock greeting", from: Root.mock().greeting, route: route))
+	    print(walk("Root.mock F/G fern", from: Root.mock(safeDIOverrides: both).fern, route: route))
+	    print(walk("Root.mock F/G greeting", from: Root.mock(safeDIOverrides: both).greeting, route: route))
+	    print(walk("Root.mock custom fern", from: Root.mock(safeDIOverrides: custom).fern, route: route))
+	    print(walk("Root.mock custom greeting", from: Root.mock(safeDIOverrides: custom).greeting, route: route))
+	    print(walk("Fern.mock title M", from: Fern.mock(title: "M"), route: route))
+	    print(walk("Root.mock leaf's again LA, fern", from: Root.mock(safeDIOverrides: .init(leafBuilder: .init(again: F(title: "LA")))).fern, route: route))
+	    print(walk("Root.mock leaf's greeting LG, greeting", from: Root.mock(safeDIOverrides: .init(leafBuilder: .init(greeting: F(title: "LG")))).greeting, route: route))
+	}
+	let leaf = Leaf.mock(safeDIOverrides: .init(greeting: F(title: "G"), again: F(title: "A")))
+	print(walk("Leaf.mock A/G again", from: leaf.again, route: "isi"))
+	print(walk("Leaf.mock A/G greeting", from: leaf.greeting, route: "sis"))
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilFixture = #"""
+	public protocol Detecting: Sendable {}
+	@Instantiable
+	public final class Feed: Instantiable, Sendable {
+	    public init(detecting: (any Detecting)?) { self.detecting = detecting }
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+	@Instantiable
+	public final class Row: Instantiable, Sendable {
+	    public init(feed: Feed) { self.feed = feed }
+	    @Instantiated public let feed: Feed
+	}
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+	    public init(feed: Feed, rowBuilder: SendableInstantiator<Row>) { self.feed = feed; self.rowBuilder = rowBuilder }
+	    @Instantiated public let feed: Feed
+	    @Instantiated public let rowBuilder: SendableInstantiator<Row>
+	}
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilReversedFixture = #"""
+	public protocol Detecting: Sendable {}
+	@Instantiable
+	public final class Feed: Instantiable, Sendable {
+	    public init(detecting: (any Detecting)?) { self.detecting = detecting }
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+	@Instantiable
+	public final class Row: Instantiable, Sendable {
+	    public init(feed: Feed) { self.feed = feed }
+	    @Instantiated public let feed: Feed
+	}
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+	    public init(feed: Feed, rowBuilder: SendableInstantiator<Row>) { self.feed = feed; self.rowBuilder = rowBuilder }
+	    @Instantiated public let rowBuilder: SendableInstantiator<Row>
+	    @Instantiated public let feed: Feed
+	}
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilProgram = #"""
+	func same(_ n: String, _ a: AnyObject?, _ b: AnyObject?) { print(n + ":", a == nil ? "nil" : a === b ? "the passed one" : "another one") }
+	final class D: Detecting {}
+	let d = D(); let s = Screen.mock(safeDIOverrides: .init(detecting: d))
+	same("screen's feed", s.feed.detecting as AnyObject?, d); same("row's feed", s.rowBuilder.instantiate().feed.detecting as AnyObject?, d)
+	let n = Screen.mock(); same("nothing passed", n.rowBuilder.instantiate().feed.detecting as AnyObject?, nil)
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilOneTypeFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Node: Instantiable, @unchecked Sendable {
+	    public init(nodeBuilder: SendableInstantiator<Node>, detector: (any Detecting)?) {
+	        self.nodeBuilder = nodeBuilder
+	        self.detector = detector
+	    }
+
+	    @Received public let nodeBuilder: SendableInstantiator<Node>
+
+	    @Instantiated(onlyIfAvailable: true) public let detector: (any Detecting)?
+	}
+
+	public protocol Detecting: Sendable {}
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilOneTypeReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Node: Instantiable, @unchecked Sendable {
+	    public init(nodeBuilder: SendableInstantiator<Node>, detector: (any Detecting)?) {
+	        self.nodeBuilder = nodeBuilder
+	        self.detector = detector
+	    }
+
+	    @Received public let nodeBuilder: SendableInstantiator<Node>
+
+	    @Instantiated(onlyIfAvailable: true) public let detector: (any Detecting)?
+	}
+
+	public protocol Detecting: Sendable {}
+	"""#
+
+	private static let group4OptionalOverrideArrivesNilOneTypeProgram = #"""
+	func same(_ n: String, _ a: AnyObject?, _ b: AnyObject?) { print(n + ":", a == nil ? "nil" : a === b ? "the passed one" : "another one") }
+	final class D: Detecting {}
+	let d = D(); let s = Node.mock(safeDIOverrides: .init(detector: d))
+	same("the mocked node", s.detector as AnyObject?, d); let t = s.nodeBuilder.instantiate(); same("round 2", t.detector as AnyObject?, d); same("round 3", t.nodeBuilder.instantiate().detector as AnyObject?, d)
+	"""#
+
+	private static let cutLoopFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Parser: Instantiable, Sendable {
+	    public init(clientBuilder: SendableInstantiator<Client>) { self.clientBuilder = clientBuilder }
+	    @Instantiated let clientBuilder: SendableInstantiator<Client>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Client: Instantiable, Sendable {
+	    public init(screen: Screen, name: String = "client") { self.screen = screen; self.name = name }
+	    @Instantiated let screen: Screen
+	    let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+	    public init(parserBuilder: SendableInstantiator<Parser>, title: String = "screen") { self.parserBuilder = parserBuilder; self.title = title }
+	    @Instantiated let parserBuilder: SendableInstantiator<Parser>
+	    let title: String
+	}
+	"""#
+
+	private static let cutLoopReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Parser: Instantiable, Sendable {
+	    public init(clientBuilder: SendableInstantiator<Client>) { self.clientBuilder = clientBuilder }
+	    @Instantiated let clientBuilder: SendableInstantiator<Client>
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Client: Instantiable, Sendable {
+	    public init(screen: Screen, name: String = "client") { self.screen = screen; self.name = name }
+	    let name: String
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable, Sendable {
+	    public init(parserBuilder: SendableInstantiator<Parser>, title: String = "screen") { self.parserBuilder = parserBuilder; self.title = title }
+	    let title: String
+	    @Instantiated let parserBuilder: SendableInstantiator<Parser>
+	}
+	"""#
+
+	private static let cutLoopAboveFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class AboveFirst: Instantiable {
+	    public init(middle: Middle) { self.middle = middle }
+	    @Instantiated let middle: Middle
+	}
+
+	@Instantiable(generateMock: true)
+	public final class AboveSecond: Instantiable {
+	    public init(middle: Middle) { self.middle = middle }
+	    @Instantiated let middle: Middle
+	}
+
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(parser: Parser) { self.parser = parser }
+	    @Instantiated let parser: Parser
+	}
+	"""#
+
+	private static let cutLoopAboveReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class AboveFirst: Instantiable {
+	    public init(middle: Middle) { self.middle = middle }
+	    @Instantiated let middle: Middle
+	}
+
+	@Instantiable(generateMock: true)
+	public final class AboveSecond: Instantiable {
+	    public init(middle: Middle) { self.middle = middle }
+	    @Instantiated let middle: Middle
+	}
+
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(parser: Parser) { self.parser = parser }
+	    @Instantiated let parser: Parser
+	}
+	"""#
+
+	private static let cutLoopAloneConfiguration = #"""
+	extension Client {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            screen: Screen.SafeDIMockConfiguration = .init(),
+	            name: @autoclosure @escaping @Sendable () -> String = "client",
+	            _ safeDIBuilder: (@Sendable (Screen, String) -> Client)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen,
+	                name: name,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+	        var name: @Sendable () -> String { __safeDI_storage.name }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (Screen, String) -> Client)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                screen: Screen.SafeDIMockConfiguration,
+	                name: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	            ) {
+	                self.screen = screen
+	                self.name = name
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let screen: Screen.SafeDIMockConfiguration
+	            let name: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	        }
+	    }
+	}
+
+	extension Parser {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	            ) {
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	        }
+	    }
+	}
+
+	extension Screen {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            parserBuilder: Parser.SafeDIMockConfiguration = .init(),
+	            title: @autoclosure @escaping @Sendable () -> String = "screen",
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                parserBuilder: parserBuilder,
+	                title: title,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var parserBuilder: Parser.SafeDIMockConfiguration { __safeDI_storage.parserBuilder }
+	        var title: @Sendable () -> String { __safeDI_storage.title }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                parserBuilder: Parser.SafeDIMockConfiguration,
+	                title: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	            ) {
+	                self.parserBuilder = parserBuilder
+	                self.title = title
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let parserBuilder: Parser.SafeDIMockConfiguration
+	            let title: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	        }
+	    }
+	}
+	"""# + "\n"
+
+	private static let cutLoopAloneReversedConfiguration = #"""
+	extension Client {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            screen: Screen.SafeDIMockConfiguration = .init(),
+	            name: @autoclosure @escaping @Sendable () -> String = "client",
+	            _ safeDIBuilder: (@Sendable (Screen, String) -> Client)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen,
+	                name: name,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+	        var name: @Sendable () -> String { __safeDI_storage.name }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (Screen, String) -> Client)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                screen: Screen.SafeDIMockConfiguration,
+	                name: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	            ) {
+	                self.screen = screen
+	                self.name = name
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let screen: Screen.SafeDIMockConfiguration
+	            let name: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	        }
+	    }
+	}
+
+	extension Parser {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	            ) {
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	        }
+	    }
+	}
+
+	extension Screen {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            parserBuilder: Parser.SafeDIMockConfiguration = .init(),
+	            title: @autoclosure @escaping @Sendable () -> String = "screen",
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                parserBuilder: parserBuilder,
+	                title: title,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var parserBuilder: Parser.SafeDIMockConfiguration { __safeDI_storage.parserBuilder }
+	        var title: @Sendable () -> String { __safeDI_storage.title }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                parserBuilder: Parser.SafeDIMockConfiguration,
+	                title: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	            ) {
+	                self.parserBuilder = parserBuilder
+	                self.title = title
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let parserBuilder: Parser.SafeDIMockConfiguration
+	            let title: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	        }
+	    }
+	}
+	"""# + "\n"
+
+	private static let cutLoopEnteredConfiguration = #"""
+	extension Client {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            screen: Screen.SafeDIMockConfiguration = .init(),
+	            name: @autoclosure @escaping @Sendable () -> String = "client",
+	            _ safeDIBuilder: (@Sendable (Screen, String) -> Client)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen,
+	                name: name,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+	        var name: @Sendable () -> String { __safeDI_storage.name }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (Screen, String) -> Client)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                screen: Screen.SafeDIMockConfiguration,
+	                name: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	            ) {
+	                self.screen = screen
+	                self.name = name
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let screen: Screen.SafeDIMockConfiguration
+	            let name: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	        }
+	    }
+	}
+
+	extension Middle {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            parser: Parser.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: ((Parser) -> Middle)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                parser: parser,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var parser: Parser.SafeDIMockConfiguration { __safeDI_storage.parser }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Parser) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                parser: Parser.SafeDIMockConfiguration,
+	                safeDIBuilder: ((Parser) -> Middle)?
+	            ) {
+	                self.parser = parser
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let parser: Parser.SafeDIMockConfiguration
+	            let safeDIBuilder: ((Parser) -> Middle)?
+	        }
+	    }
+	}
+
+	extension Parser {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            clientBuilder: Client.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                clientBuilder: clientBuilder,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var clientBuilder: Client.SafeDIMockConfiguration { __safeDI_storage.clientBuilder }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                clientBuilder: Client.SafeDIMockConfiguration,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	            ) {
+	                self.clientBuilder = clientBuilder
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let clientBuilder: Client.SafeDIMockConfiguration
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	        }
+	    }
+	}
+
+	extension Screen {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            title: @autoclosure @escaping @Sendable () -> String = "screen",
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                title: title,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var title: @Sendable () -> String { __safeDI_storage.title }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                title: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	            ) {
+	                self.title = title
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let title: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	        }
+	    }
+	}
+	"""# + "\n"
+
+	private static let cutLoopEnteredReversedConfiguration = #"""
+	extension Client {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            screen: Screen.SafeDIMockConfiguration = .init(),
+	            name: @autoclosure @escaping @Sendable () -> String = "client",
+	            _ safeDIBuilder: (@Sendable (Screen, String) -> Client)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen,
+	                name: name,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+	        var name: @Sendable () -> String { __safeDI_storage.name }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (Screen, String) -> Client)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                screen: Screen.SafeDIMockConfiguration,
+	                name: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	            ) {
+	                self.screen = screen
+	                self.name = name
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let screen: Screen.SafeDIMockConfiguration
+	            let name: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (Screen, String) -> Client)?
+	        }
+	    }
+	}
+
+	extension Middle {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            parser: Parser.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: ((Parser) -> Middle)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                parser: parser,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var parser: Parser.SafeDIMockConfiguration { __safeDI_storage.parser }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Parser) -> Middle)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                parser: Parser.SafeDIMockConfiguration,
+	                safeDIBuilder: ((Parser) -> Middle)?
+	            ) {
+	                self.parser = parser
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let parser: Parser.SafeDIMockConfiguration
+	            let safeDIBuilder: ((Parser) -> Middle)?
+	        }
+	    }
+	}
+
+	extension Parser {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            clientBuilder: Client.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                clientBuilder: clientBuilder,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var clientBuilder: Client.SafeDIMockConfiguration { __safeDI_storage.clientBuilder }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                clientBuilder: Client.SafeDIMockConfiguration,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	            ) {
+	                self.clientBuilder = clientBuilder
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let clientBuilder: Client.SafeDIMockConfiguration
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Client>) -> Parser)?
+	        }
+	    }
+	}
+
+	extension Screen {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            title: @autoclosure @escaping @Sendable () -> String = "screen",
+	            _ safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                title: title,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var title: @Sendable () -> String { __safeDI_storage.title }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                title: @escaping @Sendable () -> String,
+	                safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	            ) {
+	                self.title = title
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let title: @Sendable () -> String
+	            let safeDIBuilder: (@Sendable (SendableInstantiator<Parser>, String) -> Screen)?
+	        }
+	    }
+	}
+	"""# + "\n"
+}
