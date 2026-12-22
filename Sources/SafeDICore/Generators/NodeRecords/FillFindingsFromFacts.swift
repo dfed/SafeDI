@@ -108,21 +108,15 @@ enum FillFindingsFromFacts {
 		return Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 	}
 
-	/// What the module's world judges of one root's fills (`reportedInPlaceOfTrees(ofRoots:in:callerModule:declaredTypeNames:)`).
-	enum RootJudgement {
-		/// The root's findings, `nil` where it has none.
-		case recorded(Recorded?)
-		/// The module's world cannot judge the root: only the root's own world can (`reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
-		case declined
-	}
-
 	/// The findings of the fills of each of `roots`, the roots of a module written from its facts, judged from the module's
 	/// one world, in their order: as `reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)` judges each from a world
-	/// of its own, but for the roots this world declines, which only a world of the root's own can judge. The routes and
+	/// of its own, and `nil` for a root without findings. The module's world declines none: it holds a node for each fill,
+	/// and its calls make their own fills (`FillJudgeWorld.makesFillsAtEveryCall`), so no fill waits for the facts of a
+	/// loop. The routes and
 	/// what each call's fills declare are made once for the module, so a call several roots reach is made once; each
 	/// root walks the declarations it reaches once. A root that reaches an erased instantiator that may not forward the
 	/// properties of the type it builds has no findings, as its own world finds none.
-	static func reportedInPlaceOfTrees(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> [RootJudgement] {
+	static func reportedInPlaceOfTrees(ofRoots roots: [DeclarationID], in world: ModuleFillJudgeWorld, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> [Recorded?] {
 		// The declarations that reach such an instantiator, found once for the module by walking up from each.
 		var reachingUnforwardedErasure = Set<DeclarationID>()
 		var pending = unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames)
@@ -133,14 +127,9 @@ enum FillFindingsFromFacts {
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
 		return roots.map { root in
-			guard !reachingUnforwardedErasure.contains(root) else { return .recorded(nil) }
-			switch judged(in: world, from: root, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes, declaredByFills: &declaredByFills) {
-			case let .judged(judged):
-				GenerationWork.record(judged.work, by: .readingFillTrees)
-				return .recorded(judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives))
-			case .declined:
-				return .declined
-			}
+			guard !reachingUnforwardedErasure.contains(root), case let .judged(judged) = judged(in: world, from: root, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
+			GenerationWork.record(judged.work, by: .readingFillTrees)
+			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}
 	}
 
@@ -414,9 +403,7 @@ enum FillFindingsFromFacts {
 		let ownKeys = Set(fillNodeByKey.keys).subtracting(enclosingKeys)
 		let fold: TypeFactsGraph.ReentryHidingsFold
 		if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
-			// A world without cycle facts cannot fold the calls that may re-enter these fills.
-			guard let folded = world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work) else { return .declined(.fillClosesCycleAndBuildsSeamAgain) }
-			fold = folded
+			fold = world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
 		} else {
 			fold = .hidings([:])
 		}
@@ -465,7 +452,7 @@ enum FillFindingsFromFacts {
 			else { continue }
 			guard let node = fillNodeByKey[judgedFill.fill.key] else { return .declined(.fillWithoutNode) }
 			// Places that hand the fill a plain memo of the same labels share the walk.
-			guard let labelsRead = labelsReadInsideSendableFunctionByNode[node]?[nonSendableMemoLabels] ?? labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
+			guard let labelsRead = labelsReadInsideSendableFunctionByNode[node]?[nonSendableMemoLabels] ?? labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, declaredByFills: &declaredByFills, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
 			labelsReadInsideSendableFunctionByNode[node, default: [:]][nonSendableMemoLabels] = labelsRead
 			deferredLabelsBoundByValueByKey[judgedFill.fill.key] = labelsRead
 		}
@@ -734,11 +721,12 @@ enum FillFindingsFromFacts {
 	/// The labels among `labels` the tree of the fill whose node is `fill` reads inside a `@Sendable` function, or hands a
 	/// seam call that takes them `@Sendable`, where no declaration beneath the fill hides them, as
 	/// `ScopeGenerator.labelsReadInsideSendableFunction(among:)` reads them of the fill's generator tree: the fill's own
-	/// function is not one of those functions. `nil` where a declaration beneath the fill is on a cycle of the world, whose
-	/// closers the tree reads nothing of, or where a call beneath it has a fill, which the walk does not enter yet. For each
+	/// function is not one of those functions. A call's fill beneath the fill is entered but where it declares the label. In
+	/// a world whose calls take the fills of the calls enclosing them by name, `nil` where a declaration beneath the fill is
+	/// on a cycle, whose closers the tree reads nothing of, or where a call beneath it has a fill. For each
 	/// label, each declaration is visited at most twice, inside a `@Sendable` function and outside one, and no further than
 	/// a declaration that declares the label, so the work grows with the labels times the declarations beneath the fill.
-	private static func labelsReadInsideSendableFunction(among labels: Set<String>, beneath fill: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Set<String>? {
+	private static func labelsReadInsideSendableFunction(among labels: Set<String>, beneath fill: DeclarationID, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> Set<String>? {
 		var labelsRead = Set<String>()
 		for label in labels.sorted() {
 			var pending = [(declaration: fill, insideSendableFunction: world.isBuiltInSendableFunctionOfItsOwn(fill))]
@@ -747,8 +735,8 @@ enum FillFindingsFromFacts {
 			while let (declaration, insideSendableFunction) = pending.popLast() {
 				guard insideSendableFunction ? visitedInsideSendableFunction.insert(declaration).inserted : visitedOutsideSendableFunction.insert(declaration).inserted else { continue }
 				work += 1
-				// A fill of a call beneath the fill is not followed yet: the world declines the root.
-				guard !world.isOnCycle(declaration), world.fillIndices(ofEdgesIn: world.edges(from: declaration).indices).isEmpty else { return nil }
+				let passesFills = !world.fillIndices(ofEdgesIn: world.edges(from: declaration).indices).isEmpty
+				guard world.makesFillsAtEveryCall || !world.isOnCycle(declaration) && !passesFills else { return nil }
 				let scope = world.scope(of: declaration)
 				let instantiable = scope.instantiable
 				let providedLabels = Set(scope.propertiesToDeclare.union(instantiable.forwardedReceivableProperties).map(\.label))
@@ -770,7 +758,8 @@ enum FillFindingsFromFacts {
 					break
 				}
 				guard !providedLabels.contains(label) else { continue }
-				for target in world.edges(from: declaration) {
+				let declaredByFillNode = passesFills ? declaredByFills.of(declaration, in: world) ?? [:] : [:]
+				for target in world.edges(from: declaration) where declaredByFillNode[target]?.contains(where: { $0.label == label }) != true {
 					pending.append((target, insideSendableFunction || world.isBuiltInSendableFunctionOfItsOwn(target)))
 				}
 			}
@@ -922,8 +911,8 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is above every scope beneath it.
 		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill))] } ?? []
 		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
-		// closed beside it is not modeled yet.
-		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
+		// closed beside it is not modeled where that call takes an enclosing call's fills by name.
+		guard world.makesFillsAtEveryCall || declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 		// The scopes each received property reaches from the fill's node with no declaration that provides it above them,
 		// and those among them that provide it, whose own alias of it reads their own.
 		var reachedByProperty = [Property: (above: Set<DeclarationID>, providing: Set<DeclarationID>)]()

@@ -44,6 +44,7 @@ struct TypeFactsModuleDeclarations {
 			forMockGeneration: false,
 			seeds: nil,
 			mockRootPins: nil,
+			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,

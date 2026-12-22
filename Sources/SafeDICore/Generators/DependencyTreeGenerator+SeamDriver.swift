@@ -582,11 +582,10 @@ extension DependencyTreeGenerator {
 				return (typeDescription: typeDescription, scope: constructionScope)
 			}
 			// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
-			// The module's declarations judge every root's fills at once; a root they decline, and every root where an erased
-			// instantiator may not forward its type's properties, is judged from a world of its own.
+			// The module's declarations judge every root's fills at once.
 			// A place's erased instantiator that does not forward its fill's properties throws first, as each root's world
 			// throws it before judging any fill.
-			var judgements: [FillFindingsFromFacts.RootJudgement]?
+			var judgements: [FillFindingsFromFacts.Recorded?]?
 			if let made = madeModuleBodies {
 				if let error = Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(of: made.fillJudgeWorld.fillHoles, in: made.fillJudgeWorld.graph, declaredTypeNames: declaredTypeNames) {
 					throw error
@@ -594,20 +593,13 @@ extension DependencyTreeGenerator {
 				judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: made.rootDeclarations.map(DeclarationID.init), in: made.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
 			}
 			var refused = Set<Int>()
-			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
-				let fillFindings: FillFindingsFromFacts.Recorded? = switch judgements?[index] {
-				case let .recorded(recorded):
-					recorded
-				case .declined, nil:
-					try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
-				}
-				guard let recorded = fillFindings ?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
+			for (index, (typeDescription, _)) in rootScopes.enumerated() {
+				guard let recorded = judgements?[index] ?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
 				else { continue }
 				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
 				refused.insert(index)
 			}
-			// For now the tier omissions are judged from each root's world, as the fill findings are
-			// (`fillFindingsOfRootWrittenFromFacts`), only where its table holds a seam call omitting a parameter.
+			// For now the tier omissions are judged from each root's world, only where its table holds a seam call omitting a parameter.
 			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil, leavingOut: refused) { scope in
 				seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: scope, seamSignature: nil, typeFacts: &typeFacts)
 			}.map(Optional.some)

@@ -51,9 +51,12 @@ protocol FillJudgeWorld {
 	/// keeps no routes: then no route's caller binds a declaration a place leaves to its argument, which only a call of
 	/// another module's public mock leaves, and no production root makes.
 	func makeRouteFacts() -> FillJudgeRouteFacts?
-	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`), or
-	/// `nil` where the world holds no cycle facts to fold them with.
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> TypeFactsGraph.ReentryHidingsFold?
+	/// Whether each call of a library makes the functions of its own fills, where the call is, whatever call encloses it: a
+	/// fill a call inside itself takes again then reads the nearest declaration above that call, so the calls inside a fill
+	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
+	var makesFillsAtEveryCall: Bool { get }
+	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`).
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
 }
 
 extension FillJudgeWorld {
@@ -132,7 +135,12 @@ extension TypeFactsGraph: FillJudgeWorld {
 		return FillJudgeRouteFacts(callerSources: FillCallerSources(world: self, makesFactsAhead: false), variantsByDeclaration: variantsByDeclaration)
 	}
 
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> ReentryHidingsFold? {
+	/// The layout written from a root's own world passes an enclosing call's fill functions on by name.
+	var makesFillsAtEveryCall: Bool {
+		false
+	}
+
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> ReentryHidingsFold {
 		fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, work: &work)
 	}
 }
@@ -311,9 +319,12 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		nil
 	}
 
-	/// The module keeps no cycle facts, which only a root's world solves: a call whose fold reads them is judged by the
-	/// root's world (`DependencyTreeGenerator.fillFindingsOfRootWrittenFromFacts`).
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> TypeFactsGraph.ReentryHidingsFold? {
-		foldedReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, cycleParameters: nil, work: &work)
+	/// The bodies of the module's types write each library call with fills of its own (`RootCode`).
+	var makesFillsAtEveryCall: Bool {
+		true
+	}
+
+	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels _: Set<String>, work _: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+		.hidings([:])
 	}
 }
