@@ -61,8 +61,8 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// with six or seven types (`base-large`), as the refusal hunts drew the graphs the corpora missed. The `loop-matrix`
 /// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
 /// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family, and the
-/// `cross-module-connect`, `cross-module-above` and `cross-module-openapp` corpora's the apps
-/// `GraphFuzzerCrossModuleListedSet` lists of its set.
+/// `cross-module-connect`, `cross-module-above`, `cross-module-openapp`, `cross-module-types`, `cross-module-manual` and
+/// `cross-module-closures` corpora's the apps `GraphFuzzerCrossModuleListedSet` lists of its set.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
 	case baseLarge = "base-large"
@@ -74,6 +74,9 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case crossModuleConnect = "cross-module-connect"
 	case crossModuleAbove = "cross-module-above"
 	case crossModuleOpenApp = "cross-module-openapp"
+	case crossModuleTypes = "cross-module-types"
+	case crossModuleManual = "cross-module-manual"
+	case crossModuleClosures = "cross-module-closures"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -81,7 +84,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -98,7 +101,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			5
 		}
 	}
@@ -108,7 +111,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			false
 		}
 	}
@@ -122,7 +125,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			try listedSource(forSeed: seed).fixture(seed: seed)
 		}
 	}
@@ -136,7 +139,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			try listedSource(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		}
 	}
@@ -157,7 +160,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			try listedSource(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
 		}
 	}
@@ -165,7 +168,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
 	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			nil
 		case .crossModuleFilled:
 			.filled
@@ -184,7 +187,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .filled)
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .fills)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures:
 			listedSet?.seedsTrappingThisTree ?? []
 		}
 	}
@@ -200,6 +203,12 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			.above
 		case .crossModuleOpenApp:
 			.openApp
+		case .crossModuleTypes:
+			.types
+		case .crossModuleManual:
+			.manual
+		case .crossModuleClosures:
+			.closures
 		}
 	}
 

@@ -44,6 +44,17 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// The matrix's `openapp` set: an app module above a library loop whose seam leaves a value open, crossed with where the
 	/// value is provided, read and carried, and in which form.
 	case openApp = "openapp"
+	/// The matrix's `types` set: its loop graphs with a label of an unusual type (a closure, a closure type alias, `@Sendable`
+	/// or optional, a structure or a generic class as value, lazy value or builder), and one label declared at two places of
+	/// a loop in two forms, crossed with every reader (`route-*`), in the matrix kit's written order.
+	case types
+	/// The matrix's `manual` set: its loop graphs each with one more way the manual allows to write something (an actor, a
+	/// structure, a main-actor type, a hand-written mock, an extension's `instantiate()`, and the like), in the kit's
+	/// written order.
+	case manual
+	/// The matrix's `closures` set: graphs whose loops hand a closure type alias on in every round, from the closure fixes'
+	/// reentry graphs. Three of its apps are `connect` apps already and are left out.
+	case closures
 
 	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
 	/// `GraphFuzzerModule.topCaller` above them.
@@ -72,6 +83,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleAbove.tables
 		case .openApp:
 			GraphFuzzerCrossModuleOpenApp.tables
+		case .types:
+			GraphFuzzerCrossModuleTypes.tables
+		case .manual:
+			GraphFuzzerCrossModuleManual.tables
+		case .closures:
+			GraphFuzzerCrossModuleClosures.tables
 		}
 	}
 
@@ -91,6 +108,12 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			355
 		case .openApp:
 			98
+		case .types:
+			45
+		case .manual:
+			49
+		case .closures:
+			97
 		}
 	}
 
@@ -99,7 +122,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// defect `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp:
+		case .connect, .above, .openApp, .types, .manual, .closures:
 			[]
 		}
 	}
@@ -127,6 +150,21 @@ struct GraphFuzzerCrossModuleListedTables: Sendable {
 	let apps: [String]
 }
 
+/// The tables of the `types` set (`GraphFuzzerCrossModuleTypesGraphs.swift`).
+enum GraphFuzzerCrossModuleTypes {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `manual` set (`GraphFuzzerCrossModuleManualGraphs.swift`).
+enum GraphFuzzerCrossModuleManual {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `closures` set (`GraphFuzzerCrossModuleClosuresGraphs.swift`).
+enum GraphFuzzerCrossModuleClosures {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
 /// The tables of the `connect` set (`GraphFuzzerCrossModuleConnectGraphs.swift`).
 enum GraphFuzzerCrossModuleConnect {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
@@ -147,6 +185,9 @@ struct GraphFuzzerCrossModuleListedApp {
 	/// A declaration of a module: an `@Instantiable` class the probes know the properties of, or any other text.
 	enum Declaration {
 		case instantiable(GraphFuzzerLoopMatrixSource.InstantiableType, conformances: String, access: String, parameterTypes: [String])
+		/// An `@Instantiable` class in the matrix kit's own form, as the matrix wrote it: a stored `stamp` its initializer
+		/// takes with a default, and a call of each closure it holds. The probes know its properties, read from the text.
+		case instantiableText(GraphFuzzerLoopMatrixSource.InstantiableType, text: String)
 		case text(String)
 	}
 
@@ -196,6 +237,11 @@ struct GraphFuzzerCrossModuleListedApp {
 			case "R":
 				guard fields.count == 2, !read.isEmpty else { return nil }
 				read[read.count - 1].declarations.append(.text(fields[1].replacingOccurrences(of: "^", with: "\n")))
+			case "S":
+				guard fields.count == 2, !read.isEmpty else { return nil }
+				let text = fields[1].replacingOccurrences(of: "^", with: "\n")
+				guard let type = Self.instantiableType(in: text) else { return nil }
+				read[read.count - 1].declarations.append(.instantiableText(type, text: text))
 			default:
 				return nil
 			}
@@ -203,17 +249,57 @@ struct GraphFuzzerCrossModuleListedApp {
 		guard !read.isEmpty, let fuzzerModules = GraphFuzzerCrossModuleListedSet.modules(ofAppWithModuleCount: read.count) else { return nil }
 		modules = zip(read, fuzzerModules).map { read, module in
 			Module(module: module, matrixName: read.matrixName, matrixPackageName: read.packageName, imports: read.imports, sees: read.sees, declarations: read.declarations.map { declaration in
-				guard case let .instantiable(type, conformances, access, parameterTypes) = declaration else { return declaration }
-				return .instantiable(GraphFuzzerLoopMatrixSource.InstantiableType(
-					name: type.name,
-					module: module,
-					attributeArguments: type.attributeArguments,
-					protocolNames: type.protocolNames,
-					properties: type.properties,
-					hasHandWrittenMock: false,
-				), conformances: conformances, access: access, parameterTypes: parameterTypes)
+				func moved(_ type: GraphFuzzerLoopMatrixSource.InstantiableType) -> GraphFuzzerLoopMatrixSource.InstantiableType {
+					GraphFuzzerLoopMatrixSource.InstantiableType(
+						name: type.name,
+						module: module,
+						attributeArguments: type.attributeArguments,
+						protocolNames: type.protocolNames,
+						properties: type.properties,
+						hasHandWrittenMock: false,
+					)
+				}
+				switch declaration {
+				case let .instantiable(type, conformances, access, parameterTypes):
+					return .instantiable(moved(type), conformances: conformances, access: access, parameterTypes: parameterTypes)
+				case let .instantiableText(type, text):
+					return .instantiableText(moved(type), text: text)
+				case .text:
+					return declaration
+				}
 			})
 		}
+	}
+
+	/// The type an `@Instantiable` final class's text declares, its properties those of its lines that begin with a SafeDI
+	/// attribute, or `nil` where the text is not such a class.
+	private static func instantiableType(in text: String) -> GraphFuzzerLoopMatrixSource.InstantiableType? {
+		let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+		guard lines.count >= 3, lines[0].hasPrefix("@Instantiable"), lines[1].hasPrefix("public final class "), lines[1].hasSuffix(" {"),
+		      let colon = lines[1].range(of: ": ")
+		else { return nil }
+		let attributeArguments = lines[0] == "@Instantiable" ? [] : [String(lines[0].dropFirst("@Instantiable(".count).dropLast())]
+		let name = String(lines[1][lines[1].index(lines[1].startIndex, offsetBy: "public final class ".count)..<colon.lowerBound])
+		let conformances = lines[1][colon.upperBound...].dropLast(" {".count).components(separatedBy: ", ")
+		var properties = [GraphFuzzerLoopMatrixSource.Property]()
+		for line in lines.dropFirst(2) {
+			let trimmed = line.trimmingCharacters(in: .whitespaces)
+			guard ["@Instantiated", "@Received", "@Forwarded"].contains(where: { trimmed.hasPrefix($0) }) else { continue }
+			guard let declaration = trimmed.range(of: " public let "), let typeSeparator = trimmed[declaration.upperBound...].range(of: ": ") else { return nil }
+			properties.append(GraphFuzzerLoopMatrixSource.Property(
+				attribute: String(trimmed[..<declaration.lowerBound]),
+				label: String(trimmed[declaration.upperBound..<typeSeparator.lowerBound]),
+				type: String(trimmed[typeSeparator.upperBound...]),
+			))
+		}
+		return GraphFuzzerLoopMatrixSource.InstantiableType(
+			name: name,
+			module: .samePackageCaller,
+			attributeArguments: attributeArguments,
+			protocolNames: conformances.filter { !["Instantiable", "Sendable", "@unchecked Sendable"].contains($0) },
+			properties: properties,
+			hasHandWrittenMock: false,
+		)
 	}
 
 	private static func words(_ text: String) -> [String] {
@@ -227,8 +313,12 @@ struct GraphFuzzerCrossModuleListedApp {
 
 	private var instantiableTypes: [GraphFuzzerLoopMatrixSource.InstantiableType] {
 		modules.flatMap(\.declarations).compactMap { declaration in
-			guard case let .instantiable(type, _, _, _) = declaration else { return nil }
-			return type
+			switch declaration {
+			case let .instantiable(type, _, _, _), let .instantiableText(type, _):
+				type
+			case .text:
+				nil
+			}
 		}
 	}
 
@@ -318,6 +408,8 @@ struct GraphFuzzerCrossModuleListedApp {
 				switch declaration {
 				case let .instantiable(type, conformances, access, parameterTypes):
 					parts.append(Self.text(of: type, conformances: conformances, access: access, parameterTypes: parameterTypes))
+				case let .instantiableText(_, text):
+					parts.append(String(text.dropLast()) + "\n    \(GraphFuzzerLoopMatrixSource.creationStamp)\n}")
 				case let .text(text):
 					parts.append(text)
 					for protocolName in Self.names(in: text, declaredAs: "protocol") where standIns.contains(standInName(of: protocolName)) {
@@ -348,7 +440,7 @@ struct GraphFuzzerCrossModuleListedApp {
 				switch declaration {
 				case let .instantiable(type, conformances, access, parameterTypes):
 					Self.text(of: type, conformances: conformances, access: access, parameterTypes: parameterTypes, stamped: false)
-				case let .text(text):
+				case let .instantiableText(_, text), let .text(text):
 					text
 				}
 			}.joined(separator: "\n\n") + "\n\n"

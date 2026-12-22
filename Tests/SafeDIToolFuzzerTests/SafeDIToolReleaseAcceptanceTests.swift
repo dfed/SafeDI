@@ -802,7 +802,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -992,6 +992,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleConnect: [0, 5],
 		.crossModuleAbove: [0, 1],
 		.crossModuleOpenApp: [0, 1],
+		.crossModuleTypes: [0, 1],
+		.crossModuleManual: [44, 45],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.
@@ -1144,6 +1146,12 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			GraphFuzzerCrossModuleListedSet.above.graphCount
 		case .crossModuleOpenApp:
 			GraphFuzzerCrossModuleListedSet.openApp.graphCount
+		case .crossModuleTypes:
+			GraphFuzzerCrossModuleListedSet.types.graphCount
+		case .crossModuleManual:
+			GraphFuzzerCrossModuleListedSet.manual.graphCount
+		case .crossModuleClosures:
+			GraphFuzzerCrossModuleListedSet.closures.graphCount
 		}
 	}
 }

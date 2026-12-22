@@ -182,6 +182,16 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_070), (.manual, 1_046), (.closures, 97)])
+	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
+		#expect(listedSet.graphCount == count)
+		#expect(listedSet.pullRequestGraphCount <= count)
+		for seed in 0..<UInt64(listedSet.graphCount) {
+			let app = try listedSet.source(forSeed: seed)
+			#expect((1...GraphFuzzerCrossModuleListedSet.maximumModuleCount).contains(app.modules.count))
+		}
+	}
+
 	@Test
 	func connectFixture_writesEachModuleInAFileListingWhatItsBuildHandsTheTool_whenAppHasThreeModules() throws {
 		let fixture = try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).fixture(seed: 717)
