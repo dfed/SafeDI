@@ -61,6 +61,23 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// A library reaches one place through every type that builds the place's owner, and the app fills it once: the fill's
+	/// tree is read once, so what each more way to the place adds is the same however many types the fill holds.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsFillOnce_whenLibraryReachesItsPlaceManyWays() async throws {
+		var addedByPlaces = [Int]()
+		for typesInFill in [5, 50] {
+			var work = [Int]()
+			for places in [1, 10, 100] {
+				try await work.append(countedWork(of: Self.screenWhoseTypesShareAPlace(places: places, typesInFill: typesInFill))[.readingFillTrees, default: 0])
+			}
+			#expect(work[0] > typesInFill)
+			addedByPlaces.append(work[2] - work[0])
+		}
+		#expect(addedByPlaces[0] == addedByPlaces[1])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_growsNoFasterThanTheLevels_whenOnlyLevelsAreAdded() async throws {
@@ -411,6 +428,16 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		]
 		let fills = (0..<places).map { fill("Fill\($0)", of: "Place\($0)", (0..<values).map { "@Received let mark\($0): Mark\($0)" }) }
 		return [module("Lib", library), module("App", fills + [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
+		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
+			+ (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let panel: Panel"]) }
+			+ [seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" })]
+		let app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
+			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
+			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
+		return [module("Lib", library), module("App", app, importing: ["Lib"])]
 	}
 
 	private static func typeWithCalls(_ calls: Int) -> [ModuleFixture] {
