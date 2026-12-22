@@ -166,7 +166,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 
 	let name: String
 	let lines: String
-	private(set) var reversesProperties: Bool
+	var reversesProperties: Bool
 
 	var tree: UnrolledProductionTree {
 		UnrolledProductionTree(reversesProperties ? "\(name)Reversed" : name, lines, reversesProperties: reversesProperties)
@@ -176,7 +176,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		tree.name
 	}
 
-	static let inBothOrders = (found + neighbors + severalForms).flatMap { shape -> [ReadsFromAboveShape] in
+	static let inBothOrders = (found + neighbors + severalForms + kindsOfRead).flatMap { shape -> [ReadsFromAboveShape] in
 		var reversed = shape
 		reversed.reversesProperties = true
 		return [shape, reversed]
@@ -251,6 +251,62 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		First = -? second: Second
 		Second = -? first: First
 		"""),
+		// Two values that types of a loop only hand on, read out of their wrappers where the loop's `@Sendable` function is
+		// made: while the root is, so before anything else reads them, in the order `Reader` declares them, whichever label
+		// sorts first.
+		ReadsFromAboveShape("LoopHandsOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Page = + stepBuilder: SendableInstantiator<Step>
+		Step = + readerBuilder: Instantiator<Reader>
+		Reader = - zed: Zed; - amber: Amber; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		ReadsFromAboveShape("LoopHandsOnInDeclaredOrderByLaterLabel", """
+		Root = + zed: LazilyInstantiated<Zed>; + zulu: LazilyInstantiated<Zulu>; + page: Page
+		Page = + stepBuilder: SendableInstantiator<Step>
+		Step = + readerBuilder: Instantiator<Reader>
+		Reader = - zed: Zed; - zulu: Zulu; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: Zed; + zulu: Zulu; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		Sendable Zulu
+		"""),
+		// The same values handed on by a loop that branches: `Fork` builds `Left`, which reads `zed`, then `Right`, which reads
+		// `amber`, and each builds `Hop`, which builds `Page` again. The `@Sendable` function of `Fork` reads `zed` first,
+		// as a walk from `Fork` meets it, wherever the types stand in the source.
+		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Left = - zed: Zed; + hop: Hop
+		Right = - amber: Amber; + hop: Hop
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + right: Right
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrderForkFirst", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Fork = + left: Left; + right: Right
+		Left = - zed: Zed; + hop: Hop
+		Right = - amber: Amber; + hop: Hop
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
+		// `Fork` builds `Left`, in the loop, which reads `zed`, then `Side`, outside it, which reads `amber`: `zed` first, as
+		// `Fork` declares them.
+		ReadsFromAboveShape("LoopAndSideHandOnInDeclaredOrder", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		Left = - zed: Zed; + hop: Hop
+		Side = - amber: Amber
+		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + side: Side
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """
 		Root = + copyBuilder: Instantiator<Copy>; + sendableCopyBuilder: SendableInstantiator<Copy>; + value: Value
@@ -270,11 +326,11 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		// An instance and a builder of its type.
 		loops("InstanceAndBuilder", b: "-? x: X", c: "-? x: Instantiator<X>", s: "+ x: X"),
 		// A wrapper under a name of the receive's own, and its instance: nothing provides either in the first round.
-		loops("RenamedWrapperAndInstance", b: "-? lazyX: LazilyInstantiated<X> = x", c: "-? x: X", s: "+ x: LazilyInstantiated<X>"),
+		loops("RenamedWrapperAndInstance", b: "-? lazyX: LazilyInstantiated<X> from x: LazilyInstantiated<X>", c: "-? x: X", s: "+ x: LazilyInstantiated<X>"),
 		// A required instance beside its wrapper only if available: both read the nearest wrapper.
 		loops("InstanceBesideWrapper", root: "+ x: LazilyInstantiated<X>; ", b: "- x: X", c: "-? x: LazilyInstantiated<X>", s: "+ x: LazilyInstantiated<X>"),
 		// A required instance beside a renamed wrapper, which the root's plain instance gives no value.
-		loops("InstanceBesideRenamedWrapper", root: "+ x: X; ", b: "- x: X", c: "-? lazyX: LazilyInstantiated<X> = x", s: "+ x: LazilyInstantiated<X>"),
+		loops("InstanceBesideRenamedWrapper", root: "+ x: X; ", b: "- x: X", c: "-? lazyX: LazilyInstantiated<X> from x: LazilyInstantiated<X>", s: "+ x: LazilyInstantiated<X>"),
 	].flatMap(\.self) + [
 		// Six types between the two rounds each declare the label.
 		ReadsFromAboveShape("TwoTypesBeneathSix", """
@@ -355,6 +411,49 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 					.replacingOccurrences(of: "LazilyInstantiated<", with: "SendableLazilyInstantiated<")),
 			]
 		}
+	}
+
+	/// Every kind of read, with the reader and its builder declared before what they read and, reversed, after it: beside
+	/// one another, in the loop of `Page` and `Home`, and, for a rename, in the loop of `Row` with itself.
+	private static let kindsOfRead = [
+		kindOfRead("AsDeclared", declared: "any Shape = Circle", read: "- service: any Shape = Circle", beneath: "- service: any Shape = Circle"),
+		kindOfRead("OnlyIfAvailable", declared: "any Shape = Circle", read: "-? service: any Shape = Circle", beneath: "-? service: any Shape = Circle"),
+		kindOfRead("NewLabel", declared: "any Shape = Circle", read: "- shape: any Shape from service: any Shape = Circle", beneath: "- shape: any Shape = Circle"),
+		kindOfRead("NewLabelOnlyIfAvailable", declared: "any Shape = Circle", read: "-? shape: any Shape from service: any Shape = Circle", beneath: "-? shape: any Shape = Circle"),
+		kindOfRead("NewLabelWrapped", declared: "any Shape = Circle", read: "-? shape: AnyShape from service: any Shape = Circle", beneath: "-? shape: AnyShape = Circle"),
+		kindOfRead("SameLabel", declared: "Circle", read: "- service: any Shape from service: Circle = Circle", beneath: "- service: any Shape = Circle"),
+		kindOfRead("SameLabelOnlyIfAvailable", declared: "Circle", read: "-? service: any Shape from service: Circle = Circle", beneath: "-? service: any Shape = Circle"),
+		kindOfRead("SameLabelWrapped", declared: "any Shape = Circle", read: "-? service: AnyShape from service: any Shape = Circle", beneath: "-? service: AnyShape = Circle"),
+		kindOfRead("SameLabelWrappedAgain", declared: "AnyShape = Circle", read: "-? service: AnyShape from service: AnyShape = Circle", beneath: "-? service: AnyShape = Circle"),
+		kindOfRead("LazyInstance", declared: "LazilyInstantiated<Circle>", read: "-? service: Circle", beneath: "-? service: Circle"),
+		kindOfRead("LazyWrapper", declared: "LazilyInstantiated<Circle>", read: "-? service: LazilyInstantiated<Circle>", beneath: "-? service: LazilyInstantiated<Circle>"),
+		kindOfRead("LazyRenamed", declared: "LazilyInstantiated<Circle>", read: "-? service: any Shape from service: Circle = Circle", beneath: "-? service: any Shape = Circle"),
+		// What is read through a builder that is read itself.
+		ReadsFromAboveShape("ReadOfBuilder", """
+		Root = + holder: Holder; + readerBuilder: Instantiator<Reader>; + service: any Shape = Circle
+		Holder = -? readerBuilder: Instantiator<Reader>
+		Reader = -? service: AnyShape from service: any Shape = Circle
+		Circle
+		"""),
+		// Two types that each wrap the other under its own label: the one declared later is built first, and gets `nil`.
+		ReadsFromAboveShape("MutualRenames", """
+		Root = + first: any Shape = First; + second: any Form = Second
+		First = -? second: AnyForm from second: any Form = Second
+		Second = -? first: AnyShape from first: any Shape = First
+		"""),
+	]
+
+	private static func kindOfRead(_ name: String, declared: String, read: String, beneath: String) -> ReadsFromAboveShape {
+		ReadsFromAboveShape("Read\(name)", """
+		Root = + readerBuilder: Instantiator<Reader>; + reader: Reader; + pageBuilder: Instantiator<Page>; + rowsBuilder: Instantiator<Rows>; + service: \(declared)
+		Page = + homeBuilder: Instantiator<Home>; + service: \(declared)
+		Home = + leafBuilder: Instantiator<Leaf>; + pageBuilder: Instantiator<Page>; \(read)
+		Rows = + rowBuilder: Instantiator<Row>; + service: \(declared)
+		Row = + rowBuilder: Instantiator<Row>; + leafBuilder: Instantiator<Leaf>; \(read)
+		Reader = \(read)
+		Leaf = \(beneath)
+		Circle
+		""")
 	}
 
 	/// Apps a search drew, cut down to what the failure needs.

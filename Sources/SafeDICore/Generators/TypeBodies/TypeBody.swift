@@ -46,6 +46,9 @@ struct TypeBody: Sendable {
 
 		let property: Property
 		let kind: Kind
+		/// The dependency of the type the item binds, by its position in the type's declaration; in the body of a library's
+		/// call or level, which binds no dependency of a type, the item's own position, so that its calls keep their order.
+		let dependency: Int32
 		/// The loop of builders the item is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
@@ -77,6 +80,8 @@ struct TypeBody: Sendable {
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
 		let isRequired: Bool
+		/// The dependency of the type the read is made for, by its position in the type's declaration.
+		let dependency: Int32
 		var answer = Answer.nothing
 		var form = ReadForm()
 	}
@@ -150,12 +155,14 @@ struct TypeBody: Sendable {
 		self.isSendable = isSendable
 		self.isRoot = isRoot
 		self.kind = kind
-		forwarded = switch kind {
+		let dependencies = scope.instantiable.dependencies
+		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
-			isRoot ? [] : scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
+			isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 		case .level:
 			[]
 		}
+		forwarded = forwardedDependencies.map { dependencies[Int($0)].property }
 	}
 
 	let scope: ConstructionScope
@@ -164,7 +171,10 @@ struct TypeBody: Sendable {
 	var members = [Member]()
 	let isSendable: Bool
 	let isRoot: Bool
+	/// What the type is forwarded, in the order it declares it.
 	let forwarded: [Property]
+	/// The dependency each of `forwarded` is, by its position in the type's declaration.
+	let forwardedDependencies: [Int32]
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -173,9 +183,17 @@ struct TypeBody: Sendable {
 	var arguments = [ConstructionArgument]()
 	/// The rows in the order the body's function takes them.
 	var rowsInParameterOrder = [Int32]()
-	/// The uses of each row, those of row `i` from `rowUseStarts[i]` on.
+	/// The loop of calls the body is in, which bodies that call one another, directly or through others, share: the first of
+	/// their indexes.
+	var loopOfCalls: Int32 = -1
+	/// The names the body binds or is forwarded, which hide the same names around its function.
+	var ownNames = Set<String>()
+	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
+	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
+	var rowReads = [Int32]()
+	var rowReadStarts = [Int32]()
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
@@ -199,6 +217,10 @@ struct TypeBody: Sendable {
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
 		rowUses[Int(rowUseStarts[row])..<Int(rowUseStarts[row + 1])]
+	}
+
+	func reads(ofRow row: Int) -> ArraySlice<Int32> {
+		rowReads[Int(rowReadStarts[row])..<Int(rowReadStarts[row + 1])]
 	}
 }
 

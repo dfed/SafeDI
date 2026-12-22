@@ -873,11 +873,11 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_paneBuilder(second: Second, first: First, third: Third) -> Pane {
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return Pane(second: second, first: first, quiltBuilder: quiltBuilder)
 		        }
-		        func __safeDI_quiltBuilder(third: Third, first: First, second: Second) -> Quilt {
+		        func __safeDI_quiltBuilder(third: Third, second: Second, first: First) -> Quilt {
 		            let paneBuilder = Instantiator<Pane> {
 		                __safeDI_paneBuilder(second: second, first: first, third: third)
 		            }
@@ -904,7 +904,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 
 		extension Beta {
 		    public convenience init() {
-		        func __safeDI_quiltBuilder(third: Third, first: First, second: Second) -> Quilt {
+		        func __safeDI_quiltBuilder(third: Third, second: Second, first: First) -> Quilt {
 		            let paneBuilder = Instantiator<Pane> {
 		                __safeDI_paneBuilder(second: second, first: first, third: third)
 		            }
@@ -912,7 +912,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		        }
 		        func __safeDI_paneBuilder(second: Second, first: First, third: Third) -> Pane {
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return Pane(second: second, first: first, quiltBuilder: quiltBuilder)
 		        }
@@ -921,7 +921,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		            let second = Second()
 		            let third = Third()
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return QuiltHost(first: first, second: second, third: third, quiltBuilder: quiltBuilder)
 		        }
@@ -1043,7 +1043,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 
 		extension Beta {
 		    public convenience init() {
-		        func __safeDI_quiltBuilder(third: Third, first: First, second: Second) -> Quilt {
+		        func __safeDI_quiltBuilder(third: Third, second: Second, first: First) -> Quilt {
 		            let paneBuilder = Instantiator<Pane> {
 		                __safeDI_paneBuilder(second: second, first: first, third: third)
 		            }
@@ -1051,7 +1051,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		        }
 		        func __safeDI_paneBuilder(second: Second, first: First, third: Third) -> Pane {
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return Pane(second: second, first: first, quiltBuilder: quiltBuilder)
 		        }
@@ -1060,7 +1060,7 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		            let second = Second()
 		            let third = Third()
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return QuiltHost(first: first, second: second, third: third, quiltBuilder: quiltBuilder)
 		        }
@@ -1078,11 +1078,11 @@ struct SafeDIToolReadsFromAboveFormTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_paneBuilder(second: Second, first: First, third: Third) -> Pane {
 		            let quiltBuilder = Instantiator<Quilt> {
-		                __safeDI_quiltBuilder(third: third, first: first, second: second)
+		                __safeDI_quiltBuilder(third: third, second: second, first: first)
 		            }
 		            return Pane(second: second, first: first, quiltBuilder: quiltBuilder)
 		        }
-		        func __safeDI_quiltBuilder(third: Third, first: First, second: Second) -> Quilt {
+		        func __safeDI_quiltBuilder(third: Third, second: Second, first: First) -> Quilt {
 		            let paneBuilder = Instantiator<Pane> {
 		                __safeDI_paneBuilder(second: second, first: first, third: third)
 		            }

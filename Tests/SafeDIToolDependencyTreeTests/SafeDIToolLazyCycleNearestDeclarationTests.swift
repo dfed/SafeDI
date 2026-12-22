@@ -1561,19 +1561,19 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension App {
 		    public convenience init() {
 		        let session = Session()
-		        func __safeDI_screenBuilder(count: Int, name: String, session: Session) -> Screen {
+		        func __safeDI_screenBuilder(name: String, count: Int, session: Session) -> Screen {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
 		            return Screen(name: name, count: count, session: session, stepBuilder: stepBuilder)
 		        }
 		        func __safeDI_stepBuilder() -> Step {
 		            let session = Session()
 		            let screenBuilder = ErasedInstantiator<Screen.ForwardedProperties, AnyScreen> {
-		                AnyScreen(__safeDI_screenBuilder(count: $0.count, name: $0.name, session: session))
+		                AnyScreen(__safeDI_screenBuilder(name: $0.name, count: $0.count, session: session))
 		            }
 		            return Step(session: session, screenBuilder: screenBuilder)
 		        }
 		        let screenBuilder = ErasedInstantiator<Screen.ForwardedProperties, AnyScreen> {
-		            AnyScreen(__safeDI_screenBuilder(count: $0.count, name: $0.name, session: session))
+		            AnyScreen(__safeDI_screenBuilder(name: $0.name, count: $0.count, session: session))
 		        }
 		        self.init(session: session, screenBuilder: screenBuilder)
 		    }
@@ -1836,24 +1836,24 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t3Builder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> T3 {
 		            let t0Builder = Instantiator<T0> {
-		                __safeDI_t0Builder(box: $0.box, config: $0.config, name: $0.name, onTap: $0.onTap, service: $0.service)
+		                __safeDI_t0Builder(onTap: $0.onTap, service: $0.service, config: $0.config, box: $0.box, name: $0.name)
 		            }
 		            return T3(onTap: onTap, service: service, config: config, box: box, name: name, t0Builder: t0Builder)
 		        }
-		        func __safeDI_t0Builder(box: Box<Int>, config: Feature.Config, name: Name, onTap: @escaping () -> Void, service: any Service) -> T0 {
+		        func __safeDI_t0Builder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> T0 {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(onTap: onTap, service: service, config: config, box: box, name: name)
 		            }
 		            return T0(onTap: onTap, service: service, config: config, box: box, name: name, t3Builder: t3Builder)
 		        }
-		        func __safeDI_hostBuilder(box: Box<Int>, config: Feature.Config, name: Name, onTap: @escaping () -> Void, service: any Service) -> Host {
+		        func __safeDI_hostBuilder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> Host {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(onTap: onTap, service: service, config: config, box: box, name: name)
 		            }
 		            return Host(onTap: onTap, service: service, config: config, box: box, name: name, t3Builder: t3Builder)
 		        }
 		        let hostBuilder = Instantiator<Host> {
-		            __safeDI_hostBuilder(box: $0.box, config: $0.config, name: $0.name, onTap: $0.onTap, service: $0.service)
+		            __safeDI_hostBuilder(onTap: $0.onTap, service: $0.service, config: $0.config, box: $0.box, name: $0.name)
 		        }
 		        self.init(hostBuilder: hostBuilder)
 		    }

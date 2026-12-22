@@ -354,12 +354,10 @@ struct RootReads {
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
 			guard !body.rows.isEmpty else { continue }
-			var ownNames = Set(body.items.map(\.property.label))
-			ownNames.formUnion(body.forwarded.map(\.label))
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property
-				guard item < function.firstRootItem, !ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
 		}

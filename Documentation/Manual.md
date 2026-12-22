@@ -790,6 +790,8 @@ A rename cannot start from another rename on the same type. Start it from the pr
 
 A rename may keep the original label, to change only the type. A type below `LoggedInView` can declare `@Received(fulfilledByDependencyNamed: "userManager", ofType: UserManager.self) private let userManager: UserVendor`. Types below that type then receive `userManager` only as a `UserVendor`.
 
+In a [dependency cycle](#dependency-cycles), a rename that keeps its label is the nearest declaration of that label for the type built again. So a rename received only if available that keeps its label and type and wraps the value, as `erasedToConcreteExistential: true` does, wraps the wrapper of the round before: one wrapper deeper each time around the cycle. To wrap only once, give the rename a new label.
+
 ### Sharing one instance across properties of disparate types
 
 You can rename the same `@Instantiated` or `@Forwarded` property more than once, so one instance can be received as several types: any type the instance can be assigned to, such as unrelated protocols it conforms to, or a superclass. Instantiate it once, then rename it once per type. Types further down the tree receive whichever type they need, and all of them get the same instance:
@@ -2027,7 +2029,7 @@ A hand-written call of a seam’s initializer creates every argument at the call
 
 A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads.
 
-A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
+A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A property that leads back into a dependency cycle through the type that declares it is built before a place of a hole beside it, though its tree holds that place again further around the cycle. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
 
 ### Generated imports
 

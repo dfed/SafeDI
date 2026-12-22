@@ -1326,12 +1326,12 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		    public convenience init() {
 		        let networkService: NetworkService = DefaultNetworkService()
 		        let authService: AuthService = DefaultAuthService(networkService: networkService)
-		        func __safeDI_loggedInViewControllerBuilder(userID: String, userName: String) -> LoggedInViewController {
+		        func __safeDI_loggedInViewControllerBuilder(userName: String, userID: String) -> LoggedInViewController {
 		            let userService = UserService(userName: userName, userID: userID)
 		            return LoggedInViewController(userName: userName, userID: userID, networkService: networkService, userService: userService)
 		        }
 		        let loggedInViewControllerBuilder = ErasedInstantiator<(userID: String, userName: String), UIViewController> {
-		            __safeDI_loggedInViewControllerBuilder(userID: $0.userID, userName: $0.userName)
+		            __safeDI_loggedInViewControllerBuilder(userName: $0.userName, userID: $0.userID)
 		        }
 		        self.init(authService: authService, networkService: networkService, loggedInViewControllerBuilder: loggedInViewControllerBuilder)
 		    }
@@ -1450,12 +1450,12 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		    public convenience init() {
 		        let networkService: NetworkService = DefaultNetworkService()
 		        let authService: AuthService = DefaultAuthService(networkService: networkService)
-		        func __safeDI_loggedInViewControllerBuilder(userID: String, userName: String) -> LoggedInViewController {
+		        func __safeDI_loggedInViewControllerBuilder(userName: String, userID: String) -> LoggedInViewController {
 		            let userService = UserService(userName: userName, userID: userID)
 		            return LoggedInViewController(userName: userName, userID: userID, networkService: networkService, userService: userService)
 		        }
 		        let loggedInViewControllerBuilder = ErasedInstantiator<LoggedInViewController.ForwardedProperties, UIViewController> {
-		            __safeDI_loggedInViewControllerBuilder(userID: $0.userID, userName: $0.userName)
+		            __safeDI_loggedInViewControllerBuilder(userName: $0.userName, userID: $0.userID)
 		        }
 		        self.init(authService: authService, networkService: networkService, loggedInViewControllerBuilder: loggedInViewControllerBuilder)
 		    }
