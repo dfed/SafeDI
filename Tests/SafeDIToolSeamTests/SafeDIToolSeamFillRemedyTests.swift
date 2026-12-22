@@ -930,7 +930,6 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDetail", fulfilling: "Detail", declarations: [receive])
 	}
 
-
 	/// `Feature`'s class `Note`, with `declarations`.
 	private static func noteType(declarations: [String] = []) -> String {
 		seamFixtureType(named: "Note", isFinalClass: true, declarations: declarations)

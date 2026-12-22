@@ -2340,7 +2340,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				remedies.append(fulfillRemedy(seamModule))
 				if let propertyToDeclareBefore {
-				remedies.append("declare `\(declaration.property.label)` before `\(propertyToDeclareBefore.property.label)` in `\(declaration.declaringType.asSource)`")
+					remedies.append("declare `\(declaration.property.label)` before `\(propertyToDeclareBefore.property.label)` in `\(declaration.declaringType.asSource)`")
 				}
 				// What a message about a place built inside a `@Sendable` function, `functionProperty`'s, says of the values its
 				// builder is handed, and the remedy every such message ends with when it has no other.
