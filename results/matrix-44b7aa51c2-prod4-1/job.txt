@@ -1,5 +1,0 @@
-kind matrix
-set prod4
-texts 9
-limit 5400
-asked 2026-12-21T20:55:12Z
