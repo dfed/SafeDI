@@ -199,10 +199,12 @@ struct RootCode {
 		var members = [String]()
 		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
 			var value = try memberValue(at: spot, in: index)
-			// A carrier's place held in an instantiator takes the builder the instantiator keeps: it hands the fill's level,
-			// formed from the values the member is handed, whatever the library forwards.
-			if ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil, case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
-				value = memberParameterNames(at: spot, in: index).isEmpty ? "{ _ in \(value) }" : "{ [level = \(value)] _ in level }"
+			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
+			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
+			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
+			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
+				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
+				value = formsLevelFirst ? "{ [level = \(value)] _ in level }" : "{ _ in \(value) }"
 			}
 			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
 			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)

@@ -1667,7 +1667,8 @@ public struct SeamSignature: Sendable {
 	///
 	/// Where `onePlacePerCase` is `true`, one place for each case of the seam's enums, however many paths of its tree reach
 	/// the case (`Hole.fillCaseKey`: the seam, the enum and the case): the case's first place in builder order, the one a
-	/// name made from a path is made from (`CasePlace.hole`), and in each enum's case of places only that place's site. So
+	/// name made from a path is made from (`CasePlace.hole`), and in each enum's case of places only one site, that place's,
+	/// or the first of a place of another library, which the seam fills. So
 	/// what the caller does for each place it holds grows with the seam's cases, never with its paths. Choosing them is one
 	/// look at each place the signature publishes, as decoding the signature is; `everyPlace` keeps every place.
 	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int], everyPlace: SeamCall.EveryPlace?) {
@@ -1680,7 +1681,9 @@ public struct SeamSignature: Sendable {
 			var scopeEnum = scopeEnum
 			for (index, enumCase) in scopeEnum.cases.enumerated() {
 				if case let .place(sites) = enumCase.kind {
-					scopeEnum.cases[index].kind = .place(sites: sites.filter(keptSites.contains))
+					// A place of a library the seam calls, which the seam fills, is none of the seam's own: its case keeps its first site.
+					let keptSitesOfCase = sites.filter(keptSites.contains)
+					scopeEnum.cases[index].kind = .place(sites: keptSitesOfCase.isEmpty ? Array(sites.prefix(1)) : keptSitesOfCase)
 				}
 			}
 			return scopeEnum
