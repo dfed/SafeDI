@@ -129,8 +129,21 @@ struct RootCode {
 		return functionsByRootItem
 	}
 
-	/// The function that builds a type, each of its lines unindented.
+	/// The function of the body `reads.functions[index]`, each of its lines unindented: what builds a type, what calls a
+	/// library, or what forms a level of a library's carriers.
 	private func functionLines(_ index: Int) throws -> [String] {
+		switch module.bodies[reads.functions[index].body].kind {
+		case .type:
+			try typeFunctionLines(index)
+		case .libraryCall:
+			try libraryCallFunctionLines(index)
+		case let .level(key):
+			try levelFunctionLines(index, of: key)
+		}
+	}
+
+	/// The function that builds a type, each of its lines unindented.
+	private func typeFunctionLines(_ index: Int) throws -> [String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
@@ -147,6 +160,122 @@ struct RootCode {
 		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
 	}
+
+	/// The function that calls a library: the call's guard line, then the library's generated initializer, handed what the
+	/// call reads from above and, for each builder of the library, the carrier its level's function forms.
+	private func libraryCallFunctionLines(_ index: Int) throws -> [String] {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
+		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
+		let parameters = rows.initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let instantiable = body.scope.instantiable
+		var arguments = body.arguments.map { argument in
+			switch argument {
+			case let .read(label, read):
+				"\(label): \(source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index).value)"
+			case let .spelled(spelled):
+				spelled
+			}
+		}
+		// Each builder is an item of the call's body, in the library's builder order (`TypeBodies.bindLibraryCall`).
+		for (spot, builder) in zip(body.items.indices, body.scope.seamCall?.calledBuilders.builders ?? []) {
+			arguments.append("\(builder.generatedOnlyArgumentLabel): \(levelCall(at: spot, in: index))")
+		}
+		let construction = Expression.construction(.initializer(instantiable.concreteInstantiable), arguments: arguments.joined(separator: ", ")).spelled
+		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? []
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: instantiable.concreteInstantiable, writing: guardLines + ["return \(construction)"])
+	}
+
+	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
+	/// handed a member for each case, in the enum's order.
+	private func levelFunctionLines(_ index: Int, of key: SeamSignature.ScopeEnum.Key) throws -> [String] {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
+		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
+		let parameters = rows.initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let calledBuilders = body.scope.seamCall?.calledBuilders
+		let carrier = calledBuilders?.enumsByKey[key]
+		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
+		var members = [String]()
+		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
+			let value = try memberValue(at: spot, in: index)
+			let isLet = enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
+			let member: String = if isLet, case .built = body.items[spot].kind, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
+				value
+			} else {
+				"{ \(Self.closureParameters(memberParameterNames(at: spot, in: index)))\(value) }"
+			}
+			members.append("\(enumCase.name.spelledAsArgumentLabel): \(member)")
+		}
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: carrierType, writing: [".init(\(members.joined(separator: ", ")))"])
+	}
+
+	/// The body the item at `spot` of the function's body is built by, or -1 where it is built by none.
+	private func calledBody(at spot: Int, in function: Int) -> Int32 {
+		let body = module.bodies[reads.functions[function].body]
+		return switch body.items[spot].kind {
+		case let .built(built, _, _):
+			built
+		case .alias, .unavailable:
+			-1
+		}
+	}
+
+	/// What the member at `spot` of a level's function holds: the carrier of the level the case holds, the fill of its place,
+	/// or `nil` for a place nothing fills.
+	private func memberValue(at spot: Int, in function: Int) throws -> String {
+		let called = calledBody(at: spot, in: function)
+		guard called >= 0 else { return "nil" }
+		switch module.bodies[Int(called)].kind {
+		case .level:
+			return levelCall(at: spot, in: function)
+		case .type, .libraryCall:
+			return value(at: spot, in: function)
+		}
+	}
+
+	/// The call of the level function the item at `spot` is built by.
+	private func levelCall(at spot: Int, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
+		let called = reads.function(ofBody: built)
+		return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).joined(separator: ", ")).spelled
+	}
+
+	/// The names the closure of the member at `spot` of a level's function takes the values its case is handed under: a
+	/// carrier's struct and the values after it, or each value positionally (`SeamCarrierValues.Use`).
+	private func memberParameterNames(at spot: Int, in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
+		let fields = carrier.cases[spot].values?.fields ?? []
+		guard !fields.isEmpty else { return [] }
+		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+			return use.parameterNames(of: fields, inPayloadNamed: Self.valuesName)
+		} else {
+			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: Self.valuesName) }
+		}
+	}
+
+	/// What reads the field `field` of the member `member` of a level's function from the values its closure takes.
+	private func fieldRead(_ field: Int32, ofMember member: Int32, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else {
+			return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)"
+		}
+		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: true)
+		} else {
+			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: true)
+		}
+	}
+
+	/// What opens a closure that takes `names`: nothing where it takes none.
+	private static func closureParameters(_ names: [String]) -> String {
+		names.isEmpty ? "" : "\(names.joined(separator: ", ")) in "
+	}
+
+	/// The name a member's closure takes its case's values under.
+	private static let valuesName = "values"
 
 	/// What ends the line that constructs the type of `body`: why a type whose own initializer SafeDI generates is built
 	/// inline, where it is.
@@ -339,7 +468,7 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			Source(expression: "values_\(body.members[Int(member)].fields[Int(field)].label)", form: form)
+			Source(expression: fieldRead(field, ofMember: member, in: function), form: form)
 		}
 	}
 }

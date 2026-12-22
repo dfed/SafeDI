@@ -70,6 +70,9 @@ struct TypeBodies: Sendable {
 		/// Every place of each case, one for each path of the library's tree to it, in the library's order
 		/// (`SeamCall.EveryPlace`): read only for where a case's fields are declared.
 		let everyPlaceByCase: [String: [SeamSignature.Hole]]
+		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
+		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
+		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
 	}
 
 	/// The places of each library call, by the call's declaration: asked by declaration alone.
@@ -249,6 +252,7 @@ struct TypeBodies: Sendable {
 	private mutating func bindLevel(_ index: Int, _ level: SeamSignature.ScopeEnum.Key, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level] else { return }
+		body.carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: places.builtTypeByHoleType[level.holeType] ?? level.holeType.builtType)
 		for enumCase in scopeEnum.cases {
 			let spot = Int32(body.items.count)
 			let handed = enumCase.values?.fields ?? []
@@ -312,10 +316,15 @@ struct TypeBodies: Sendable {
 		for hole in call.calledBuilders.everyPlace?.holes ?? [] {
 			everyPlaceByCase[hole.fillCaseKey, default: []].append(hole)
 		}
+		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
+		for builder in call.calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
+			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
+		}
 		return CallPlaces(
 			enumsByKey: Dictionary(call.calledBuilders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }),
 			fillsByCase: fillsByCase,
 			everyPlaceByCase: everyPlaceByCase,
+			builtTypeByHoleType: builtTypeByHoleType,
 		)
 	}
 

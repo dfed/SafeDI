@@ -571,7 +571,18 @@ extension DependencyTreeGenerator {
 				return world.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) }
 			}
 		}
-		for (rootIndex, (typeDescription, scope)) in rootScopesToGenerate.rootScopes.enumerated() {
+		// A module whose facts the roots' library calls are made from writes each root from them, as a module without
+		// library calls does (`rootTrees(of:bodies:drawing:)`): no world, walk or record of the root's own is made.
+		if let moduleBodies {
+			let rootScopes = rootScopesToGenerate.rootScopes.map { typeDescription, scope in
+				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)
+				let constructionScope = ConstructionScope(table: table, record: record)
+				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+				return (typeDescription: typeDescription, scope: constructionScope)
+			}
+			roots = try rootTrees(of: rootScopes, bodies: moduleBodies, drawing: nil).map(Optional.some)
+		}
+		for (rootIndex, (typeDescription, scope)) in rootScopesToGenerate.rootScopes.enumerated() where moduleBodies == nil {
 			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
 			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)

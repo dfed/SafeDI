@@ -169,6 +169,9 @@ struct TypeBody: Sendable {
 	let kind: Kind
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
+	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
+	/// any other body.
+	var carrierType: TypeDescription?
 	let isSendable: Bool
 	let isRoot: Bool
 	/// What the type is forwarded, in the order it declares it.
