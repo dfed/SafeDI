@@ -209,7 +209,7 @@ struct UnrolledProductionTree {
 				index == 0 ? "isRoot: true" : nil,
 				protocols.isEmpty ? nil : "fulfillingAdditionalTypes: [\(protocols.map { "\($0).self" }.joined(separator: ", "))]",
 			].compactMap(\.self)
-			let conformances = ["Instantiable"] + protocols + (declaration.isSendable ? ["Sendable"] : [])
+			let conformances = ["Instantiable"] + protocols + (declaration.isSendable ? [declaration.properties.isEmpty ? "Sendable" : "@unchecked Sendable"] : [])
 			return """
 			@Instantiable\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))")
 			public final class \(declaration.name): \(conformances.joined(separator: ", ")) {
@@ -285,32 +285,6 @@ struct UnrolledProductionTree {
 			}
 		}
 		return result
-	}
-
-	/// The receives of an instance, not of its wrapper, that nothing beneath `declaration` answers: its own as declared, then
-	/// those of each type it instantiates, as declared. A type is visited again where it can now reach a value that no
-	/// earlier visit could and that is not found yet: one that a type declaring it again hid on the way there before.
-	private func instancesReadFromAbove(by declaration: Declaration) -> [Property] {
-		let readFromAbove = dependenciesReadFromAbove(requiredOnly: false)
-		var found = Set<String>()
-		var reachableAtEarlierVisits = [String: Set<String>]()
-		var ordered = [Property]()
-		func visit(_ type: Declaration, _ reachable: Set<String>) {
-			let reachable = reachable.intersection(readFromAbove[type.name, default: []])
-			if let earlier = reachableAtEarlierVisits[type.name] {
-				guard !reachable.subtracting(found).isSubset(of: earlier) else { return }
-			}
-			reachableAtEarlierVisits[type.name, default: []].formUnion(reachable)
-			for property in type.properties where property.source == .received && property.form == .value && reachable.contains(property.dependency) && found.insert(property.dependency).inserted {
-				ordered.append(property)
-			}
-			for property in type.properties where property.source == .instantiated {
-				guard let instantiated = declarationsByName[property.instanceType] else { continue }
-				visit(instantiated, reachable.subtracting(type.properties.filter { $0.source != .received }.map(\.dependency)))
-			}
-		}
-		visit(declaration, readFromAbove[declaration.name, default: []])
-		return ordered
 	}
 
 	/// `declaration`'s instances, wrappers and renames in the order a person builds them: as declared, but each after those
@@ -437,9 +411,7 @@ struct UnrolledProductionTree {
 				}
 			} else if let builder = owner.builders[property.dependency] {
 				let type = tree.declarationsByName[builder.instanceType]!
-				let (instances, scope) = instancesTakenOutOfWrappers(for: builder, of: type, in: owner)
-				let value = builderValue(builder, of: type, in: scope, depth: depth)
-				return instances.isEmpty ? value : "{ () -> \(builder.spelledType) in \(instances.joined(separator: "; ")); return \(value) }()"
+				return builderValue(builder, of: type, in: owner, depth: depth)
 			} else {
 				return unavailable
 			}
@@ -453,24 +425,6 @@ struct UnrolledProductionTree {
 			let forwarded = Dictionary(uniqueKeysWithValues: parameters.map { ($0.dependency, (name: variable(for: $0.label), property: $0)) })
 			let names = parameters.map { forwarded[$0.dependency]!.name }.joined(separator: ", ")
 			return "\(builder.spelledType) { \(parameters.isEmpty ? "" : "\(names) in ")\(instance(of: type, above: scope, forwarded: forwarded, depth: depth + 1)) }"
-		}
-
-		/// A `@Sendable` closure cannot capture a plain lazily instantiated wrapper, so each instance that `builder`, one of
-		/// `owner`’s, reads out of one beneath it is read before the closure: what the type it builds receives, in the order it
-		/// declares it, then what each type that type instantiates receives, and so on down.
-		private mutating func instancesTakenOutOfWrappers(for builder: Property, of type: Declaration, in owner: Scope) -> (statements: [String], scope: Scope) {
-			guard builder.spelledType.hasPrefix("Sendable") else { return ([], owner) }
-			let scope = Scope(above: owner)
-			var statements = [String]()
-			for receive in tree.instancesReadFromAbove(by: type) {
-				guard let variable = owner.nearest(readBy: receive)?.variables[receive.dependency],
-				      variable.property.form == .lazy, !variable.property.spelledType.hasPrefix("Sendable")
-				else { continue }
-				let name = self.variable(for: receive.label)
-				statements.append("let \(name) = \(variable.name)\(variable.property.onlyIfAvailable ? "?" : "").instance")
-				scope.variables[receive.dependency] = (name, receive)
-			}
-			return (statements, scope)
 		}
 	}
 

@@ -43,9 +43,6 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
-		/// Whether the body takes the instance of a lazy wrapper its callers hold, since its `@Sendable` functions cannot
-		/// capture the wrapper.
-		var isHeldInstance = false
 		/// The item of the root's that every call's value is, or one of the two below.
 		var rootItem = Self.noItem
 		/// No call was asked yet.
@@ -99,7 +96,6 @@ struct RootReads {
 			}
 		}
 		answerRows()
-		holdInstances()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootItems()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
@@ -163,10 +159,7 @@ struct RootReads {
 	private mutating func answerRows() {
 		settle { reads, caller, call, row, called in
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
-			var form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
-			if reads.rows[called].isHeldInstance {
-				form.subtract([.isLazy, .isDeclaredLazy])
-			}
+			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
 			reads.rows[called].form.formUnion(form)
 			return true
@@ -192,135 +185,6 @@ struct RootReads {
 			guard form.contains(.exists), !form.contains(.isLazy) || form.contains(.isNotSendableWrapper) else { return false }
 			reads.rows[called].form.insert(.isNotSendableWrapper)
 			return true
-		}
-	}
-
-	/// A value a type reads from above, in either of its functions.
-	private struct TypeRow: Hashable {
-		let type: ObjectIdentifier
-		let value: Int32
-	}
-
-	/// A value in a loop of calls, by the loop's number (`TypeBody.loopOfCalls`).
-	private struct LoopValue: Hashable {
-		let loop: Int32
-		let value: Int32
-	}
-
-	/// Has a function take the instance of a plain `LazilyInstantiated` that a caller hands it, where a `@Sendable` function
-	/// it makes captures the value: the caller reads the instance, as 2.4.6 does. A value that something beneath needs, and
-	/// that every call of the type's functions holds in such a wrapper, is left as the wrapper, which the root's build
-	/// refuses (`RootCaptures`).
-	///
-	/// Done only where a wrapper reaches a captured row at all.
-	private mutating func holdInstances() {
-		guard rows.contains(where: { $0.isCaptured && $0.form.contains(.isDeclaredLazy) }) else { return }
-		// Both functions of a type, the plain one and the `@Sendable` one, count: a loop that enters the plain one from
-		// outside with a value closes on the other.
-		var capturable = Set<TypeRow>()
-		// A type a loop of calls goes through, in either function, where a member of the loop holds the value as a plain
-		// wrapper and hands it on around the loop: the value reaches the `@Sendable` function in no other form. A caller
-		// that builds the type through a builder takes the instance when the builder runs, as line 399 does; one that builds
-		// it as a constant would make the value with itself, and is refused as 2.4.6 refuses it. A loop that only hands on a
-		// wrapper declared outside it is refused too, as 2.4.6 refuses it.
-		var loopOfType = [ObjectIdentifier: Int32]()
-		var wrappedInLoops = Set<LoopValue>()
-		for function in functions {
-			let body = bodies[function.body]
-			rowSteps += body.rows.count + body.calls.count
-			for call in body.calls where bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
-				loopOfType[ObjectIdentifier(body.scope.identity)] = body.loopOfCalls
-				rowSteps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where call.forms[row].contains(.isDeclaredLazy) {
-					if case .item = answer {
-						wrappedInLoops.insert(LoopValue(loop: body.loopOfCalls, value: bodies[Int(call.body)].rows[row].value))
-					}
-				}
-			}
-			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].form.contains(.isCapturable) {
-				capturable.insert(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
-			}
-		}
-		var mayHold = [Bool](repeating: false, count: rows.count)
-		var mayHoldThroughBuilder = [Bool](repeating: false, count: rows.count)
-		for (caller, function) in functions.enumerated() {
-			let body = bodies[function.body]
-			let loop = loopOfType[ObjectIdentifier(body.scope.identity)]
-			func hold(_ answer: TypeBody.Answer) {
-				rowSteps += 1
-				guard case let .row(row) = answer else { return }
-				let held = body.rows[Int(row)]
-				mayHold[index(ofRow: row, in: caller)] = !held.isRequired || capturable.contains(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
-				mayHoldThroughBuilder[index(ofRow: row, in: caller)] = loop.map { wrappedInLoops.contains(LoopValue(loop: $0, value: held.value)) } ?? false
-			}
-			for call in body.calls where call.isInSendableFunction {
-				call.answers.forEach(hold)
-			}
-			for read in body.reads where body.isMadeInSendableFunction(Int(read.spot)) {
-				hold(read.answer)
-			}
-		}
-		// A row beneath one that takes the instance is handed the instance.
-		var takesWrapper = [Bool](repeating: false, count: rows.count)
-		settle { reads, caller, call, row, called in
-			let holdsWrapper = if case let .row(above) = call.answers[row] {
-				takesWrapper[reads.index(ofRow: above, in: caller)]
-			} else {
-				call.forms[row].contains(.isDeclaredLazy)
-			}
-			guard holdsWrapper, !takesWrapper[called] else { return false }
-			if mayHold[called] || mayHoldThroughBuilder[called] && !reads.bodies[reads.functions[caller].body].items[Int(call.spot)].property.propertyType.isConstant {
-				reads.rows[called].isHeldInstance = true
-				return false
-			} else {
-				takesWrapper[called] = true
-				return true
-			}
-		}
-		guard rows.contains(where: \.isHeldInstance) else { return }
-		findCapturesBesideHeldInstances()
-		for row in rows.indices {
-			rows[row].form = []
-		}
-		answerRows()
-	}
-
-	/// Finds the captured rows again: the reads above a row that takes the instance hand it before the `@Sendable` function
-	/// is made, so none of them is captured for it.
-	private mutating func findCapturesBesideHeldInstances() {
-		for row in rows.indices {
-			rows[row].isCaptured = false
-		}
-		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
-		var toVisit = [(function: Int, row: Int32)]()
-		func mark(_ answer: TypeBody.Answer, in function: Int, of reads: inout RootReads) {
-			reads.rowSteps += 1
-			guard case let .row(row) = answer else { return }
-			let index = reads.index(ofRow: row, in: function)
-			guard !reads.rows[index].isCaptured else { return }
-			reads.rows[index].isCaptured = true
-			if !reads.rows[index].isHeldInstance {
-				toVisit.append((function, row))
-			}
-		}
-		for (caller, function) in functions.enumerated() {
-			let body = bodies[function.body]
-			for (index, call) in body.calls.enumerated() {
-				if !call.isInPlace {
-					callers[self.function(ofBody: call.body)].append((caller, index))
-				}
-				for answer in call.answers where call.isInSendableFunction {
-					mark(answer, in: caller, of: &self)
-				}
-			}
-			for read in body.reads where body.isMadeInSendableFunction(Int(read.spot)) {
-				mark(read.answer, in: caller, of: &self)
-			}
-		}
-		while let (function, row) = toVisit.popLast() {
-			for (caller, call) in callers[function] {
-				mark(bodies[functions[caller].body].calls[call].answers[Int(row)], in: caller, of: &self)
-			}
 		}
 	}
 
@@ -355,9 +219,6 @@ struct RootReads {
 	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
 	/// taking: the function is declared after the item, and no name of its own hides the item's.
 	private mutating func findRootItems() {
-		for row in rows.indices where rows[row].isHeldInstance {
-			rows[row].rootItem = Row.severalItems
-		}
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
 			let item: Int32

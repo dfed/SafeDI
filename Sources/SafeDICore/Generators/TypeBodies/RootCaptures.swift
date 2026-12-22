@@ -106,11 +106,7 @@ struct RootCaptures {
 				let called = module.bodies[Int(call.body)]
 				for row in called.rowsInParameterOrder.map(Int.init) {
 					steps += 1
-					// A function that takes the wrapper's instance captures no wrapper, unless the call that reads the instance
-					// is itself inside a `@Sendable` function.
-					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]),
-					      call.isInSendableFunction || !isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
-					else { continue }
+					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil
 					let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaringBody: state.body, dependency: declared.dependency, builder: builder), in: Int(call.body), from: index)
 					states[reached].declarations.append(self.index(ofDeclaration: declared.dependency, in: state.body))
@@ -128,7 +124,6 @@ struct RootCaptures {
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
 			let call = body.calls[Int(use.call)]
-			guard passed.builder != nil || call.isInSendableFunction || !isHeldInstance(row: Int(use.row), ofBody: call.body, calledInPlace: call.isInPlace) else { continue }
 			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
 			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, dependency: passed.dependency, builder: builder), in: Int(call.body), from: index)
 			states[reached].callers.append(index)
@@ -145,10 +140,6 @@ struct RootCaptures {
 			states.append(State(body: body, caller: caller, wrapper: wrapper))
 			return states.count - 1
 		}
-	}
-
-	private func isHeldInstance(row: Int, ofBody body: Int32, calledInPlace: Bool) -> Bool {
-		!calledInPlace && reads.rows[reads.index(ofRow: Int32(row), in: reads.function(ofBody: body))].isHeldInstance
 	}
 
 	private mutating func index(ofDeclaration dependency: Int32, in body: Int) -> Int {
