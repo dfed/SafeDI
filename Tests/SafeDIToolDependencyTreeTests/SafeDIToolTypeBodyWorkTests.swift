@@ -262,8 +262,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_growsWithTheFunctions_whenTwiceAsManyTypesTakeInstanceOfLazyWrapperForSendableFunction() async throws {
-		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+	mutating func run_findsCapturesInLinearWork_whenTwiceAsManySendableBuildersOfOneReaderAreBeneathTheWrapper() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
 			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let maker\($0)Builder: Instantiator<Maker\($0)>" }),
 				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),

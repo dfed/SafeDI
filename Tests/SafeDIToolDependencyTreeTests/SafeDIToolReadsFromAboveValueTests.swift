@@ -176,7 +176,7 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		tree.name
 	}
 
-	static let inBothOrders = (found + neighbors + kindsOfRead).flatMap { shape -> [ReadsFromAboveShape] in
+	static let inBothOrders = (found + neighbors + kindsOfRead + LazyValueBeneathSendableBuilder.declaringTheWrapper.flatMap(\.acceptedShapes)).flatMap { shape -> [ReadsFromAboveShape] in
 		var reversed = shape
 		reversed.reversesProperties = true
 		return [shape, reversed]
@@ -251,61 +251,54 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		First = -? second: Second
 		Second = -? first: First
 		"""),
-		// Two values that types of a loop only hand on, read out of their wrappers where the loop's `@Sendable` function is
-		// made: while the root is, so before anything else reads them, in the order `Reader` declares them, whichever label
-		// sorts first.
-		ReadsFromAboveShape("LoopHandsOnInDeclaredOrder", """
-		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
+		// A loop member that declares the wrapper itself, in the `@Sendable` function that builds its readers.
+		ReadsFromAboveShape("LoopMemberDeclaresWrapper", """
+		Root = + pageBuilder: Instantiator<Page>
 		Page = + stepBuilder: SendableInstantiator<Step>
-		Step = + readerBuilder: Instantiator<Reader>
-		Reader = - zed: Zed; - amber: Amber; + hopBuilder: Instantiator<Hop>
-		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
-		Sendable Zed
+		Step = + amber: LazilyInstantiated<Amber>; + reader: Reader; + pageBuilder: Instantiator<Page>
+		Reader = - amber: Amber
 		Sendable Amber
 		"""),
-		ReadsFromAboveShape("LoopHandsOnInDeclaredOrderByLaterLabel", """
-		Root = + zed: LazilyInstantiated<Zed>; + zulu: LazilyInstantiated<Zulu>; + page: Page
-		Page = + stepBuilder: SendableInstantiator<Step>
-		Step = + readerBuilder: Instantiator<Reader>
-		Reader = - zed: Zed; - zulu: Zulu; + hopBuilder: Instantiator<Hop>
-		Hop = + zed: Zed; + zulu: Zulu; + pageBuilder: Instantiator<Page>
-		Sendable Zed
-		Sendable Zulu
+		// `Opener`’s plain wrapper reaches `Reader` and `Inner` through properties of no `Sendable` wrapper. That the functions of
+		// the loop are `@Sendable`, since `Reader` holds `Opener` in a `SendableLazilyInstantiated`, takes nothing from it.
+		ReadsFromAboveShape("LoopEnteredAgainInSendableWrapper", """
+		Root = + leaf: SendableLazilyInstantiated<Leaf>; + hub: Hub
+		Sendable Hub = + providerBuilder: Instantiator<Provider>; + readerLazy: LazilyInstantiated<Reader>
+		Sendable Provider = + reader: Reader; + leaf: SendableLazilyInstantiated<Leaf>
+		Sendable Reader = + inner: Inner; - currentLeaf: Leaf from leaf: Leaf; + openerLazy: SendableLazilyInstantiated<Opener>
+		Sendable Inner = + inner2: Inner2
+		Sendable Inner2 = -? leaf: Leaf
+		Sendable Opener = + hubBuilder: Instantiator<Hub>; + leaf: LazilyInstantiated<Leaf>
+		Sendable Leaf
 		"""),
-		// The same values handed on by a loop that branches: `Fork` builds `Left`, which reads `zed`, then `Right`, which reads
-		// `amber`, and each builds `Hop`, which builds `Page` again. The `@Sendable` function of `Fork` reads `zed` first,
-		// as a walk from `Fork` meets it, wherever the types stand in the source.
-		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrder", """
-		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
-		Left = - zed: Zed; + hop: Hop
-		Right = - amber: Amber; + hop: Hop
-		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
-		Fork = + left: Left; + right: Right
-		Page = + forkBuilder: SendableInstantiator<Fork>
-		Sendable Zed
-		Sendable Amber
+		// The same for the wrappers of `Root` and `Provider`, in a loop that `Opener` closes in a `SendableLazilyInstantiated`.
+		ReadsFromAboveShape("LoopClosedInSendableWrapper", """
+		Root = + leaf: LazilyInstantiated<Leaf>; + hub: Hub
+		Sendable Hub = + providerBuilder: Instantiator<Provider>; + readerBuilder: Instantiator<Reader>
+		Sendable Provider = + reader: Reader; + leaf: LazilyInstantiated<Leaf>
+		Sendable Reader = + inner: Inner; + openerBuilder: Instantiator<Opener>
+		Sendable Inner = - leaf: Leaf
+		Sendable Opener = + hubLazy: SendableLazilyInstantiated<Hub>; + leaf: SendableLazilyInstantiated<Leaf>
+		Sendable Leaf
 		"""),
-		ReadsFromAboveShape("BranchingLoopHandsOnInDeclaredOrderForkFirst", """
-		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
-		Fork = + left: Left; + right: Right
-		Left = - zed: Zed; + hop: Hop
-		Right = - amber: Amber; + hop: Hop
-		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
-		Page = + forkBuilder: SendableInstantiator<Fork>
-		Sendable Zed
-		Sendable Amber
+		// A loop of plain builders that `Root` enters with two wrappers and `Other` with the values themselves: neither value of
+		// `Root` is made before a `Step` reads it, which it does in the order it declares them.
+		ReadsFromAboveShape("LoopEnteredWithWrappersAndValues", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page; + other: Other
+		Other = + amber: Amber; + zed: Zed; + pageBuilder: Instantiator<Page>
+		Page = + stepBuilder: Instantiator<Step>
+		Step = - amber: Amber; - zed: Zed; + pageBuilder: Instantiator<Page>
+		Zed
+		Amber
 		"""),
-		// `Fork` builds `Left`, in the loop, which reads `zed`, then `Side`, outside it, which reads `amber`: `zed` first, as
-		// `Fork` declares them.
-		ReadsFromAboveShape("LoopAndSideHandOnInDeclaredOrder", """
-		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + page: Page
-		Left = - zed: Zed; + hop: Hop
-		Side = - amber: Amber
-		Hop = + zed: Zed; + amber: Amber; + pageBuilder: Instantiator<Page>
-		Fork = + left: Left; + side: Side
-		Page = + forkBuilder: SendableInstantiator<Fork>
-		Sendable Zed
-		Sendable Amber
+		// The same loop, whose members read one value each, only if available.
+		ReadsFromAboveShape("LoopEnteredWithWrappersAndValuesOnlyIfAvailable", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>; + other: Other
+		Other = + amber: Amber; + page: Page
+		Page = -? zed: Zed; + stepBuilder: Instantiator<Step>
+		Step = -? amber: Amber; + pageBuilder: Instantiator<Page>
+		Zed
+		Amber
 		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """

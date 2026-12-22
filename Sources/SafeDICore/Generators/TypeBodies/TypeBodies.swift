@@ -305,13 +305,13 @@ struct TypeBodies: Sendable {
 	private static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
 		if type == value.property.typeDescription {
-			return declared.propertyType.isSendable ? [.exists, .isCapturable] : [.exists, .isCapturable, .isNotSendableWrapper]
+			return declared.propertyType.isSendable ? [.exists] : [.exists, .isNotSendableWrapper]
 		} else if value.acceptsOptional, type.isOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription {
-			return [.exists, .isCapturable, .mayBeNil, .isNotSendableWrapper]
+			return [.exists, .mayBeNil, .isNotSendableWrapper]
 		} else {
 			// A wrapper that may be `nil`, or whose instance may be, is received only as the wrapper.
 			guard type.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
-			return declared.propertyType.isSendable ? [.exists, .isLazy, .isCapturable] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
+			return declared.propertyType.isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
 		}
 	}
 
