@@ -26,6 +26,9 @@
 protocol FillJudgeWorld {
 	var declarationCount: Int { get }
 	func scope(of declaration: DeclarationID) -> ConstructionScope
+	/// What the call `declaration` makes passes for each place the called library publishes, in the library's order, one
+	/// argument for each path to the place: a place's own path decides what its fill cannot read.
+	func holeArguments(of declaration: DeclarationID) -> [ConstructionScope.HoleArgument]
 	/// The property the declaration is built as, `nil` for a root.
 	func property(of declaration: DeclarationID) -> Property?
 	func kind(of declaration: DeclarationID) -> TypeFactsKind
@@ -37,7 +40,7 @@ protocol FillJudgeWorld {
 	func isLeaf(_ declaration: DeclarationID) -> Bool
 	/// The indices of the fills whose edges are among `edges`, one declaration's.
 	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
-	/// The edge of the fill at `index`, and the index of its argument among its call's `holeArguments`.
+	/// The edge of the fill at `index`, and the index of its argument among its call's `holeArguments(of:)`.
 	func filledEdge(_ index: Int) -> (edge: Int32, holeIndex: Int32)
 	/// The declarations that build `declaration`, each once for each edge to it.
 	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID]
@@ -61,7 +64,7 @@ extension FillJudgeWorld {
 		let fillIndices = fillIndices(ofEdgesIn: edges.indices)
 		guard !fillIndices.isEmpty else { return [] }
 		// Read once: `ConstructionScope.holeArguments` makes each argument's scope every time it is read.
-		let holeArguments = scope(of: declaration).holeArguments
+		let holeArguments = holeArguments(of: declaration)
 		return fillIndices.compactMap { index in
 			let fill = filledEdge(index)
 			// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording its
@@ -104,6 +107,10 @@ struct FillJudgeRouteFacts {
 }
 
 extension TypeFactsGraph: FillJudgeWorld {
+	func holeArguments(of declaration: DeclarationID) -> [ConstructionScope.HoleArgument] {
+		scope(of: declaration).holeArguments
+	}
+
 	func isLeaf(_ declaration: DeclarationID) -> Bool {
 		graph.nodes[Int(declaration)].key.leaf != .none
 	}
@@ -132,14 +139,65 @@ extension TypeFactsGraph: FillJudgeWorld {
 
 /// The module's declarations as the fill judge reads them (`FillJudgeWorld`): built once from the module's walk of every
 /// root (`TypeFactsModuleDeclarations`), and held until the roots' fills are judged. It holds the walk's graph, a kind and a
-/// construction per declaration, a fill per fill edge, and each declaration's parents: linear in the module's
-/// declarations and edges, whatever the roots and the paths through a library.
+/// construction per declaration, a fill per place a call's library publishes, and each declaration's parents: linear in the
+/// module's declarations, edges and the places the libraries its calls name publish, whatever the roots.
+///
+/// The walk holds one place for each case of a library's enums (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`),
+/// which every place of the case shares its fill with. What a fill cannot read, and the form it is handed a value in, are
+/// each place's own, so this world gives every published place an argument and an edge, to its case's fill.
 struct ModuleFillJudgeWorld {
 	init(walk: TypeFactsWalk) {
 		graph = walk.graph
 		kinds = graph.nodes.map(TypeFactsGraph.kind(of:))
 		constructions = graph.nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: false) }
-		fills = walk.fillHoles.map { (edge: $0.edge, holeIndex: walk.edgeEntries[Int($0.edge)]) }
+		var edgeOffsets = [0]
+		var edgeTargets = [DeclarationID]()
+		var fills = [(edge: Int32, holeIndex: Int32)]()
+		var everyPlaceArguments = [DeclarationID: [ConstructionScope.HoleArgument]]()
+		var nextFill = walk.fillHoles.startIndex
+		for declaration in graph.nodes.indices {
+			let edges = graph.edgeIndices(from: declaration)
+			let firstFill = nextFill
+			while nextFill < walk.fillHoles.endIndex, Int(walk.fillHoles[nextFill].edge) < edges.upperBound {
+				nextFill += 1
+			}
+			let walkFills = walk.fillHoles[firstFill..<nextFill]
+			// The fill edges are a declaration's last.
+			edgeTargets += graph.edgeTargets[edges.dropLast(walkFills.count)]
+			let scope = graph.nodes[declaration].scope
+			if !walkFills.isEmpty, let everyPlace = scope.calledBuilders?.everyPlace {
+				var walkFillByCaseKey = [String: Int32]()
+				for fill in walkFills where walkFillByCaseKey[fill.hole.fillCaseKey] == nil {
+					walkFillByCaseKey[fill.hole.fillCaseKey] = fill.edge
+				}
+				let handedArguments = scope.holeArguments
+				var arguments = [ConstructionScope.HoleArgument]()
+				for publishedPlace in everyPlace.holes {
+					// The call passes each builder under the label of the tier it calls, as the places it was handed have it.
+					let hole = scope.seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
+					if let walkEdge = walkFillByCaseKey[hole.fillCaseKey],
+					   case let .fill(_, fulfillingScope, fillContext) = handedArguments[Int(walk.edgeEntries[Int(walkEdge)])]
+					{
+						fills.append((edge: Int32(edgeTargets.count), holeIndex: Int32(arguments.count)))
+						edgeTargets.append(graph.edgeTargets[Int(walkEdge)])
+						arguments.append(.fill(hole, fulfillingScope, fillContext))
+					} else {
+						arguments.append(.passUp(hole))
+					}
+				}
+				everyPlaceArguments[DeclarationID(declaration)] = arguments
+			} else {
+				for fill in walkFills {
+					fills.append((edge: Int32(edgeTargets.count), holeIndex: walk.edgeEntries[Int(fill.edge)]))
+					edgeTargets.append(graph.edgeTargets[Int(fill.edge)])
+				}
+			}
+			edgeOffsets.append(edgeTargets.count)
+		}
+		self.edgeOffsets = edgeOffsets
+		self.edgeTargets = edgeTargets
+		self.fills = fills
+		self.everyPlaceArguments = everyPlaceArguments
 		fillHoles = walk.fillHoles
 		callDispatchers = TypeFactsCallDispatchers(nodes: walk.fillsOfCallNodes, dispatchers: walk.fillsOfCalls.map(\.dispatchers))
 		var parentCounts = [Int32](repeating: 0, count: graph.nodes.count + 1)
@@ -161,14 +219,19 @@ struct ModuleFillJudgeWorld {
 		self.parentSources = parentSources
 	}
 
-	/// The fill edges of the walk, each with the place it fills, in edge order.
+	/// The walk's fill edges, numbered as `graph` numbers them, each with the place it fills, in edge order.
 	let fillHoles: [(edge: Int32, hole: SeamSignature.Hole)]
 	let graph: OrderedGraph<TypeFactsDeclaration>
 
 	private let kinds: [TypeFactsKind]
 	private let constructions: [TypeFactsConstruction]
-	/// Each fill's edge and its argument's index among its call's `holeArguments`, in edge order.
+	/// Each fill's edge and its argument's index among its call's `holeArguments(of:)`, in edge order.
 	private let fills: [(edge: Int32, holeIndex: Int32)]
+	/// The arguments of each call whose library publishes more than one place for some case, one for each place.
+	private let everyPlaceArguments: [DeclarationID: [ConstructionScope.HoleArgument]]
+	/// Where each declaration's edges start in `edgeTargets`, and the edges, one for each fill of `fills`.
+	private let edgeOffsets: [Int]
+	private let edgeTargets: [DeclarationID]
 	private let callDispatchers: TypeFactsCallDispatchers
 	/// Where each declaration's parents start in `parentSources`, and the parents, one for each edge to the declaration.
 	private let parentOffsets: [Int32]
@@ -182,6 +245,10 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 
 	func scope(of declaration: DeclarationID) -> ConstructionScope {
 		graph.nodes[Int(declaration)].scope
+	}
+
+	func holeArguments(of declaration: DeclarationID) -> [ConstructionScope.HoleArgument] {
+		everyPlaceArguments[declaration] ?? scope(of: declaration).holeArguments
 	}
 
 	func property(of declaration: DeclarationID) -> Property? {
@@ -201,7 +268,7 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.edges(from: Int(declaration))
+		edgeTargets[edgeOffsets[Int(declaration)]..<edgeOffsets[Int(declaration) + 1]]
 	}
 
 	func isLeaf(_ declaration: DeclarationID) -> Bool {

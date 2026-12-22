@@ -263,7 +263,7 @@ enum FillFindingsFromFacts {
 				let placeBuilt = { (fillKey: String) in
 					fillEdges.first { $0.key == fillKey }.flatMap { firstPlaceBuilt(inFillAt: $0.target, enclosingKeys: keysInsideCall, in: world) }
 				}
-				for finding in findingsOfCasesNestedByType(filledBy: scope, entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule) {
+				for finding in findingsOfCasesNestedByType(filledBy: scope, passing: world.holeArguments(of: call), entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule) {
 					merge.record(finding)
 				}
 				let receivedLabels = labelsReceivedBySite
@@ -334,7 +334,7 @@ enum FillFindingsFromFacts {
 	/// hide nothing of, as the tree merges them.
 	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], routes: Routes, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> JudgedFills {
 		let scope = world.scope(of: call)
-		let holeArguments = scope.holeArguments
+		let holeArguments = world.holeArguments(of: call)
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return .declined(.fillWithoutNode) }
 		// The fills a call inside these fills passes by name, which re-enters them and builds none of their trees again.
 		let reenteredKeys = enclosingKeys.union(fillNodeByKey.keys)
@@ -534,7 +534,7 @@ enum FillFindingsFromFacts {
 	/// The node of each fill `call` passes, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)`
 	/// finds it, or `nil` where two of its fills have one key.
 	private static func fillNodesByKey(of call: DeclarationID, in world: some FillJudgeWorld) -> [String: DeclarationID]? {
-		let holeArguments = world.scope(of: call).holeArguments
+		let holeArguments = world.holeArguments(of: call)
 		let edges = world.edges(from: call)
 		var fillNodeByKey = [String: DeclarationID]()
 		for index in world.fillIndices(ofEdgesIn: edges.indices) {
@@ -573,7 +573,7 @@ enum FillFindingsFromFacts {
 				let scope = world.scope(of: call)
 				let callFills = ScopeGeneratorUnderConstruction.callFills(
 					of: scope,
-					holeArguments: scope.holeArguments,
+					holeArguments: world.holeArguments(of: call),
 					callPath: [],
 					enclosingFills: [:],
 					enclosingFillNames: .init([]),

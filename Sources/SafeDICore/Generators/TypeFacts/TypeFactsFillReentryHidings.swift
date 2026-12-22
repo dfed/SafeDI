@@ -102,7 +102,7 @@ extension FillJudgeWorld {
 		let scope = scope(of: call)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
-			holeArguments: scope.holeArguments,
+			holeArguments: holeArguments(of: call),
 			callPath: [],
 			enclosingFills: [:],
 			enclosingFillNames: .init([]),

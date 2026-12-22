@@ -21,13 +21,14 @@
 extension FillFindingsFromFacts {
 	/// The findings of the cases nested by type that a seam call whose scope is `scope` fills, as the tree's check finds
 	/// them at the call (`DependencyTreeGenerator.findingsOfCasesNestedByType(caseKeys:placesByCaseKey:emittingFillByCaseKey:callerModule:)`):
-	/// each case's places in the order of the call's arguments, each with the hole its fill binds (`entries`, every fill of
+	/// each case's places in the order of the call's arguments (`holeArguments`), each with the hole its fill binds (`entries`, every fill of
 	/// the call, where the tree builds some and lets another stand for the rest), and of the fill that generates the case's
 	/// code, the labels its tree reads outside the fill (`labelsReceivedBySite`) and the first place its tree builds or a call
 	/// in it passes up (`firstPlaceBuilt`, by the fill's key), which a case of both root enums is reported for
 	/// (`placeInsideFillOfCaseOfBothRootEnums`).
 	static func findingsOfCasesNestedByType(
 		filledBy scope: ConstructionScope,
+		passing holeArguments: [ConstructionScope.HoleArgument],
 		entries: [DependencyTreeGenerator.CaseJudgementEntry],
 		labelsReceivedBySite: [SeamSignature.Hole.Site: Set<String>],
 		firstPlaceBuilt: @escaping (_ fillKey: String) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill?,
@@ -42,7 +43,7 @@ extension FillFindingsFromFacts {
 		var caseKeys = [String]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		var emittingFillByCaseKey = [String: DependencyTreeGenerator.EmittingFill]()
-		for case let .fill(argumentHole, _, _) in scope.holeArguments where argumentHole.enumPlace != nil {
+		for case let .fill(argumentHole, _, _) in holeArguments where argumentHole.enumPlace != nil {
 			// The world makes every fill the call passes (`judgedFills`), so each place has its fill's entry, whose place is the
 			// hole the fill binds; it declines a call that passes an enclosing fill on, the one fill it would not make.
 			guard let entry = entryByKey[ScopeGenerator.fillKey(of: argumentHole)] else { continue }
