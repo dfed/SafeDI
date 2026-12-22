@@ -846,6 +846,25 @@ enum FillFindingsFromFacts {
 		var declaredByFillNode = [DeclarationID: Set<Property>]()
 		var closers = [(property: Property, source: DeclarationID, closedOn: ScopeGenerator.BuiltDeclaration)]()
 		var parentByScope = [DeclarationID: DeclarationID]()
+		func closedOn(at target: DeclarationID) -> (property: Property, declaration: ScopeGenerator.BuiltDeclaration)? {
+			guard isScope(target, in: world), let property = world.property(of: target), let closedOn = closedOnByIdentity[identity(of: target, building: property)] else { return nil }
+			return (property, closedOn)
+		}
+		// The declarations the fill builds outside every fill of a call beneath it. A declaration met only inside such a
+		// fill closes no cycle on this fill's path: that call builds its library's tree again, whose places its own fills are
+		// judged at.
+		var builtOutsideCallFills = Set<DeclarationID>()
+		if !closedOnByIdentity.isEmpty {
+			builtOutsideCallFills.insert(fill)
+			var pending = [fill]
+			while let declaration = pending.popLast() {
+				work += 1
+				guard isScope(declaration, in: world) else { continue }
+				for target in built(from: declaration) where world.construction(of: target) != .fill && builtOutsideCallFills.insert(target).inserted && closedOn(at: target) == nil {
+					pending.append(target)
+				}
+			}
+		}
 		var pending = [fill]
 		var visited: Set = [fill]
 		while let declaration = pending.popLast() {
@@ -863,8 +882,8 @@ enum FillFindingsFromFacts {
 				}
 			}
 			for target in targets.reversed() {
-				if isScope(target, in: world), let property = world.property(of: target), let closedOn = closedOnByIdentity[identity(of: target, building: property)] {
-					if visited.insert(target).inserted {
+				if builtOutsideCallFills.contains(target), let (property, closedOn) = closedOn(at: target) {
+					if builtOutsideCallFills.contains(declaration), visited.insert(target).inserted {
 						closers.append((property, declaration, closedOn))
 					}
 					continue
