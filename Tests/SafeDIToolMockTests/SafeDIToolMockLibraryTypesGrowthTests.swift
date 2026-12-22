@@ -1,0 +1,214 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the mock code of 2.4.7 grows where mocks build library types (`generateDependencyTree: true`) or types of another
+/// module inline. A chain of n library types, each with a mock, builds the next: a module's mock text grows with n, and
+/// a type that many mocks of a module reach is bound once.
+struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// With thread-safe builders 2.4.6 writes the functions of the whole chain beneath it in each mock, n squared of them.
+	@Test(arguments: Link.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTextGrowingWithChain_whenMockedLibraryTypesOfOneModuleBuildEachOther(link: Link) async throws {
+		var sizes = [Size]()
+		for length in [8, 16, 32] {
+			let types = (0..<length).map { Self.libraryType(number: $0, length: length, link: link) }
+			try await sizes.append(size(of: "Feature", in: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types)]))
+		}
+		expectLinear(sizes)
+	}
+
+	/// Each type stands in a module of its own, so a module's mock builds the types of all modules beneath it inline. The
+	/// first module's text grows with their number.
+	@Test(arguments: Link.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTextGrowingWithChainInEachModule_whenMockedLibraryTypesOfManyModulesBuildEachOther(link: Link) async throws {
+		var sizes = [Size]()
+		for length in [8, 16, 32] {
+			let modules = (0..<length).reversed().map { number in
+				let modulesBeneath = (number + 1..<length).map { "Module\(Self.padded($0))" }
+				return ModuleFixture(
+					name: "Module\(Self.padded(number))",
+					packageName: "Shop",
+					swiftFileContent: [modulesBeneath.map { "import \($0)\n" }.joined() + Self.libraryType(number: number, length: length, link: link)],
+					dependencies: modulesBeneath,
+				)
+			}
+			try await sizes.append(size(of: "Module\(Self.padded(0))", in: modules))
+		}
+		expectLinear(sizes)
+	}
+
+	/// 1, 10 and 100 mocks of a module each build the same eight library types of another module, four at plain places and
+	/// four beneath a thread-safe builder. `bindingMockDeclarations` counts the declarations beneath the mocks' roots that
+	/// are bound, once each for the module.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_bindsSharedDeclarationsOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
+		let step = try #require(GenerationWork.Step(rawValue: "bindingMockDeclarations"))
+		var boundDeclarations = [Int]()
+		for mockCount in [1, 10, 100] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			let modules = Self.mocksOverSharedChains(mockCount: mockCount)
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			boundDeclarations.append(workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(boundDeclarations == [8, 8, 8])
+	}
+
+	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe
+	/// builder: the module writes their functions once.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesThreadSafeFunctionsOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
+		var functionCounts = [Int]()
+		for mockCount in [1, 10, 100] {
+			let text = try await text(of: "Mid", in: Self.mocksOverSharedChains(mockCount: mockCount))
+			functionCounts.append(text.components(separatedBy: "\n").count { $0.contains("nonisolated func ") })
+		}
+		#expect(functionCounts == [4, 4, 4])
+	}
+
+	// MARK: Private
+
+	enum Link: CaseIterable, CustomTestStringConvertible {
+		case plain
+		case threadSafeBuilder
+
+		var testDescription: String {
+			switch self {
+			case .plain: "plain"
+			case .threadSafeBuilder: "thread-safe builder"
+			}
+		}
+
+		func property(of type: String) -> (label: String, type: String) {
+			switch self {
+			case .plain: ("next", type)
+			case .threadSafeBuilder: ("nextBuilder", "SendableInstantiator<\(type)>")
+			}
+		}
+	}
+
+	private struct Size {
+		let functionCount: Int
+		let characterCount: Int
+	}
+
+	private var filesToDelete: [URL]
+
+	/// Expects each doubling of the chain to add twice what the doubling before it added: exactly, for the functions, and
+	/// to a tenth, for the text, whose numbers get longer.
+	private func expectLinear(_ sizes: [Size], sourceLocation: SourceLocation = #_sourceLocation) {
+		#expect(sizes[2].functionCount - sizes[1].functionCount == 2 * (sizes[1].functionCount - sizes[0].functionCount), "\(sizes)", sourceLocation: sourceLocation)
+		#expect(10 * (sizes[2].characterCount - sizes[1].characterCount) <= 22 * (sizes[1].characterCount - sizes[0].characterCount), "\(sizes)", sourceLocation: sourceLocation)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func size(of moduleName: String, in modules: [ModuleFixture]) async throws -> Size {
+		let text = try await text(of: moduleName, in: modules)
+		return Size(functionCount: text.components(separatedBy: "\n").count { $0.contains("func __safeDI_") }, characterCount: text.count)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func text(of moduleName: String, in modules: [ModuleFixture]) async throws -> String {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		return try #require(output.modules[moduleName]?.generatedFiles["\(moduleName).swift"])
+	}
+
+	private static func padded(_ number: Int) -> String {
+		number < 10 ? "0\(number)" : "\(number)"
+	}
+
+	private static func libraryType(number: Int, length: Int, link: Link, attributes: String = "generateDependencyTree: true, generateMock: true") -> String {
+		guard number + 1 < length else {
+			return """
+			@Instantiable(\(attributes))
+			public final class Shelf\(padded(number)): Instantiable, Sendable {
+			    public init(name: String = "shelf") { self.name = name }
+			    let name: String
+			}
+			"""
+		}
+		let (label, type) = link.property(of: "Shelf\(padded(number + 1))")
+		return """
+		@Instantiable(\(attributes))
+		public final class Shelf\(padded(number)): Instantiable, Sendable {
+		    public init(\(label): \(type), name: String = "shelf") { self.\(label) = \(label); self.name = name }
+		    @Instantiated let \(label): \(type)
+		    let name: String
+		}
+		"""
+	}
+
+	/// `mockCount` mocks of `Mid`, each building the first four of eight library types of `Feature` at a plain place and the
+	/// last four beneath a thread-safe builder.
+	private static func mocksOverSharedChains(mockCount: Int) -> [ModuleFixture] {
+		let attributes = "generateDependencyTree: true"
+		return [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: (0..<4).map { libraryType(number: $0, length: 4, link: .plain, attributes: attributes) }
+					+ (4..<8).map { libraryType(number: $0, length: 8, link: .plain, attributes: attributes) },
+			),
+			ModuleFixture(
+				name: "Mid",
+				packageName: "Shop",
+				swiftFileContent: (0..<mockCount).map { number in
+					"""
+					import Feature
+
+					@Instantiable(generateMock: true)
+					public final class Page\(padded(number)): Instantiable {
+					    public init(shelf: Shelf00, shelfBuilder: SendableInstantiator<Shelf04>) { self.shelf = shelf; self.shelfBuilder = shelfBuilder }
+					    @Instantiated let shelf: Shelf00
+					    @Instantiated let shelfBuilder: SendableInstantiator<Shelf04>
+					}
+					"""
+				},
+				dependencies: ["Feature"],
+			),
+		]
+	}
+}
