@@ -199,7 +199,8 @@ struct RootCode {
 		var members = [String]()
 		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
 			let value = try memberValue(at: spot, in: index)
-			let isLet = enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
+			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
+			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
 			let member: String = if isLet, case .built = body.items[spot].kind, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
 				value
 			} else {
@@ -263,6 +264,11 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
 		let fields = carrier.cases[spot].values?.fields ?? []
+		// A member of a builder struct whose case names a struct of values takes it, also with no field; a carrier's member
+		// takes its values one by one.
+		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
+			return [fields.isEmpty ? "_" : Self.valuesName]
+		}
 		guard !fields.isEmpty else { return [] }
 		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			return use.parameterNames(of: fields, inPayloadNamed: Self.valuesName)
@@ -278,11 +284,20 @@ struct RootCode {
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else {
 			return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)"
 		}
-		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
+			// A struct of values holds each field as the case spells it.
+			return "\(Self.valuesName).\(fields[Int(field)].property.label)"
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		} else {
 			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		}
+	}
+
+	/// Whether the member of `enumCase` takes the case's values as one struct: a builder struct's member whose case names a
+	/// struct of values, in an enum that takes no values positionally. A carrier's member takes its values one by one.
+	private static func takesPayloadStruct(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
+		enumCase.memberValuesTypeName != nil && !scopeEnum.takesValuesPositionally && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
 	}
 
 	/// What opens a closure that takes `names`: nothing where it takes none.

@@ -59,6 +59,9 @@ struct TypeBodies: Sendable {
 		let isRoot: Bool
 		/// The level of a library the body forms, of the call `record` is the record of; `nil` for a type's body.
 		var level: SeamSignature.ScopeEnum.Key?
+		/// For a level of a library the called library calls, the called library's level each of its places holds
+		/// (`TypeBody.placesHold`).
+		var placesHold: SeamSignature.ScopeEnum.Key?
 	}
 
 	/// What a library call's levels read of the call, made once for each call the module's types make.
@@ -100,9 +103,9 @@ struct TypeBodies: Sendable {
 		var callers = [(body: Int, call: Int)]()
 	}
 
-	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, level: SeamSignature.ScopeEnum.Key? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
+	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, level: SeamSignature.ScopeEnum.Key? = nil, placesHold: SeamSignature.ScopeEnum.Key? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, level: level)
+		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, level: level, placesHold: placesHold)
 		if let index = indexByKey[key] {
 			return Int(index)
 		} else {
@@ -116,7 +119,9 @@ struct TypeBodies: Sendable {
 				.type
 			}
 			// The body holds the scope, so no other record takes the address its key names.
-			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, kind: kind))
+			var body = TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, kind: kind)
+			body.placesHold = placesHold
+			bodies.append(body)
 			pending.append((index, declaration))
 			return index
 		}
@@ -255,7 +260,7 @@ struct TypeBodies: Sendable {
 	private mutating func bindLevel(_ index: Int, _ level: SeamSignature.ScopeEnum.Key, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level] else { return }
-		body.carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: places.builtTypeByHoleType[level.holeType] ?? level.holeType.builtType)
+		body.carrierType = Self.carrierType(of: level, placesHolding: body.placesHold, in: places)
 		for enumCase in scopeEnum.cases {
 			let spot = Int32(body.items.count)
 			let handed = enumCase.values?.fields ?? []
@@ -265,6 +270,9 @@ struct TypeBodies: Sendable {
 			var place: SeamSignature.Hole?
 			let called: Int?
 			switch enumCase.kind {
+			case .place where body.placesHold != nil:
+				// A place of a library the called library calls holds the called library's level the call fills it with.
+				called = body.placesHold.map { self.index(of: declaration, in: declarations, isSendable: body.isSendable || $0.isSendable, isRoot: false, level: $0, pending: &pending) }
 			case .place:
 				if let fill = places.fillsByCase[Self.caseKey(of: enumCase, in: scopeEnum)], !declarations.graph.nodes[fill.declaration].scope.isUnavailableDependency {
 					place = fill.hole
@@ -273,9 +281,16 @@ struct TypeBodies: Sendable {
 					called = nil
 				}
 			case let .nested(heldKey, _, _),
-			     let .inner(heldKey, _, _),
-			     let .fill(_, _, heldKey, _, _):
-				called = self.index(of: declaration, in: declarations, isSendable: body.isSendable || heldKey.isSendable, isRoot: false, level: heldKey, pending: &pending)
+			     let .inner(heldKey, _, _):
+				called = self.index(of: declaration, in: declarations, isSendable: body.isSendable || heldKey.isSendable, isRoot: false, level: heldKey, placesHold: body.placesHold, pending: &pending)
+			case let .fill(innerKey, innerEnumType, heldKey, _, _):
+				// The case carries the level of the library the called library calls, whose places hold the fill's level; or,
+				// where a `@Sendable` function inside the fill leads to the place, the fill's level alone.
+				if innerEnumType != nil {
+					called = self.index(of: declaration, in: declarations, isSendable: body.isSendable || innerKey.isSendable, isRoot: false, level: innerKey, placesHold: heldKey, pending: &pending)
+				} else {
+					called = self.index(of: declaration, in: declarations, isSendable: body.isSendable || heldKey.isSendable, isRoot: false, level: heldKey, pending: &pending)
+				}
 			}
 			// Each place of the case is read once, whatever the number of fields.
 			var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
@@ -303,6 +318,14 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(1 + body.items.count, by: .bindingTypeBodies)
 		bodies[index] = body
+	}
+
+	/// The carrier the function of `level` returns: spelled over what the call's builder builds, or, for a level of a library
+	/// the called library calls, over the carrier of the called library's level its places hold.
+	private static func carrierType(of level: SeamSignature.ScopeEnum.Key, placesHolding held: SeamSignature.ScopeEnum.Key?, in places: CallPlaces) -> TypeDescription? {
+		guard let scopeEnum = places.enumsByKey[level] else { return nil }
+		let built = held.flatMap { carrierType(of: $0, placesHolding: nil, in: places) } ?? places.builtTypeByHoleType[level.holeType] ?? level.holeType.builtType
+		return ReservedName.levelType(ofEnum: scopeEnum.type, built: built)
 	}
 
 	/// What the levels of `call`, made at `declaration`, read of it: its enums, and the fill of each case it fills.
