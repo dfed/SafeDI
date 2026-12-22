@@ -65,6 +65,14 @@ extension FillFindingsFromFacts {
 		)
 	}
 
+	/// A step of the walk for the first place a fill builds (`firstPlaceBuilt(inFillAt:enclosingKeys:in:)`).
+	private enum PlaceStep {
+		/// A fill's generator, whose one child is the type at the node.
+		case fill(DeclarationID, enclosingKeys: Set<String>)
+		/// The scope at the node.
+		case scope(DeclarationID, enclosingKeys: Set<String>)
+	}
+
 	/// The first place the tree of the fill whose node is `fillNode` builds or a call in it passes up, as the tree's walk
 	/// finds it (`firstPlaceBuilt(inFill:)` in `SeamBuilderParameters`): the scopes in the order the tree declares them, each
 	/// looking at its children, the fill's own type first, which a fill's generator, building no type of its own, is the
@@ -73,21 +81,15 @@ extension FillFindingsFromFacts {
 	/// of its tree (`edgesBuilt(from:reenteringKeys:in:)`), so the walk skips such a fill, whose keys are those of
 	/// `enclosingKeys` and of every call the walk entered. A scope that builds a declaration the fill is built beneath closes
 	/// a cycle there and builds nothing, and one the walk met before found nothing then.
-	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: Set<String>, in world: TypeFactsGraph) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
-		enum Step {
-			/// A fill's generator, whose one child is the type at the node.
-			case fill(DeclarationID, enclosingKeys: Set<String>)
-			/// The scope at the node.
-			case scope(DeclarationID, enclosingKeys: Set<String>)
-		}
+	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: Set<String>, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
 		var builtAbove = Set<DeclarationID>()
 		var pendingAbove = [fillNode]
 		while let declaration = pendingAbove.popLast() {
-			for parent in world.parents(of: declaration).map(\.parent) where builtAbove.insert(parent).inserted {
+			for parent in world.parentDeclarations(of: declaration) where builtAbove.insert(parent).inserted {
 				pendingAbove.append(parent)
 			}
 		}
-		var steps = [Step.fill(fillNode, enclosingKeys: enclosingKeys)]
+		var steps = [PlaceStep.fill(fillNode, enclosingKeys: enclosingKeys)]
 		var visited = builtAbove
 		while let step = steps.popLast() {
 			switch step {
@@ -105,7 +107,7 @@ extension FillFindingsFromFacts {
 				let fillEdges = world.reentryFillEdges(of: declaration)
 				let keysInsideCall = keys.union(fillEdges.map(\.key))
 				let instantiable = world.scope(of: declaration).instantiable
-				var children = [Step]()
+				var children = [PlaceStep]()
 				for child in edges.dropLast(fillEdges.count) {
 					switch world.kind(of: child) {
 					case .hole:
@@ -137,7 +139,7 @@ extension FillFindingsFromFacts {
 	}
 
 	/// The first hole the call at `declaration` passes up, as a place, or `nil` where it passes none.
-	private static func passedUpPlace(of declaration: DeclarationID, in world: TypeFactsGraph) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
+	private static func passedUpPlace(of declaration: DeclarationID, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
 		for case let .passUp(hole) in world.scope(of: declaration).holeArguments {
 			return .init(ownerType: hole.ownerType, property: hole.property, instantiatedType: hole.instantiatedType, declarationLocation: hole.declarationLocation)
 		}

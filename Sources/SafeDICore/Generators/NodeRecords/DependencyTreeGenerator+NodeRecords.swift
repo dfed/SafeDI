@@ -64,8 +64,14 @@ extension DependencyTreeGenerator {
 	/// before a seam world root's records are made, which do not check a production fill's place, and for a seam's own root
 	/// its records do not lay out.
 	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(in walk: TypeFactsWalk, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
-		for (edge, hole) in walk.fillHoles {
-			let filler = walk.graph.nodes[Int(walk.graph.edgeTargets[Int(edge)])]
+		erasedInstantiatorForwardedPropertiesMismatchAtHole(of: walk.fillHoles, in: walk.graph, declaredTypeNames: declaredTypeNames)
+	}
+
+	/// The error of the first of `fillHoles`, fill edges of `graph` in edge order, whose hole is an erased instantiator
+	/// that does not forward the properties of the type that fills it (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`).
+	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(of fillHoles: [(edge: Int32, hole: SeamSignature.Hole)], in graph: OrderedGraph<TypeFactsDeclaration>, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		for (edge, hole) in fillHoles {
+			let filler = graph.nodes[Int(graph.edgeTargets[Int(edge)])]
 			guard let error = ErasedInstantiatorForwardedPropertiesMismatchError(
 				property: hole.property,
 				declarationLocation: hole.declarationLocation,

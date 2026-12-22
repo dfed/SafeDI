@@ -32,6 +32,7 @@ struct TypeFactsModuleDeclarations {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
+		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
 		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
@@ -80,6 +81,8 @@ struct TypeFactsModuleDeclarations {
 	let graph: OrderedGraph<TypeFactsDeclaration>
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
+	/// The declarations as the fill judge reads them, made once from the same walk.
+	let fillJudgeWorld: ModuleFillJudgeWorld
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {

@@ -539,7 +539,7 @@ extension DependencyTreeGenerator {
 		// level, in a second call map (`moduleBodies(of:…)`), for a module that generates no library type of its own and
 		// draws no tree. Head 2 of the generator's rewrite: temporary until the roots' code is written from these facts and
 		// the map above, with every place, is no longer made for them.
-		let moduleBodies = generatedSeamTypes.isEmpty && !drawsTrees
+		let madeModuleBodies = generatedSeamTypes.isEmpty && !drawsTrees
 			? try moduleBodies(
 				of: rootScopesToGenerate.rootScopes.map(\.typeDescription),
 				reachableTypeDescriptions: reachableTypeDescriptions,
@@ -547,6 +547,7 @@ extension DependencyTreeGenerator {
 				typeFacts: &typeFacts,
 			)
 			: nil
+		let moduleBodies = madeModuleBodies?.bodies
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
 		// calls is a leaf; the module's own seams below keep theirs. The trees a test builds beside
@@ -581,10 +582,27 @@ extension DependencyTreeGenerator {
 				return (typeDescription: typeDescription, scope: constructionScope)
 			}
 			// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
+			// The module's declarations judge every root's fills at once; a root they decline, and every root where an erased
+			// instantiator may not forward its type's properties, is judged from a world of its own.
+			// A place's erased instantiator that does not forward its fill's properties throws first, as each root's world
+			// throws it before judging any fill.
+			var judgements: [FillFindingsFromFacts.RootJudgement]?
+			if let made = madeModuleBodies {
+				if let error = Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(of: made.fillJudgeWorld.fillHoles, in: made.fillJudgeWorld.graph, declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
+				judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: made.rootDeclarations.map(DeclarationID.init), in: made.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+			}
 			var refused = Set<Int>()
 			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
-				guard let recorded = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
-					?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
+				var fillFindings: FillFindingsFromFacts.Recorded?
+				switch judgements?[index] {
+				case let .recorded(recorded):
+					fillFindings = recorded
+				case .declined, nil:
+					fillFindings = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+				}
+				guard let recorded = fillFindings ?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
 				else { continue }
 				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
 				refused.insert(index)
@@ -1733,13 +1751,21 @@ extension DependencyTreeGenerator {
 		reachableTypeDescriptions: Set<TypeDescription>,
 		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		typeFacts: inout TypeFactsModuleSet,
-	) throws -> TypeBodies {
+	) throws -> ModuleBodies {
 		// The calls, their records and declarations are counted apart (`GenerationWork.Step.makingCallsWithOnePlacePerCase`);
 		// the bodies are counted as in a module without seams.
 		let declarations = GenerationWork.counted(as: .makingCallsWithOnePlacePerCase) {
 			self.declarationsWithOnePlacePerCase(ofRoots: roots, reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, typeFacts: &typeFacts)
 		}
-		return try TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames)
+		return try ModuleBodies(bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames), fillJudgeWorld: declarations.fillJudgeWorld, rootDeclarations: declarations.roots)
+	}
+
+	/// The bodies of a module's types, and its declarations as the fill judge reads them (`ModuleFillJudgeWorld`), with the
+	/// declaration of each root, in the roots' order.
+	private struct ModuleBodies {
+		let bodies: TypeBodies
+		let fillJudgeWorld: ModuleFillJudgeWorld
+		let rootDeclarations: [Int]
 	}
 
 	/// The module's declarations of `roots`, made from calls that hold one place per case of each seam's levels.
