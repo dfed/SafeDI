@@ -51,7 +51,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	case types
 	/// The matrix's `manual` set: its loop graphs each with one more way the manual allows to write something (an actor, a
 	/// structure, a main-actor type, a hand-written mock, an extension's `instantiate()`, and the like), in the kit's
-	/// written order. The 147 apps 2.4.6's macros reject, most for a dependency declared `var`, are left out.
+	/// written order. The 147 apps 2.4.6's macros reject, such as those whose only-if-available property is a builder or held
+	/// lazily, are left out.
 	case manual
 	/// The matrix's `closures` set: graphs whose loops hand a closure type alias on in every round, from the closure fixes'
 	/// reentry graphs. Three of its apps are `connect` apps already and are left out.
@@ -100,8 +101,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 
 	/// How many of the first apps a pull request judges: the fewest the set's script found that hold every pair of values
 	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value;
-	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 300 of
-	/// each, which hold 94% and 89% of their pairs. A release judges every app.
+	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
+	/// and 300 of them, which hold about 90% of their pairs. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -111,7 +112,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		case .openApp:
 			98
 		case .types:
-			300
+			250
 		case .manual:
 			300
 		case .closures:
@@ -202,6 +203,16 @@ struct GraphFuzzerCrossModuleListedApp {
 		/// takes with a default, and a call of each closure it holds. The probes know its properties, read from the text.
 		case instantiableText(GraphFuzzerLoopMatrixSource.InstantiableType, text: String)
 		case text(String)
+
+		/// Whether the declaration is written as text that holds an `#if DEBUG` clause.
+		var readsDebugCondition: Bool {
+			switch self {
+			case .instantiable:
+				false
+			case let .instantiableText(_, text), let .text(text):
+				text.contains("#if DEBUG")
+			}
+		}
 	}
 
 	struct Module {
@@ -297,15 +308,18 @@ struct GraphFuzzerCrossModuleListedApp {
 		let attributeArguments = lines[0] == "@Instantiable" ? [] : [String(lines[0].dropFirst("@Instantiable(".count).dropLast())]
 		let name = String(lines[1][lines[1].index(lines[1].startIndex, offsetBy: "public final class ".count)..<colon.lowerBound])
 		let conformances = lines[1][colon.upperBound...].dropLast(" {".count).components(separatedBy: ", ")
+		// A structure the class nests hides a type of its name outside it, so the probes read its name after the class's.
+		let nestedNames = nestedStructureNames(in: text)
 		var properties = [GraphFuzzerLoopMatrixSource.Property]()
 		for line in lines.dropFirst(2) {
 			let trimmed = line.trimmingCharacters(in: .whitespaces)
 			guard ["@Instantiated", "@Received", "@Forwarded"].contains(where: { trimmed.hasPrefix($0) }) else { continue }
 			guard let declaration = trimmed.range(of: " public let "), let typeSeparator = trimmed[declaration.upperBound...].range(of: ": ") else { return nil }
+			let type = String(trimmed[typeSeparator.upperBound...])
 			properties.append(GraphFuzzerLoopMatrixSource.Property(
 				attribute: String(trimmed[..<declaration.lowerBound]),
 				label: String(trimmed[declaration.upperBound..<typeSeparator.lowerBound]),
-				type: String(trimmed[typeSeparator.upperBound...]),
+				type: nestedNames.contains(type) ? "\(name).\(type)" : type,
 			))
 		}
 		return GraphFuzzerLoopMatrixSource.InstantiableType(
@@ -316,6 +330,11 @@ struct GraphFuzzerCrossModuleListedApp {
 			properties: properties,
 			hasHandWrittenMock: false,
 		)
+	}
+
+	/// The structures the class `text` declares nests that a probe builds with `Class.Name()`.
+	private static func nestedStructureNames(in text: String) -> [String] {
+		matches(of: #"\n    public struct (\w+)[^{\n]*\{\n\s*public init\(\) \{\s*\}"#, in: text)
 	}
 
 	private static func words(_ text: String) -> [String] {
@@ -361,6 +380,18 @@ struct GraphFuzzerCrossModuleListedApp {
 		}
 	}
 
+	/// The structures the app's `@Instantiable` classes nest that a probe builds, each with its class.
+	private var nestedStructures: [(outerName: String, name: String)] {
+		modules.flatMap(\.declarations).flatMap { declaration -> [(outerName: String, name: String)] in
+			switch declaration {
+			case let .instantiableText(type, text):
+				Self.nestedStructureNames(in: text).map { (type.name, $0) }
+			case .instantiable, .text:
+				[]
+			}
+		}
+	}
+
 	/// The class that fulfills each protocol a probe passes a value of: an `@Instantiable` class that conforms to it, or a
 	/// stand-in class SafeDI doesn't read, declared beside the protocol.
 	private var fulfillingTypeNames: [String: String] {
@@ -399,7 +430,7 @@ struct GraphFuzzerCrossModuleListedApp {
 			isSendable: true,
 			takesDefaultedParameter: false,
 			types: instantiableTypes,
-			supportingDeclarations: (plainTypeNames + standInNames).map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") },
+			supportingDeclarations: (plainTypeNames + nestedStructures.map { "\($0.outerName).\($0.name)" } + standInNames).map { GraphFuzzerLoopMatrixSource.SupportingDeclaration(name: $0, module: .samePackageCaller, text: "") },
 			fulfillingTypeNames: fulfillingTypeNames,
 		)
 		if resolvesTypeAliases {
@@ -410,7 +441,7 @@ struct GraphFuzzerCrossModuleListedApp {
 
 	/// Every type name the app declares, the stand-ins' included, which the seed's prefix goes before.
 	private var declaredNames: [String] {
-		var names = [GraphFuzzerLoopMatrixSource.creationCounterName] + instantiableTypes.map(\.name) + standInNames
+		var names = [GraphFuzzerLoopMatrixSource.creationCounterName] + instantiableTypes.map(\.name) + standInNames + nestedStructures.map(\.name)
 		for (_, text) in texts {
 			names += Self.matches(of: #"(?m)^(?:public |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
 		}
@@ -433,6 +464,9 @@ struct GraphFuzzerCrossModuleListedApp {
 			}
 			var lines = [header, GraphFuzzerFixture.fileNameMarker + "\(module.matrixName).swift"]
 			lines += module.imports.compactMap(self.module(named:)).map { "import \($0.name)" }
+			if module.declarations.contains(where: \.readsDebugCondition) {
+				lines.insert(GraphFuzzerModule.reportsDebugMarker, at: 2)
+			}
 			var parts = [lines.joined(separator: "\n")]
 			if index == 0 {
 				parts.append(DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName))
@@ -457,7 +491,12 @@ struct GraphFuzzerCrossModuleListedApp {
 				}
 			}
 			let text = parts.joined(separator: "\n\n") + "\n"
-			contents.append(names.isEmpty ? text : text.replacingOccurrences(of: #"(?<![.\w])(\#(names.joined(separator: "|")))(?!\w)"#, with: "\(GraphFuzzerFixture.typeNamePrefix(forSeed: seed))$1", options: .regularExpression))
+			// A name after a type's is a nested type's, whose declaration is prefixed as every declaration of the name is; one
+			// after a value's is a member's, which keeps its spelling.
+			let prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
+			contents.append(names.isEmpty ? text : text
+				.replacingOccurrences(of: #"(?<![.\w])(\#(names.joined(separator: "|")))(?!\w)"#, with: "\(prefix)$1", options: .regularExpression)
+				.replacingOccurrences(of: #"(?<![.\w])(\#(prefix)\w+\.)(\#(names.joined(separator: "|")))(?!\w)"#, with: "$1\(prefix)$2", options: .regularExpression))
 		}
 		return .seamCorpusFixture(seed: seed, swiftFileContent: contents)
 	}

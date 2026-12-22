@@ -782,6 +782,10 @@ enum GraphFuzzerReleaseAcceptance {
 			if !fixture.modulesOmittingPackageName.contains(module) {
 				arguments += ["--package-name", module.packageName]
 			}
+			let conditions = GraphFuzzerModule.activeCompilationConditions(declaredIn: modules.indices.lazy.filter { modules[$0] == module }.map { fixture.swiftFileContent[$0] })
+			if !conditions.isEmpty {
+				arguments += ["--active-compilation-conditions"] + conditions
+			}
 			let dependencies = dependencyLists[module] ?? []
 			if !dependencies.isEmpty {
 				let dependenciesFile = moduleInfoDirectory.appendingPathComponent("\(module.name)-dependencies.csv")

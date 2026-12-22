@@ -212,8 +212,8 @@ jobs:
   # `long_draws`, all 3,225. The matrix's above apps take two shards: the 355
   # that hold every value of their kits, or all 3,175; its openapp apps one: the
   # 98 that hold every pair of their values, or all 994. Its types and manual
-  # apps take one shard each: the 300 that hold every value and most pairs of
-  # values, or all 2,061 and 899; its closures apps one: all 97.
+  # apps take one shard each: the 250 and 300 that hold every value and most
+  # pairs of values, or all 2,061 and 899; its closures apps one: all 97.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]

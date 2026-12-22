@@ -1621,6 +1621,13 @@ extension GraphFuzzerLoopMatrixSource {
 				let returned = returnType == "Void" || returnType == "()" ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
 				return returned.map { Self.closure(takingUnused: function.parameters.count, returning: $0) }
 			} else if let member = type.as(MemberTypeSyntax.self) {
+				let outerName = bareName(of: member.baseType.trimmedDescription)
+				let nestedName = bareName(of: member.name.text)
+				// A structure a class nests, which a listed app's own text declares, beside a type of its name outside it.
+				if supportingTypeNames.contains("\(outerName).\(nestedName)") {
+					let built = "\(typeNamePrefix)\(outerName).\(typeNamePrefix)\(nestedName)()"
+					return naming.map { $0(built) } ?? built
+				}
 				return expression(ofTypeNamed: member.name.text, genericArguments: member.genericArgumentClause, naming: naming, visiting: visiting)
 			} else if let identifier = type.as(IdentifierTypeSyntax.self) {
 				return expression(ofTypeNamed: identifier.name.text, genericArguments: identifier.genericArgumentClause, naming: naming, visiting: visiting)

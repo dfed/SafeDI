@@ -473,6 +473,15 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 	/// `package` (`droppingPackageAccess(from:)`).
 	static let packageNameOmittedMarker = ", without a package"
 
+	/// The line of a file whose module's integration reports the condition `DEBUG` to the tool, as the compile of every
+	/// graph defines it: a module that writes its own `#if DEBUG` reads one way to both only then.
+	static let reportsDebugMarker = "// The integration reports DEBUG."
+
+	/// The conditions the tool is told a module of `contents` builds under (`reportsDebugMarker`).
+	static func activeCompilationConditions(declaredIn contents: some Sequence<String>) -> [String] {
+		contents.contains { $0.split(separator: "\n", maxSplits: 3).prefix(3).contains { $0 == reportsDebugMarker } } ? ["DEBUG"] : []
+	}
+
 	/// Whether `content`'s first line names its module and says the module has no package.
 	static func omitsPackageName(declaredIn content: String) -> Bool {
 		content.hasPrefix(marker) && content.prefix { $0 != "\n" }.contains(packageNameOmittedMarker)
@@ -20306,6 +20315,7 @@ enum GraphFuzzerOracle {
 				packageName: module.packageName,
 				swiftFileContentByFilePath: contentByFilePath,
 				dependencies: (dependencyLists[module] ?? []).map(\.name),
+				activeCompilationConditions: GraphFuzzerModule.activeCompilationConditions(declaredIn: modules.indices.lazy.filter { modules[$0] == module }.map { fixture.swiftFileContent[$0] }),
 				mockConditionalCompilation: contentByFilePath.keys.sorted().lazy.compactMap { mockConditionalCompilation(declaredIn: contentByFilePath[$0] ?? "") }.first,
 				omitsPackageName: fixture.modulesOmittingPackageName.contains(module),
 			)

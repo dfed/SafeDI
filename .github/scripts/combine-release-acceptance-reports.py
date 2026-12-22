@@ -43,7 +43,7 @@ import sys
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
 # lists.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 355, "cross-module-openapp": 98, "cross-module-types": 300, "cross-module-manual": 300, "cross-module-closures": 97}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 355, "cross-module-openapp": 98, "cross-module-types": 250, "cross-module-manual": 300, "cross-module-closures": 97}
 # A cross-module matrix family's shard judges the graphs that hold every pair of
 # its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
 # SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
