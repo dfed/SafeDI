@@ -372,13 +372,13 @@ struct TypeBodies: Sendable {
 			}
 			return row
 		}
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall:
 				lookUp(values[Int(value)], at: spot, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
 			case .level:
-				Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index])
+				Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index], fromHeldLevel: fromHeldLevel)
 			}
 			guard let answer else {
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
@@ -387,7 +387,11 @@ struct TypeBodies: Sendable {
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
-			let (answer, form) = answer(called.value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index)
+			let isHeldLevel = switch bodies[body].kind {
+			case .level: true
+			case .type, .libraryCall: false
+			}
+			let (answer, form) = answer(called.value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
 			while bodies[index].calls[call].answers.count <= Int(row) {
 				bodies[index].calls[call].answers.append(.nothing)
 				bodies[index].calls[call].forms.append([])
@@ -451,15 +455,24 @@ struct TypeBodies: Sendable {
 
 	/// What `value`, read at the member `spot` of a level's body, finds there: the last of the member's fields that gives it,
 	/// as the nearest declaration of a label hides those before it, or `nil`, where the read goes on to the level's caller.
-	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm) {
+	/// - Parameter fromHeldLevel: Whether the read comes from a level the member holds, rather than from a fill.
+	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody, fromHeldLevel: Bool) -> (TypeBody.Answer?, ReadForm) {
 		guard body.members.indices.contains(Int(spot)) else { return (nil, []) }
 		let member = body.members[Int(spot)]
 		let fields = member.fields
 		for field in fields.indices.reversed() {
-			// The library's own wrapper around a value its caller handed it is no declaration: the read finds what the call's
-			// callers declare, which handed the value.
-			guard !member.wrapsHandedValue[field], let form = form(of: value, givenBy: fields[field]) else { continue }
-			return (.field(member: spot, field: Int32(field)), form)
+			guard let form = form(of: value, givenBy: fields[field]) else { continue }
+			guard member.wrapsHandedValue[field] else {
+				return (.field(member: spot, field: Int32(field)), form)
+			}
+			// The library's own wrapper around a value its caller handed it is no declaration for a fill the member calls: the
+			// read finds what the call's callers declare, which handed the value. A level the member holds takes the value
+			// itself, read where the member is called, outside every function the held level builds in.
+			guard fromHeldLevel else { continue }
+			guard form.contains(.isLazy), let instance = Self.form(of: value, givenBy: Property(label: fields[field].label, typeDescription: value.property.typeDescription)) else {
+				return (.field(member: spot, field: Int32(field)), form)
+			}
+			return (.field(member: spot, field: Int32(field)), instance)
 		}
 		return (nil, [])
 	}
