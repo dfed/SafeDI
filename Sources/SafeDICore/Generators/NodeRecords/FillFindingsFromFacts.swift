@@ -401,11 +401,10 @@ enum FillFindingsFromFacts {
 		// A call no other declaration passes an own fill of, and off every cycle, is re-entered by no call inside its fills,
 		// which then hide nothing: the fold, which walks every state beneath the fills, finds none.
 		let ownKeys = Set(fillNodeByKey.keys).subtracting(enclosingKeys)
-		let fold: TypeFactsGraph.ReentryHidingsFold
-		if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
-			fold = world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
+		let fold: TypeFactsGraph.ReentryHidingsFold = if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
+			world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
 		} else {
-			fold = .hidings([:])
+			.hidings([:])
 		}
 		switch fold {
 		case let .hidings(found):
