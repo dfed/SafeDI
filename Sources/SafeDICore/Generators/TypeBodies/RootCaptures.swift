@@ -52,6 +52,9 @@ struct RootCaptures {
 		let declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration
 		/// The outermost `@Sendable` function between the declaration and the state.
 		var builder: Builder?
+		/// Whether that function is one of a library's that builds a level of its places. The place beneath it that the wrapper
+		/// is handed to names the function (`builder`), as the library's own types do not.
+		var isInLibrarysFunction = false
 	}
 
 	/// A `@Sendable` function that captures what it reads from outside it: the item a body builds in it, or the function
@@ -59,6 +62,8 @@ struct RootCaptures {
 	private struct Builder {
 		let property: Property
 		let declaringType: TypeDescription
+		/// The library whose initializer takes the value as a `@Sendable` closure, where that closure captures it.
+		var seamType: TypeDescription?
 		/// The library whose place the function fills, or `nil` for a body's item.
 		var fillSeamType: TypeDescription?
 		/// Whether the fill is `@Sendable` only for where it is passed on, not for a `@Sendable` function of the library's
@@ -66,21 +71,30 @@ struct RootCaptures {
 		var fillIsPassedOn = false
 	}
 
-	/// The `@Sendable` function `call` of `body`, the body of the index `bodyIndex`, is made in, or `nil` where it is made in
-	/// none.
-	private func builder(of call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Builder? {
-		guard call.isInSendableFunction else { return nil }
-		if let place = body.members.indices.contains(Int(call.spot)) ? body.members[Int(call.spot)].place : nil {
-			return Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType, fillIsPassedOn: place.enumPlace?.isBuiltBySendableBuilder != true)
-		} else {
-			return Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
+	/// `wrapper` as `call` of `body`, the body of the index `bodyIndex`, hands it on to `row` of the body it calls: captured
+	/// by the `@Sendable` function the call is made in, unless one captured it before.
+	private func handing(_ wrapper: Wrapper, to row: Int32, by call: TypeBody.Call, in body: TypeBody, ofIndex bodyIndex: Int) -> Wrapper {
+		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction)
+		guard handed.builder == nil, handed.isInLibrarysFunction || call.isInSendableFunction else { return handed }
+		switch body.kind {
+		case .type, .libraryCall:
+			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
+		case let .level(key):
+			if let place = body.members[Int(call.spot)].place {
+				let isBuiltByLibrarysFunction = handed.isInLibrarysFunction || key.isSendable || place.enumPlace?.isBuiltBySendableBuilder == true
+				handed.builder = Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType, fillIsPassedOn: !isBuiltByLibrarysFunction)
+			} else {
+				handed.isInLibrarysFunction = true
+			}
 		}
+		return handed
 	}
 
 	private struct VisitedRow: Hashable {
 		let body: Int
 		let row: Int32
 		let isCaptured: Bool
+		let isInLibrarysFunction: Bool
 	}
 
 	/// A read, which is reported once whatever it captures.
@@ -127,14 +141,12 @@ struct RootCaptures {
 				let called = module.bodies[Int(call.body)]
 				for row in called.rowsInParameterOrder.map(Int.init) {
 					steps += 1
-					// A function that takes the wrapper's instance captures no wrapper, unless the call that reads the instance
-					// is itself inside a `@Sendable` function.
-					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]),
-					      call.isInSendableFunction || !isHeldInstance(row: row, ofBody: call.body, calledInPlace: call.isInPlace)
-					else { continue }
-					let builder = builder(of: call, in: body, ofIndex: state.body)
+					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
-					let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaration: declarations[0], builder: builder), in: Int(call.body), from: index)
+					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations[0])
+					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
+					let handed = if case .field = call.answers[row] { wrapper } else { handing(wrapper, to: Int32(row), by: call, in: body, ofIndex: state.body) }
+					let reached = reach(handed, in: Int(call.body), from: index)
 					for declaration in declarations {
 						states[reached].declarations.append(self.index(of: declaration))
 					}
@@ -152,16 +164,14 @@ struct RootCaptures {
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
 			let call = body.calls[Int(use.call)]
-			guard passed.builder != nil || call.isInSendableFunction || !isHeldInstance(row: Int(use.row), ofBody: call.body, calledInPlace: call.isInPlace) else { continue }
-			let builder = passed.builder ?? builder(of: call, in: body, ofIndex: state.body)
-			let reached = reach(Wrapper(row: use.row, property: passed.property, declaration: passed.declaration, builder: builder), in: Int(call.body), from: index)
+			let reached = reach(handing(passed, to: use.row, by: call, in: body, ofIndex: state.body), in: Int(call.body), from: index)
 			states[reached].callers.append(index)
 		}
 	}
 
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
 	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
-		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil)
+		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil, isInLibrarysFunction: wrapper.isInLibrarysFunction)
 		if let state = stateByRow[row] {
 			return state
 		} else {
@@ -169,10 +179,6 @@ struct RootCaptures {
 			states.append(State(body: body, caller: caller, wrapper: wrapper))
 			return states.count - 1
 		}
-	}
-
-	private func isHeldInstance(row: Int, ofBody body: Int32, calledInPlace: Bool) -> Bool {
-		!calledInPlace && reads.rows[reads.index(ofRow: Int32(row), in: reads.function(ofBody: body))].isHeldInstance
 	}
 
 	/// Where the wrapper `declared`, which `answer` gives in the body of the index `body`, is declared: the body's type's
@@ -226,7 +232,8 @@ struct RootCaptures {
 			dependency.property
 		}
 		let receive = Receive(type: ObjectIdentifier(body.scope.identity), dependency: read.dependency)
-		guard let builder = wrapper.builder else {
+		let type = body.scope.instantiable.concreteInstantiable
+		guard let builder = wrapper.builder ?? (read.isInSendableClosure ? Builder(property: received, declaringType: type, seamType: type) : nil) else {
 			if !received.propertyType.isConstant {
 				statesByReceive[receive, default: []].append(index)
 			}
@@ -252,7 +259,7 @@ struct RootCaptures {
 			chain: chain.reversed(),
 			sendableBuilder: builder.property,
 			sendableBuilderDeclaringType: builder.declaringType,
-			capturingSeamType: nil,
+			capturingSeamType: builder.seamType,
 			capturingFillSeamType: builder.fillSeamType,
 			capturingFillIsPassedOn: builder.fillIsPassedOn,
 			wrapperProperty: wrapper.property,

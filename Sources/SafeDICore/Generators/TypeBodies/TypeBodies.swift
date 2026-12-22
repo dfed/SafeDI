@@ -127,15 +127,21 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// The index of `value` among the values the bodies read, which holds it from now on.
+	private mutating func index(of value: TypeBody.ReadValue) -> Int32 {
+		if let index = indexByValue[value] {
+			return index
+		} else {
+			indexByValue[value] = Int32(values.count)
+			values.append(value)
+			return Int32(values.count - 1)
+		}
+	}
+
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
-		let value = TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional)
-		let valueIndex = indexByValue[value] ?? Int32(values.count)
-		if Int(valueIndex) == values.count {
-			indexByValue[value] = valueIndex
-			values.append(value)
-		}
+		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
 		let spelling = Spelling(value: valueIndex, type: unwrapped.typeDescription.asSource)
 		let spellingIndex = indexBySpelling[spelling] ?? Int32(spellings.count)
 		if Int(spellingIndex) == spellings.count {
@@ -251,7 +257,11 @@ struct TypeBodies: Sendable {
 			body.calls.append(TypeBody.Call(spot: spot, body: Int32(level)))
 		}
 		try readInitializerArguments(of: &body)
-		GenerationWork.record(1 + body.items.count + body.reads.count, by: .bindingTypeBodies)
+		let labelsTakenInSendableClosures = Set(call.parameters.filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
+		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
+			body.reads[read].isInSendableClosure = true
+		}
+		GenerationWork.record(1 + body.items.count + 2 * body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
 	}
 
@@ -261,6 +271,7 @@ struct TypeBodies: Sendable {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level] else { return }
 		body.carrierType = Self.carrierType(of: level, placesHolding: body.placesHold[...], in: places)
+		let calledType = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		for enumCase in scopeEnum.cases {
 			let spot = Int32(body.items.count)
 			let handed = enumCase.values?.fields ?? []
@@ -311,7 +322,9 @@ struct TypeBodies: Sendable {
 				let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 				return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
 			}
-			body.members.append(TypeBody.Member(fields: fields, wrapsHandedValue: handed.map { $0.memoType != nil && $0.seamParameterOrigin != nil }, declarationsOfFields: declarationsOfFields, place: place))
+			body.members.append(TypeBody.Member(fields: fields, handedWrappers: handed.map { field in
+				field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
+			}, declarationsOfFields: declarationsOfFields, place: place))
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level)
 			if let called {
 				// A fill of an erased place is wrapped in the place's type.
@@ -385,6 +398,8 @@ struct TypeBodies: Sendable {
 	private mutating func settleReads() {
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
+		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
+		var changedWrapperRows = [(body: Int, row: Int32)]()
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
 			// its fields instead (`lookUp(_:at:inLevel:)`).
@@ -402,12 +417,19 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var lookUps = 0
+		func noteChange(ofRow row: Int32, in index: Int) {
+			if values[Int(bodies[index].rows[Int(row)].value)].property.propertyType.isLazilyInstantiated {
+				changedWrapperRows.append((index, row))
+			} else {
+				changedRows.append((index, row))
+			}
+		}
 		func row(of value: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> Int32 {
 			guard let row = unsettled[index].rowByValue[value] else {
 				let row = Int32(bodies[index].rows.count)
 				unsettled[index].rowByValue[value] = row
 				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired))
-				changedRows.append((index, row))
+				noteChange(ofRow: row, in: index)
 				return row
 			}
 			var changes = false
@@ -421,7 +443,7 @@ struct TypeBodies: Sendable {
 				changes = true
 			}
 			if changes {
-				changedRows.append((index, row))
+				noteChange(ofRow: row, in: index)
 			}
 			return row
 		}
@@ -434,7 +456,7 @@ struct TypeBodies: Sendable {
 				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
 					(TypeBody.Answer.nothing, ReadForm())
 				} else {
-					Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index], fromHeldLevel: fromHeldLevel)
+					Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index])
 				}
 			}
 			if answer == nil, !fromHeldLevel, let declaration = Self.uncarriedDeclaration(of: values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
@@ -451,13 +473,33 @@ struct TypeBodies: Sendable {
 			}
 			return (answer, form)
 		}
+		/// The value `value`, which a fill's body hands a level, as the levels look it up: a lazy wrapper whose instance the
+		/// body reads from above too is read beside it.
+		func besideInstance(_ value: Int32, ofBody body: Int) -> Int32 {
+			let wrapper = values[Int(value)]
+			guard let instanceType = wrapper.property.typeDescription.lazilyInstantiatedInstanceType else { return value }
+			let instance = Property(label: wrapper.property.label, typeDescription: instanceType).asUnwrappedProperty
+			let readsInstance = [false, true].contains { acceptsOptional in
+				indexByValue[TypeBody.ReadValue(property: instance, acceptsOptional: acceptsOptional)].map { unsettled[body].rowByValue[$0] != nil } ?? false
+			}
+			return readsInstance ? self.index(of: TypeBody.ReadValue(property: wrapper.property, acceptsOptional: wrapper.acceptsOptional, isBesideInstance: true)) : value
+		}
+		/// The value `value` where it leaves the levels of a library's call: what the caller declares gives it as any read's.
+		func besideNoInstance(_ value: Int32) -> Int32 {
+			let read = values[Int(value)]
+			return read.isBesideInstance ? self.index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
+		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
 			let isHeldLevel = switch bodies[body].kind {
 			case .level: true
 			case .type, .libraryCall: false
 			}
-			let (answer, form) = answer(called.value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+			let value = switch bodies[index].kind {
+			case .level: isHeldLevel ? called.value : besideInstance(called.value, ofBody: body)
+			case .type, .libraryCall: besideNoInstance(called.value)
+			}
+			let (answer, form) = answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
 			while bodies[index].calls[call].answers.count <= Int(row) {
 				bodies[index].calls[call].answers.append(.nothing)
 				bodies[index].calls[call].forms.append([])
@@ -473,7 +515,7 @@ struct TypeBodies: Sendable {
 				bodies[index].reads[read].form = form
 			}
 		}
-		while let (body, row) = changedRows.popLast() {
+		while let (body, row) = changedRows.popLast() ?? changedWrapperRows.popLast() {
 			for (caller, call) in unsettled[body].callers {
 				hand(row: row, ofBody: body, atCall: call, of: caller)
 			}
@@ -518,24 +560,22 @@ struct TypeBodies: Sendable {
 
 	/// What `value`, read at the member `spot` of a level's body, finds there: the last of the member's fields that gives it,
 	/// as the nearest declaration of a label hides those before it, or `nil`, where the read goes on to the level's caller.
-	/// - Parameter fromHeldLevel: Whether the read comes from a level the member holds, rather than from a fill.
-	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody, fromHeldLevel: Bool) -> (TypeBody.Answer?, ReadForm) {
+	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm) {
 		guard body.members.indices.contains(Int(spot)) else { return (nil, []) }
 		let member = body.members[Int(spot)]
-		let fields = member.fields
-		for field in fields.indices.reversed() where fields[field].label == value.property.label {
-			guard let form = form(of: value, givenBy: fields[field]) else { continue }
-			guard member.wrapsHandedValue[field] else {
+		for field in member.fields.indices.reversed() where member.fields[field].label == value.property.label {
+			let form = switch member.handedWrappers[field] {
+			case .ofCallersValue:
+				// The read finds the declaration the call took the value from.
+				nil as ReadForm?
+			case .ofLibrarysValue:
+				Self.form(of: value, givenByInstanceOf: member.fields[field]) ?? (value.isBesideInstance ? Self.form(of: value, givenBy: member.fields[field]) : nil)
+			case nil:
+				Self.form(of: value, givenBy: member.fields[field])
+			}
+			if let form {
 				return (.field(member: spot, field: Int32(field)), form)
 			}
-			// The library's own wrapper around a value its caller handed it is no declaration for a fill the member calls: the
-			// read finds what the call's callers declare, which handed the value. A level the member holds takes the value
-			// itself, read where the member is called, outside every function the held level builds in.
-			guard fromHeldLevel else { continue }
-			guard form.contains(.isLazy), let instance = Self.form(of: value, givenBy: Property(label: fields[field].label, typeDescription: value.property.typeDescription)) else {
-				return (.field(member: spot, field: Int32(field)), form)
-			}
-			return (.field(member: spot, field: Int32(field)), instance)
 		}
 		return (nil, [])
 	}
@@ -592,14 +632,24 @@ struct TypeBodies: Sendable {
 	static func form(of value: TypeBody.ReadValue, givenBy declared: Property) -> ReadForm? {
 		let type = declared.typeDescription
 		if type == value.property.typeDescription {
-			return declared.propertyType.isSendable ? [.exists, .isCapturable] : [.exists, .isCapturable, .isNotSendableWrapper]
+			return declared.propertyType.isSendable ? [.exists] : [.exists, .isNotSendableWrapper]
 		} else if value.acceptsOptional, type.isOptional, declared.asUnwrappedProperty.typeDescription == value.property.typeDescription {
-			return [.exists, .isCapturable, .mayBeNil, .isNotSendableWrapper]
+			return [.exists, .mayBeNil, .isNotSendableWrapper]
 		} else {
 			// A wrapper that may be `nil`, or whose instance may be, is received only as the wrapper.
 			guard type.lazilyInstantiatedInstanceType == value.property.typeDescription else { return nil }
-			return declared.propertyType.isSendable ? [.exists, .isLazy, .isCapturable] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
+			return declared.propertyType.isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]
 		}
+	}
+
+	/// The form the instance of `wrapper`, a lazy wrapper a library makes around a value it is handed, gives `value` in, or
+	/// `nil` where it does not give it. No type declares the wrapper, so a read of the wrapper itself finds one declared
+	/// further out, and no declaration can be made `Sendable` to fix a capture of it.
+	private static func form(of value: TypeBody.ReadValue, givenByInstanceOf wrapper: Property) -> ReadForm? {
+		guard let instanceType = wrapper.typeDescription.lazilyInstantiatedInstanceType,
+		      let form = form(of: value, givenBy: Property(label: wrapper.label, typeDescription: instanceType))
+		else { return nil }
+		return form.subtracting(.isNotSendableWrapper).union(wrapper.propertyType.isSendable ? [.isLazy] : [.isLazy, .isNotSendableWrapper])
 	}
 
 	/// Lists, for each row of the body, the calls that hand it on, in build order, and the reads it answers.
@@ -633,14 +683,13 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Orders the rows of each body as its function takes them, by one rule for every function: in the order a walk from it
-	/// meets them, what the type itself receives, in the order it declares it, then what each type it builds takes, in the
-	/// order it declares them, going into each type of its own loop of calls once (`orderRows(ofLoop:)`). Only declarations
-	/// decide it: the order a type declares its properties in. No label does, and neither does where a type stands in the
-	/// source, the root that reaches the types first, or the place it enters a loop at.
+	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself
+	/// receives, in the order it declares it, then what each type it builds takes, in that type's order, then what only a
+	/// call that stays in the body's own loop of calls reads (`orderRows(ofLoop:)`). Only declarations decide it: the order
+	/// a type declares its properties in. No label does, and neither does where a type stands in the source, the root that
+	/// reaches the types first, or the place it enters a loop at.
 	///
-	/// The work grows with the reads and calls of the bodies and what each call hands, and sorts them, and for each
-	/// member of a loop with the members a walk from it enters before it has met its rows: listed growth.
+	/// The work grows with the reads and calls of the bodies and what each call hands, and sorts them.
 	private mutating func orderRows() {
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
 		var membersByLoop = [[Int]](repeating: [], count: loops.count)
@@ -658,105 +707,64 @@ struct TypeBodies: Sendable {
 
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
-	/// A body that calls no member of its own loop takes its rows as `rowsReadOutsideItsLoop` lists them. A member of a loop
-	/// takes them in the order a walk from it meets them (`orderRows(ofMember:)`): its own reads, then each call in the order
-	/// its type declares what the call builds, going into a call of the loop where the walk meets it, and into each member
-	/// once. So a function reads the instances it takes out of their wrappers in the order the types beneath it read them,
-	/// wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
+	/// A member takes what the members it calls read after what it reads outside the loop itself, by how many calls away the
+	/// nearest reader is: first what a member it calls directly reads outside the loop, then what is one call further, and so
+	/// on. Of rows equally far, the one an earlier declared call hands on comes first, and what one call hands on keeps the
+	/// order the called function takes it in. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
 	/// too, so no call leads back to the plain one.
+	///
+	/// Each step goes one call up from the rows the last one ordered, so each row a call of the loop hands on is met once.
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
-		var walked = [Int]()
-		for index in members {
-			if bodies[index].calls.contains(where: { bodies[Int($0.body)].loopOfCalls == bodies[index].loopOfCalls }) {
-				walked.append(index)
-			} else {
-				bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
-			}
-		}
-		guard !walked.isEmpty else { return steps }
-		// What each walked member meets in itself, once for the loop: the values of its own reads, then, for each call as
-		// its type declares what the call builds, the values the call hands a body out of the loop, or the member of the
-		// loop it goes into.
 		var memberByBody = [Int: Int]()
-		for (member, index) in walked.enumerated() {
+		for (member, index) in members.enumerated() {
 			memberByBody[index] = member
+			bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
 		}
-		var sequences = [[Met]]()
-		for index in walked {
-			let body = bodies[index]
-			var sequence = [Met]()
-			for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
-				if case let .row(row) = read.answer {
-					sequence.append(.value(body.rows[Int(row)].value))
+		guard members.contains(where: { bodies[$0].rowsInParameterOrder.count < bodies[$0].rows.count }) else { return steps }
+		// The calls of the loop that call each member: the calling member, the call, and its place as its type declares it.
+		var callersByMember = [[(member: Int, call: Int, place: Int)]](repeating: [], count: members.count)
+		for (member, index) in members.enumerated() {
+			for (place, call) in callsAsDeclared(of: index).enumerated() {
+				if let called = memberByBody[Int(bodies[index].calls[call].body)] {
+					callersByMember[called].append((member, call, place))
 				}
 			}
-			for call in callsAsDeclared(of: index) {
-				let called = bodies[Int(body.calls[call].body)]
-				if let member = memberByBody[Int(body.calls[call].body)] {
-					sequence.append(.member(member))
-				} else if called.loopOfCalls != body.loopOfCalls {
-					for row in called.rowsInParameterOrder {
-						if case let .row(above) = body.calls[call].answers[Int(row)] {
-							sequence.append(.value(body.rows[Int(above)].value))
+		}
+		// How many rows of each member are ordered, and which of its rows are.
+		var orderedCounts = [Int](repeating: 0, count: members.count)
+		var isOrdered = members.map { index in
+			var isOrdered = [Bool](repeating: false, count: bodies[index].rows.count)
+			for row in bodies[index].rowsInParameterOrder {
+				isOrdered[Int(row)] = true
+			}
+			return isOrdered
+		}
+		var changed = Array(members.indices)
+		while !changed.isEmpty {
+			var handedOn = [Int: [(row: Int32, place: Int, position: Int)]]()
+			for called in changed {
+				let rows = bodies[members[called]].rowsInParameterOrder
+				for caller in callersByMember[called] {
+					let answers = bodies[members[caller.member]].calls[caller.call].answers
+					for position in orderedCounts[called]..<rows.count {
+						steps += 1
+						if case let .row(row) = answers[Int(rows[position])], !isOrdered[caller.member][Int(row)] {
+							handedOn[caller.member, default: []].append((row, caller.place, position))
 						}
 					}
 				}
+				orderedCounts[called] = rows.count
 			}
-			steps += body.reads.count + body.calls.count + sequence.count
-			sequences.append(sequence)
-		}
-		// Each walk reads the order the others make of no member: it goes into every member of the loop it meets.
-		for (member, index) in walked.enumerated() {
-			bodies[index].rowsInParameterOrder = rowsMetWalking(from: member, through: sequences, of: walked, steps: &steps)
+			changed = handedOn.keys.sorted()
+			for member in changed {
+				for handed in handedOn[member, default: []].sorted(by: { ($0.place, $0.position) < ($1.place, $1.position) }) where !isOrdered[member][Int(handed.row)] {
+					isOrdered[member][Int(handed.row)] = true
+					bodies[members[member]].rowsInParameterOrder.append(handed.row)
+				}
+			}
 		}
 		return steps
-	}
-
-	/// What a walk of a loop meets in a member: a value it reads from above, or another walked member it goes into.
-	private enum Met {
-		case value(Int32)
-		case member(Int)
-	}
-
-	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a value a member the walk
-	/// enters reads is the row of `members[first]` that reads the same value. The walk stops once it has met every row, so it
-	/// grows with the members it enters before then and what they meet.
-	private func rowsMetWalking(from first: Int, through sequences: [[Met]], of members: [Int], steps: inout Int) -> [Int32] {
-		let rowCount = bodies[members[first]].rows.count
-		var rowByValue = [Int32: Int32]()
-		for (row, made) in bodies[members[first]].rows.enumerated() {
-			rowByValue[made.value] = Int32(row)
-		}
-		var isMet = [Bool](repeating: false, count: rowCount)
-		var rows = [Int32]()
-		var isEntered = [Bool](repeating: false, count: members.count)
-		isEntered[first] = true
-		var stack = [(member: first, next: 0)]
-		while rows.count < rowCount, let frame = stack.last {
-			let sequence = sequences[frame.member]
-			guard frame.next < sequence.count else {
-				stack.removeLast()
-				continue
-			}
-			stack[stack.count - 1].next += 1
-			steps += 1
-			switch sequence[frame.next] {
-			case let .value(value):
-				if let row = rowByValue[value], !isMet[Int(row)] {
-					isMet[Int(row)] = true
-					rows.append(row)
-				}
-			case let .member(member):
-				if !isEntered[member] {
-					isEntered[member] = true
-					stack.append((member, 0))
-				}
-			}
-		}
-		steps += rowCount
-		// Every row is met: each is what a read or a call out of the loop takes, in a member the walk enters.
-		return rows + isMet.indices.filter { !isMet[$0] }.map { Int32($0) }
 	}
 
 	/// The calls of the body `index`, in the order its type declares what they build.
@@ -826,10 +834,10 @@ struct TypeBodies: Sendable {
 				case .libraryCall:
 					// The call hands each builder its level's function, formed where the call is.
 					false
-				case .level:
-					// The function that fills a place is `@Sendable` where the level is, or the place is a `Sendable` builder; a
-					// held level's function is formed where its holder is.
-					body.members[Int(called.spot)].place.map { body.isSendable || $0.property.propertyType.isSendable } ?? false
+				case let .level(key):
+					// The function a member forms is `@Sendable` where the library builds the level in a `@Sendable` function, or
+					// the member's place is a `Sendable` builder. A function around the library's call takes nothing from the level.
+					key.isSendable || body.members[Int(called.spot)].place?.property.propertyType.isSendable == true
 				}
 			}
 		}
@@ -852,7 +860,7 @@ struct TypeBodies: Sendable {
 					called.answers.forEach { mark($0, in: index) }
 				}
 			}
-			for read in bodies[index].reads where bodies[index].isMadeInSendableFunction(Int(read.spot)) {
+			for read in bodies[index].reads where read.isInSendableClosure || bodies[index].isMadeInSendableFunction(Int(read.spot)) {
 				mark(read.answer, in: index)
 			}
 		}

@@ -31,6 +31,9 @@ struct TypeBody: Sendable {
 		let property: Property
 		/// Whether a declaration of the optional type gives the value too: a read only if available, or of an optional.
 		let acceptsOptional: Bool
+		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
+		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
+		var isBesideInstance = false
 	}
 
 	/// One property the body binds.
@@ -84,6 +87,8 @@ struct TypeBody: Sendable {
 		let dependency: Int32
 		var answer = Answer.nothing
 		var form = ReadForm()
+		/// Whether a library's initializer takes the value as a `@Sendable` closure, which captures what the value is read from.
+		var isInSendableClosure = false
 	}
 
 	/// A call of a type's body, for the item it builds.
@@ -147,13 +152,21 @@ struct TypeBody: Sendable {
 		let isInAnotherForm: Bool
 	}
 
+	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
+	enum HandedWrapper: Sendable {
+		/// The call whose level this is hands it, so the call's own callers declare it.
+		case ofCallersValue
+		/// A library beneath the one the call calls is handed it, by a library whose code the module can't see.
+		case ofLibrarysValue
+	}
+
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
 	struct Member: Sendable {
 		/// The values the library hands at the case, as the case's struct holds them, in its order.
 		let fields: [Property]
-		/// Whether each field is the library's own lazy wrapper around a value its caller handed it: no declaration, so a read
-		/// of the label finds what the caller declares.
-		let wrapsHandedValue: [Bool]
+		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
+		/// the field's index: no type declares the wrapper.
+		let handedWrappers: [HandedWrapper?]
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
@@ -267,6 +280,4 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
-	/// Some call hands the value in a form other than a plain `LazilyInstantiated`, which a `@Sendable` function captures.
-	static let isCapturable = ReadForm(rawValue: 32)
 }

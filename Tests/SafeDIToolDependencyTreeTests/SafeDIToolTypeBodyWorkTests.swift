@@ -94,8 +94,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoopAndItsLabels_whenEachBuilderOfALoopReadsAValueOfItsOwn() async throws {
-		// Each member takes every value of the loop, so the parameters grow with the square of the size: the walk from each
-		// member enters every other before it has met them all, a few steps for each parameter it orders.
+		// Each member takes every value of the loop, so the parameters grow with the square of the size, and each is met once
+		// for each call that hands it on.
 		let work = try await work(ofSizes: [10, 20, 40]) { size in
 			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let value\($0): Value" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
@@ -104,25 +104,26 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [351, 1_301, 5_001])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [141, 481, 1_761])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_walksTheLoopFromEachMember_whenLoopThatOnlyOneMemberReadsFromDoubles() async throws {
-		// One member of a loop of builders reads two values, every other only hands them on, and each member builds the next
-		// and, for a branch, the one after it. The walk from each member enters the members up to the reader: listed
-		// growth with the square of the loop.
-		let work = try await work(ofSizes: [10, 20, 40]) { size in
-			[
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let zed: LazilyInstantiated<Value>", "@Instantiated let amber: LazilyInstantiated<Other>", "@Instantiated let member0Builder: Instantiator<Member0>"]),
-				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
-				seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
-			] + (0..<size).map { member in
-				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"] + (member == size - 1 ? ["@Received let zed: Value", "@Received let amber: Other"] : []))
-			}
+	mutating func run_growsWithTheLoop_whenLoopThatOnlyOneMemberReadsFromDoubles() async throws {
+		// One member of a loop of builders reads two values, every other only hands them on.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: 2) { _ in [] }
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [134, 359, 1_109])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
+		// The loop above with four values, where every second member declares one of them again: each reaches the reader from
+		// many members, and a member still meets it once for each call that hands it on.
+		try await expectLinearWork(inSizes: (16, 32, 64)) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: 4) { member in member % 2 == 1 && member < size - 1 ? [member / 2 % 4] : [] }
+		}
 	}
 
 	@Test
@@ -286,8 +287,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_growsWithTheFunctions_whenTwiceAsManyTypesTakeInstanceOfLazyWrapperForSendableFunction() async throws {
-		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+	mutating func run_findsCapturesInLinearWork_whenTwiceAsManySendableBuildersOfOneReaderAreBeneathTheWrapper() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
 			[
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let maker\($0)Builder: Instantiator<Maker\($0)>" }),
 				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
@@ -320,6 +321,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
+
+	/// A loop of `size` builders, each of which builds the next and the one after it, whose last member reads the root's
+	/// `valueCount` lazy values, and in which each member declares again the values `declaringAgain` names.
+	private static func loopReadByItsLastMember(size: Int, valueCount: Int, declaringAgain: (Int) -> [Int]) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Instantiated let value\($0): LazilyInstantiated<Value>" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<size).map { member in
+			seamFixtureType(
+				named: "Member\(member)",
+				isFinalClass: true,
+				declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"]
+					+ declaringAgain(member).map { "@Instantiated let value\($0): Value" }
+					+ (member == size - 1 ? (0..<valueCount).map { "@Received let value\($0): Value" } : []),
+			)
+		}
+	}
 
 	/// A root that builds `count` pages, each of which declares `value` as a plain lazy wrapper and builds `type` in a
 	/// `@Sendable` function, which cannot capture the wrapper.

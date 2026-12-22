@@ -482,7 +482,13 @@ struct RootCode {
 		if source.exists, source.form.contains(.isLazy), source.form.contains(.isNotSendableWrapper) != Self.isSendable(taken), source.form.contains(.mayBeNil) == taken.form.contains(.mayBeNil) {
 			source.expression
 		} else {
-			ScopeGenerator.wrapperClosure(of: Self.wrapper(of: type, as: taken).asSource, calling: source.value, onOneLine: true)
+			// A library's plain wrapper reaches a fill that hands a `@Sendable` wrapper on where another call of the fill
+			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here.
+			ScopeGenerator.wrapperClosure(
+				of: Self.wrapper(of: type, as: taken).asSource,
+				calling: source.form.contains(.isNotSendableWrapper) && Self.isSendable(taken) ? "[handed = \(source.value)] in handed" : source.value,
+				onOneLine: true,
+			)
 		}
 	}
 
@@ -520,7 +526,10 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
+			if !form.contains(.isLazy), body.members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
+				// The wrapper itself is read.
+				Source(expression: fieldRead(field, ofMember: member, readsWrapper: true, in: function), form: form)
+			} else if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
 				// A value the library defers is handed in its wrapper, which a read takes as it is or reads the instance of.
 				Source(expression: fieldRead(field, ofMember: member, readsWrapper: true, in: function), form: form.subtracting(.isNotSendableWrapper).union(isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isNotSendableWrapper]))
 			} else {
