@@ -215,21 +215,32 @@ struct RootReads {
 		// Both functions of a type, the plain one and the `@Sendable` one, count: a loop that enters the plain one from
 		// outside with a value closes on the other.
 		var capturable = Set<TypeRow>()
+		// A type a loop of calls goes through, in either function: the loop comes back to a caller that holds the value as
+		// a plain wrapper, so the value reaches the `@Sendable` function in no other form. A caller that builds the type
+		// through a builder takes the instance when the builder runs, as line 399 does; one that builds it as a constant
+		// would make the value with itself, and is refused as 2.4.6 refuses it.
+		var typesInLoops = Set<ObjectIdentifier>()
 		for function in functions {
 			let body = bodies[function.body]
-			rowSteps += body.rows.count
+			rowSteps += body.rows.count + body.calls.count
+			if body.calls.contains(where: { bodies[Int($0.body)].loopOfCalls == body.loopOfCalls }) {
+				typesInLoops.insert(ObjectIdentifier(body.scope.identity))
+			}
 			for (row, held) in body.rows.enumerated() where rows[function.firstRow + row].form.contains(.isCapturable) {
 				capturable.insert(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
 			}
 		}
 		var mayHold = [Bool](repeating: false, count: rows.count)
+		var mayHoldThroughBuilder = [Bool](repeating: false, count: rows.count)
 		for (caller, function) in functions.enumerated() {
 			let body = bodies[function.body]
+			let isInLoop = typesInLoops.contains(ObjectIdentifier(body.scope.identity))
 			func hold(_ answer: TypeBody.Answer) {
 				rowSteps += 1
 				guard case let .row(row) = answer else { return }
 				let held = body.rows[Int(row)]
 				mayHold[index(ofRow: row, in: caller)] = !held.isRequired || capturable.contains(TypeRow(type: ObjectIdentifier(body.scope.identity), value: held.value))
+				mayHoldThroughBuilder[index(ofRow: row, in: caller)] = isInLoop
 			}
 			for call in body.calls where call.isInSendableFunction {
 				call.answers.forEach(hold)
@@ -247,7 +258,7 @@ struct RootReads {
 				call.forms[row].contains(.isDeclaredLazy)
 			}
 			guard holdsWrapper, !takesWrapper[called] else { return false }
-			if mayHold[called] {
+			if mayHold[called] || mayHoldThroughBuilder[called] && !reads.bodies[reads.functions[caller].body].items[Int(call.spot)].property.propertyType.isConstant {
 				reads.rows[called].isHeldInstance = true
 				return false
 			} else {

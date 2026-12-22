@@ -307,6 +307,27 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Zed
 		Sendable Amber
 		"""),
+		// A loop whose `@Sendable` function reads a value that every caller of `Page` holds as a plain wrapper: the root's,
+		// then `Hop`'s own on every later round. Each builds `Page` through a builder, which takes the instance when it runs,
+		// so `Left` reads the root's `zed`, then `Hop`'s.
+		ReadsFromAboveShape("LoopTakesInstanceOfEachRoundsWrapper", """
+		Root = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Page = + leftBuilder: SendableInstantiator<Left>
+		Left = - zed: Zed; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		"""),
+		// The branching loop above, with `Hop` holding both values as plain wrappers of its own.
+		ReadsFromAboveShape("BranchingLoopTakesInstancesOfOwnWrappers", """
+		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Left = - zed: Zed; + hopBuilder: Instantiator<Hop>
+		Right = - amber: Amber; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Fork = + left: Left; + right: Right
+		Page = + forkBuilder: SendableInstantiator<Fork>
+		Sendable Zed
+		Sendable Amber
+		"""),
 		// One type built by a plain builder and by a `Sendable` one.
 		ReadsFromAboveShape("TwoCopies", """
 		Root = + copyBuilder: Instantiator<Copy>; + sendableCopyBuilder: SendableInstantiator<Copy>; + value: Value
