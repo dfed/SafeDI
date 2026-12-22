@@ -26,8 +26,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	// MARK: Known breaks
 
 	/// A seed whose break from an older release is expected: a release-noted behavior change (a known break), a defect of
-	/// the older release this tree fixed (an exemption), or, of the loop matrix alone, a defect of this tree that isn't
-	/// fixed yet (an open defect).
+	/// the older release this tree fixed (an exemption), or, of the matrix corpora alone, a defect of this tree that
+	/// isn't fixed yet (an open defect).
 	struct ListedSeed {
 		enum Kind: String {
 			case knownBreak = "known-break"
@@ -46,12 +46,26 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let kind: Kind
 		let verdictClass: GraphFuzzerReleaseAcceptanceClass
 		let reason: String
+
+		/// A known break and an exemption are breaks, a graph beyond the comparator is class X, and an open defect is either:
+		/// a probe that crashes leaves its graph's values uncompared.
+		var classFitsKind: Bool {
+			switch kind {
+			case .knownBreak, .exemption:
+				verdictClass.isBreak
+			case .beyondComparator:
+				verdictClass == .valuesNotCompared
+			case .openDefect:
+				verdictClass.isBreak || verdictClass == .valuesNotCompared
+			}
+		}
 	}
 
 	/// The seeds whose break from each older release is expected, by the release's name, each of its corpus. A seed of
 	/// another class, or one that no longer breaks, fails the run as stale. Each is attributed, never listed to make a
 	/// run pass: a break is release-noted, or a defect of the older release this tree fixed, and lists the seed in the
-	/// change that makes it. The loop matrix came after the defects it found, so it lists those too, each as an open defect.
+	/// change that makes it. The matrix corpora came after the defects they found, so they list those too, each as an
+	/// open defect.
 	static let listedSeedsByRelease: [String: [ListedSeed]] = [
 		"2.3.0": [
 			ListedSeed(corpus: .base, seed: 8, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -200,7 +214,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
-		] + loopMatrixOpenDefects,
+		] + loopMatrixOpenDefects + crossModuleOpenDefects,
 	]
 
 	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
@@ -243,6 +257,75 @@ struct SafeDIToolReleaseAcceptanceTests {
 		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
 	}()
 
+	/// The open defects the cross-module matrix found against 2.4.6, by corpus, class and what each graph shows. The fix
+	/// that removes one removes its seed here.
+	static let crossModuleOpenDefects: [ListedSeed] = {
+		let defectsByReason: [[ListedSeed]] = [
+		openDefects(.crossModuleFilled, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+			6, 7, 31, 33, 48, 50, 54, 56, 70, 79, 82, 83, 90, 109, 134, 171, 484, 623, 668, 691, 702, 710, 718,
+			741, 754, 779, 790, 798, 801, 810, 822, 828, 838, 846, 858, 901, 916, 927, 965, 975, 981, 995, 1_010,
+			1_025, 1_119, 1_132, 1_169, 1_175, 1_182, 1_213, 1_242, 1_308, 1_311, 1_326, 1_329, 1_338, 1_350,
+			1_358, 1_375, 1_383, 1_399, 1_403, 1_427, 1_444, 1_446, 1_491,
+		]),
+		openDefects(.crossModuleFilled, .valuesNotCompared, reason: readsValueBeforeItIsMadeReason, seeds: [
+			19, 330, 372, 782,
+		]),
+		openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+			30, 38, 84, 104, 111, 131, 135, 187, 244, 245, 264, 399, 444, 465, 479, 491, 562, 763, 831, 904, 1_105,
+			1_110, 1_142, 1_167, 1_187, 1_207, 1_316, 1_321,
+		]),
+		openDefects(.crossModuleFilled, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+			34, 94, 112, 158, 230, 275, 314, 317, 347, 367, 464, 475, 521, 553, 564, 687,
+		]),
+		openDefects(.crossModuleFilled, .valuesDiffer, reason: createsMoreInstancesReason, seeds: [
+			49,
+		]),
+		openDefects(.crossModuleFilled, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+			1_003,
+		]),
+		openDefects(.crossModuleFills, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+			0, 2, 3, 4, 9, 10, 11, 13, 14, 17, 18, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 37, 39, 40, 41, 42, 43, 44, 45,
+			48, 50, 51, 53, 56, 58, 59, 60, 62, 66, 67, 68, 72, 73, 74, 76, 77, 79, 82, 116, 121, 123, 126, 128, 134, 140,
+			147, 160, 168, 170, 173, 176, 183, 193, 209, 229, 230, 235, 249, 285, 293, 300, 318, 319, 321, 323, 339, 340,
+			347, 348, 360, 368, 377, 389, 390, 391, 393, 395, 396, 397, 398, 402, 404, 405, 406, 407, 408, 409, 411, 412,
+			414, 415, 416, 417, 419, 421, 422, 423, 424, 425, 426, 428, 429, 430, 431, 432, 433, 434, 437, 438, 439, 442,
+			443, 444, 445, 446, 447, 449, 450, 451, 452, 453, 454, 456, 459, 460, 462, 463, 464, 466, 468, 470, 472, 474,
+			475, 477, 478, 480, 481, 483, 484, 485, 487, 490, 491, 492, 495, 500, 501, 503, 504, 505, 506, 510, 511, 513,
+			514, 518, 519, 520, 521, 522, 523, 526, 527, 529, 532, 533, 535, 536, 537, 538, 539, 541, 542, 544, 545, 547,
+			549, 550, 551, 553, 555, 557, 558, 560, 561, 562, 563, 565, 566, 567, 569, 570, 571, 572, 573, 574, 576, 579,
+			580, 581, 584, 585, 586, 587, 589, 590, 593, 594, 595, 598, 599, 600, 603, 604, 605, 606, 607, 608, 609, 611,
+			613, 614, 615, 616, 617, 618, 621, 622, 625, 627, 630, 632, 633, 635, 637, 639, 641, 642, 643, 645, 646, 649,
+			650, 651, 652, 653, 656, 658, 659, 660, 662, 665, 666, 668, 670, 673, 675, 676, 678, 679, 680, 681, 682, 685,
+			688, 690, 691, 692, 695, 696, 697, 698, 699, 701, 703, 705, 706, 708, 709, 711, 712, 714, 715, 717, 718, 719,
+			720, 721, 724, 725, 729, 732, 733, 734, 736, 737, 738, 739, 740, 742, 744, 745, 746, 747, 748, 749, 753, 755,
+			756, 757, 758, 759, 761, 763, 764, 765, 766, 767, 768, 770, 772, 773, 775, 776, 777, 778, 779, 781, 782, 785,
+			786, 788, 789, 790, 791, 793, 795, 796, 799, 800, 801, 802, 803, 806, 807, 808, 809, 810, 814, 815, 816, 817,
+			818, 819, 821, 823, 824, 826, 827, 828, 831, 832, 836, 838, 839, 841, 842, 843, 844, 845, 846, 848, 849, 850,
+			851, 852, 853, 854, 856, 857, 858, 859, 860, 861, 863, 864, 865, 866, 869, 870, 871, 872, 873, 875, 876, 880,
+			881, 882, 883, 884, 885, 887, 888, 889, 890, 891, 892, 893, 895, 896, 897, 898, 901, 902, 903, 904, 907, 908,
+			914, 915, 916, 917, 918, 919, 920, 921, 922, 923, 924, 927, 928, 987, 988, 1_020, 1_026, 1_033, 1_080, 1_081,
+			1_138, 1_148, 1_160, 1_201, 1_213, 1_218, 1_277, 1_291, 1_346, 1_361, 1_363, 1_397, 1_402, 1_403, 1_441, 1_503,
+			1_537, 1_561, 1_567, 1_569, 1_589, 1_599, 1_620, 1_625, 1_657, 1_688, 1_739, 1_775, 1_777, 1_778, 1_804, 1_818,
+			1_883, 2_008, 2_055, 2_057, 2_074, 2_154, 2_174, 2_182, 2_214, 2_262, 2_268, 2_271, 2_329, 2_347, 2_410, 2_443,
+			2_445, 2_471, 2_472, 2_479, 2_499,
+		]),
+		openDefects(.crossModuleFills, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+			8, 118, 308, 441, 461, 530, 727, 794,
+		]),
+		openDefects(.crossModuleFills, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+			91,
+		]),
+		openDefects(.crossModuleFills, .currentRejects, reason: generatorTrapsReason, seeds: [
+			254,
+		]),
+		]
+		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
+	}()
+
+	private static func openDefects(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
+	}
+
 	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
 		seeds.map { ListedSeed(corpus: .loopMatrix, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
 	}
@@ -254,6 +337,13 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The compiler reports an error in the generated code, or stops without one.
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
+	/// The tool stops with a fatal error while it generates the graph, so release acceptance lists the seed in
+	/// `GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree` and does not run it.
+	static let generatorTrapsReason = "this tree’s generator traps on the graph"
+	/// A root’s initializer reads a value inside the function that builds that value, before it is assigned, and the
+	/// probe crashes.
+	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
+	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
 	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
@@ -364,7 +454,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				#expect(seeds == seeds.sorted(), "\(release) \(corpus)")
 				#expect(Set(seeds).count == seeds.count, "\(release) \(corpus)")
 			}
-			#expect(listedSeeds.allSatisfy { ($0.kind == .beyondComparator ? $0.verdictClass == .valuesNotCompared : $0.verdictClass.isBreak) && $0.seed < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: $0.corpus)) }, "\(release)")
+			#expect(listedSeeds.allSatisfy { $0.classFitsKind && $0.seed < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: $0.corpus)) }, "\(release)")
 		}
 	}
 
@@ -405,10 +495,13 @@ struct SafeDIToolReleaseAcceptanceTests {
 	)
 
 	/// The issues of those checks on graphs of the cross-module matrix's `filled` family.
-	static let crossModuleFilledCheckIssues = Set<CheckIssue>()
+	static let crossModuleFilledCheckIssues = Set(
+		[44, 90, 91, 99, 597, 695, 718, 760, 916, 943, 944, 962, 1_003, 1_119, 1_142, 1_182, 1_205, 1_208, 1_287, 1_383, 1_391]
+			.map { CheckIssue(seed: $0, check: .moduleRow) },
+	)
 
 	/// The issues of those checks on graphs of the cross-module matrix's `fills` family.
-	static let crossModuleFillsCheckIssues = Set<CheckIssue>()
+	static let crossModuleFillsCheckIssues = Set([378].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
 
 	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
 	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
@@ -569,7 +662,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -754,6 +847,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.seam: [18, 24],
 		.publicMock: [0, 2],
 		.loopMatrix: [187, 452],
+		.crossModuleFilled: [51, 53],
+		.crossModuleFills: [1, 12],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.

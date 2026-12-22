@@ -1568,9 +1568,12 @@ extension GraphFuzzerLoopMatrixSource {
 		}
 
 		/// A builder of a type `GraphFuzzerLoopMatrixSource.builtTypeNames` names, whose value tells `place` and the
-		/// arguments the builder was called with, or `nil` for another type.
+		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
+		/// its sample, which tells neither; or `nil` where it has no sample.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
-			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), supportingTypeNames.contains(bareName(of: prefixedName)) else { return nil }
+			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), supportingTypeNames.contains(bareName(of: prefixedName)) else {
+				return expression(of: type(prefixedName), named: "built").map { Self.closure(takingUnused: parameterCount, returning: $0) }
+			}
 			let handed = (0..<parameterCount).map { "$\($0)" }
 			return "{ \(prefixedName)(place: \(place), handed: [\(handed.joined(separator: ", "))]) }"
 		}
@@ -1615,6 +1618,8 @@ extension GraphFuzzerLoopMatrixSource {
 		}
 
 		private func expression(ofTypeNamed prefixedName: String, genericArguments: GenericArgumentClauseSyntax?, naming: ((String) -> String)?, visiting: Set<String>) -> String? {
+			// A public mock's builder type is no wrapper: only `BuilderPlaces` writes its value.
+			guard prefixedName != BuilderType.name else { return nil }
 			if let genericArguments {
 				return wrapperExpression(named: prefixedName, genericArguments: genericArguments.arguments.compactMap { argument in
 					switch argument.argument {

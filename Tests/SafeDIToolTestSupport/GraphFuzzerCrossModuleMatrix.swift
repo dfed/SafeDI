@@ -216,6 +216,25 @@ enum GraphFuzzerCrossModuleMatrix {
 		}
 	}
 
+	/// The graphs of `family` on which this tree's generator traps, which would end a run and its report, so release
+	/// acceptance does not run this tree over them and reads each as rejected (`trappingRun`). Each is an open defect
+	/// `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
+	static func seedsTrappingThisTree(of family: GraphFuzzerCrossModuleMatrixFamily) -> Set<UInt64> {
+		switch family {
+		case .filled:
+			[]
+		case .fills:
+			// Index out of range in `TypeKeyLayout.type(of:label:)` while a mock is laid out.
+			[254]
+		}
+	}
+
+	/// What release acceptance reads for a graph on which this tree's generator traps.
+	static let trappingRun = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "error: \(trapDiagnostic)"))
+
+	/// The error `trappingRun` reports.
+	static let trapDiagnostic = "This tree’s generator traps on this graph, so release acceptance does not run it (GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree)."
+
 	/// Each pair of values of two properties `graph` holds.
 	static func valuePairs(of graph: GraphFuzzerCrossModuleMatrixGraph) -> Set<String> {
 		let values = graph.family.axes.map { "\($0.name)=\(graph.values[$0.name] ?? "")" }
@@ -687,7 +706,20 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 		var fulfillingTypeNames = [String: String]()
 		for declared in protocols {
 			support(declared.name, "public protocol \(declared.name): Sendable {}")
-			fulfillingTypeNames[declared.name] = declared.conformingTypeName
+			if let conformingTypeName = declared.conformingTypeName {
+				fulfillingTypeNames[declared.name] = conformingTypeName
+			} else {
+				// A class SafeDI doesn't read, so that a probe can pass a value where the graph has none.
+				let standInName = "\(declared.name)StandIn"
+				support(standInName, """
+				public final class \(standInName): \(declared.name) {
+					public init() {}
+
+					\(GraphFuzzerLoopMatrixSource.creationStamp)
+				}
+				""")
+				fulfillingTypeNames[declared.name] = standInName
+			}
 		}
 		for name in valueTypeNames {
 			support(name, "public struct \(name): Sendable {\n\tpublic init() {}\n}")

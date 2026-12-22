@@ -534,7 +534,8 @@ enum GraphFuzzerReleaseAcceptance {
 					var filesToDelete = [URL]()
 					let fixture = try corpus.fixture(forSeed: seed)
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
-					let currentRun = try await run(current, over: fixture, filesToDelete: &filesToDelete)
+					let trapsThisTree = current.tool == .inProcess && corpus.crossModuleFamily.map { GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: $0).contains(seed) } == true
+					let currentRun = trapsThisTree ? GraphFuzzerCrossModuleMatrix.trappingRun : try await run(current, over: fixture, filesToDelete: &filesToDelete)
 					let classification = try classify(older: olderRun, current: currentRun) { try corpus.probes(of: fixture, generatedFiles: $0) }
 					guard case let .comparesValues(_, probes) = classification,
 					      case let .compiled(olderGeneratedFiles, _, _) = olderRun.outcome,

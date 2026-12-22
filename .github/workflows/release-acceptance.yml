@@ -204,6 +204,10 @@ jobs:
   # combine-release-acceptance checks that each corpus's shards cover it once,
   # so a change to a corpus's shard count changes its argument there too.
   # The loop matrix's shard judges its graphs in about 7 minutes on four cores.
+  # Each cross-module matrix family's shard judges the graphs that hold every
+  # pair of its values (110 filled apps, 388 fills apps), or, with
+  # `long_draws`, its whole list (1,493 and 2,512), which runs before a release
+  # cut and never in ci.yml's call.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
@@ -231,6 +235,8 @@ jobs:
           - { corpus: public-mock, shard: 0, shards: 2 }
           - { corpus: public-mock, shard: 1, shards: 2 }
           - { corpus: loop-matrix, shard: 0, shards: 1 }
+          - { corpus: cross-module-filled, shard: 0, shards: 1 }
+          - { corpus: cross-module-fills, shard: 0, shards: 1 }
     defaults:
       run:
         shell: bash
@@ -278,6 +284,7 @@ jobs:
           SAFEDI_RELEASE_ACCEPTANCE_CORPUS: ${{ matrix.corpus }}
           SAFEDI_RELEASE_ACCEPTANCE_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED: ${{ inputs.starting_seed }}
+          SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
           # A caller's bundle is built for coverage, which this job does not
           # collect, so its profiles go to the runner's temporary directory.
           LLVM_PROFILE_FILE: ${{ runner.temp }}/release-acceptance-%p.profraw
@@ -398,4 +405,6 @@ jobs:
       - name: Combine
         # Into the log as well as the summary, so the counts can be read
         # through the API, which serves no step summary.
-        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=1 | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
+        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=1 cross-module-filled=1 cross-module-fills=1 | tee -a "$GITHUB_STEP_SUMMARY"

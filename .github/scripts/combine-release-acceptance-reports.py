@@ -3,7 +3,8 @@
 Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
 prints a Markdown summary. Each CORPUS=SHARD-COUNT names a corpus the run
-compares (base, base-large, seam, public-mock or loop-matrix) and how many shards it
+compares (base, base-large, seam, public-mock, loop-matrix, cross-module-filled or
+cross-module-fills) and how many shards it
 is split into.
 Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
@@ -40,7 +41,15 @@ import sys
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
 # lists.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388}
+# A cross-module matrix family's shard judges the graphs that hold every pair of
+# its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
+# SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
+# graph it lists.
+WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1493, "cross-module-fills": 2512}
+judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
+if judges_whole_lists:
+    CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)
 # The graphs both releases accept and compile cleanly, which the values
 # compare, per corpus: about a tenth below what a run compared, so a runner
 # that stops comparing a whole shard's worth fails, while the count may move a
@@ -63,7 +72,11 @@ CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mo
 # against 2.4.6; fewer than the base corpus, because a larger graph more often
 # holds a shape one of the two releases rejects. That run drew base-large from
 # the base corpus's streams; the next run, from streams of its own, checks it.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500}
+# Cross-module filled and fills: against 2.4.6, line 399 compared 59 and 300
+# graphs of the pull-request parts, and 1250 and 1997 of the whole lists.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270}
+if judges_whole_lists:
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800})
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
