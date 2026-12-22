@@ -20,52 +20,130 @@
 
 import Foundation
 
-// MARK: - Cross-module matrix: connect
+// MARK: - Cross-module matrix: listed sets
 
-/// The test matrix's `connect` set: apps whose dependency loops run through another module's seam or public mock, in one
-/// to five modules, as the matrix's kits wrote them (how the modules connect, what the app hands the other module, a label
-/// read in another form, closures handed to every kind of taker, every way a property's type is fulfilled, the app's own
-/// seam above such a loop, and the checks' random graphs). Unlike the `filled` and `fills` families, whose graphs are
-/// built from their properties, each app is listed as its declarations (`GraphFuzzerCrossModuleConnectGraphs.swift`),
-/// since the set comes from several kits; release acceptance judges them as the `cross-module-connect` corpus.
+/// A set of the test matrix's whose apps are listed as their declarations, since each set comes from several kits: unlike
+/// the `filled` and `fills` families, whose graphs are built from their properties, each app is a line of numbers into
+/// the set's tables of declarations and properties, which release acceptance judges as the set's corpus.
 ///
 /// An app's modules, in its order, are the last of `chainModules`, each listing what the matrix's run handed the tool for
 /// it: every module before it, or only those its `// sees:` line names (`GraphFuzzerModule.listedModulesMarker`). Modules
 /// the matrix put side by side over a shared one are a chain here, each importing what the matrix's imported.
-enum GraphFuzzerCrossModuleConnect {
-	/// The modules an app of five modules is written in, in dependency order.
+enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
+	/// The matrix's `connect` set: apps whose dependency loops run through another module's seam or public mock, in one to
+	/// five modules, as the matrix's kits wrote them (how the modules connect, what the app hands the other module, a label
+	/// read in another form, closures handed to every kind of taker, every way a property's type is fulfilled, the app's own
+	/// seam above such a loop, and the checks' random graphs).
+	case connect
+	/// The matrix's `above` set: the graphs of the matrix's other sets that generate their own tree, each beneath an app
+	/// module that builds every type of the last such module and provides what the graph leaves open, the values it asks
+	/// for from above among them, so that a value that must arrive in every round of a loop is there to be compared. The
+	/// matrix's `above2` and `above3` sets are parts of it. Its apps whose builds hand the tool modules beneath as
+	/// transitive (`// beneath:`), which the fuzzer's split runs don't, are left out.
+	case above
+	/// The matrix's `openapp` set: an app module above a library loop whose seam leaves a value open, crossed with where the
+	/// value is provided, read and carried, and in which form.
+	case openApp = "openapp"
+
+	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
+	/// `GraphFuzzerModule.topCaller` above them.
 	static let chainModules: [GraphFuzzerModule] = [.seamDependencyLeaf, .seamDependencyBase, .seamDependency, .seamModule, .samePackageCaller]
 
-	/// How many apps the list holds: one a seed.
-	static var graphCount: Int {
-		apps.count
+	/// The most modules an app can have.
+	static let maximumModuleCount = chainModules.count + 1
+
+	/// The fuzzer's modules of an app of `count` modules, in dependency order, or `nil` for more than `maximumModuleCount`.
+	static func modules(ofAppWithModuleCount count: Int) -> [GraphFuzzerModule]? {
+		switch count {
+		case 1...chainModules.count:
+			Array(chainModules.suffix(count))
+		case maximumModuleCount:
+			chainModules + [.topCaller]
+		default:
+			nil
+		}
 	}
 
-	/// How many of the first apps a pull request judges: the fewest the matrix's kits found that hold every pair of values
-	/// each kit gives its apps. A release judges every app.
-	static let pullRequestGraphCount = 921
+	var tables: GraphFuzzerCrossModuleListedTables {
+		switch self {
+		case .connect:
+			GraphFuzzerCrossModuleConnect.tables
+		case .above:
+			GraphFuzzerCrossModuleAbove.tables
+		case .openApp:
+			GraphFuzzerCrossModuleOpenApp.tables
+		}
+	}
+
+	/// How many apps the list holds: one a seed.
+	var graphCount: Int {
+		tables.apps.count
+	}
+
+	/// How many of the first apps a pull request judges: the fewest the set's script found that hold every pair of values
+	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value. A
+	/// release judges every app.
+	var pullRequestGraphCount: Int {
+		switch self {
+		case .connect:
+			921
+		case .above:
+			355
+		case .openApp:
+			98
+		}
+	}
 
 	/// The apps on which this tree's generator traps, which would end a run and its report, so release acceptance does not
 	/// run this tree over them and reads each as rejected (`GraphFuzzerCrossModuleMatrix.trappingRun`). Each is an open
 	/// defect `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
-	static let seedsTrappingThisTree: Set<UInt64> = []
+	var seedsTrappingThisTree: Set<UInt64> {
+		switch self {
+		case .connect, .above, .openApp:
+			[]
+		}
+	}
 
 	/// The source of the app of `seed`.
-	static func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleConnectApp {
-		guard apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleConnectApp(line: apps[Int(clamping: seed)]) else {
-			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no connect app \(seed) that can be read.")
+	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
+		let tables = tables
+		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables) else {
+			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		return app
 	}
-
-	/// The lines of `list`, one an app.
-	static let apps = list.split(separator: "\n").map(String.init)
-	static let properties = propertyTable.split(separator: "\n").map(String.init)
-	static let declarations = declarationTable.split(separator: "\n").map(String.init)
 }
 
-/// An app of the `connect` set: its modules, each with its declarations in the matrix's order.
-struct GraphFuzzerCrossModuleConnectApp {
+/// A listed set's tables, split into lines: the properties, the declarations and the apps.
+struct GraphFuzzerCrossModuleListedTables: Sendable {
+	init(propertyTable: String, declarationTable: String, list: String) {
+		properties = propertyTable.split(separator: "\n").map(String.init)
+		declarations = declarationTable.split(separator: "\n").map(String.init)
+		apps = list.split(separator: "\n").map(String.init)
+	}
+
+	let properties: [String]
+	let declarations: [String]
+	let apps: [String]
+}
+
+/// The tables of the `connect` set (`GraphFuzzerCrossModuleConnectGraphs.swift`).
+enum GraphFuzzerCrossModuleConnect {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `above` set (`GraphFuzzerCrossModuleAboveGraphs.swift`).
+enum GraphFuzzerCrossModuleAbove {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `openapp` set (`GraphFuzzerCrossModuleOpenAppGraphs.swift`).
+enum GraphFuzzerCrossModuleOpenApp {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// An app of a listed set: its modules, each with its declarations in the matrix's order.
+struct GraphFuzzerCrossModuleListedApp {
 	/// A declaration of a module: an `@Instantiable` class the probes know the properties of, or any other text.
 	enum Declaration {
 		case instantiable(GraphFuzzerLoopMatrixSource.InstantiableType, conformances: String, access: String, parameterTypes: [String])
@@ -75,6 +153,8 @@ struct GraphFuzzerCrossModuleConnectApp {
 	struct Module {
 		let module: GraphFuzzerModule
 		let matrixName: String
+		/// The matrix's package of the module. The fuzzer's module has a package of its own (`GraphFuzzerModule.packageName`).
+		let matrixPackageName: String
 		let imports: [String]
 		let sees: [String]
 		var declarations: [Declaration]
@@ -82,23 +162,24 @@ struct GraphFuzzerCrossModuleConnectApp {
 
 	let modules: [Module]
 
-	/// The app a line of `GraphFuzzerCrossModuleConnect.list` spells, or `nil` where a number or a declaration can't be read.
-	init?(line: String) {
-		var read = [(matrixName: String, imports: [String], sees: [String], declarations: [Declaration])]()
+	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
+	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
+	init?(line: String, tables: GraphFuzzerCrossModuleListedTables) {
+		var read = [(matrixName: String, packageName: String, imports: [String], sees: [String], declarations: [Declaration])]()
 		for word in line.split(separator: " ") {
-			guard let index = Int(word), GraphFuzzerCrossModuleConnect.declarations.indices.contains(index) else { return nil }
-			let fields = GraphFuzzerCrossModuleConnect.declarations[index].split(separator: "~", omittingEmptySubsequences: false).map(String.init)
+			guard let index = Int(word), tables.declarations.indices.contains(index) else { return nil }
+			let fields = tables.declarations[index].split(separator: "~", omittingEmptySubsequences: false).map(String.init)
 			switch fields.first {
 			case "M":
-				guard fields.count == 4 else { return nil }
-				read.append((fields[1], Self.words(fields[2]), Self.words(fields[3]), []))
+				guard fields.count == 4 || fields.count == 5 else { return nil }
+				read.append((fields[1], fields.count == 5 ? fields[4] : "shop", Self.words(fields[2]), Self.words(fields[3]), []))
 			case "C":
 				guard fields.count == 6, !read.isEmpty else { return nil }
 				var properties = [GraphFuzzerLoopMatrixSource.Property]()
 				var parameterTypes = [String]()
 				for number in fields[5].split(separator: ",") {
-					guard let propertyIndex = Int(number), GraphFuzzerCrossModuleConnect.properties.indices.contains(propertyIndex) else { return nil }
-					let parts = GraphFuzzerCrossModuleConnect.properties[propertyIndex].split(separator: "#", omittingEmptySubsequences: false).map(String.init)
+					guard let propertyIndex = Int(number), tables.properties.indices.contains(propertyIndex) else { return nil }
+					let parts = tables.properties[propertyIndex].split(separator: "#", omittingEmptySubsequences: false).map(String.init)
 					guard parts.count == 3 || parts.count == 4 else { return nil }
 					properties.append(GraphFuzzerLoopMatrixSource.Property(attribute: parts[0], label: parts[1], type: parts[2]))
 					parameterTypes.append(parts.count == 4 ? parts[3] : parts[2])
@@ -119,10 +200,9 @@ struct GraphFuzzerCrossModuleConnectApp {
 				return nil
 			}
 		}
-		guard !read.isEmpty, read.count <= GraphFuzzerCrossModuleConnect.chainModules.count else { return nil }
-		let fuzzerModules = Array(GraphFuzzerCrossModuleConnect.chainModules.suffix(read.count))
+		guard !read.isEmpty, let fuzzerModules = GraphFuzzerCrossModuleListedSet.modules(ofAppWithModuleCount: read.count) else { return nil }
 		modules = zip(read, fuzzerModules).map { read, module in
-			Module(module: module, matrixName: read.matrixName, imports: read.imports, sees: read.sees, declarations: read.declarations.map { declaration in
+			Module(module: module, matrixName: read.matrixName, matrixPackageName: read.packageName, imports: read.imports, sees: read.sees, declarations: read.declarations.map { declaration in
 				guard case let .instantiable(type, conformances, access, parameterTypes) = declaration else { return declaration }
 				return .instantiable(GraphFuzzerLoopMatrixSource.InstantiableType(
 					name: type.name,
@@ -261,7 +341,7 @@ struct GraphFuzzerCrossModuleConnectApp {
 	/// the list must spell, which a check of a rewritten list compares with the matrix's own set, up to white space.
 	var matrixText: String {
 		modules.map { module in
-			var text = "// module: \(module.matrixName) package: shop\n"
+			var text = "// module: \(module.matrixName) package: \(module.matrixPackageName)\n"
 			text += module.sees.map { "// sees: \($0)\n" }.joined()
 			text += module.imports.map { "import \($0)\n" }.joined()
 			return text + "\n" + module.declarations.map { declaration in

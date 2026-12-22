@@ -455,6 +455,9 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 	case seamDependency = "FuzzSession"
 	case seamModule = "FuzzFeature"
 	case samePackageCaller = "FuzzApp"
+	/// The module above `samePackageCaller`, in package `shop`, which only an app of the cross-module matrix with six
+	/// modules has (`GraphFuzzerCrossModuleListedApp`).
+	case topCaller = "FuzzTop"
 	case otherPackageCaller = "FuzzOther"
 
 	init?(declaredIn content: String) {
@@ -487,7 +490,7 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 
 	/// What follows the module's name on a file's first line, then the modules its build lists, space-separated: the
 	/// `.safedi` files the tool is handed for it, in place of those `GraphFuzzerFixture.dependencyLists` would list. The
-	/// cross-module matrix's apps (`GraphFuzzerCrossModuleConnect`) list every module beneath, or only those a build that
+	/// cross-module matrix's listed apps (`GraphFuzzerCrossModuleListedApp`) list every module beneath, or only those a build that
 	/// names its direct dependencies hands the tool.
 	static let listedModulesMarker = ", lists "
 
@@ -504,7 +507,7 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 
 	var packageName: String {
 		switch self {
-		case .seamDependency, .seamModule, .samePackageCaller:
+		case .seamDependency, .seamModule, .samePackageCaller, .topCaller:
 			"shop"
 		case .seamDependencyBase:
 			"core"
@@ -529,6 +532,8 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 			[.seamDependency]
 		case .samePackageCaller, .otherPackageCaller:
 			[.seamModule]
+		case .topCaller:
+			[.samePackageCaller]
 		}
 	}
 
@@ -551,7 +556,7 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 		switch self {
 		case .seamDependencyLeaf, .seamDependencyBase, .seamDependency, .seamModule:
 			false
-		case .samePackageCaller, .otherPackageCaller:
+		case .samePackageCaller, .topCaller, .otherPackageCaller:
 			true
 		}
 	}
@@ -573,8 +578,10 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 			0
 		case .samePackageCaller:
 			1
-		case .otherPackageCaller:
+		case .topCaller:
 			2
+		case .otherPackageCaller:
+			3
 		}
 	}
 

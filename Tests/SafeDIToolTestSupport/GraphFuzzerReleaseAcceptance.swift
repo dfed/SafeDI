@@ -61,7 +61,8 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// with six or seven types (`base-large`), as the refusal hunts drew the graphs the corpora missed. The `loop-matrix`
 /// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
 /// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family, and the
-/// `cross-module-connect` corpus's the apps `GraphFuzzerCrossModuleConnect` lists.
+/// `cross-module-connect`, `cross-module-above` and `cross-module-openapp` corpora's the apps
+/// `GraphFuzzerCrossModuleListedSet` lists of its set.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
 	case baseLarge = "base-large"
@@ -71,6 +72,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case crossModuleFilled = "cross-module-filled"
 	case crossModuleFills = "cross-module-fills"
 	case crossModuleConnect = "cross-module-connect"
+	case crossModuleAbove = "cross-module-above"
+	case crossModuleOpenApp = "cross-module-openapp"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -78,7 +81,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -95,7 +98,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
 			5
 		}
 	}
@@ -105,7 +108,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
 			false
 		}
 	}
@@ -119,8 +122,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
-		case .crossModuleConnect:
-			try GraphFuzzerCrossModuleConnect.source(forSeed: seed).fixture(seed: seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+			try listedSource(forSeed: seed).fixture(seed: seed)
 		}
 	}
 
@@ -133,8 +136,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
-		case .crossModuleConnect:
-			try GraphFuzzerCrossModuleConnect.source(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+			try listedSource(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		}
 	}
 
@@ -154,15 +157,15 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
-		case .crossModuleConnect:
-			try GraphFuzzerCrossModuleConnect.source(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+			try listedSource(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
 		}
 	}
 
 	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
 	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect:
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
 			nil
 		case .crossModuleFilled:
 			.filled
@@ -181,9 +184,30 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .filled)
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .fills)
-		case .crossModuleConnect:
-			GraphFuzzerCrossModuleConnect.seedsTrappingThisTree
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp:
+			listedSet?.seedsTrappingThisTree ?? []
 		}
+	}
+
+	/// The cross-module matrix's listed set the corpus judges, or `nil` for a corpus of another kind.
+	var listedSet: GraphFuzzerCrossModuleListedSet? {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills:
+			nil
+		case .crossModuleConnect:
+			.connect
+		case .crossModuleAbove:
+			.above
+		case .crossModuleOpenApp:
+			.openApp
+		}
+	}
+
+	private func listedSource(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
+		guard let listedSet else {
+			throw GraphFuzzerInfrastructureError(description: "The \(rawValue) corpus lists no app of a listed set.")
+		}
+		return try listedSet.source(forSeed: seed)
 	}
 
 	private func crossModuleSource(forSeed seed: UInt64) throws -> GraphFuzzerLoopMatrixSource {

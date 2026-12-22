@@ -165,16 +165,26 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	@Test
 	func connectApps_readEveryListedLine_whenListIsRead() throws {
-		#expect(GraphFuzzerCrossModuleConnect.graphCount == 3_225)
-		for seed in 0..<UInt64(GraphFuzzerCrossModuleConnect.graphCount) {
-			let app = try GraphFuzzerCrossModuleConnect.source(forSeed: seed)
-			#expect((1...GraphFuzzerCrossModuleConnect.chainModules.count).contains(app.modules.count))
+		#expect(GraphFuzzerCrossModuleListedSet.connect.graphCount == 3_225)
+		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.connect.graphCount) {
+			let app = try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: seed)
+			#expect((1...GraphFuzzerCrossModuleListedSet.chainModules.count).contains(app.modules.count))
+		}
+	}
+
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.above, 3_175), (.openApp, 994)])
+	func listedApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
+		#expect(listedSet.graphCount == count)
+		#expect(listedSet.pullRequestGraphCount < count)
+		for seed in 0..<UInt64(listedSet.graphCount) {
+			let app = try listedSet.source(forSeed: seed)
+			#expect((2...GraphFuzzerCrossModuleListedSet.maximumModuleCount).contains(app.modules.count))
 		}
 	}
 
 	@Test
 	func connectFixture_writesEachModuleInAFileListingWhatItsBuildHandsTheTool_whenAppHasThreeModules() throws {
-		let fixture = try GraphFuzzerCrossModuleConnect.source(forSeed: 717).fixture(seed: 717)
+		let fixture = try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).fixture(seed: 717)
 		#expect(fixture.swiftFileContent == [
 			"""
 			// module: FuzzSession

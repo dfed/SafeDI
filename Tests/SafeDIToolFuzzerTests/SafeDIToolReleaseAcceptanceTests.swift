@@ -704,7 +704,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -892,6 +892,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleFilled: [51, 53],
 		.crossModuleFills: [1, 12],
 		.crossModuleConnect: [0, 5],
+		.crossModuleAbove: [0, 1],
+		.crossModuleOpenApp: [0, 1],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.
@@ -942,7 +944,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled` or `cross-module-fills`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled`, `cross-module-fills`, `cross-module-connect`, `cross-module-above` or `cross-module-openapp`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
 	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
 	/// when set, starts a drawn corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
 	/// before, where a pull request judges the corpus's own.
@@ -996,8 +998,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		if environment["SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST"] != "1" {
 			if let family = corpus.crossModuleFamily {
 				seeds = 0..<UInt64(GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family))
-			} else if corpus == .crossModuleConnect {
-				seeds = 0..<UInt64(GraphFuzzerCrossModuleConnect.pullRequestGraphCount)
+			} else if let listedSet = corpus.listedSet {
+				seeds = 0..<UInt64(listedSet.pullRequestGraphCount)
 			}
 		}
 		if let shardDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_SHARD"] {
@@ -1039,7 +1041,11 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.graphs(of: .fills).count
 		case .crossModuleConnect:
-			GraphFuzzerCrossModuleConnect.graphCount
+			GraphFuzzerCrossModuleListedSet.connect.graphCount
+		case .crossModuleAbove:
+			GraphFuzzerCrossModuleListedSet.above.graphCount
+		case .crossModuleOpenApp:
+			GraphFuzzerCrossModuleListedSet.openApp.graphCount
 		}
 	}
 }
