@@ -54,9 +54,24 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_reportsOneCaptureWithWorkLinearInLevels_whenDeepestMemberOfNestedCyclesReceivesRootsBuilder() async throws {
-		let (workByLevel, errorCounts) = try await workAndErrors(ofSizes: Self.sizes) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
+		let (workByLevel, errorCounts) = try await workAndErrors(ofSizes: Self.sizes, leavingOut: [.orderingRowsOfTypeBodies]) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
 		#expect(errorCounts == [1, 1, 1])
 		Self.expectLinear(workByLevel)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_ordersRowsWithWorkAtMostSquareOfLevels_whenDeepestMemberOfNestedCyclesReceivesRootsBuilder() async throws {
+		// The levels form one loop of calls that hands values to `@Sendable` builders, so ordering its rows walks the loop
+		// from each member: listed growth debt ("Listed growth debt" in `.claude/rules/generator-design.md`), which grows
+		// with the square of the loop and no faster.
+		let (workByLevel, _) = try await workAndErrors(ofSizes: Self.sizes, countingOnly: [.orderingRowsOfTypeBodies]) { Self.nestedCycles(levels: $0, deepestReceivesTag: true) }
+		for (smaller, larger) in zip(Self.sizes, Self.sizes.dropFirst()) {
+			let smallerWork = workByLevel[smaller] ?? 0
+			let largerWork = workByLevel[larger] ?? 0
+			#expect(smallerWork > 0)
+			#expect(Double(largerWork) / Double(max(smallerWork, 1)) <= 4 * 1.1, "Ordering rows does \(smallerWork) units of work at size \(smaller) and \(largerWork) at size \(larger)")
+		}
 	}
 
 	@Test
@@ -73,9 +88,10 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 
 	private static let sizes = [4, 8, 16]
 
-	/// The work every step of the generation counts (`GenerationWork`), and the number of errors it reports, at each size.
+	/// The work the counted steps of the generation count (`GenerationWork`), and the number of errors it reports, at each
+	/// size: every step but those of `stepsLeftOut`, or only those of `countedSteps` where it is given.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func workAndErrors(ofSizes sizes: [Int], swiftFileContent: (Int) -> [String]) async throws -> (work: [Int: Int], errorCounts: [Int]) {
+	private mutating func workAndErrors(ofSizes sizes: [Int], leavingOut stepsLeftOut: Set<GenerationWork.Step> = [], countingOnly countedSteps: Set<GenerationWork.Step>? = nil, swiftFileContent: (Int) -> [String]) async throws -> (work: [Int: Int], errorCounts: [Int]) {
 		var workBySize = [Int: Int]()
 		var errorCounts = [Int]()
 		if let smallestSize = sizes.first {
@@ -88,7 +104,7 @@ struct SafeDIToolSendableCaptureGrowthTests: ~Copyable {
 		for size in sizes {
 			let content = swiftFileContent(size)
 			var files = [URL]()
-			let count = GenerationWorkCount(of: Set(GenerationWork.Step.allCases))
+			let count = GenerationWorkCount(of: countedSteps ?? Set(GenerationWork.Step.allCases).subtracting(stepsLeftOut))
 			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
 					// Counted without each world's report, which draws every path through a world: these graphs
