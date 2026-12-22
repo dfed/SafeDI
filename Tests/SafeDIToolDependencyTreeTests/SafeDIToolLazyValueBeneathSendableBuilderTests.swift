@@ -168,6 +168,17 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 			""",
 			reads: [Read(label: "amber", type: "Amber?", chain: "Root -> Left -> Page -> Reader", builder: "readerBuilder: SendableInstantiator<Reader>", builderOwner: "Page", wrapperOwners: ["Left"])],
 		),
+		// `Page` receives the instance too, outside the builder. A plain receive declares nothing: it passes the wrapper on.
+		LazyValueBeneathSendableBuilder(
+			name: "ReceivedOutsideSendableBuilderToo",
+			lines: """
+			Root = + amber: LazilyInstantiated<Amber>; + page: Page
+			Page = - amber: Amber; + readerBuilder: SendableInstantiator<Reader>
+			Reader = - amber: Amber
+			Sendable Amber
+			""",
+			reads: [Read(label: "amber", type: "Amber", chain: "Root -> Page -> Reader", builder: "readerBuilder: SendableInstantiator<Reader>", builderOwner: "Page", wrapperOwners: ["Root"])],
+		),
 		// `Page` builds `Reader` itself too, with no `Sendable` wrapper on the way: one way that has one is enough.
 		LazyValueBeneathSendableBuilder(
 			name: "ReachedWithAndWithoutSendableBuilder",

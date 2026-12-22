@@ -346,14 +346,13 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Orders the rows of each body as its function takes them, by one rule for every function: in the order a walk from it
-	/// meets them, what the type itself receives, in the order it declares it, then what each type it builds takes, in the
-	/// order it declares them, going into each type of its own loop of calls once (`orderRows(ofLoop:)`). Only declarations
-	/// decide it: the order a type declares its properties in. No label does, and neither does where a type stands in the
-	/// source, the root that reaches the types first, or the place it enters a loop at.
+	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself
+	/// receives, in the order it declares it, then what each type it builds takes, in that type's order, then what only a
+	/// call that stays in the body's own loop of calls reads (`orderRows(ofLoop:)`). Only declarations decide it: the order
+	/// a type declares its properties in. No label does, and neither does where a type stands in the source, the root that
+	/// reaches the types first, or the place it enters a loop at.
 	///
-	/// The work grows with the reads and calls of the bodies added and what each call hands, and sorts them, and for each
-	/// member of a loop with the members a walk from it enters before it has met its rows: listed growth.
+	/// The work grows with the reads and calls of the bodies added and what each call hands, and sorts them.
 	private mutating func orderRows(from first: Int) {
 		// A body an earlier root added calls none of these.
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies[first...].map { body in
@@ -374,105 +373,64 @@ struct TypeBodies: Sendable {
 
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
-	/// A body that calls no member of its own loop takes its rows as `rowsReadOutsideItsLoop` lists them. A member of a loop
-	/// takes them in the order a walk from it meets them (`orderRows(ofMember:)`): its own reads, then each call in the order
-	/// its type declares what the call builds, going into a call of the loop where the walk meets it, and into each member
-	/// once. So a function reads the instances it takes out of their wrappers in the order the types beneath it read them,
-	/// wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
+	/// A member takes what the members it calls read after what it reads outside the loop itself, by how many calls away the
+	/// nearest reader is: first what a member it calls directly reads outside the loop, then what is one call further, and so
+	/// on. Of rows equally far, the one an earlier declared call hands on comes first, and what one call hands on keeps the
+	/// order the called function takes it in. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
 	/// too, so no call leads back to the plain one.
+	///
+	/// Each step goes one call up from the rows the last one ordered, so each row a call of the loop hands on is met once.
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
-		var walked = [Int]()
-		for index in members {
-			if bodies[index].calls.contains(where: { bodies[Int($0.body)].loopOfCalls == bodies[index].loopOfCalls }) {
-				walked.append(index)
-			} else {
-				bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
-			}
-		}
-		guard !walked.isEmpty else { return steps }
-		// What each walked member meets in itself, once for the loop: the values of its own reads, then, for each call as
-		// its type declares what the call builds, the values the call hands a body out of the loop, or the member of the
-		// loop it goes into.
 		var memberByBody = [Int: Int]()
-		for (member, index) in walked.enumerated() {
+		for (member, index) in members.enumerated() {
 			memberByBody[index] = member
+			bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
 		}
-		var sequences = [[Met]]()
-		for index in walked {
-			let body = bodies[index]
-			var sequence = [Met]()
-			for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
-				if case let .row(row) = read.answer {
-					sequence.append(.value(body.rows[Int(row)].value))
+		guard members.contains(where: { bodies[$0].rowsInParameterOrder.count < bodies[$0].rows.count }) else { return steps }
+		// The calls of the loop that call each member: the calling member, the call, and its place as its type declares it.
+		var callersByMember = [[(member: Int, call: Int, place: Int)]](repeating: [], count: members.count)
+		for (member, index) in members.enumerated() {
+			for (place, call) in callsAsDeclared(of: index).enumerated() {
+				if let called = memberByBody[Int(bodies[index].calls[call].body)] {
+					callersByMember[called].append((member, call, place))
 				}
 			}
-			for call in callsAsDeclared(of: index) {
-				let called = bodies[Int(body.calls[call].body)]
-				if let member = memberByBody[Int(body.calls[call].body)] {
-					sequence.append(.member(member))
-				} else if called.loopOfCalls != body.loopOfCalls {
-					for row in called.rowsInParameterOrder {
-						if case let .row(above) = body.calls[call].answers[Int(row)] {
-							sequence.append(.value(body.rows[Int(above)].value))
+		}
+		// How many rows of each member are ordered, and which of its rows are.
+		var orderedCounts = [Int](repeating: 0, count: members.count)
+		var isOrdered = members.map { index in
+			var isOrdered = [Bool](repeating: false, count: bodies[index].rows.count)
+			for row in bodies[index].rowsInParameterOrder {
+				isOrdered[Int(row)] = true
+			}
+			return isOrdered
+		}
+		var changed = Array(members.indices)
+		while !changed.isEmpty {
+			var handedOn = [Int: [(row: Int32, place: Int, position: Int)]]()
+			for called in changed {
+				let rows = bodies[members[called]].rowsInParameterOrder
+				for caller in callersByMember[called] {
+					let answers = bodies[members[caller.member]].calls[caller.call].answers
+					for position in orderedCounts[called]..<rows.count {
+						steps += 1
+						if case let .row(row) = answers[Int(rows[position])], !isOrdered[caller.member][Int(row)] {
+							handedOn[caller.member, default: []].append((row, caller.place, position))
 						}
 					}
 				}
+				orderedCounts[called] = rows.count
 			}
-			steps += body.reads.count + body.calls.count + sequence.count
-			sequences.append(sequence)
-		}
-		// Each walk reads the order the others make of no member: it goes into every member of the loop it meets.
-		for (member, index) in walked.enumerated() {
-			bodies[index].rowsInParameterOrder = rowsMetWalking(from: member, through: sequences, of: walked, steps: &steps)
+			changed = handedOn.keys.sorted()
+			for member in changed {
+				for handed in handedOn[member, default: []].sorted(by: { ($0.place, $0.position) < ($1.place, $1.position) }) where !isOrdered[member][Int(handed.row)] {
+					isOrdered[member][Int(handed.row)] = true
+					bodies[members[member]].rowsInParameterOrder.append(handed.row)
+				}
+			}
 		}
 		return steps
-	}
-
-	/// What a walk of a loop meets in a member: a value it reads from above, or another walked member it goes into.
-	private enum Met {
-		case value(Int32)
-		case member(Int)
-	}
-
-	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a value a member the walk
-	/// enters reads is the row of `members[first]` that reads the same value. The walk stops once it has met every row, so it
-	/// grows with the members it enters before then and what they meet.
-	private func rowsMetWalking(from first: Int, through sequences: [[Met]], of members: [Int], steps: inout Int) -> [Int32] {
-		let rowCount = bodies[members[first]].rows.count
-		var rowByValue = [Int32: Int32]()
-		for (row, made) in bodies[members[first]].rows.enumerated() {
-			rowByValue[made.value] = Int32(row)
-		}
-		var isMet = [Bool](repeating: false, count: rowCount)
-		var rows = [Int32]()
-		var isEntered = [Bool](repeating: false, count: members.count)
-		isEntered[first] = true
-		var stack = [(member: first, next: 0)]
-		while rows.count < rowCount, let frame = stack.last {
-			let sequence = sequences[frame.member]
-			guard frame.next < sequence.count else {
-				stack.removeLast()
-				continue
-			}
-			stack[stack.count - 1].next += 1
-			steps += 1
-			switch sequence[frame.next] {
-			case let .value(value):
-				if let row = rowByValue[value], !isMet[Int(row)] {
-					isMet[Int(row)] = true
-					rows.append(row)
-				}
-			case let .member(member):
-				if !isEntered[member] {
-					isEntered[member] = true
-					stack.append((member, 0))
-				}
-			}
-		}
-		steps += rowCount
-		// Every row is met: each is what a read or a call out of the loop takes, in a member the walk enters.
-		return rows + isMet.indices.filter { !isMet[$0] }.map { Int32($0) }
 	}
 
 	/// The calls of the body `index`, in the order its type declares what they build.

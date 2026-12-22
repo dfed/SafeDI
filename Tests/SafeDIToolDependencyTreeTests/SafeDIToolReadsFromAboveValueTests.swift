@@ -281,6 +281,28 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Sendable Opener = + hubLazy: SendableLazilyInstantiated<Hub>; + leaf: SendableLazilyInstantiated<Leaf>
 		Sendable Leaf
 		"""),
+		// `NimbusCourier` renames the instance of the root’s plain wrapper outside its `SendableInstantiator`, and `IrisReader`
+		// beneath it reads the rename: a declaration of its own, which holds the instance. Cut down from a drawn app.
+		ReadsFromAboveShape("RenameOutsideSendableBuilder", """
+		SageApp = + duneReader: LazilyInstantiated<DuneReader>; + nimbusCourier: NimbusCourier
+		Sendable NimbusCourier = -? duneReader: any Ambering from duneReader: DuneReader = DuneReader; + irisReaderBuilder: SendableInstantiator<IrisReader>
+		IrisReader = -? duneReader: any Ambering = DuneReader
+		Sendable DuneReader
+		"""),
+		// The same in a loop, under a new label, whose next round reads `Step`’s own wrapper.
+		ReadsFromAboveShape("LoopRenamesOutsideSendableBuilder", """
+		Root = + amber: LazilyInstantiated<Amber>; + page: Page
+		Page = - light: Amber from amber: Amber; + stepBuilder: SendableInstantiator<Step>
+		Step = - light: Amber; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
+		Sendable Amber
+		"""),
+		// The only reader beneath the `Sendable` wrapper is in the lazy value’s own tree, which has no value above it to read.
+		ReadsFromAboveShape("ReaderInTheLazyValuesOwnTree", """
+		Root = + amber: LazilyInstantiated<Amber>; + other: Other
+		Other = - amber: Amber
+		Amber = + readerBuilder: SendableInstantiator<Reader>
+		Reader = -? amber: Amber
+		"""),
 		// A loop of plain builders that `Root` enters with two wrappers and `Other` with the values themselves: neither value of
 		// `Root` is made before a `Step` reads it, which it does in the order it declares them.
 		ReadsFromAboveShape("LoopEnteredWithWrappersAndValues", """

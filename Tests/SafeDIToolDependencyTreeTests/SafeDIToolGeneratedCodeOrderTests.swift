@@ -81,6 +81,33 @@ struct SafeDIToolGeneratedCodeOrderTests: ~Copyable {
 		#expect(try await code(rootPaths: rootPaths) == expected)
 	}
 
+	@Test(arguments: [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
+	mutating func generate_writesSameCode_whereverTheTypesOfALoopAreDeclared(places: [Int]) async throws {
+		// Each type of the loop reads a value of its own, and hands on the values of the two others, one and two calls away.
+		func code(places: [Int]) async throws -> [String: String]? {
+			let members = [
+				seamFixtureType(named: "Pane", isFinalClass: true, declarations: ["@Received let first: First", "@Instantiated let quiltBuilder: Instantiator<Quilt>", "@Instantiated let rugBuilder: Instantiator<Rug>"]),
+				seamFixtureType(named: "Quilt", isFinalClass: true, declarations: ["@Received let second: Second", "@Instantiated let rugBuilder: Instantiator<Rug>"]),
+				seamFixtureType(named: "Rug", isFinalClass: true, declarations: ["@Received let third: Third", "@Instantiated let paneBuilder: Instantiator<Pane>"]),
+			]
+			var files = [
+				"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["First", "Second", "Third"].map { "@Instantiated let \($0.lowercased()): \($0)" } + ["@Instantiated let quiltBuilder: Instantiator<Quilt>"]),
+				"Values.swift": ["First", "Second", "Third"].map { seamFixtureType(named: $0, isFinalClass: true, declarations: []) }.joined(separator: "\n\n"),
+			]
+			for (member, place) in zip(members, places) {
+				files["Members/\(place).swift"] = member
+			}
+			return try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: files)],
+				integration: .swiftPackagePlugin,
+				filesToDelete: &filesToDelete,
+			).modules["App"]?.generatedFiles
+		}
+		let expected = try #require(try await code(places: [0, 1, 2]))
+		#expect(expected.count == 1)
+		#expect(try await code(places: places) == expected)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
