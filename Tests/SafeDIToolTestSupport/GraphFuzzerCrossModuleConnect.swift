@@ -258,7 +258,7 @@ struct GraphFuzzerCrossModuleConnectApp {
 	}
 
 	/// The app's text as the matrix wrote it, without the stamps, stand-ins, prefixes and the fuzzer's module names: what
-	/// the list must spell, which the test of the list compares with the matrix's own.
+	/// the list must spell, which a check of a rewritten list compares with the matrix's own set, up to white space.
 	var matrixText: String {
 		modules.map { module in
 			var text = "// module: \(module.matrixName) package: shop\n"

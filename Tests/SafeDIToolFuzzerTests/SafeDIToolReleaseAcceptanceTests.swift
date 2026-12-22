@@ -318,6 +318,40 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleFills, .currentRejects, reason: generatorTrapsReason, seeds: [
 				254,
 			]),
+			openDefects(.crossModuleConnect, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				1, 3, 4, 30, 32, 38, 40, 55, 59, 519, 525, 526, 527, 528, 529, 760, 792, 882, 884, 888, 914, 925, 932,
+				943, 956, 960, 965, 974, 976, 982, 984, 985, 1_014, 1_031, 1_033, 1_037, 1_040, 1_051, 1_065, 1_082,
+				1_083, 1_086, 1_088, 1_104, 1_107, 1_111, 1_172, 1_173, 1_178, 1_183, 1_188, 1_189, 1_198, 1_199,
+				1_214, 1_220, 1_222, 1_225, 1_234, 1_235, 1_237, 1_240, 1_245, 1_246, 1_248, 1_250, 1_252, 1_254,
+				1_255, 1_258, 1_261, 1_264, 1_265, 1_267, 1_270, 1_271, 1_272, 1_273, 1_376, 1_408, 1_409, 1_410,
+				1_411, 1_412, 1_413, 1_414, 1_415, 1_416, 1_417, 1_418, 1_419, 1_420, 1_421, 1_422, 1_423, 1_424,
+				1_425, 1_426, 1_427, 1_428, 1_429, 1_430, 1_432, 1_433, 1_434, 1_435, 1_436, 1_437, 1_438, 1_439,
+				1_440, 1_441, 1_442, 1_443, 1_444, 1_446, 1_447, 1_448, 1_449, 1_450, 1_451, 1_452, 1_453, 1_454,
+				1_455, 1_456, 1_457, 1_458, 1_459, 1_460, 1_461, 1_462, 1_463, 1_464, 1_465, 1_466, 1_467, 1_468,
+				1_469, 1_470, 1_471, 1_472, 1_700, 1_703, 1_718, 1_721, 1_722, 1_730, 1_735, 1_740, 1_745, 1_753,
+				1_761, 1_772, 1_787, 1_789, 1_799, 1_804, 1_805, 1_812, 1_814, 1_822, 1_824, 1_833, 1_834, 1_840,
+				1_841, 1_842, 1_843, 1_845, 1_846, 1_847, 1_849, 1_852, 1_853, 1_858, 1_859, 1_860, 1_862, 1_868,
+				1_871, 1_873, 1_878, 1_879, 1_881, 1_885, 1_888, 1_889, 1_890, 1_895, 1_897, 1_898, 1_902, 1_903,
+				1_904, 1_906, 1_911, 1_915, 1_918, 1_920, 1_922, 1_927, 1_931, 1_932, 1_935, 1_938, 1_939, 1_940,
+				1_946, 1_948, 1_949, 1_952, 1_954, 1_956, 1_957, 1_959, 3_052, 3_053, 3_057, 3_058, 3_059, 3_063,
+				3_071, 3_073, 3_081, 3_086, 3_088, 3_091, 3_097, 3_100, 3_102, 3_106, 3_118, 3_195, 3_203, 3_204,
+				3_206, 3_219, 3_223,
+			]),
+			openDefects(.crossModuleConnect, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				43, 48, 49, 50, 52, 64, 498, 918, 947, 994, 1_181, 1_186, 1_187, 1_196, 1_205, 1_208, 1_213, 1_216,
+				1_218, 1_224, 1_226, 1_239, 1_275, 1_382, 1_384, 1_388, 1_390, 1_399, 1_401, 1_445, 1_631, 1_681,
+				1_732, 1_838, 1_848, 1_851, 1_854, 1_861, 1_864, 1_867, 1_870, 1_872, 1_874, 1_876, 1_877, 1_892,
+				1_896, 1_908, 1_912, 1_921, 1_923, 1_925, 1_926, 1_928, 1_929, 1_950, 1_951, 1_958, 3_084,
+			]),
+			openDefects(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+				1_197, 1_241,
+			]),
+			openDefects(.crossModuleConnect, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
+				1_886, 1_905, 1_953,
+			]),
+			openDefects(.crossModuleConnect, .currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				3_080, 3_116,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -345,6 +379,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
+	/// A mock builds the value a builder it is handed builds, where 2.4.6 ignores the builder and builds its own.
+	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed where 2.4.6 ignores it"
+	/// A mock ignores a builder it is handed and builds its own value, where 2.4.6 calls the builder.
+	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
 	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
 	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
@@ -503,11 +541,15 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The issues of those checks on graphs of the cross-module matrix's `fills` family.
 	static let crossModuleFillsCheckIssues = Set([378].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
 
+	/// The issues of those checks on the cross-module matrix's connect apps.
+	static let crossModuleConnectCheckIssues = Set([1_949].map { CheckIssue(seed: $0, check: .moduleRow) })
+
 	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
 	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
 		.loopMatrix: loopMatrixCheckIssues,
 		.crossModuleFilled: crossModuleFilledCheckIssues,
 		.crossModuleFills: crossModuleFillsCheckIssues,
+		.crossModuleConnect: crossModuleConnectCheckIssues,
 	]
 
 	// MARK: Classes
@@ -849,7 +891,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.loopMatrix: [187, 452],
 		.crossModuleFilled: [51, 53],
 		.crossModuleFills: [1, 12],
-		.crossModuleConnect: [0, 1],
+		.crossModuleConnect: [0, 5],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.

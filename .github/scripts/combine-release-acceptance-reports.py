@@ -74,9 +74,11 @@ if judges_whole_lists:
 # the base corpus's streams; the next run, from streams of its own, checks it.
 # Cross-module filled and fills: against 2.4.6, line 399 compared 59 and 300
 # graphs of the pull-request parts, and 1250 and 1997 of the whole lists.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270}
+# Cross-module connect: line 399 compared 879 of the pull-request part and 2901
+# of the whole list.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270, "cross-module-connect": 790}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610})
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
