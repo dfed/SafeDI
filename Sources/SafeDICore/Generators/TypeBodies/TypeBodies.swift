@@ -482,12 +482,12 @@ struct TypeBodies: Sendable {
 			let readsInstance = [false, true].contains { acceptsOptional in
 				indexByValue[TypeBody.ReadValue(property: instance, acceptsOptional: acceptsOptional)].map { unsettled[body].rowByValue[$0] != nil } ?? false
 			}
-			return readsInstance ? self.index(of: TypeBody.ReadValue(property: wrapper.property, acceptsOptional: wrapper.acceptsOptional, isBesideInstance: true)) : value
+			return readsInstance ? index(of: TypeBody.ReadValue(property: wrapper.property, acceptsOptional: wrapper.acceptsOptional, isBesideInstance: true)) : value
 		}
 		/// The value `value` where it leaves the levels of a library's call: what the caller declares gives it as any read's.
 		func besideNoInstance(_ value: Int32) -> Int32 {
 			let read = values[Int(value)]
-			return read.isBesideInstance ? self.index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
+			return read.isBesideInstance ? index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]

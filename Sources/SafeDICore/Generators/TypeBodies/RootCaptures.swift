@@ -145,7 +145,11 @@ struct RootCaptures {
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
 					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations[0])
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
-					let handed = if case .field = call.answers[row] { wrapper } else { handing(wrapper, to: Int32(row), by: call, in: body, ofIndex: state.body) }
+					let handed = if case .field = call.answers[row] {
+						wrapper
+					} else {
+						handing(wrapper, to: Int32(row), by: call, in: body, ofIndex: state.body)
+					}
 					let reached = reach(handed, in: Int(call.body), from: index)
 					for declaration in declarations {
 						states[reached].declarations.append(self.index(of: declaration))

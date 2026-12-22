@@ -97,7 +97,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsCaptureError_whenOnlyOneOfTwoWaysToAPlaceCrossesASendableBuilder() async throws {
+	mutating func generate_throwsCaptureError_whenOnlyOneOfTwoWaysToAPlaceCrossesASendableBuilder() async {
 		// `Leaf`, whose place `DefaultHelper` fills, stands beneath a `SendableInstantiator` on `First` and beneath a plain
 		// property on `Second`, so `Card` keeps one place for both. Only the first way captures the root's plain wrapper.
 		let modules = [
@@ -211,7 +211,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4215, 6052, 8333, 11064])
+		#expect(steps == [4_215, 6_052, 8_333, 11_064])
 	}
 
 	// MARK: Fixtures

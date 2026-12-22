@@ -44,7 +44,7 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async throws {
+	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async {
 		guard compileVerificationIsEnabled else { return }
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -55,7 +55,7 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async throws {
+	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async {
 		// `Top`, a library type of `Middle`, builds `Stage`, a library type of `Loops`, and fills its `hole` with `Fill`,
 		// which builds `Stage` again. The app declares the type of `gone`, which every `Stage` reads if it is available.
 		let modules = [
