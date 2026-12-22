@@ -194,6 +194,30 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
 	}
 
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillBuildsLibraryTypeThatCallsItsLibraryAgainBeneathAValueTheFillDeclares(readsBeneathFill: Bool, readsOnlyIfAvailable: Bool) async throws {
+		// `Loader` fills a place of `Planner` and builds `Echo`, a type of the library, which builds `Planner` again. The app
+		// writes that call, so the fill of its other place, or a type beneath it, reads what `Loader` declares.
+		let reads = readsOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let value: Value?" : "@Received let value: Value"
+		let modules = [
+			Self.module("Feature", [
+				Self.placeProtocol("Ember"),
+				Self.placeProtocol("Iris"),
+				Self.type("Value"),
+				Self.type("Echo", ["@Instantiated public let plannerBuilder: Instantiator<Planner>"]),
+				Self.type("Planner", isSeam: true, ["@Instantiated(fulfilledByType: \"Loader\") public let emberBuilder: ErasedInstantiator<(), any Ember>", "@Instantiated public let iris: any Iris"]),
+			]),
+			Self.module("App", [
+				Self.fill("Loader", of: "Ember", ["@Instantiated let value: Value", "@Instantiated let echoBuilder: Instantiator<Echo>"]),
+				Self.type("Reader", readsBeneathFill ? [reads] : []),
+				Self.fill("DefaultIris", of: "Iris", readsBeneathFill ? ["@Instantiated let reader: Reader"] : [reads]),
+				Self.root(["@Instantiated let value: Value", "@Instantiated let planner: Planner"]),
+			], importing: ["Feature"]),
+		]
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+	}
+
 	/// An app whose fill closes a loop with the library type it calls, joined with libraries that open one another at every
 	/// place and lead back to the first. With `n` places on each library type the app has about `n * n` places, and the
 	/// steps grow with those, not with the ways through them. The analysis this replaced didn't end within a minute at
