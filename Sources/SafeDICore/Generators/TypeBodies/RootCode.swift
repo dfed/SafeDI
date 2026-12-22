@@ -231,14 +231,21 @@ struct RootCode {
 			return levelCall(at: spot, in: function)
 		case .type, .libraryCall:
 			let body = module.bodies[reads.functions[function].body]
-			// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
-			guard body.items[spot].property.propertyType.isAnyInstantiator, case let .built(built, call, _) = body.items[spot].kind else {
+			let property = body.items[spot].property
+			guard case let .built(built, call, isErased) = body.items[spot].kind, !property.propertyType.isConstant, !body.calls[Int(call)].isInPlace else {
 				return value(at: spot, in: function)
 			}
 			let called = reads.function(ofBody: built)
-			let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-			let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function)
-			return "{ \(forwarded.isEmpty ? "_ in " : "")\(functionNames[called])(\(arguments.joined(separator: ", "))) }"
+			if property.propertyType.isAnyInstantiator {
+				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
+				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function)
+				return "{ \(forwarded.isEmpty ? "_ in " : "")\(functionNames[called])(\(arguments.joined(separator: ", "))) }"
+			} else {
+				// A lazy place takes the instance: the library wraps it itself.
+				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
+				return Expression.call(function: functionNames[called], arguments: arguments(of: body.calls[Int(call)], calling: called, in: function).joined(separator: ", ")).erased(to: instanceType.unwrapped, where: isErased).spelled
+			}
 		}
 	}
 
@@ -264,16 +271,17 @@ struct RootCode {
 		}
 	}
 
-	/// What reads the field `field` of the member `member` of a level's function from the values its closure takes.
-	private func fieldRead(_ field: Int32, ofMember member: Int32, in function: Int) -> String {
+	/// What reads the field `field` of the member `member` of a level's function from the values its closure takes: the
+	/// wrapper a library hands for a value it defers where `readsWrapper`, else its instance.
+	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else {
 			return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)"
 		}
 		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
-			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: true)
+			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		} else {
-			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: true)
+			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		}
 	}
 
@@ -476,7 +484,7 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			Source(expression: fieldRead(field, ofMember: member, in: function), form: form)
+			Source(expression: fieldRead(field, ofMember: member, readsWrapper: form.contains(.isLazy), in: function), form: form)
 		}
 	}
 }
