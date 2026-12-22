@@ -595,7 +595,7 @@ extension DependencyTreeGenerator {
 			}
 			var refused = Set<Int>()
 			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
-				var fillFindings: FillFindingsFromFacts.Recorded? = switch judgements?[index] {
+				let fillFindings: FillFindingsFromFacts.Recorded? = switch judgements?[index] {
 				case let .recorded(recorded):
 					recorded
 				case .declined, nil:
