@@ -165,7 +165,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	@Test
 	func connectApps_readEveryListedLine_whenListIsRead() throws {
-		#expect(GraphFuzzerCrossModuleConnect.graphCount == 3225)
+		#expect(GraphFuzzerCrossModuleConnect.graphCount == 3_225)
 		for seed in 0..<UInt64(GraphFuzzerCrossModuleConnect.graphCount) {
 			let app = try GraphFuzzerCrossModuleConnect.source(forSeed: seed)
 			#expect((1...GraphFuzzerCrossModuleConnect.chainModules.count).contains(app.modules.count))
