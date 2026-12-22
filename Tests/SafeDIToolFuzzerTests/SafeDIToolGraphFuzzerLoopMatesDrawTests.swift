@@ -476,56 +476,51 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	extension Root {
 	    public convenience init() {
 	        let badge = Badge()
-	        func __safeDI_screenBuilder(badge: Badge) -> Screen {
-	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
-	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+	        func __safeDI_screenBuilder(panelBuilder: Instantiator<Panel>, badge: Badge) -> Screen {
+	            let childBuilder = Instantiator<Child> {
+	                __safeDI_childBuilder(panelBuilder: panelBuilder)
+	            }
 	            return Screen(panelBuilder: panelBuilder, badge: badge, childBuilder: childBuilder)
 	        }
-	        func __safeDI_childBuilder() -> Child {
+	        func __safeDI_childBuilder(panelBuilder: Instantiator<Panel>) -> Child {
 	            let badge = Badge()
 	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(badge: badge)
+	                __safeDI_screenBuilder(panelBuilder: panelBuilder, badge: badge)
 	            }
 	            return Child(screenBuilder: screenBuilder, badge: badge)
 	        }
-	        func __safeDI_screenBuilder_received() -> Screen {
-	            __safeDI_screenBuilder(badge: badge)
-	        }
-	        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
 	        func __safeDI_panelBuilder(screenBuilder: Instantiator<Screen>, badge: Badge) -> Panel {
-	            func __safeDI_rowBuilder() -> Row {
-	                let badge = Badge()
-	                func __safeDI_screenBuilder(badge: Badge) -> Screen {
-	                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
-	                    func __safeDI_childBuilder() -> Child {
-	                        let badge = Badge()
-	                        let screenBuilder = Instantiator<Screen> {
-	                            __safeDI_screenBuilder(badge: badge)
-	                        }
-	                        return Child(screenBuilder: screenBuilder, badge: badge)
-	                    }
-	                    let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-	                    return Screen(panelBuilder: panelBuilder, badge: badge, childBuilder: childBuilder)
-	                }
-	                func __safeDI_screenBuilder_received() -> Screen {
-	                    __safeDI_screenBuilder(badge: badge)
-	                }
-	                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-	                func __safeDI_panelBuilder_received() -> Panel {
-	                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-	                    return __safeDI_panelBuilder(screenBuilder: screenBuilder, badge: badge)
-	                }
-	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
-	                return Row(badge: badge, screenBuilder: screenBuilder, panelBuilder: panelBuilder)
-	            }
 	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
 	            return Panel(screenBuilder: screenBuilder, rowBuilder: rowBuilder, badge: badge)
 	        }
-	        func __safeDI_panelBuilder_received() -> Panel {
-	            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-	            return __safeDI_panelBuilder(screenBuilder: screenBuilder, badge: badge)
+	        func __safeDI_rowBuilder() -> Row {
+	            let badge = Badge()
+	            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+	                Instantiator<Screen> {
+	                    __safeDI_screenBuilder(panelBuilder: __safeDI_make_panelBuilder_(), badge: badge)
+	                }
+	            }
+	            func __safeDI_make_panelBuilder_() -> Instantiator<Panel> {
+	                Instantiator<Panel> {
+	                    __safeDI_panelBuilder(screenBuilder: __safeDI_make_screenBuilder_(), badge: badge)
+	                }
+	            }
+	            let screenBuilder = __safeDI_make_screenBuilder_()
+	            let panelBuilder = __safeDI_make_panelBuilder_()
+	            return Row(badge: badge, screenBuilder: screenBuilder, panelBuilder: panelBuilder)
 	        }
-	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+	            Instantiator<Screen> {
+	                __safeDI_screenBuilder(panelBuilder: __safeDI_make_panelBuilder(), badge: badge)
+	            }
+	        }
+	        func __safeDI_make_panelBuilder() -> Instantiator<Panel> {
+	            Instantiator<Panel> {
+	                __safeDI_panelBuilder(screenBuilder: __safeDI_make_screenBuilder(), badge: badge)
+	            }
+	        }
+	        let screenBuilder = __safeDI_make_screenBuilder()
+	        let panelBuilder = __safeDI_make_panelBuilder()
 	        self.init(screenBuilder: screenBuilder, badge: badge, panelBuilder: panelBuilder)
 	    }
 	}

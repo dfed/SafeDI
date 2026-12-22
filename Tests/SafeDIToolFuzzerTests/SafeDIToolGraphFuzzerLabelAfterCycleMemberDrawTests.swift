@@ -378,13 +378,6 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 
 	extension Root {
 	    public convenience init() {
-	        func __safeDI_anyT3Builder() -> T3 {
-	            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
-	            return T3(t1Builder: t1Builder)
-	        }
-	        func __safeDI_anyT3Builder_received() -> T3 {
-	            __safeDI_anyT3Builder()
-	        }
 	        func __safeDI_t1Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T1 {
 	            let t2Builder = Instantiator<T2> {
 	                __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)
@@ -398,22 +391,26 @@ struct SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests {
 	            return T2(t4Builder: t4Builder)
 	        }
 	        func __safeDI_t4Builder(t3: T3?, anyT3Builder: ErasedInstantiator<(), AnyT3>) -> T4 {
-	            func __safeDI_t1Builder_received() -> T1 {
+	            let t1Builder = Instantiator<T1> {
 	                __safeDI_t1Builder(t3: t3, anyT3Builder: anyT3Builder)
 	            }
-	            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
 	            return T4(t1Builder: t1Builder)
 	        }
-	        func __safeDI_t1Builder_received() -> T1 {
-	            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
-	                AnyT3(__safeDI_anyT3Builder_received())
+	        func __safeDI_anyT3Builder(t1Builder: Instantiator<T1>) -> T3 {
+	            T3(t1Builder: t1Builder)
+	        }
+	        func __safeDI_make_t1Builder() -> Instantiator<T1> {
+	            Instantiator<T1> {
+	                __safeDI_t1Builder(t3: nil, anyT3Builder: __safeDI_make_anyT3Builder())
 	            }
-	            return __safeDI_t1Builder(t3: nil, anyT3Builder: anyT3Builder)
 	        }
-	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder_received)
-	        let anyT3Builder = ErasedInstantiator<(), AnyT3> {
-	            AnyT3(__safeDI_anyT3Builder_received())
+	        func __safeDI_make_anyT3Builder() -> ErasedInstantiator<(), AnyT3> {
+	            ErasedInstantiator<(), AnyT3> {
+	                AnyT3(__safeDI_anyT3Builder(t1Builder: __safeDI_make_t1Builder()))
+	            }
 	        }
+	        let t1Builder = __safeDI_make_t1Builder()
+	        let anyT3Builder = __safeDI_make_anyT3Builder()
 	        let t3 = T3(t1Builder: t1Builder)
 	        let t2Builder = Instantiator<T2> {
 	            __safeDI_t2Builder(t3: t3, anyT3Builder: anyT3Builder)

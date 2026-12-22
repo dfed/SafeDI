@@ -477,35 +477,35 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 
 	extension Root {
 	    public convenience init() {
-	        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>?) -> Hub {
+	        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
 	            let readerBuilder = Instantiator<Reader> {
 	                __safeDI_readerBuilder(leaf: leaf)
 	            }
 	            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 	            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 	        }
-	        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?) -> Reader {
+	        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
 	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
-	            return Reader(openerBuilder: openerBuilder, leaf: leaf?.instance)
+	            return Reader(openerBuilder: openerBuilder, leaf: leaf.instance)
 	        }
 	        func __safeDI_openerBuilder() -> Opener {
 	            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-	            let hub: Hub = __safeDI_hub(leaf: leaf)
+	            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
 	            return Opener(hub: hub, leaf: leaf)
 	        }
 	        func __safeDI_providerBuilder() -> Provider {
 	            let leaf = Leaf()
 	            let readerBuilder = Instantiator<Reader> {
-	                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf })
+	                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
 	            }
 	            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 	        }
 	        func __safeDI_leaf() -> Leaf {
 	            Leaf()
 	        }
-	        let hub: Hub = __safeDI_hub(leaf: nil)
+	        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
 	        let hubBuilder = Instantiator<Hub> {
-	            __safeDI_hub(leaf: nil)
+	            __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
 	        }
 	        self.init(hub: hub, hubBuilder: hubBuilder)
 	    }
@@ -662,34 +662,27 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	static let knownIssues: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
 		// Graphs the layout does not lay out, refused before the fix as well, which release 2.4.5 generates (each run through
 		// both tools per module): a finding of its own in `Tests/GraphFuzzerFindings.md`.
-		0: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S0_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		5: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S5_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		6: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S6_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		7: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S7_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		6: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S6_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		10: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S10_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		12: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S12_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		22: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S22_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		30: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S30_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		34: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S34_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		35: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S35_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		36: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S36_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		35: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S35_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		45: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S45_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		49: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S49_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		50: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S50_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		52: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S52_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		53: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S53_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		61: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S61_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		61: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S61_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		64: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S64_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		68: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S68_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		72: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S72_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		73: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S73_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		68: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S68_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		72: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S72_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		79: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S79_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		80: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S80_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		81: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S81_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		82: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S82_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		91: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S91_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
-		94: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S94_Root`: production root tree (kind notLaidOut). Please file an issue with this graph."),
+		82: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S82_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		94: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S94_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		99: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S99_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		// A `Sendable` instantiator in a graph whose types are not `Sendable`, between `Opener`'s plain `LazilyInstantiated` and
 		// `Reader`: the tool's validation refuses the receive inside the `@Sendable` function, as release 2.4.5 does for each
@@ -698,9 +691,6 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		27: .rejected(causeLine: "Feature.swift:18:1: error: @Received property `leaf: S27_Leaf?` cannot be received inside a `@Sendable` function in chain: S27_Root -> S27_Hub -> S27_Opener -> S27_Hub. `S27_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S27_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S27_Leaf>` on `S27_Opener`, because `LazilyInstantiated<S27_Leaf>` is not `Sendable`. Declare `leaf` on `S27_Opener` as `SendableLazilyInstantiated<S27_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S27_Leaf`, to be `Sendable`."),
 		38: .rejected(causeLine: "Feature.swift:16:1: error: @Received property `leaf: S38_Leaf?` cannot be received inside a `@Sendable` function in chain: S38_Hub -> S38_Reader -> S38_Opener -> S38_Hub. `S38_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S38_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S38_Leaf>` on `S38_Opener`, because `LazilyInstantiated<S38_Leaf>` is not `Sendable`. Declare `leaf` on `S38_Opener` as `SendableLazilyInstantiated<S38_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S38_Leaf`, to be `Sendable`."),
 		87: .rejected(causeLine: "App.swift:31:5: error: @Received property `leaf: S87_Leaf?` cannot be received inside a `@Sendable` function in chain: S87_Root -> S87_Hub -> S87_Reader -> S87_Opener -> S87_Hub -> S87_Reader. SafeDI builds `readerBuilder: SendableInstantiator<S87_Reader>` on `S87_Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<S87_Leaf>` on `S87_Opener`, because `LazilyInstantiated<S87_Leaf>` is not `Sendable`. Declare `leaf` on `S87_Opener` as `SendableLazilyInstantiated<S87_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S87_Leaf`, to be `Sendable`."),
-		// The same validation refuses seed 10, which release 2.4.5 generates and compiles: the line refuses it too, a
-		// finding of its own in `Tests/GraphFuzzerFindings.md`.
-		10: .rejected(causeLine: "Feature.swift:36:5: error: @Received property `leaf: S10_Leaf?` cannot be received inside a `@Sendable` function in chain: S10_Root -> S10_Hub -> S10_Reader -> S10_Opener -> S10_Hub -> S10_Reader. SafeDI builds `hub: S10_Hub` on `S10_Opener` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S10_Hub` builds it again), which cannot capture `leaf: LazilyInstantiated<S10_Leaf>` on `S10_Opener`, because `LazilyInstantiated<S10_Leaf>` is not `Sendable`. Declare `leaf` on `S10_Opener` as `SendableLazilyInstantiated<S10_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S10_Leaf`, to be `Sendable`."),
 		// A mock whose `@Sendable` call holds `Opener`'s plain `LazilyInstantiated`, refused at the end of the loop's parameter
 		// typing: the line generates code that does not compile ("capture of 'leaf' with non-Sendable type
 		// 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure"), and release 2.4.5 generates and compiles it.
