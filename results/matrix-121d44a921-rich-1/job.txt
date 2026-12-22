@@ -1,0 +1,5 @@
+kind matrix
+set rich
+texts 9
+limit 5400
+asked 2026-12-22T13:51:55Z
