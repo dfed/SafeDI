@@ -198,7 +198,12 @@ struct RootCode {
 		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
 		var members = [String]()
 		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
-			let value = try memberValue(at: spot, in: index)
+			var value = try memberValue(at: spot, in: index)
+			// A carrier's place held in an instantiator takes the builder the instantiator keeps: it hands the fill's level,
+			// formed from the values the member is handed, whatever the library forwards.
+			if ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil, case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
+				value = memberParameterNames(at: spot, in: index).isEmpty ? "{ _ in \(value) }" : "{ [level = \(value)] _ in level }"
+			}
 			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
 			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
 			let member: String = if isLet, case .built = body.items[spot].kind, case .level = module.bodies[Int(calledBody(at: spot, in: index))].kind {
@@ -241,7 +246,10 @@ struct RootCode {
 				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
 				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
 				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function)
-				return "{ \(forwarded.isEmpty ? "_ in " : "")\(functionNames[called])(\(arguments.joined(separator: ", "))) }"
+				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
+				// An erased place's instantiator builds the place's own type around the fill.
+				let built = isErased ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType) : call
+				return "{ \(forwarded.isEmpty ? "_ in " : "")\(built.spelled) }"
 			} else {
 				// A lazy place takes the instance: the library wraps it itself.
 				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
@@ -285,13 +293,24 @@ struct RootCode {
 			return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)"
 		}
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
-			// A struct of values holds each field as the case spells it.
-			return "\(Self.valuesName).\(fields[Int(field)].property.label)"
+			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
+			return "\(Self.valuesName).\(readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference)"
 		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		} else {
 			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
 		}
+	}
+
+	/// Whether the field `field` of the member `member` of a level's function is a value the library defers, which its
+	/// closure is handed in a wrapper: `true` for a `SendableLazilyInstantiated`, `false` for a plain one, `nil` for a value
+	/// handed as it is.
+	private func handedWrapper(ofField field: Int32, ofMember member: Int32, in function: Int) -> Bool? {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .level(key) = body.kind, let carrier = body.scope.seamCall?.calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count, case let .deferred(isSendable) = fields[Int(field)].deferral else {
+			return nil
+		}
+		return isSendable
 	}
 
 	/// Whether the member of `enumCase` takes the case's values as one struct: a builder struct's member whose case names a
@@ -499,7 +518,12 @@ struct RootCode {
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.
-			Source(expression: fieldRead(field, ofMember: member, readsWrapper: form.contains(.isLazy), in: function), form: form)
+			if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
+				// A value the library defers is handed in its wrapper, which a read takes as it is or reads the instance of.
+				Source(expression: fieldRead(field, ofMember: member, readsWrapper: true, in: function), form: form.subtracting(.isNotSendableWrapper).union(isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isNotSendableWrapper]))
+			} else {
+				Source(expression: fieldRead(field, ofMember: member, readsWrapper: form.contains(.isLazy), in: function), form: form)
+			}
 		}
 	}
 }

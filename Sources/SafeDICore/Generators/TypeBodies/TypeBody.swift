@@ -191,8 +191,9 @@ struct TypeBody: Sendable {
 	/// any other body.
 	var carrierType: TypeDescription?
 	/// For a level of a library the called library calls (`SeamSignature.ScopeEnum.Case.Kind.fill`), the called library's
-	/// level each of its places holds, which the level's carrier is spelled over; `nil` for any other body.
-	var placesHold: SeamSignature.ScopeEnum.Key?
+	/// level each of its places holds, then the levels that level's places hold in turn, which the level's carrier is spelled
+	/// over; empty for any other body.
+	var placesHold = [SeamSignature.ScopeEnum.Key]()
 	/// The reads of fills a level's body cannot answer from what its library hands, in the order they are met.
 	var uncarriedReads = [UncarriedRead]()
 	/// The reads of fills a level's body meets of fields bound from a library's parameter, in the order they are met.
