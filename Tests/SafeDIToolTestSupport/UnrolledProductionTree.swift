@@ -288,15 +288,19 @@ struct UnrolledProductionTree {
 	}
 
 	/// The receives of an instance, not of its wrapper, that nothing beneath `declaration` answers: its own as declared, then
-	/// those of each type it instantiates, as declared.
+	/// those of each type it instantiates, as declared. A type is visited again where it can now reach a value that no
+	/// earlier visit could and that is not found yet: one that a type declaring it again hid on the way there before.
 	private func instancesReadFromAbove(by declaration: Declaration) -> [Property] {
 		let readFromAbove = dependenciesReadFromAbove(requiredOnly: false)
 		var found = Set<String>()
-		var visited = Set<String>()
+		var reachableAtEarlierVisits = [String: Set<String>]()
 		var ordered = [Property]()
 		func visit(_ type: Declaration, _ reachable: Set<String>) {
-			guard visited.insert(type.name).inserted else { return }
 			let reachable = reachable.intersection(readFromAbove[type.name, default: []])
+			if let earlier = reachableAtEarlierVisits[type.name] {
+				guard !reachable.subtracting(found).isSubset(of: earlier) else { return }
+			}
+			reachableAtEarlierVisits[type.name, default: []].formUnion(reachable)
 			for property in type.properties where property.source == .received && property.form == .value && reachable.contains(property.dependency) && found.insert(property.dependency).inserted {
 				ordered.append(property)
 			}

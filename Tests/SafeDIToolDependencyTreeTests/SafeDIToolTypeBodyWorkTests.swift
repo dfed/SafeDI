@@ -80,7 +80,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [351, 1_301, 5_001])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [451, 1_701, 6_601])
 	}
 
 	@Test
@@ -98,7 +98,39 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"] + (member == size - 1 ? ["@Received let zed: Value", "@Received let amber: Other"] : []))
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [134, 359, 1_109])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [174, 439, 1_269])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_entersAMemberAgainAtMostOncePerValueDeclaredAgain_whenLoopWithMembersDeclaringAValueAgainDoubles() async throws {
+		// The loop above, where the last member reads two values and the first `count` members after `Member0` each declare
+		// one of them again. A walk enters a member again where a value declared on the way before is handed up now: at most
+		// `1 + count` times the steps of the loop where no member declares one again.
+		let work = try await work(ofSizes: [10, 20]) { Self.loopReadByItsLastMember(size: $0, valueCount: 2) { _ in [] } }
+		var steps = [[Int]]()
+		for count in [1, 2] {
+			let declaringAgain = try await self.work(ofSizes: [10, 20]) { size in
+				Self.loopReadByItsLastMember(size: size, valueCount: 2) { member in (1...count).contains(member) ? [member - 1] : [] }
+			}
+			steps.append([10, 20].map { declaringAgain[$0][.orderingRowsOfTypeBodies] })
+			for size in [10, 20] {
+				#expect(declaringAgain[size][.orderingRowsOfTypeBodies] <= (1 + count) * work[size][.orderingRowsOfTypeBodies])
+			}
+		}
+		#expect(steps == [[222, 537], [315, 740]])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_entersEachMemberAgainForEachValueDeclaredAgain_whenLoopWhereEverySecondMemberDeclaresAValueAgainDoubles() async throws {
+		// The last member reads a value for every two members, and every second member declares one of them again: a walk
+		// enters each member again for each value declared on the way, so the steps grow with the cube of the loop. Listed
+		// growth.
+		let work = try await work(ofSizes: [10, 20]) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: size / 2) { member in member % 2 == 1 && member < size - 1 ? [member / 2] : [] }
+		}
+		#expect([10, 20].map { work[$0][.orderingRowsOfTypeBodies] } == [932, 6_722])
 	}
 
 	@Test
@@ -305,6 +337,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
 		] + (0..<count).map { page in
 			seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let typeBuilder: SendableInstantiator<\(type)>"])
+		}
+	}
+
+	/// A loop of `size` builders, each of which builds the next and the one after it, whose last member reads the root's
+	/// `valueCount` lazy values, and in which each member declares again the values `declaringAgain` names.
+	private static func loopReadByItsLastMember(size: Int, valueCount: Int, declaringAgain: (Int) -> [Int]) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Instantiated let value\($0): LazilyInstantiated<Value>" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<size).map { member in
+			seamFixtureType(
+				named: "Member\(member)",
+				isFinalClass: true,
+				declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"]
+					+ declaringAgain(member).map { "@Instantiated let value\($0): Value" }
+					+ (member == size - 1 ? (0..<valueCount).map { "@Received let value\($0): Value" } : []),
+			)
 		}
 	}
 

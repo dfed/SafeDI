@@ -348,12 +348,14 @@ struct TypeBodies: Sendable {
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: in the order a walk from it
 	/// meets them, what the type itself receives, in the order it declares it, then what each type it builds takes, in the
-	/// order it declares them, going into each type of its own loop of calls once (`orderRows(ofLoop:)`). Only declarations
+	/// order it declares them, going into the types of its own loop of calls as that walk meets them (`orderRows(ofLoop:)`),
+	/// where a read beneath a type that declares the label again is that type's. Only declarations
 	/// decide it: the order a type declares its properties in. No label does, and neither does where a type stands in the
 	/// source, the root that reaches the types first, or the place it enters a loop at.
 	///
 	/// The work grows with the reads and calls of the bodies added and what each call hands, and sorts them, and for each
-	/// member of a loop with the members a walk from it enters before it has met its rows: listed growth.
+	/// member of a loop with the members a walk from it enters before it has met its rows, and once more for each value a
+	/// declaration on the way answers: listed growth.
 	private mutating func orderRows(from first: Int) {
 		// A body an earlier root added calls none of these.
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies[first...].map { body in
@@ -375,10 +377,11 @@ struct TypeBodies: Sendable {
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
 	/// A body that calls no member of its own loop takes its rows as `rowsReadOutsideItsLoop` lists them. A member of a loop
-	/// takes them in the order a walk from it meets them (`orderRows(ofMember:)`): its own reads, then each call in the order
-	/// its type declares what the call builds, going into a call of the loop where the walk meets it, and into each member
-	/// once. So a function reads the instances it takes out of their wrappers in the order the types beneath it read them,
-	/// wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
+	/// takes them in the order a walk from it meets them (`rowsMetWalking(from:through:of:steps:)`): its own reads, then each
+	/// call in the order its type declares what the call builds, going into a call of the loop where the walk meets it. A
+	/// read counts only where the calls on the way hand it up, so a member is entered once, and again where a row answered
+	/// on the way before is handed up now. So a function reads the instances it takes out of their wrappers in the order the
+	/// types beneath it read them, wherever the types stand in the source. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
 	/// too, so no call leads back to the plain one.
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
@@ -410,7 +413,15 @@ struct TypeBodies: Sendable {
 			for call in callsAsDeclared(of: index) {
 				let called = bodies[Int(body.calls[call].body)]
 				if let member = memberByBody[Int(body.calls[call].body)] {
-					sequence.append(.member(member))
+					// The values the call does not hand up from this member's rows: a declaration on the way answers them.
+					var answeredOnTheWay = [Int32]()
+					for (row, answer) in body.calls[call].answers.enumerated() {
+						if case .row = answer {} else {
+							answeredOnTheWay.append(called.rows[row].value)
+						}
+					}
+					steps += body.calls[call].answers.count
+					sequence.append(.member(member, answeredOnTheWay: answeredOnTheWay))
 				} else if called.loopOfCalls != body.loopOfCalls {
 					for row in called.rowsInParameterOrder {
 						if case let .row(above) = body.calls[call].answers[Int(row)] {
@@ -432,26 +443,53 @@ struct TypeBodies: Sendable {
 	/// What a walk of a loop meets in a member: a value it reads from above, or another walked member it goes into.
 	private enum Met {
 		case value(Int32)
-		case member(Int)
+		case member(Int, answeredOnTheWay: [Int32])
 	}
 
-	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a value a member the walk
-	/// enters reads is the row of `members[first]` that reads the same value. The walk stops once it has met every row, so it
-	/// grows with the members it enters before then and what they meet.
+	/// The rows of `members[first]`, a member of a loop, in the order a walk from it meets them: a read a member the walk
+	/// enters makes is the row of `members[first]` with its value only where every call on the way hands that row up, and
+	/// not a declaration on the way that answers the same label. A member is entered again where a row that was answered on
+	/// the way at each earlier entry is handed up this time, which it can meet only then.
+	///
+	/// The walk stops once it has met every row, so it grows with the members it enters before then and what they meet,
+	/// and with the rows a declaration on the way answers: a member is entered once, and again at most once for each such
+	/// row, and each entry tests the rows by words of 64.
 	private func rowsMetWalking(from first: Int, through sequences: [[Met]], of members: [Int], steps: inout Int) -> [Int32] {
 		let rowCount = bodies[members[first]].rows.count
 		var rowByValue = [Int32: Int32]()
 		for (row, made) in bodies[members[first]].rows.enumerated() {
 			rowByValue[made.value] = Int32(row)
 		}
-		var isMet = [Bool](repeating: false, count: rowCount)
+		let wordCount = (rowCount + 63) / 64
+		func bit(_ row: Int32) -> (word: Int, mask: UInt64) {
+			(Int(row) / 64, 1 << UInt64(Int(row) % 64))
+		}
+		var met = [UInt64](repeating: 0, count: wordCount)
 		var rows = [Int32]()
-		var isEntered = [Bool](repeating: false, count: members.count)
-		isEntered[first] = true
-		var stack = [(member: first, next: 0)]
+		// How many calls on the walk's path answer each row on the way, and the rows at least one does: made at the first
+		// call that answers a row, so that a loop without one does no more work.
+		var answeringCalls = [Int32]()
+		var answered = [UInt64]()
+		var answeredRowCount = 0
+		// For each member entered, the rows not met that were answered on the way at every entry so far: none, where no
+		// call on the way answered a row.
+		var answeredAtEveryEntry = [first: [UInt64]()]
+		func leave(_ answeredRows: [Int32]) {
+			steps += answeredRows.count
+			for row in answeredRows {
+				answeringCalls[Int(row)] -= 1
+				if answeringCalls[Int(row)] == 0 {
+					let (word, mask) = bit(row)
+					answered[word] &= ~mask
+					answeredRowCount -= 1
+				}
+			}
+		}
+		var stack = [(member: first, next: 0, answeredRows: [Int32]())]
 		while rows.count < rowCount, let frame = stack.last {
 			let sequence = sequences[frame.member]
 			guard frame.next < sequence.count else {
+				leave(frame.answeredRows)
 				stack.removeLast()
 				continue
 			}
@@ -459,20 +497,54 @@ struct TypeBodies: Sendable {
 			steps += 1
 			switch sequence[frame.next] {
 			case let .value(value):
-				if let row = rowByValue[value], !isMet[Int(row)] {
-					isMet[Int(row)] = true
-					rows.append(row)
+				if let row = rowByValue[value] {
+					let (word, mask) = bit(row)
+					if met[word] & mask == 0, answeredRowCount == 0 || answered[word] & mask == 0 {
+						met[word] |= mask
+						rows.append(row)
+					}
 				}
-			case let .member(member):
-				if !isEntered[member] {
-					isEntered[member] = true
-					stack.append((member, 0))
+			case let .member(member, answeredOnTheWay):
+				let answeredRows = answeredOnTheWay.compactMap { rowByValue[$0] }
+				steps += answeredOnTheWay.count
+				if !answeredRows.isEmpty, answeringCalls.isEmpty {
+					answeringCalls = [Int32](repeating: 0, count: rowCount)
+					answered = [UInt64](repeating: 0, count: wordCount)
+					steps += rowCount + wordCount
+				}
+				for row in answeredRows {
+					answeringCalls[Int(row)] += 1
+					if answeringCalls[Int(row)] == 1 {
+						let (word, mask) = bit(row)
+						answered[word] |= mask
+						answeredRowCount += 1
+					}
+				}
+				let isEntered: Bool
+				if let earlier = answeredAtEveryEntry[member] {
+					steps += earlier.count
+					isEntered = earlier.indices.contains { earlier[$0] & ~answered[$0] & ~met[$0] != 0 }
+				} else {
+					isEntered = true
+				}
+				if isEntered {
+					let earlier = answeredAtEveryEntry[member]
+					if answeredRowCount == 0 || earlier?.isEmpty == true {
+						answeredAtEveryEntry[member] = []
+					} else {
+						steps += wordCount
+						answeredAtEveryEntry[member] = answered.indices.map { word in answered[word] & ~met[word] & (earlier?[word] ?? ~0) }
+					}
+					stack.append((member, 0, answeredRows))
+				} else {
+					leave(answeredRows)
 				}
 			}
 		}
 		steps += rowCount
-		// Every row is met: each is what a read or a call out of the loop takes, in a member the walk enters.
-		return rows + isMet.indices.filter { !isMet[$0] }.map { Int32($0) }
+		// Each row is what a read or a call out of the loop takes in a member that some path hands it up to, so the walk
+		// meets every row and nothing is added here; the list stays whole if a row were missed.
+		return rows + (0..<Int32(rowCount)).filter { met[bit($0).word] & bit($0).mask == 0 }
 	}
 
 	/// The calls of the body `index`, in the order its type declares what they build.
