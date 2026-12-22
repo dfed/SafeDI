@@ -59,13 +59,16 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// A corpus release acceptance draws its graphs from: the base corpus, the seam corpus (`generateDependencyTree`) or the
 /// public mock corpus (`generateMockPublic`), each drawn as the graph fuzzer draws it, or the base corpus's graphs drawn
 /// with six or seven types (`base-large`), as the refusal hunts drew the graphs the corpora missed. The `loop-matrix`
-/// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists.
+/// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
+/// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
 	case baseLarge = "base-large"
 	case seam
 	case publicMock = "public-mock"
 	case loopMatrix = "loop-matrix"
+	case crossModuleFilled = "cross-module-filled"
+	case crossModuleFills = "cross-module-fills"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -73,7 +76,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -90,7 +93,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills:
 			5
 		}
 	}
@@ -100,7 +103,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills:
 			false
 		}
 	}
@@ -112,6 +115,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: features, drawsLargeGraphs: drawsLargeGraphs)
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
 		}
 	}
 
@@ -122,6 +127,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			fixture.differentialValueProbes(generatedFiles: generatedFiles)
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		}
 	}
 
@@ -139,7 +146,28 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			fixture.placeInFillInnerScreenSamples
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
 		}
+	}
+
+	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
+	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix:
+			nil
+		case .crossModuleFilled:
+			.filled
+		case .crossModuleFills:
+			.fills
+		}
+	}
+
+	private func crossModuleSource(forSeed seed: UInt64) throws -> GraphFuzzerLoopMatrixSource {
+		guard let family = crossModuleFamily else {
+			throw GraphFuzzerInfrastructureError(description: "The \(rawValue) corpus lists no cross-module matrix graph.")
+		}
+		return try GraphFuzzerCrossModuleMatrix.source(forSeed: seed, of: family)
 	}
 }
 

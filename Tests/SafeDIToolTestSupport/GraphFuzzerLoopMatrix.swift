@@ -1289,12 +1289,12 @@ extension GraphFuzzerLoopMatrixSource {
 	}
 
 	/// `text` with the prefix of `seed`'s type names before the name of each type of the graph.
-	private func prefixingTypeNames(in text: String, seed: UInt64) -> String {
+	func prefixingTypeNames(in text: String, seed: UInt64) -> String {
 		let names = types.map(\.name) + supportingDeclarations.map(\.name)
 		return text.replacingOccurrences(of: #"(?<![.\w])(\#(names.joined(separator: "|")))(?!\w)"#, with: "\(GraphFuzzerFixture.typeNamePrefix(forSeed: seed))$1", options: .regularExpression)
 	}
 
-	private func text(of type: InstantiableType) -> String {
+	func text(of type: InstantiableType) -> String {
 		let attribute = type.attributeArguments.isEmpty ? "@Instantiable" : "@Instantiable(\(type.attributeArguments.joined(separator: ", ")))"
 		let conformances = type.protocolNames + ["Instantiable"] + (isSendable ? ["@unchecked Sendable"] : [])
 		let parameters = type.properties.map { "\($0.label): \($0.type.hasSuffix(") -> Void") ? "@escaping " : "")\($0.type)" }

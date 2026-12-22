@@ -404,6 +404,19 @@ struct SafeDIToolReleaseAcceptanceTests {
 			+ [11, 50, 82, 156, 311, 403, 429].map { CheckIssue(seed: $0, check: .sendableCaptureFold) },
 	)
 
+	/// The issues of those checks on graphs of the cross-module matrix's `filled` family.
+	static let crossModuleFilledCheckIssues = Set<CheckIssue>()
+
+	/// The issues of those checks on graphs of the cross-module matrix's `fills` family.
+	static let crossModuleFillsCheckIssues = Set<CheckIssue>()
+
+	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
+	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
+		.loopMatrix: loopMatrixCheckIssues,
+		.crossModuleFilled: crossModuleFilledCheckIssues,
+		.crossModuleFills: crossModuleFillsCheckIssues,
+	]
+
 	// MARK: Classes
 
 	@Test
@@ -655,10 +668,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let start = Date()
 		// While a run generates, this tree's own checks of its generator record issues too. Those listed are known, and one
 		// listed that no check records fails the run as stale.
-		let listedCheckIssues = Set(configuration.corpus == .loopMatrix ? Self.loopMatrixCheckIssues.filter { configuration.seeds.contains($0.seed) } : [])
+		let listedCheckIssues = (Self.checkIssuesByCorpus[configuration.corpus] ?? []).filter { configuration.seeds.contains($0.seed) }
 		let recordedCheckIssues = RecordedCheckIssues(listed: listedCheckIssues)
 		var verdicts = [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)]()
-		try await withKnownIssue("The checks of the generator fail on listed graphs of the loop matrix", isIntermittent: true) {
+		try await withKnownIssue("The checks of the generator fail on listed graphs of the loop matrix and the cross-module matrix", isIntermittent: true) {
 			verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
 		} matching: { issue in
 			issue.comments.contains { recordedCheckIssues.record($0.rawValue) }
@@ -791,7 +804,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `base-large`, `seam`, `public-mock` or `loop-matrix`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled` or `cross-module-fills`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
 	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
 	/// when set, starts a drawn corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
 	/// before, where a pull request judges the corpus's own.
@@ -840,9 +853,14 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			}
 		}
 		var seeds = startingSeed..<(startingSeed + UInt64(corpusSeedCount))
+		// A pull request judges the first graphs of a cross-module matrix family, which hold every pair of its values; a release,
+		// with `SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST` set to 1, every graph.
+		if let family = corpus.crossModuleFamily, environment["SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST"] != "1" {
+			seeds = 0..<UInt64(GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family))
+		}
 		if let shardDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_SHARD"] {
 			let parts = shardDescription.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
-			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: startingSeed, iterations: corpusSeedCount), shard.iterations > 0 {
+			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: seeds.lowerBound, iterations: seeds.count), shard.iterations > 0 {
 				seeds = shard.startingSeed..<(shard.startingSeed + UInt64(shard.iterations))
 			} else {
 				problems.append("SAFEDI_RELEASE_ACCEPTANCE_SHARD must be `<index>/<count>` naming a shard with at least one seed.")
@@ -874,6 +892,10 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			SafeDIToolGraphFuzzerTests.publicMockCorpusSeedCount
 		case .loopMatrix:
 			GraphFuzzerLoopMatrix.graphs.count
+		case .crossModuleFilled:
+			GraphFuzzerCrossModuleMatrix.graphs(of: .filled).count
+		case .crossModuleFills:
+			GraphFuzzerCrossModuleMatrix.graphs(of: .fills).count
 		}
 	}
 }
