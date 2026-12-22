@@ -160,4 +160,133 @@ struct SafeDIToolCrossModuleMatrixTests {
 			""",
 		])
 	}
+
+	// MARK: The connect apps
+
+	@Test
+	func connectApps_readEveryListedLine_whenListIsRead() throws {
+		#expect(GraphFuzzerCrossModuleConnect.graphCount == 3225)
+		for seed in 0..<UInt64(GraphFuzzerCrossModuleConnect.graphCount) {
+			let app = try GraphFuzzerCrossModuleConnect.source(forSeed: seed)
+			#expect((1...GraphFuzzerCrossModuleConnect.chainModules.count).contains(app.modules.count))
+		}
+	}
+
+	@Test
+	func connectFixture_writesEachModuleInAFileListingWhatItsBuildHandsTheTool_whenAppHasThreeModules() throws {
+		let fixture = try GraphFuzzerCrossModuleConnect.source(forSeed: 717).fixture(seed: 717)
+		#expect(fixture.swiftFileContent == [
+			"""
+			// module: FuzzSession
+			// file: Base.swift
+
+			public enum S717_CreationCounter {
+				nonisolated(unsafe) private static var lastStamp = 0
+
+				public static func next() -> Int {
+					lastStamp += 1
+					return lastStamp
+				}
+			}
+
+			public protocol S717_Service: Sendable {}
+			public typealias S717_Refresh = () -> Void
+
+			@Instantiable(fulfillingAdditionalTypes: [S717_Service.self])
+			public final class S717_LocalService: Instantiable, S717_Service, @unchecked Sendable {
+			    public init(onRefresh: @escaping S717_Refresh) {
+			        self.onRefresh = onRefresh
+			    }
+
+			    @Received public let onRefresh: S717_Refresh
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			""",
+			"""
+			// module: FuzzFeature, lists FuzzSession
+			// file: Middle.swift
+			import FuzzSession
+
+			@Instantiable(generateMock: .public)
+			public final class S717_Home: Instantiable, @unchecked Sendable {
+			    public init(service: any S717_Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated public let service: any S717_Service
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			""",
+			"""
+			// module: FuzzApp, lists FuzzFeature
+			// file: App.swift
+			import FuzzSession
+			import FuzzFeature
+
+			@Instantiable
+			public final class S717_Panel: Instantiable, @unchecked Sendable {
+			    public init(onRefresh: @escaping S717_Refresh, row: S717_Row) {
+			        self.onRefresh = onRefresh
+			        self.row = row
+			    }
+
+			    @Forwarded public let onRefresh: S717_Refresh
+			    @Instantiated public let row: S717_Row
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			@Instantiable
+			public final class S717_Row: Instantiable, @unchecked Sendable {
+			    public init(cellBuilder: Instantiator<S717_Cell>) {
+			        self.cellBuilder = cellBuilder
+			    }
+
+			    @Instantiated public let cellBuilder: Instantiator<S717_Cell>
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			@Instantiable
+			public final class S717_Cell: Instantiable, @unchecked Sendable {
+			    public init(home: S717_Home, rowBuilder: Instantiator<S717_Row>) {
+			        self.home = home
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Instantiated public let home: S717_Home
+			    @Instantiated public let rowBuilder: Instantiator<S717_Row>
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			@Instantiable(generateMock: true)
+			public final class S717_Root: Instantiable, @unchecked Sendable {
+			    public init(panelBuilder: Instantiator<S717_Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated public let panelBuilder: Instantiator<S717_Panel>
+
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+			}
+
+			""",
+		])
+	}
+
+	@Test
+	func dependencyLists_listTheModulesTheFirstLineNames_whenFilesNameWhatTheirBuildsList() {
+		let fixture = GraphFuzzerFixture(seed: 0, swiftFileContent: [
+			"// module: FuzzSession\n",
+			"// module: FuzzFeature, lists FuzzSession\n",
+			"// module: FuzzApp, lists FuzzSession\n",
+		])
+		let lists = fixture.dependencyLists(modules: [.seamDependency, .seamModule, .samePackageCaller], integration: .moduleInfo, listsTransitiveDependencies: false)
+		#expect(lists == [.seamDependency: [], .seamModule: [.seamDependency], .samePackageCaller: [.seamDependency]])
+	}
 }

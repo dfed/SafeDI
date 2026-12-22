@@ -207,7 +207,7 @@ struct GraphFuzzerCrossModuleConnectApp {
 
 	/// Every type name the app declares, the stand-ins' included, which the seed's prefix goes before.
 	private var declaredNames: [String] {
-		var names = instantiableTypes.map(\.name) + standInNames
+		var names = [GraphFuzzerLoopMatrixSource.creationCounterName] + instantiableTypes.map(\.name) + standInNames
 		for (_, text) in texts {
 			names += Self.matches(of: #"(?m)^(?:public |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)
 		}
@@ -217,7 +217,7 @@ struct GraphFuzzerCrossModuleConnectApp {
 
 	/// The fixture of the app, its type names prefixed as `seed`'s are: one file a module, which declares the module's
 	/// declarations in the matrix's order, each `@Instantiable` class with the creation stamp the comparator reads, and a
-	/// stand-in after each protocol nothing the graph builds conforms to.
+	/// stand-in after each protocol nothing the graph builds conforms to. The first module declares the stamps' counter.
 	func fixture(seed: UInt64) -> GraphFuzzerFixture {
 		let names = declaredNames.sorted { $0.count > $1.count }
 		let standIns = Set(standInNames)
@@ -231,6 +231,9 @@ struct GraphFuzzerCrossModuleConnectApp {
 			var lines = [header, GraphFuzzerFixture.fileNameMarker + "\(module.matrixName).swift"]
 			lines += module.imports.compactMap(self.module(named:)).map { "import \($0.name)" }
 			var parts = [lines.joined(separator: "\n")]
+			if index == 0 {
+				parts.append(DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName))
+			}
 			for declaration in module.declarations {
 				switch declaration {
 				case let .instantiable(type, conformances, access, parameterTypes):
