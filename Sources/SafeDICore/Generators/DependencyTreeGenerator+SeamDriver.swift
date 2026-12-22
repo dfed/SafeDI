@@ -595,12 +595,11 @@ extension DependencyTreeGenerator {
 			}
 			var refused = Set<Int>()
 			for (index, (typeDescription, scope)) in rootScopes.enumerated() {
-				var fillFindings: FillFindingsFromFacts.Recorded?
-				switch judgements?[index] {
+				var fillFindings: FillFindingsFromFacts.Recorded? = switch judgements?[index] {
 				case let .recorded(recorded):
-					fillFindings = recorded
+					recorded
 				case .declined, nil:
-					fillFindings = try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+					try await Self.fillFindingsOfRootWrittenFromFacts(scope, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
 				}
 				guard let recorded = fillFindings ?? moduleBodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
 				else { continue }
