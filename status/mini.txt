@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; shared build 1fdee0a9401be9ea3dfdd9d0f92b511a63af32ea-release; load 5/9/18 on 18 cores
+running 2: 2 parts, 0 macbuilds, 0 values; load 19/11/19 on 18 cores
