@@ -214,6 +214,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 		] + loopMatrixOpenDefects + crossModuleOpenDefects,
 	]
 
@@ -343,9 +346,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_732, 1_838, 1_848, 1_851, 1_854, 1_861, 1_864, 1_867, 1_870, 1_872, 1_874, 1_876, 1_877, 1_892,
 				1_896, 1_908, 1_912, 1_921, 1_923, 1_925, 1_926, 1_928, 1_929, 1_950, 1_951, 1_958, 3_084,
 			]),
-			openDefects(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
-				1_197, 1_241,
-			]),
 			openDefects(.crossModuleConnect, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
 				1_886, 1_905, 1_953,
 			]),
@@ -379,8 +379,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
-	/// A mock builds the value a builder it is handed builds, where 2.4.6 ignores the builder and builds its own.
-	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed where 2.4.6 ignores it"
+	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
+	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
+	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed, as the manual promises, where 2.4.6 ignores it"
 	/// A mock ignores a builder it is handed and builds its own value, where 2.4.6 calls the builder.
 	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
 	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
@@ -606,6 +607,28 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/SourceLocation/S0_T1.swift:6:3: warning: variable 't3' was never mutated")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
 		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "variable 't3' was never mutated")))
+	}
+
+	@Test
+	func classify_comparesValuesOfANewGeneratedWarningsGraph_whenCorpusComparesValuesPastNewGeneratedWarnings() {
+		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:12:7: warning: initialization of immutable value 't7Builder' was never used")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, comparesValuesPastNewGeneratedWarnings: true, probes: Self.noProbes)
+		#expect(classification == .comparesValues(GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used"), probes: []))
+	}
+
+	@Test
+	func verdict_reportsValuesDifferWithNewGeneratedWarning_whenNewGeneratedWarningsGraphsValuesDiffer() {
+		let difference = DifferentialValueDifference(probe: "S0_Root0()", path: ["S0_Root0", "t1"], feature: "<2> S0_T1", knownRight: "nil")
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [difference])))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, annotations: [.newGeneratedWarning], details: difference.description))
+	}
+
+	@Test
+	func verdict_keepsNewGeneratedWarning_whenNewGeneratedWarningsGraphsValuesAgree() {
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
+		#expect(verdict == warned)
 	}
 
 	@Test

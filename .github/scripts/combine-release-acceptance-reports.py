@@ -4,7 +4,8 @@ Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
 prints a Markdown summary. Each CORPUS=SHARD-COUNT names a corpus the run
 compares (base, base-large, seam, public-mock, loop-matrix, cross-module-filled,
-cross-module-fills or cross-module-connect) and how many shards it
+cross-module-fills, cross-module-connect, cross-module-above or
+cross-module-openapp) and how many shards it
 is split into.
 Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
@@ -41,12 +42,12 @@ import sys
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
 # lists.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 355, "cross-module-openapp": 98}
 # A cross-module matrix family's shard judges the graphs that hold every pair of
 # its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
 # SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
 # graph it lists.
-WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1493, "cross-module-fills": 2512, "cross-module-connect": 3225}
+WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1493, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3175, "cross-module-openapp": 994}
 judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
 if judges_whole_lists:
     CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)

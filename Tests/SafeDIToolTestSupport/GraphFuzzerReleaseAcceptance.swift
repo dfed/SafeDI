@@ -314,6 +314,9 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	case newSourceDiagnostic = "new-source-diagnostic"
 	/// Both releases' generated code draws a warning: no break, but a defect the older release shares.
 	case sharedGeneratedWarning = "shared-generated-warning"
+	/// This tree's generated code draws a warning the older release's did not, and its values differ too: class F, which
+	/// a corpus that compares values past such a warning reports over E.
+	case newGeneratedWarning = "new-generated-warning"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -360,7 +363,8 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 enum GraphFuzzerReleaseClassification: Equatable {
 	case decided(GraphFuzzerReleaseVerdict)
 	/// Both releases accept the graph and compile its code cleanly: the values decide between B and F. The verdict holds
-	/// the annotations and probe counts so far.
+	/// the annotations and probe counts so far. Where it is already E, a new generated warning, the values decide
+	/// between E and F.
 	case comparesValues(GraphFuzzerReleaseVerdict, probes: [DifferentialValueProbe])
 }
 
@@ -372,10 +376,15 @@ enum GraphFuzzerReleaseAcceptance {
 	/// - Parameters:
 	///   - older: The older release's run.
 	///   - current: This tree's run.
+	///   - comparesValuesPastNewGeneratedWarnings: Whether a graph whose generated code draws a new warning still has its
+	///     values compared, so that a wrong value is F rather than hidden behind E. The cross-module matrix's listed sets
+	///     compare them, as the test matrix does: the warning about a builder generated and never called comes with wrong
+	///     values in many of its apps.
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
 		current: GraphFuzzerReleaseRun,
+		comparesValuesPastNewGeneratedWarnings: Bool = false,
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
@@ -419,12 +428,14 @@ enum GraphFuzzerReleaseAcceptance {
 			}
 			let generatedWarnings = compilation.messages(ofSeverity: .warning, inGeneratedFiles: true)
 			let newGeneratedWarnings = messages(generatedWarnings, notIn: olderCompilation.messages(ofSeverity: .warning, inGeneratedFiles: true))
-			guard newGeneratedWarnings.isEmpty else {
+			if !newGeneratedWarnings.isEmpty {
 				verdict.verdictClass = .currentDrawsNewGeneratedWarning
 				verdict.details = quoted(newGeneratedWarnings)
-				return .decided(verdict)
+				guard comparesValuesPastNewGeneratedWarnings else {
+					return .decided(verdict)
+				}
 			}
-			if !generatedWarnings.isEmpty {
+			if newGeneratedWarnings.isEmpty, !generatedWarnings.isEmpty {
 				verdict.annotations.append(.sharedGeneratedWarning)
 			}
 			let currentProbes = try probes(generatedFiles)
@@ -465,14 +476,21 @@ enum GraphFuzzerReleaseAcceptance {
 		switch result {
 		case let .success(comparison):
 			if comparison.differences.isEmpty {
-				verdict.verdictClass = .valuesAgree
+				if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
+					verdict.verdictClass = .valuesAgree
+				}
 			} else {
+				if verdict.verdictClass == .currentDrawsNewGeneratedWarning {
+					verdict.annotations.append(.newGeneratedWarning)
+				}
 				verdict.verdictClass = .valuesDiffer
 				verdict.details = comparison.differences.map(\.description).joined(separator: "\n")
 			}
 		case let .failure(error):
-			verdict.verdictClass = .valuesNotCompared
-			verdict.details = "\(error)"
+			if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
+				verdict.verdictClass = .valuesNotCompared
+				verdict.details = "\(error)"
+			}
 		}
 		return verdict
 	}
@@ -583,7 +601,7 @@ enum GraphFuzzerReleaseAcceptance {
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let trapsThisTree = current.tool == .inProcess && corpus.seedsTrappingThisTree.contains(seed)
 					let currentRun = trapsThisTree ? GraphFuzzerCrossModuleMatrix.trappingRun : try await run(current, over: fixture, filesToDelete: &filesToDelete)
-					let classification = try classify(older: olderRun, current: currentRun) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					let classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
 					guard case let .comparesValues(_, probes) = classification,
 					      case let .compiled(olderGeneratedFiles, _, _) = olderRun.outcome,
 					      case let .compiled(currentGeneratedFiles, _, _) = currentRun.outcome
@@ -642,6 +660,9 @@ enum GraphFuzzerReleaseAcceptance {
 				return (seed, verdict)
 			case let .comparesValues(verdict, _):
 				guard let graph, let result = comparisonByName[graph.name] else {
+					guard verdict.verdictClass != .currentDrawsNewGeneratedWarning else {
+						return (seed, verdict)
+					}
 					var verdict = verdict
 					verdict.verdictClass = .valuesNotCompared
 					verdict.details = "The comparator returned no comparison: compile verification is off (SAFEDI_SKIP_COMPILE_CHECK)."
