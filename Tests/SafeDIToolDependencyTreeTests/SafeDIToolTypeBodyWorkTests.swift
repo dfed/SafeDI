@@ -235,7 +235,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsCapturesInLinearWork_whenAThousandTypesDeclareTheWrapperThatOneReaderCaptures() async throws {
-		try await expectLinearSearchForCaptures(inSizes: (250, 500, 1000)) { size in
+		try await expectLinearSearchForCaptures(inSizes: (250, 500, 1_000)) { size in
 			Self.pages(count: size, building: "Reader") + [
 				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let value: Value"]),
 			]
