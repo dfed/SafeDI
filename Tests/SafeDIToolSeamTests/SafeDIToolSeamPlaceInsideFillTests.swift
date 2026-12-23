@@ -491,12 +491,12 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
-			    .init(service: { values_id in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 			    .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }), service: { values_screenBuilder in __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+			    .init(service: { values_id in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
@@ -2133,12 +2133,12 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
-			    .init(service: { values_id in __safeDI_placeBuilder(values_id) })
-			}
-
 			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 			    .init(screenBuilder: { values_id in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) }, service: { values_id, values_screenBuilder in __safeDI_placeBuilder(values_id) })
+			}
+
+			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+			    .init(service: { values_id in __safeDI_placeBuilder(values_id) })
 			}
 
 			extension Root {

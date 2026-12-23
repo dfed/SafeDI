@@ -1025,7 +1025,10 @@ public actor DependencyTreeGenerator {
 	) throws -> [RootScopeInfo] {
 		var roots = [RootScopeInfo]()
 		// Made once for all the roots, which only name those they call.
-		let functionsDeclaredOnce = try RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() } ?? []
+		let functionsDeclaredOnce = try Dictionary(
+			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
+			uniquingKeysWith: { first, _ in first },
+		)
 		for (index, root) in rootsToWrite.enumerated() where !refused.contains(index) {
 			let scope = root.scope
 			let reads = RootReads(root: bodies.roots[index], in: bodies)
@@ -1066,8 +1069,8 @@ public actor DependencyTreeGenerator {
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph(index),
 				)
-				let namesCalled = Set(rootCode.namesOfFunctionsDeclaredOncePerModule)
-				written.functionsDeclaredOncePerModule = functionsDeclaredOnce.filter { namesCalled.contains($0.name) }
+				// In the order the root's calls reach them, which follows the order properties are declared in.
+				written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }
 				roots.append(written)
 			}
 		}

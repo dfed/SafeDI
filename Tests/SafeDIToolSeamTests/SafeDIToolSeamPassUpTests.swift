@@ -2020,12 +2020,12 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    .init(innermost: __safeDI_level_Innermost_CBCCA378C2D67FFC(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }))
 				}
 
-				nonisolated func __safeDI_level_Innermost_22BAFDB385622FA0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Innermost.__safeDI_ServiceCarrier_Detail<__safeDI_Built> {
-				    .init(service: { __safeDI_placeBuilder() })
-				}
-
 				nonisolated func __safeDI_level_Innermost_CBCCA378C2D67FFC<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> Innermost.__safeDI_ServiceCarrier<__safeDI_Built> {
 				    .init(detailBuilder: { values_logger in __safeDI_level_Innermost_22BAFDB385622FA0(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_logger) }) })
+				}
+
+				nonisolated func __safeDI_level_Innermost_22BAFDB385622FA0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Innermost.__safeDI_ServiceCarrier_Detail<__safeDI_Built> {
+				    .init(service: { __safeDI_placeBuilder() })
 				}
 
 				extension Root {
@@ -2939,12 +2939,12 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				import Middle
 				#endif
 
-				nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
-				    .init(service: { values_id in __safeDI_placeBuilder() })
-				}
-
 				nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 				    .init(screenBuilder: { values_up in __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values_up, values_screenBuilder in __safeDI_placeBuilder() })
+				}
+
+				nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+				    .init(service: { values_id in __safeDI_placeBuilder() })
 				}
 
 				extension Root {

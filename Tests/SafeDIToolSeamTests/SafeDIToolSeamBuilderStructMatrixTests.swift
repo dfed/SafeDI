@@ -1342,12 +1342,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    .init(innermost_Sendable: __safeDI_level_Innermost_EC6DC873A5DB3654(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }))
 		}
 
-		nonisolated func __safeDI_level_Innermost_08D58023380E80C9<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> Innermost.__safeDI_ServiceCarrier_Detail<__safeDI_Built> {
-		    .init(service: { values_logger in __safeDI_placeBuilder(values_logger) })
-		}
-
 		nonisolated func __safeDI_level_Innermost_EC6DC873A5DB3654<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Logger) -> __safeDI_Built) -> Innermost.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		    .init(detailBuilder: { __safeDI_level_Innermost_08D58023380E80C9(__safeDI_placeBuilder: { logger in __safeDI_placeBuilder(logger) }) })
+		}
+
+		nonisolated func __safeDI_level_Innermost_08D58023380E80C9<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Logger) -> __safeDI_Built) -> Innermost.__safeDI_ServiceCarrier_Detail<__safeDI_Built> {
+		    .init(service: { values_logger in __safeDI_placeBuilder(values_logger) })
 		}
 
 		extension Root {
@@ -3199,12 +3199,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ZetaCarrier<__safeDI_Built> {
-			    .init(zeta: { values_alpha in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Inner_55EAB09A2B1AE14D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_AlphaCarrier<__safeDI_Built> {
 			    .init(alpha: { __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ZetaCarrier<__safeDI_Built> {
+			    .init(zeta: { values_alpha in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
@@ -3365,12 +3365,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ZetaCarrier<__safeDI_Built> {
-			    .init(zeta: { __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Inner_55EAB09A2B1AE14D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_AlphaCarrier<__safeDI_Built> {
 			    .init(alpha: { values_zeta in __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ZetaCarrier<__safeDI_Built> {
+			    .init(zeta: { __safeDI_placeBuilder() })
 			}
 
 			extension Root {
