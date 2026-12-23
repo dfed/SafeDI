@@ -1,5 +1,0 @@
-kind matrix
-set types
-texts 25
-limit 5400
-asked 2026-12-23T16:15:53Z
