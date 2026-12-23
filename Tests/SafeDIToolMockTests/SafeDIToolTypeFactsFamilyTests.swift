@@ -354,6 +354,24 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksSameTypesSendableByClosingCall_whenLoopIsEnteredAtOneTypeBeforeOrAfterAnother() async throws {
+		// `Home` enters the loop of `Album`, `Cover` and `Note` at `Album` and at `Note`. The way in that `Home` declares
+		// second builds again a node that the first way's loop closed on, so the loop closes elsewhere beneath it, on the
+		// type it was entered at, through `Album`'s `Sendable` builder (`TypeFactsGraph.closingCallSendableMarks`).
+		var markedTypesByOrder = [Set<String>]()
+		for entersAtNoteFirst in [false, true] {
+			let report = try await typeFactsReport(ofRoot: "Home", forMockGeneration: false) { filesToDelete in
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryEnteringLoopAtTwoTypesModules(entersAtNoteFirst: entersAtNoteFirst), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+			markedTypesByOrder.append(Set(report.variantNodes.indices.filter { report.variantIsMadeSendableByClosingCall[$0] }.map { report.nodes[report.variantNodes[$0]].description }))
+		}
+
+		#expect(markedTypesByOrder[0] == markedTypesByOrder[1])
+		#expect(markedTypesByOrder[0].isSuperset(of: ["Album as album: Album", "Note as note: Note"]), "\(markedTypesByOrder[0])")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_exemptsTwinsFromClosingCallCheck_whenSendableLazyTwinIsMadeSendableByItsOwnWrapper() async throws {
 		// `Second` builds `model` as a constant and `First` as a `SendableLazilyInstantiated`, twins one function serves.
 		// Each place of the constant twin says no closing call makes it `@Sendable`, and the lazy twin's place cannot say,
@@ -507,6 +525,26 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 				seamFixtureType(named: "Plain", isFinalClass: true, declarations: ["@Instantiated public let leaf: Leaf"]),
 				seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated public let leaf: Leaf"], conformances: ", Sendable"),
 				seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: builders),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: [], conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	/// A library type whose own tree enters one loop at two of its types, in either order.
+	private static func libraryEnteringLoopAtTwoTypesModules(entersAtNoteFirst: Bool) -> [ModuleFixture] {
+		let album = "@Instantiated public let album: LazilyInstantiated<Album>"
+		let note = "@Instantiated public let note: Note"
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api: Sendable {}",
+				seamFixtureType(named: "Note", isFinalClass: true, declarations: ["@Instantiated public let albumBuilder: Instantiator<Album>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Album", isFinalClass: true, declarations: ["@Instantiated public let api: any Api", "@Instantiated public let coverBuilder: SendableInstantiator<Cover>", "@Instantiated public let draft: Note"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Cover", isFinalClass: true, declarations: ["@Instantiated public let note: SendableLazilyInstantiated<Note>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: entersAtNoteFirst ? [note, album] : [album, note]),
 			]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 				seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: [], conformances: ", Api")
