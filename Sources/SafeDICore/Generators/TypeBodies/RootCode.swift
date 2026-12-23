@@ -107,7 +107,8 @@ struct RootCode {
 	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
-	/// the closure is called, and so does one that takes a member of the closure's own loop of builders.
+	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
+	/// member of the closure's own loop of builders.
 	private func namesOfLevelsReadFirst(in function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		switch body.kind {
@@ -116,18 +117,21 @@ struct RootCode {
 		case .libraryCall, .level, .placeBuilder:
 			return []
 		}
+		guard !body.levelUses.isEmpty else { return [] }
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		let firstItemsReading = firstItemsReadingInstances(in: function)
 		return body.levelUses.map { use in
 			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty,
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
 			else { return "" }
+			let item = body.items[Int(use.spot)].loop < 0 ? use.spot : body.items[Int(use.spot)].loop
 			for read in use.fields {
 				let read = body.reads[Int(read)]
 				if case .made = read.answer {
 					return ""
 				}
 				let source = source(of: read.answer, given: read.form, in: function)
-				if source.value != source.expression {
+				if source.value != source.expression, (firstItemsReading[source.expression] ?? item) >= item {
 					return ""
 				}
 			}
@@ -141,6 +145,40 @@ struct RootCode {
 			}
 			return name
 		}
+	}
+
+	/// The first item of `function`'s body that takes the instance out of each lazy wrapper where the item is bound, and not in
+	/// a closure, by the wrapper's expression: from there on the wrapper's value is made.
+	private func firstItemsReadingInstances(in function: Int) -> [String: Int32] {
+		let body = module.bodies[reads.functions[function].body]
+		var firstItems = [String: Int32]()
+		func record(_ answer: TypeBody.Answer, given form: ReadForm, at item: Int) {
+			// A level is in no wrapper.
+			guard !answer.isLevel else { return }
+			let source = source(of: answer, given: form, in: function)
+			if source.exists, source.value != source.expression, firstItems[source.expression] == nil {
+				firstItems[source.expression] = Int32(item)
+			}
+		}
+		for (index, item) in body.items.enumerated() where item.property.propertyType.isConstant {
+			switch item.kind {
+			case .unavailable, .place:
+				break
+			case let .alias(_, read, _, _):
+				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
+			case let .built(built, call, _):
+				let call = body.calls[Int(call)]
+				let called = call.isInPlace ? nil : reads.function(ofBody: built)
+				for row in module.bodies[Int(built)].rows.indices {
+					if let called {
+						let taken = reads.rows[reads.index(ofRow: Int32(row), in: called)]
+						guard taken.exists, taken.capturedValue == nil, !taken.form.contains(.isLazy) else { continue }
+					}
+					record(call.answers[row], given: call.forms[row], at: index)
+				}
+			}
+		}
+		return firstItems
 	}
 
 	/// What binds, before the item at `spot`, the levels its closure reads (`namesOfLevelsReadFirst(in:)`).

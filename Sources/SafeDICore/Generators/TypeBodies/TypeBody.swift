@@ -124,6 +124,10 @@ struct TypeBody: Sendable {
 		/// The nearest declaration is bound after a read that needs a value, which is an error before any body is made
 		/// (`validateChildrenDoNotRequireEachOther`).
 		case notBoundYet
+
+		var isLevel: Bool {
+			if case .level = self { true } else { false }
+		}
 	}
 
 	/// A read, with what answers it.
