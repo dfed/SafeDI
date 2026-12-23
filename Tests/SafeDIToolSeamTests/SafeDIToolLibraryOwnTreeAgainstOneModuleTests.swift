@@ -174,9 +174,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	/// filled-1-739 and filled-1-686 of the fuzzer's matrix: a fill of `Top`'s `x` builds the library `S`, which reads `x`
 	/// only if available; one module hands it `nil`, since `x` is still being built there. `Main` calls `Top`.
-	private static let fillsThatBuildTheLibraryAgain = ["filled-1-739", "filled-1-686"].map { name in
-		app(name, openUntil: pieceThreeHeadThree)
-	}
+	private static let fillsThatBuildTheLibraryAgain = ["filled-1-739", "filled-1-686"].map { app($0) }
 
 	/// The two apps of "levels in hand": a library type holds a builder beside a loop. They work today and guard the rewrite.
 	private static let levelsInHand = [

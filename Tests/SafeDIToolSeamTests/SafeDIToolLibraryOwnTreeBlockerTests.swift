@@ -99,9 +99,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 			: Self.app(app).modules(reversed: reversed)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await Self.expectingKnownIssue(Self.pieceThreeHeadThree) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
-		}
+		_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
 	}
 
 	// MARK: Apps
@@ -113,23 +111,23 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// Loops of builders inside a library type’s own tree, or in the module that calls it.
 	private static let loops = [
-		app("ring-of-received-builders-through-library-type", openUntil: pieceThreeHeadThree),
-		app("two-builders-of-one-loop", openUntil: pieceThreeHeadThree, root: "Shop"),
+		app("ring-of-received-builders-through-library-type"),
+		app("two-builders-of-one-loop", root: "Shop"),
 		app("library-builds-type-in-ordinary-tree", openUntil: pieceThreeHeadThree, root: "T0"),
 		app("filler-loop-below-library", root: "RavenRoot"),
-		app("sendable-builder-closes-loop-through-library", openAsWrittenUntil: pieceThreeHeadThree),
-		app("loop-reads-its-own-builder-renamed", openUntil: pieceThreeHeadThree),
+		app("sendable-builder-closes-loop-through-library"),
+		app("loop-reads-its-own-builder-renamed"),
 		app("module-loop-around-library-loop", root: "PebbleApp"),
 		app("one-type-fills-two-places-in-loop"),
-		app("open-values-by-name-in-module-loop", openUntil: pieceThreeHeadThree, root: "Shop"),
-		app("library-receives-its-own-builder-renamed", openUntil: pieceThreeHeadThree, root: "Root2", opening: "Root2().t1Builder.instantiate(T3())"),
+		app("open-values-by-name-in-module-loop", root: "Shop"),
+		app("library-receives-its-own-builder-renamed", root: "Root2", opening: "Root2().t1Builder.instantiate(T3())"),
 		app("lazy-loop-below-forwarded-leaf", root: "Shop"),
-		app("loop-label-spelled-two-ways", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("loop-label-spelled-two-ways", root: "Shop"),
 		app("fill-builds-library-in-two-forms", root: "Home"),
-		app("loop-reads-value-library-type-declares-lazily", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("loop-reads-value-library-type-declares-lazily", root: "Shop"),
 		app("three-builders-into-one-loop", root: "Shop"),
-		app("lazy-row-builds-panel-and-screen-again", openUntil: pieceThreeHeadThree),
-		app("loop-value-declared-under-second-name", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("lazy-row-builds-panel-and-screen-again"),
+		app("loop-value-declared-under-second-name", root: "Shop"),
 		app("fill-in-sendable-loop-reads-library-value", openUntil: pieceThreeHeadThree),
 	]
 
@@ -141,13 +139,13 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		"library-loop-loses-plain-builder",
 		"library-with-loop-of-its-own-passes-up-builder",
 		"library-with-loop-of-its-own-filled-by-library-above",
-	].map { app($0, openUntil: pieceThreeHeadThree, root: "TopApp") }
+	].map { app($0, root: "TopApp") }
 
 	/// A value the module’s caller declares, which a fill in the module’s own loop reads in every round.
 	private static let loopsWithOpenValue = [
-		app("value-lost-after-first-round", openUntil: pieceThreeHeadThree),
-		app("value-lost-after-first-round-sendable", openUntil: pieceThreeHeadThree),
-		app("value-lost-after-first-round-two-entries", openUntil: pieceThreeHeadThree),
+		app("value-lost-after-first-round"),
+		app("value-lost-after-first-round-sendable"),
+		app("value-lost-after-first-round-two-entries"),
 	]
 
 	/// A library forwards values and builds a second library whose fill reads them and builds the first one again, with values
@@ -198,9 +196,9 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	/// Lazy values a library type’s tree declares, hands on or reads under another name.
 	private static let lazyValues = [
 		app("wrapper-read-only-if-available", openUntil: pieceThreeHeadThree),
-		app("erased-rename-of-lazy-value", openUntil: pieceThreeHeadThree),
-		app("wrapping-rename-of-lazy-value", openUntil: pieceThreeHeadThree),
-		app("renamed-only-if-available-value", openUntil: pieceThreeHeadThree),
+		app("erased-rename-of-lazy-value"),
+		app("wrapping-rename-of-lazy-value"),
+		app("renamed-only-if-available-value"),
 		app("fill-built-before-lazy-loop-mate", openAsWrittenUntil: pieceThreeHeadThree),
 		app("lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
 		app("sendable-lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
@@ -208,7 +206,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// `XOpener` declares `leaf: SendableLazilyInstantiated<XLeaf>`, which nothing reads before the panel does.
 	private static let lazyValuesMadeEarly = [
-		app("lazy-made-early-inner-741", openAsWrittenUntil: pieceThreeHeadThree, root: "TopApp", stampsCreation: true),
+		app("lazy-made-early-inner-741", root: "TopApp", stampsCreation: true),
 		app("lazy-made-early-inner-1025", openAsWrittenUntil: pieceThreeHeadThree, root: "TopApp", stampsCreation: true),
 		app("lazy-made-early-triples-7944", root: "TopApp", stampsCreation: true),
 	]
@@ -216,14 +214,14 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	/// A fill with a place that a module further out fills, or a library’s `Sendable` builder beneath values that aren’t
 	/// `Sendable`.
 	private static let placesInsideFills = [
-		app("place-inside-fill-of-both-roots", openUntil: pieceThreeHeadThree, opening: "Root().outer.inner.screenBuilder.instantiate(1)"),
+		app("place-inside-fill-of-both-roots", opening: "Root().outer.inner.screenBuilder.instantiate(1)"),
 		app("place-inside-fill-reads-outer-value", openUntil: pieceThreeHeadThree, opening: """
 		{
 			let screenBuilder = Root().shellBuilder.instantiate(User(name: "Shell")).outer.screenBuilder
 			return [screenBuilder.instantiate(User(name: "A")), screenBuilder.instantiate(User(name: "B"))]
 		}()
 		"""),
-		app("loop-type-forwards-its-own-value", openUntil: pieceThreeHeadThree, opening: "Root().panelBuilder.instantiate({})"),
+		app("loop-type-forwards-its-own-value", opening: "Root().panelBuilder.instantiate({})"),
 		app("sendable-builder-above-value-not-sendable", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
 		app("sendable-builder-above-ten-values", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
 	]
