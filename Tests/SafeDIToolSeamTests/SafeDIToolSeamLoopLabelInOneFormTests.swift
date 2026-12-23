@@ -49,7 +49,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		var files = [URL]()
 		defer { filesToDelete += files }
-		await withKnownIssue("A library’s loop takes a label only in the forms the library receives, so SafeDI refuses the app (`unpassableCycleLabel`). Piece 3 of the generator’s rewrite hands the fill the wrapper, and removes `loopLabelsHandedInOneForm`.") {
+		await withKnownIssue("A library’s loop takes a label only in the forms the library receives, so SafeDI refuses the app (`unpassableCycleLabel`). Once a library hands its fills the wrapper, SafeDI builds the app and needs no `loopLabelsHandedInOneForm`.") {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, filesToDelete: &files)
 			let inlineModules = app.modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
 			let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
