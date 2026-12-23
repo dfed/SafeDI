@@ -3467,6 +3467,201 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_namesDeclarationInsideLoop_whenBuilderOfLoopReceivesItsOwnBuilderOnlyIfAvailable() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>?, row: Row) {
+			        self.screenBuilder = screenBuilder
+			        self.row = row
+			    }
+
+			    @Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?
+			    @Instantiated let row: Row
+			}
+			""",
+			"Row.swift": """
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+		])
+
+		// The `Screen` that `Row` builds is handed `Row`’s builder.
+		#expect(report.completeness == .trees)
+		#expect(Self.supplies(in: report) == ["App.Screen.screenBuilder": "App.Root.screenBuilder, App.Row.screenBuilder"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_namesUnfulfilledReceiveBesideIt_whenAliasOnlyIfAvailableRenamesWhatNothingProvides() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(x: X, renamed: X?) {
+			        self.x = x
+			        self.renamed = renamed
+			    }
+
+			    @Received let x: X
+			    @Received(fulfilledByDependencyNamed: "x", ofType: X.self, onlyIfAvailable: true) let renamed: X?
+			}
+			""",
+			"X.swift": """
+			@Instantiable
+			public final class X: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		// Once `Screen.x` is fulfilled, the alias renames its value.
+		#expect(report.completeness == .partialTrees)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Screen.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.x": "unfulfilled",
+			"App.Screen.renamed": "unfulfilled(App.Screen.x)",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_marksReceiveOfInstanceWithoutNamingReceiveAbove_whenOnlyItsLazyWrapperIsReceivedAbove() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(x: LazilyInstantiated<X>, row: Row) {
+			        self.x = x
+			        self.row = row
+			    }
+
+			    @Received let x: LazilyInstantiated<X>
+			    @Instantiated let row: Row
+			}
+			""",
+			"Row.swift": """
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(x: X) {
+			        self.x = x
+			    }
+
+			    @Received let x: X
+			}
+			""",
+			"X.swift": """
+			@Instantiable
+			public final class X: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		// `generate` reports both, as a required receive requires exactly its property above it.
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 2)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Row.x", "App.Screen.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.x": "unfulfilled",
+			"App.Row.x": "unfulfilled",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_namesUnfulfilledReceiveAsItsOwnValue_whenLoopOfBuildersBuildsItsTypeAgain() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(x: X, rowBuilder: Instantiator<Row>) {
+			        self.x = x
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Received let x: X
+			    @Instantiated let rowBuilder: Instantiator<Row>
+			}
+			""",
+			"Row.swift": """
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(x: X, screenBuilder: Instantiator<Screen>) {
+			        self.x = x
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Received let x: X
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"X.swift": """
+			@Instantiable
+			public final class X: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		// The `Screen` the loop builds again reads what the first would be handed.
+		#expect(report.completeness == .partialTrees)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Screen.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.x": "unfulfilled, unfulfilled(App.Screen.x)",
+			"App.Row.x": "unfulfilled(App.Screen.x)",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func graph_namesUnfulfilledReceiveAbove_whenReceiveBeneathItIsOnlyIfAvailable() async throws {
 		let report = try await graph(of: [
 			"Root.swift": """

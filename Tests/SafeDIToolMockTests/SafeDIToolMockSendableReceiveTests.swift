@@ -50,7 +50,7 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Widget.swift"]):7:5: error: @Received property `widgetBuilder: Instantiator<Widget>?` cannot be received inside a `@Sendable` function in chain: Screen -> Widget. SafeDI builds `widgetBuilder: SendableInstantiator<Widget>` on `Screen` in a `@Sendable` function, which cannot capture `widgetBuilder: Instantiator<Widget>?`, which the tree of `Screen` receives from outside it, because `Instantiator<Widget>` is not `Sendable`. Declare `widgetBuilder` as `SendableInstantiator<Widget>` where it is declared and where it is received as `Instantiator<Widget>` to fix. `SendableInstantiator<Widget>` builds `Widget` in a `@Sendable` function, so what the tree of `Widget` receives from outside that function must be `Sendable` too.
+				\(fixtures["Widget.swift"]):7:5: error: @Received property `widgetBuilder: Instantiator<Widget>?` cannot be received inside a `@Sendable` function in chain: Screen -> Widget. SafeDI builds `widgetBuilder: SendableInstantiator<Widget>` on `Screen` in a `@Sendable` function, which cannot capture `widgetBuilder: Instantiator<Widget>?`, which the tree of `Screen` receives from outside it, because `Instantiator<Widget>` is not `Sendable`. Declare `widgetBuilder` as `SendableInstantiator<Widget>` where it is declared and where it is received as `Instantiator<Widget>` to fix. `SendableInstantiator<Widget>` builds `Widget` in a `@Sendable` function, so what the tree of `Widget` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `widgetBuilder` on `Screen` as `Instantiator<Widget>`.
 				"""
 			},
 		) {

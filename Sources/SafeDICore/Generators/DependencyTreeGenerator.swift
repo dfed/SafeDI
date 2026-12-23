@@ -486,7 +486,6 @@ public actor DependencyTreeGenerator {
 	/// `rootsOfOtherModules`, the roots another module declares.
 	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable]) async throws -> [PlannedRoot] {
 		let rootScopeGenerators = roots
-		let declaredTypeNames = declaredTypeNames
 		let plannedRoots = try await withThrowingTaskGroup(
 			of: PlannedRoot?.self,
 			returning: [PlannedRoot].self,
