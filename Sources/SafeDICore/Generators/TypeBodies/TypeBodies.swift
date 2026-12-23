@@ -24,11 +24,14 @@
 /// Made in the driver's serial phase from the module's declarations (`TypeFactsModuleDeclarations`), and dropped once the
 /// roots' code is laid out from it.
 struct TypeBodies: Sendable {
+	/// - Parameter boundByRoots: What each root of the declarations binds before its items, in their order; empty where none
+	///   binds anything.
 	/// - Throws: What an initializer's arguments throw.
-	init(of declarations: TypeFactsModuleDeclarations, declaredTypeNames: DeclaredTypeNames) throws {
+	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames) throws {
 		var pending = [(body: Int, declaration: Int)]()
-		for root in declarations.roots {
-			roots.append(index(of: root, in: declarations, isSendable: false, isRoot: true, pending: &pending))
+		for (position, root) in declarations.roots.enumerated() {
+			let boundByRoot = boundByRoots.indices.contains(position) ? boundByRoots[position] : TypeBody.RootBindings()
+			roots.append(index(of: root, in: declarations, isSendable: false, isRoot: true, boundByRoot: boundByRoot, pending: &pending))
 		}
 		// The first root's bodies come first.
 		pending.reverse()
@@ -57,6 +60,8 @@ struct TypeBodies: Sendable {
 		let isSendable: Bool
 		/// A root another root builds has a body of its own as the root it is, which constructs nothing.
 		let isRoot: Bool
+		/// A mock builds a type with its hand-written mock method where the method's type fits the property.
+		let usesHandWrittenMock: Bool
 	}
 
 	private var indexByKey = [Key: Int32]()
@@ -81,16 +86,17 @@ struct TypeBodies: Sendable {
 		var callers = [(body: Int, call: Int)]()
 	}
 
-	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, pending: inout [(body: Int, declaration: Int)]) -> Int {
+	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot)
+		let usesHandWrittenMock = TypeFactsGraph.construction(of: declarations.graph.nodes[declaration], forMockGeneration: declarations.forMockGeneration) == .handWrittenMock
+		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: usesHandWrittenMock)
 		if let index = indexByKey[key] {
 			return Int(index)
 		} else {
 			let index = bodies.count
 			indexByKey[key] = Int32(index)
 			// The body holds the scope, so no other record takes the address its key names.
-			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot))
+			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: usesHandWrittenMock, boundByRoot: boundByRoot))
 			pending.append((index, declaration))
 			return index
 		}
@@ -128,13 +134,17 @@ struct TypeBodies: Sendable {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
 		var bound = Set<Property>()
+		// What a mock's body builds nothing for, which it reads from the root, whose overrides may hold it.
+		var unavailable = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		for child in declarations.children(of: declaration) {
 			let node = declarations.graph.nodes[child.declaration]
 			if node.key.leaf == .none {
-				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: false))
+				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: declarations.forMockGeneration))
 			}
-			guard let property = node.property, bound.insert(property).inserted, let dependency = dependencyByLabel[property.label] else { continue }
+			guard let property = node.property, bound.insert(property).inserted else { continue }
+			// A mock root builds what types beneath it receive too, which is no dependency of its own type.
+			guard let dependency = dependencyByLabel[property.label] ?? (declarations.forMockGeneration && body.isRoot ? Int32(instantiable.dependencies.count) : nil) else { continue }
 			let spot = Int32(body.items.count)
 			var loop = child.loop
 			if loop >= 0 {
@@ -148,6 +158,8 @@ struct TypeBodies: Sendable {
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
+			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
+				unavailable.insert(property)
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
@@ -170,10 +182,18 @@ struct TypeBodies: Sendable {
 				body.items[last].nextInLoop = Int32(spot)
 			}
 		}
-		if !body.isRoot, let initializer = instantiable.initializer {
+		if declarations.forMockGeneration {
+			body.hasConfigurationFields = !NodeRecords.mockConfigurationFieldArguments(of: instantiable, builtBy: body.usesHandWrittenMock ? .handWrittenMock : .initializer).isEmpty
+		}
+		if !body.isRoot, let initializer = body.constructionFunction {
 			for (argument, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
-				guard case let .received(onlyIfAvailable) = dependency.source, let position = dependencyByLabel[dependency.property.label] else {
-					body.arguments.append(.spelled(argument.spelled))
+				let onlyIfAvailable: Bool? = if case let .received(onlyIfAvailable) = dependency.source {
+					onlyIfAvailable
+				} else {
+					unavailable.contains(dependency.property) ? true : nil
+				}
+				guard let onlyIfAvailable, let position = dependencyByLabel[dependency.property.label] else {
+					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
 					continue
 				}
 				body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
@@ -199,7 +219,7 @@ struct TypeBodies: Sendable {
 			for (position, property) in bodies[index].forwarded.enumerated() {
 				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
-			bodies[index].ownNames = Set(unsettled[index].bindingsByLabel.keys)
+			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(bodies[index].name(of:)))
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace

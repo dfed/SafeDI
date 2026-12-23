@@ -25,7 +25,8 @@
 /// Every decision is made before it: `TypeBodies` says what a body binds and what answers each read, `RootReads` what this
 /// root's calls hand over. The work grows with the text written.
 struct RootCode {
-	init(of reads: RootReads, in module: TypeBodies) {
+	init(of reads: RootReads, in module: TypeBodies, writtenAs form: any TypeCodeForm) {
+		self.form = form
 		self.reads = reads
 		self.module = module
 		var allocator = GeneratedNameAllocator(reserving: [])
@@ -40,6 +41,7 @@ struct RootCode {
 		rowNames = Self.rowNames(of: reads, in: module)
 	}
 
+	private let form: any TypeCodeForm
 	private let reads: RootReads
 	private let module: TypeBodies
 	/// The name of each of the root's functions; the root's own is empty.
@@ -56,14 +58,16 @@ struct RootCode {
 	/// every function of every root.
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
-		let rootItems = reads.functions.first.map { module.bodies[$0.body].items } ?? []
+		let namesOfRootItems = reads.functions.first.map { root in
+			module.bodies[root.body].items.map { module.bodies[root.body].name(of: $0.property) }
+		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			var taken = Set<String>()
 			for row in body.rows.indices {
 				if let item = reads.rows[function.firstRow + row].capturedItem {
-					names[function.firstRow + row] = rootItems[item].property.label
-					taken.insert(rootItems[item].property.label)
+					names[function.firstRow + row] = namesOfRootItems[item]
+					taken.insert(namesOfRootItems[item])
 				}
 			}
 			for row in body.rowsInParameterOrder {
@@ -136,12 +140,12 @@ struct RootCode {
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
 		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
 		// spells is what that type takes and hands on.
-		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			lines += try itemLines(at: spot, in: index)
 		}
-		let construction = construction(of: function.body) { read in
+		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
 		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
@@ -175,13 +179,14 @@ struct RootCode {
 		return members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
 		} + members.map { member in
-			"let \(body.items[member].property.label) = \(makerNames[function][member])()"
+			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
 		}
 	}
 
 	private func binding(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		let property = body.items[spot].property
+		let declared = body.items[spot].property
+		let property = Property(label: body.name(of: declared), typeDescription: declared.typeDescription)
 		switch body.items[spot].kind {
 		case .unavailable:
 			return "let \(property.asSource) = \(value(at: spot, in: function))"
@@ -218,17 +223,17 @@ struct RootCode {
 		case let .alias(_, read, _, _):
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
 		case let .built(built, call, isErased):
+			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			let call = body.calls[Int(call)]
 			guard !call.isInPlace else {
 				let constructed = module.bodies[Int(built)]
-				let construction = construction(of: Int(built)) { read in
+				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
 					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
 				}
-				return Expression.spelledConstruction(construction).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			}
 			let called = reads.function(ofBody: built)
-			let arguments = arguments(of: call, calling: called, in: function)
+			let arguments = arguments(of: call, calling: called, in: function) + form.arguments(of: place)
 			if property.propertyType.isConstant {
 				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			} else if property.propertyType.isAnyInstantiator {
@@ -240,21 +245,27 @@ struct RootCode {
 		}
 	}
 
-	/// The construction of the type of the body `built`, each read of its initializer handed what `source` finds.
-	private func construction(of built: Int, reading source: (_ read: Int32) -> Source) -> String {
+	/// The construction of the type of the body `built`, each read of its construction function handed what `source` finds.
+	private func construction(of built: Int, inPlaceAt call: TypeCodeCall?, erasedTo erasedType: TypeDescription?, reading source: (_ read: Int32) -> Source) -> String {
 		let body = module.bodies[built]
 		let instantiable = body.scope.instantiable
-		let target: ConstructionTarget = instantiable.declarationType == .extensionType ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)
-		guard instantiable.initializer != nil else { return Expression.construction(.incorrectlyConfigured(target), arguments: "").spelled }
+		let target: ConstructionTarget = if body.usesHandWrittenMock {
+			.mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName)
+		} else if instantiable.declarationType == .extensionType {
+			.instantiate(instantiable.concreteInstantiable)
+		} else {
+			.initializer(instantiable.concreteInstantiable)
+		}
 		let arguments = body.arguments.map { argument in
 			switch argument {
 			case let .read(label, read):
-				"\(label): \(source(read).value)"
-			case let .spelled(spelled):
-				spelled
+				TypeConstruction.Argument(label: label, value: source(read).value)
+			case let .bound(label, value):
+				TypeConstruction.Argument(label: label, value: value)
 			}
 		}
-		return Expression.construction(target, arguments: arguments.joined(separator: ", ")).spelled
+		let construction = TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
+		return form.spelled(construction, ofBody: built, inPlaceAt: call)
 	}
 
 	/// What `call` of the function `called` hands each parameter that is a row of its body.
@@ -324,11 +335,11 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
 		case let .item(item):
-			Source(expression: body.items[Int(item)].property.label, form: form)
+			Source(expression: body.name(of: body.items[Int(item)].property), form: form)
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.forwarded[Int(position)].label, form: form)
+			Source(expression: body.name(of: body.forwarded[Int(position)]), form: form)
 		case let .row(row):
 			if reads.rows[reads.index(ofRow: row, in: function)].exists {
 				Source(expression: rowNames[reads.index(ofRow: row, in: function)], form: reads.form(of: answer, given: form, in: function))

@@ -963,8 +963,8 @@ public actor DependencyTreeGenerator {
 				for constructionScope in constructionScopes {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
-				let declarations = typeFacts.declarations(of: constructionScopes)
-				let bodies = try TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames)
+				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
+				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames)
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
 					rootScopeGenerators = []
@@ -1024,7 +1024,7 @@ public actor DependencyTreeGenerator {
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 				throw mismatch
 			} else {
-				let statements = try RootCode(of: reads, in: bodies).statements()
+				let statements = try RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm()).statements()
 				let code = try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
 				roots.append(RootScopeInfo(
 					typeDescription: typeDescription,

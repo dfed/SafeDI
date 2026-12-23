@@ -26,9 +26,11 @@
 /// declarations, never with its roots times them.
 struct TypeFactsModuleDeclarations {
 	/// - Parameters:
-	///   - roots: The scopes of the module's production roots, all of one table.
+	///   - roots: The scopes of the module's production roots, or of its mock roots, all of one table.
+	///   - forMockGeneration: Whether the roots are mock roots.
 	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet`).
-	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+		self.forMockGeneration = forMockGeneration
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
@@ -40,7 +42,7 @@ struct TypeFactsModuleDeclarations {
 		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
 		let receives = TypeFactsGraph.receiveColumns(
 			of: walk,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
 			mockRootPins: nil,
 			nodeProperties: nodeProperties,
@@ -52,7 +54,7 @@ struct TypeFactsModuleDeclarations {
 		let order = TypeFactsGraph.buildOrder(
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
@@ -75,6 +77,8 @@ struct TypeFactsModuleDeclarations {
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// Whether the roots are mock roots.
+	let forMockGeneration: Bool
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
 

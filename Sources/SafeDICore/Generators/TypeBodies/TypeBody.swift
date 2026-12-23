@@ -113,22 +113,38 @@ struct TypeBody: Sendable {
 		let row: Int32
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool) {
+	/// What a root binds before its items: the values a mock root takes, which answer reads as a type's forwarded properties
+	/// do, and the names it binds a value or an item under where that is not its label. A production root binds none.
+	struct RootBindings: Sendable {
+		var values = [Property]()
+		var namesApart = [Property: String]()
+	}
+
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, usesHandWrittenMock: Bool, boundByRoot: RootBindings) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
+		self.usesHandWrittenMock = usesHandWrittenMock
+		namesApart = boundByRoot.namesApart
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
-		forwarded = forwardedDependencies.map { dependencies[Int($0)].property }
+		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
 	}
 
 	let scope: ConstructionScope
 	let isSendable: Bool
 	let isRoot: Bool
-	/// What the type is forwarded, in the order it declares it.
+	/// Whether the type is built with its hand-written mock method in place of its initializer.
+	let usesHandWrittenMock: Bool
+	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
-	/// The dependency each of `forwarded` is, by its position in the type's declaration.
+	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
+	/// The names a root binds properties under in place of their labels (`RootBindings`).
+	private let namesApart: [Property: String]
+	/// Whether a constant of the type is built by a function of its own though the type binds nothing: a mock's
+	/// configuration has a field for some argument of its construction.
+	var hasConfigurationFields = false
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -160,13 +176,23 @@ struct TypeBody: Sendable {
 	enum ConstructionArgument: Sendable {
 		/// Read where the type is constructed, by the read's index.
 		case read(label: String, read: Int32)
-		/// A property the body binds or is forwarded, spelled already.
-		case spelled(String)
+		/// A property the body binds or is forwarded, its value spelled already.
+		case bound(label: String, value: String)
 	}
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
 	var constructsConstantsInPlace: Bool {
-		items.isEmpty && forwarded.isEmpty && !isRoot
+		items.isEmpty && forwarded.isEmpty && !isRoot && !hasConfigurationFields
+	}
+
+	/// The function that constructs the type: its hand-written mock method or its initializer.
+	var constructionFunction: Initializer? {
+		usesHandWrittenMock ? scope.instantiable.mockInitializer : scope.instantiable.initializer
+	}
+
+	/// The name the body binds `property` under.
+	func name(of property: Property) -> String {
+		namesApart[property] ?? property.label
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

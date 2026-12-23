@@ -236,14 +236,14 @@ struct RootReads {
 			reads.rows[called].rootItem = reads.rows[called].rootItem == Row.noItem ? item : Row.severalItems
 			return true
 		}
-		let rootItems = bodies[functions[0].body].items
+		let root = bodies[functions[0].body]
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
 			guard !body.rows.isEmpty else { continue }
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
-				let property = rootItems[item].property
-				guard item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				let property = root.items[item].property
+				guard item < function.firstRootItem, !body.ownNames.contains(root.name(of: property)), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
 		}
