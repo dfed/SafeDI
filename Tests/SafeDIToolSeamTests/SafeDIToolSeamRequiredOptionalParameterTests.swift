@@ -1201,7 +1201,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 			            return Left(sub: sub)
 			        }
 			        func __safeDI_sub() -> Sub {
-			            let authToken: AnyAuth? = AnyAuth(token) // Declared as Sub.authToken
+			            let authToken: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Sub.authToken
 			            return Sub(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {

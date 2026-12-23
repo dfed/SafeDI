@@ -583,6 +583,31 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
+		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
+		case bindingTypeBodies
+		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
+		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it.
+		case answeringReadsFromAbove
+		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
+		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
+		/// only through one another, each member the loop's one walk meets and each row.
+		case orderingRowsOfTypeBodies
+		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
+		/// root writes and each row a call hands on. It grows with what the root writes.
+		case settlingReadsOfRoot
+		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
+		/// binds its loop.
+		case writingLoopsOfRoot
+		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
+		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
+		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part
+		/// of the set a report names.
+		case findingCapturesOfRoot
+		/// Holding the order each production declaration builds its children in, once per declaration for the module
+		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds
+		/// nothing to.
+		case holdingModuleOrders
 		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
 		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
 		/// grows only by what each root itself adds.

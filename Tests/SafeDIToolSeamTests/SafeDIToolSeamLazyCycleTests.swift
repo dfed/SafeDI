@@ -511,9 +511,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        func __safeDI_a(tag: Tag) -> A {
+			        func __safeDI_a(tag: LazilyInstantiated<Tag>) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag, bBuilder: bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
 			        }
 			        func __safeDI_bBuilder() -> B {
 			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
@@ -521,14 +521,14 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return B(tag: tag, c: c)
 			        }
 			        func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a(tag: LazilyInstantiated<Tag> { tag.instance })
 			            return C(a: a)
 			        }
 			        @Sendable nonisolated func __safeDI_tag_() -> Tag {
 			            Tag()
 			        }
 			        func __safeDI_seam() -> Seam {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a(tag: tag)
 			            return Seam(a: a)
 			        }
 			        let seam: Seam = __safeDI_seam()
@@ -606,9 +606,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @Sendable nonisolated func __safeDI_a(tag: Tag) -> A {
+			        func __safeDI_a() -> A {
 			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag, bBuilder: bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
 			        }
 			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
 			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
@@ -616,11 +616,15 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return B(tag: tag, c: c)
 			        }
 			        @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a_(tag: tag)
 			            return C(a: a)
 			        }
+			        @Sendable nonisolated func __safeDI_a_(tag: LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
 			        func __safeDI_seam() -> Seam {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a()
 			            return Seam(a: a)
 			        }
 			        let seam: Seam = __safeDI_seam()
@@ -3725,14 +3729,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_t3Builder() -> T3 {
-			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+			                Instantiator<T2> {
+			                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+			                }
+			            }
+			            let t2Builder = __safeDI_make_t2Builder()
 			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
 			                AnyT3(__safeDI_t3Builder())
 			            }
 			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
 			        }
-			        func __safeDI_t2Builder() -> T2 {
-			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
 			            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
 			                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))
 			            }
@@ -3818,14 +3826,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_t3Builder() -> T3 {
-		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+		                Instantiator<T2> {
+		                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+		                }
+		            }
+		            let t2Builder = __safeDI_make_t2Builder()
 		            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
 		                AnyT3(__safeDI_t3Builder())
 		            }
 		            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
 		        }
-		        func __safeDI_t2Builder() -> T2 {
-		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
 		            let p: any P = PImpl()
 		            let anyT5Builder = ErasedInstantiator<T2, AnyT5> {
 		                AnyT5(__safeDI_anyT5Builder(t2: $0, t2Builder: t2Builder))

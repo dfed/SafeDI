@@ -14122,6 +14122,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// A builder function that wraps its own function again, for a type that receives that label only if available
 	/// (`onlyIfAvailableReceivedLabelsByTypeName`), and passes `nil` for a label a sibling builder function is named for, is
 	/// `builderReceivedInsideItsTreeBesideBuilderLeftNil`.
+	///
+	/// The code of a root of a module without library types makes each member of a loop in a function beside its declaration
+	/// instead (`let tBuilder = __safeDI_make_tBuilder()`), which hands the builder function what the same functions make:
+	/// itself for an instantiator received inside its own tree, and another member's function otherwise.
 	static func receivedBuilderLoopFeatures(
 		of generatedCode: String,
 		instantiatedLabelsByTypeName: [String: Set<String>],
@@ -14168,7 +14172,57 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				}
 			}
 		}
-		visit(GeneratedCodeLine.lines(of: generatedCode))
+		let lines = GeneratedCodeLine.lines(of: generatedCode)
+		visit(lines)
+		return features.union(makerLoopFeatures(of: lines, onlyIfAvailableReceivedLabelsByTypeName: onlyIfAvailableReceivedLabelsByTypeName))
+	}
+
+	/// The loops through received instantiators that `lines` shows in functions that make a loop's members
+	/// (`__safeDI_make_tBuilder`).
+	private static func makerLoopFeatures(of lines: [GeneratedCodeLine], onlyIfAvailableReceivedLabelsByTypeName: [String: Set<String>]) -> Set<GraphFuzzerFeature> {
+		let makerPrefix = "__safeDI_make_"
+		var features = Set<GraphFuzzerFeature>()
+		var constructionByFunctionName = [Substring: Substring]()
+		func readConstructions(_ body: [GeneratedCodeLine]) {
+			for line in body {
+				readConstructions(line.block)
+				if let name = line.declaredBuilderFunctionName, let construction = line.block.last?.content {
+					constructionByFunctionName[name] = construction
+				}
+			}
+		}
+		func visit(_ body: [GeneratedCodeLine]) {
+			let builderLabels = body.compactMap { line -> Substring? in
+				guard line.content.hasPrefix("let "), let assignment = line.content.range(of: " = "), line.content[assignment.upperBound...].contains("nstantiator<") || line.content[assignment.upperBound...].hasPrefix(makerPrefix) else { return nil }
+				return line.content[..<assignment.lowerBound].dropFirst("let ".count)
+			}
+			for line in body {
+				visit(line.block)
+				// The function's one statement is the wrapper, whose closure's one statement calls the builder function.
+				guard let name = line.declaredBuilderFunctionName, name.hasPrefix(makerPrefix), let returnedTypeName = line.returnedTypeName, let call = line.block.first?.block.first?.content else { continue }
+				let isSendable = returnedTypeName.hasPrefix("Sendable")
+				let makesItself = call.contains(name + "()")
+				if makesItself {
+					features.insert(isSendable ? .sendableBuilderReceivedInsideItsTree : .builderReceivedInsideItsTree)
+				}
+				guard let builderCall = call.range(of: "__safeDI_"), let argumentsStart = call[builderCall.lowerBound...].firstIndex(of: "(") else { continue }
+				let arguments = call[call.index(after: argumentsStart)...].components(separatedBy: ", ")
+				if arguments.contains(where: { $0.contains(makerPrefix) && !$0.contains(name + "()") }) {
+					features.insert(isSendable ? .sendableBuildersReceivingEachOther : .buildersReceivingEachOther)
+				}
+				// What the builder function takes besides forwarded values, which this function passes, are its cycle parameters.
+				if arguments.contains(where: { $0.contains(": ") && !$0.contains(": $0") && !$0.contains(": nil") }) {
+					features.insert(isSendable ? .sendableReceivedLoopMemberWithCycleParameters : .receivedLoopMemberWithCycleParameters)
+				}
+				guard makesItself, let ownLabel = arguments.first(where: { $0.contains(name + "()") })?.prefix(while: { $0 != ":" }), onlyIfAvailableReceivedLabelsByTypeName[erasedTypeName(ofPropertyType: String(returnedTypeName)), default: []].contains(String(ownLabel)) else { continue }
+				let construction = constructionByFunctionName[call[builderCall.lowerBound..<argumentsStart]] ?? ""
+				if builderLabels.contains(where: { $0 != ownLabel && (construction.contains("\($0): nil") || call.contains("\($0): nil")) }) {
+					features.insert(.builderReceivedInsideItsTreeBesideBuilderLeftNil)
+				}
+			}
+		}
+		readConstructions(lines)
+		visit(lines)
 		return features
 	}
 

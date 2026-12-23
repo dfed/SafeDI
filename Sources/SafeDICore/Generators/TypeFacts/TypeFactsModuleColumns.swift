@@ -28,4 +28,6 @@ struct TypeFactsModuleColumns: Sendable {
 	var graph = TypeFactsModuleGraph()
 	/// The kind, construction and declared edges' build order of each clean declaration.
 	var edges = TypeFactsModuleEdges()
+	/// The order each declaration no fill is built beneath builds its children in, in production's columns alone.
+	var orders = TypeFactsModuleOrders()
 }

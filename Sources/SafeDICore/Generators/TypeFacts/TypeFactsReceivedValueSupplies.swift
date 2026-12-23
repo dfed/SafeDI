@@ -37,8 +37,8 @@
 /// Production trees only, and no fill: a fill's tree reads the fields of the case it fills, which the walk does not
 /// enter either. It holds the supplies and the types, for as long as its owner keeps it; the graph dies with `init`.
 struct TypeFactsReceivedValueSupplies: Sendable {
-	init(root: ConstructionScope, unfulfilledReceives: ScopeGenerator.UnfulfilledReceives? = nil) {
-		let facts = TypeFactsGraph(root: root, forMockGeneration: false)
+	/// - Parameter facts: The world of the root whose tree's receives are read.
+	init(facts: TypeFactsGraph, unfulfilledReceives: ScopeGenerator.UnfulfilledReceives? = nil) {
 		let graph = facts.graph
 		let nodes = graph.nodes
 		let edgeFacts = facts.edgeFacts
@@ -268,13 +268,15 @@ struct TypeFactsReceivedValueSupplies: Sendable {
 	/// `DependencyTreeGenerator.receivedValueSupplies()` around the trees it reads; `nil` for trees built around none.
 	@TaskLocal static var unfulfilledReceives: ScopeGenerator.UnfulfilledReceives?
 
-	/// The supplies of the tree `root` roots, read where the tree is built, so that the table its scope is frozen into is
+	/// The supplies of a root's tree, read where the tree is built, so that the table its scope is frozen into is
 	/// freed with the build rather than kept for every root at once; `nil` where nothing reads them
 	/// (`DependencyTreeGenerator.receivedValueSupplies()` sets `readsWhereTreesAreBuilt`), and where a tree built around
 	/// received dependencies nothing provides is not judged (`isJudged`).
-	static func whereRead(root: ConstructionScope) -> ReceivedValueSupplies? {
+	/// - Parameter world: The root's world, asked for only where the supplies are read: from the module's type facts,
+	///   whose order of each declaration's children `generate`'s code follows too (`TypeFactsModuleOrders`).
+	static func whereRead(world: () -> TypeFactsGraph) -> ReceivedValueSupplies? {
 		guard readsWhereTreesAreBuilt else { return nil }
-		let tree = TypeFactsReceivedValueSupplies(root: root, unfulfilledReceives: unfulfilledReceives)
+		let tree = TypeFactsReceivedValueSupplies(facts: world(), unfulfilledReceives: unfulfilledReceives)
 		guard tree.isJudged else { return nil }
 		return ReceivedValueSupplies(supplies: tree.supplies, constructedTypes: tree.constructedTypes)
 	}

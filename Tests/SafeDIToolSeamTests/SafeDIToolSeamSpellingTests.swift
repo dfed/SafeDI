@@ -158,11 +158,11 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_list(onTap: @escaping () -> Void) -> List {
+			        func __safeDI_list(onTap: (() -> Void)?) -> List {
 			            let row: Row = __safeDI_row(onTap: onTap)
 			            return List(row: row)
 			        }
-			        func __safeDI_row(onTap: @escaping () -> Void) -> Row {
+			        func __safeDI_row(onTap: (() -> Void)?) -> Row {
 			            let action: (() -> Void)? = onTap // Declared as Row.action
 			            return Row(action: action)
 			        }
@@ -225,7 +225,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_list(onFailure: @escaping (any Error) -> Void) -> List {
+			        func __safeDI_list(onFailure: @escaping (Error) -> Void) -> List {
 			            let row = Row(onFailure: onFailure)
 			            return List(row: row)
 			        }

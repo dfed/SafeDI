@@ -1241,7 +1241,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types + [unrelatedLibraryType], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			var work = 0
 			for counted in workTotals.recorded where counted.step == .orderingCycleParameters {

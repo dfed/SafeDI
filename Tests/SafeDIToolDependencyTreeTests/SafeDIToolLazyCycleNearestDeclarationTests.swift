@@ -111,12 +111,10 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension App {
 		    public convenience init() {
 		        func __safeDI_screenBuilder() -> Screen {
-		            let panelBuilder = Instantiator<Panel> {
-		                __safeDI_panelBuilder(screen: nil)
-		            }
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
 		            return Screen(panelBuilder: panelBuilder)
 		        }
-		        func __safeDI_panelBuilder(screen: Screen?) -> Panel {
+		        func __safeDI_panelBuilder() -> Panel {
 		            let flow: Flow = __safeDI_flow()
 		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return Panel(flow: flow, detailBuilder: detailBuilder)
@@ -172,44 +170,32 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
 		extension App {
 		    public convenience init() {
-		        func __safeDI_page(page: Page?) -> Page {
+		        func __safeDI_page(page: LazilyInstantiated<Page?>) -> Page {
 		            let sectionBuilder = Instantiator<Section> {
 		                __safeDI_sectionBuilder(page: page)
 		            }
-		            return Page(page: page, sectionBuilder: sectionBuilder)
+		            return Page(page: page.instance, sectionBuilder: sectionBuilder)
 		        }
-		        func __safeDI_sectionBuilder(page: Page?) -> Section {
+		        func __safeDI_sectionBuilder(page: LazilyInstantiated<Page?>) -> Section {
 		            let pageBuilder = Instantiator<Page> {
 		                __safeDI_page(page: page)
 		            }
 		            return Section(pageBuilder: pageBuilder)
 		        }
 		        let page = LazilyInstantiated<Page> {
-		            __safeDI_page(page: nil)
+		            __safeDI_page(page: LazilyInstantiated<Page?> { nil })
 		        }
-		        func __safeDI_pageBuilder() -> Page {
-		            let sectionBuilder = Instantiator<Section>(__safeDI_sectionBuilder_)
-		            return Page(page: page.instance, sectionBuilder: sectionBuilder)
-		        }
-		        func __safeDI_sectionBuilder_() -> Section {
-		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		            return Section(pageBuilder: pageBuilder)
-		        }
-		        func __safeDI_library() -> Library {
-		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		            return Library(pageBuilder: pageBuilder)
-		        }
-		        let library: Library = __safeDI_library()
-		        func __safeDI_libraryBuilder(page: Page?) -> Library {
+		        func __safeDI_library(page: LazilyInstantiated<Page>) -> Library {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_page(page: page)
+		                __safeDI_page(page: LazilyInstantiated<Page?> { page.instance })
 		            }
 		            return Library(pageBuilder: pageBuilder)
 		        }
+		        let library: Library = __safeDI_library(page: page)
 		        func __safeDI_editorBuilder() -> Editor {
-		            let page: Page = __safeDI_page(page: nil)
+		            let page: Page = __safeDI_page(page: LazilyInstantiated<Page?> { nil })
 		            let libraryBuilder = Instantiator<Library> {
-		                __safeDI_libraryBuilder(page: page)
+		                __safeDI_library(page: LazilyInstantiated<Page> { page })
 		            }
 		            let currentLibrary: Library? = library // Declared as Editor.currentLibrary
 		            return Editor(libraryBuilder: libraryBuilder, currentLibrary: currentLibrary, page: page)
@@ -260,23 +246,23 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
 		extension App {
 		    public convenience init() {
-		        func __safeDI_screen(screen: Screen?) -> Screen {
+		        func __safeDI_screen(screen_above: Screen?) -> Screen {
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(screen: screen)
+		                __safeDI_detailBuilder(screen: screen_above)
 		            }
-		            let screen: (any Displayable)? = screen // Declared as Screen.screen
+		            let screen: (any Displayable)? = screen_above // Declared as Screen.screen
 		            return Screen(detailBuilder: detailBuilder, screen: screen)
 		        }
 		        func __safeDI_detailBuilder(screen: Screen?) -> Detail {
 		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screen(screen: screen)
+		                __safeDI_screen(screen_above: screen)
 		            }
 		            return Detail(screenBuilder: screenBuilder)
 		        }
-		        let screen: Screen = __safeDI_screen(screen: nil)
+		        let screen: Screen = __safeDI_screen(screen_above: nil)
 		        func __safeDI_flow() -> Flow {
 		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screen(screen: screen)
+		                __safeDI_screen(screen_above: screen)
 		            }
 		            return Flow(screenBuilder: screenBuilder)
 		        }
@@ -318,30 +304,30 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "App", equals: { _ in """
 		extension App {
 		    public convenience init() {
-		        func __safeDI_page(page: Page?) -> Page {
+		        func __safeDI_page(page_above: Page?) -> Page {
 		            let sectionBuilder = Instantiator<Section> {
-		                __safeDI_sectionBuilder(page: page)
+		                __safeDI_sectionBuilder(page: page_above)
 		            }
-		            let page: (any Displayable)? = page // Declared as Page.page
+		            let page: (any Displayable)? = page_above // Declared as Page.page
 		            return Page(sectionBuilder: sectionBuilder, page: page)
 		        }
 		        func __safeDI_sectionBuilder(page: Page?) -> Section {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_page(page: page)
+		                __safeDI_page(page_above: page)
 		            }
 		            return Section(pageBuilder: pageBuilder)
 		        }
 		        let page = LazilyInstantiated<Page> {
-		            __safeDI_page(page: nil)
+		            __safeDI_page(page_above: nil)
 		        }
 		        func __safeDI_flowBuilder(page: Page?) -> Flow {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_page(page: page)
+		                __safeDI_page(page_above: page)
 		            }
 		            return Flow(pageBuilder: pageBuilder)
 		        }
 		        func __safeDI_editor() -> Editor {
-		            let page: Page = __safeDI_page(page: nil)
+		            let page: Page = __safeDI_page(page_above: nil)
 		            let flowBuilder = Instantiator<Flow> {
 		                __safeDI_flowBuilder(page: page)
 		            }
@@ -535,20 +521,20 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            Session()
 		        }
 		        let session = LazilyInstantiated<Session>(__safeDI_session)
-		        func __safeDI_t3Builder(session: LazilyInstantiated<Session>) -> T3 {
-		            let reader = Reader(session: session.instance)
+		        func __safeDI_t3Builder(session: LazilyInstantiated<Session>, session_above: LazilyInstantiated<Session>) -> T3 {
+		            let reader = Reader(session: session_above.instance)
 		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
 		            return T3(session: session, reader: reader, t0Builder: t0Builder)
 		        }
 		        func __safeDI_t0Builder() -> T0 {
 		            let session = LazilyInstantiated<Session>(__safeDI_session)
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t3Builder(session: session)
+		                __safeDI_t3Builder(session: session, session_above: session)
 		            }
 		            return T0(session: session, t3Builder: t3Builder)
 		        }
 		        let t3Builder = Instantiator<T3> {
-		            __safeDI_t3Builder(session: session)
+		            __safeDI_t3Builder(session: session, session_above: session)
 		        }
 		        self.init(session: session, t3Builder: t3Builder)
 		    }
@@ -1160,16 +1146,25 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "Root", equals: """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_t1Builder() -> T1 {
-		            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-		            func __safeDI_t2Builder() -> T2 {
-		                let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-		                return T2(t1Builder: t1Builder)
-		            }
+		        func __safeDI_t1Builder(t1Builder: Instantiator<T1>?) -> T1 {
 		            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
 		            return T1(t1Builder: t1Builder, t2Builder: t2Builder)
 		        }
-		        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+		        func __safeDI_t2Builder() -> T2 {
+		            func __safeDI_make_t1Builder_() -> Instantiator<T1> {
+		                Instantiator<T1> {
+		                    __safeDI_t1Builder(t1Builder: __safeDI_make_t1Builder_())
+		                }
+		            }
+		            let t1Builder = __safeDI_make_t1Builder_()
+		            return T2(t1Builder: t1Builder)
+		        }
+		        func __safeDI_make_t1Builder() -> Instantiator<T1> {
+		            Instantiator<T1> {
+		                __safeDI_t1Builder(t1Builder: __safeDI_make_t1Builder())
+		            }
+		        }
+		        let t1Builder = __safeDI_make_t1Builder()
 		        self.init(t1Builder: t1Builder)
 		    }
 		}
@@ -1521,17 +1516,18 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesNilThenNearestDeclarationToParameterOfSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
-		// The function's body reads its parameter, which captures nothing: `Root` passes `nil`, and `Z` passes its own `yBuilder`
-		// from inside its function, where it is declared.
+	mutating func generate_readsNilThenPassesNearestDeclarationToSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
+		// The root's function of `T3` reads `nil`, and the `@Sendable` one takes the `yBuilder` that `Z` passes from inside its
+		// function, where it is declared.
 		try await expectSendableOnlyThroughCycleTree(rootDeclaresYBuilder: false)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesDeclaringScopesInstantiatorToParameterOfSendableFunction_whenOnlyCycleClosingScopeInSendableBuilderMakesItSendable() async throws {
-		// `Root` passes its `yBuilder` from a closure that is not `@Sendable`, and the function's body reads the parameter, so
-		// nothing captures `Root`'s `yBuilder`, which 2.2.0's function body read from above it, inside the `@Sendable` function.
+		// `T3` is built by two functions: the root's, which is not `@Sendable` and reads the root's `yBuilder` from above it,
+		// and the one `Z`'s `@Sendable` function calls, which takes `Z`'s own `yBuilder`. Nothing captures the root's
+		// `yBuilder` in a `@Sendable` function, as 2.2.0's function body did.
 		try await expectSendableOnlyThroughCycleTree(rootDeclaresYBuilder: true)
 	}
 
@@ -1565,19 +1561,19 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension App {
 		    public convenience init() {
 		        let session = Session()
-		        func __safeDI_screenBuilder(count: Int, name: String, session: Session) -> Screen {
+		        func __safeDI_screenBuilder(name: String, count: Int, session: Session) -> Screen {
 		            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
 		            return Screen(name: name, count: count, session: session, stepBuilder: stepBuilder)
 		        }
 		        func __safeDI_stepBuilder() -> Step {
 		            let session = Session()
 		            let screenBuilder = ErasedInstantiator<Screen.ForwardedProperties, AnyScreen> {
-		                AnyScreen(__safeDI_screenBuilder(count: $0.count, name: $0.name, session: session))
+		                AnyScreen(__safeDI_screenBuilder(name: $0.name, count: $0.count, session: session))
 		            }
 		            return Step(session: session, screenBuilder: screenBuilder)
 		        }
 		        let screenBuilder = ErasedInstantiator<Screen.ForwardedProperties, AnyScreen> {
-		            AnyScreen(__safeDI_screenBuilder(count: $0.count, name: $0.name, session: session))
+		            AnyScreen(__safeDI_screenBuilder(name: $0.name, count: $0.count, session: session))
 		        }
 		        self.init(session: session, screenBuilder: screenBuilder)
 		    }
@@ -1840,24 +1836,24 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_t3Builder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> T3 {
 		            let t0Builder = Instantiator<T0> {
-		                __safeDI_t0Builder(box: $0.box, config: $0.config, name: $0.name, onTap: $0.onTap, service: $0.service)
+		                __safeDI_t0Builder(onTap: $0.onTap, service: $0.service, config: $0.config, box: $0.box, name: $0.name)
 		            }
 		            return T3(onTap: onTap, service: service, config: config, box: box, name: name, t0Builder: t0Builder)
 		        }
-		        func __safeDI_t0Builder(box: Box<Int>, config: Feature.Config, name: Name, onTap: @escaping () -> Void, service: any Service) -> T0 {
+		        func __safeDI_t0Builder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> T0 {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(onTap: onTap, service: service, config: config, box: box, name: name)
 		            }
 		            return T0(onTap: onTap, service: service, config: config, box: box, name: name, t3Builder: t3Builder)
 		        }
-		        func __safeDI_hostBuilder(box: Box<Int>, config: Feature.Config, name: Name, onTap: @escaping () -> Void, service: any Service) -> Host {
+		        func __safeDI_hostBuilder(onTap: @escaping () -> Void, service: any Service, config: Feature.Config, box: Box<Int>, name: Name) -> Host {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(onTap: onTap, service: service, config: config, box: box, name: name)
 		            }
 		            return Host(onTap: onTap, service: service, config: config, box: box, name: name, t3Builder: t3Builder)
 		        }
 		        let hostBuilder = Instantiator<Host> {
-		            __safeDI_hostBuilder(box: $0.box, config: $0.config, name: $0.name, onTap: $0.onTap, service: $0.service)
+		            __safeDI_hostBuilder(onTap: $0.onTap, service: $0.service, config: $0.config, box: $0.box, name: $0.name)
 		        }
 		        self.init(hostBuilder: hostBuilder)
 		    }
@@ -3979,20 +3975,20 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            X(renamed: nil)
 		        }
 		        let renamed = LazilyInstantiated<X>(__safeDI_renamed)
-		        func __safeDI_aBuilder(renamed: LazilyInstantiated<X>?) -> A {
+		        func __safeDI_aBuilder(renamed: LazilyInstantiated<X?>) -> A {
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return A(renamed: renamed?.instance, midBuilder: midBuilder)
+		            return A(renamed: renamed.instance, midBuilder: midBuilder)
 		        }
 		        func __safeDI_midBuilder() -> Mid {
 		            let x = X(renamed: nil)
 		            let renamed: X? = x // Declared as Mid.renamed
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(renamed: renamed.map { value in LazilyInstantiated<X>({ value }) })
+		                __safeDI_aBuilder(renamed: LazilyInstantiated<X?> { renamed })
 		            }
 		            return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(renamed: renamed)
+		            __safeDI_aBuilder(renamed: LazilyInstantiated<X?> { renamed.instance })
 		        }
 		        self.init(renamed: renamed, aBuilder: aBuilder)
 		    }
@@ -4399,20 +4395,27 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_aBuilder(renamed: Instantiator<X>?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		                func __safeDI_xBuilder() -> X {
-		                    let renamed: Instantiator<X>? = Instantiator<X>(__safeDI_xBuilder)
-		                    return X(renamed: renamed)
-		                }
-		                let xBuilder = Instantiator<X>(__safeDI_xBuilder)
-		                let renamed: Instantiator<X>? = xBuilder // Declared as Mid.renamed
-		                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(renamed: renamed)
-		                }
-		                return Mid(xBuilder: xBuilder, renamed: renamed, aBuilder: aBuilder)
-		            }
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(renamed: renamed, midBuilder: midBuilder)
+		        }
+		        func __safeDI_midBuilder() -> Mid {
+		            func __safeDI_make_xBuilder() -> Instantiator<X> {
+		                Instantiator<X> {
+		                    __safeDI_xBuilder(renamed: __safeDI_make_renamed())
+		                }
+		            }
+		            func __safeDI_make_renamed() -> Instantiator<X>? {
+		                __safeDI_make_xBuilder()
+		            }
+		            let xBuilder = __safeDI_make_xBuilder()
+		            let renamed = __safeDI_make_renamed()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(renamed: renamed)
+		            }
+		            return Mid(xBuilder: xBuilder, renamed: renamed, aBuilder: aBuilder)
+		        }
+		        func __safeDI_xBuilder(renamed: Instantiator<X>?) -> X {
+		            X(renamed: renamed)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(renamed: nil)
@@ -6390,22 +6393,26 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hostBuilder(t1Builder: Instantiator<T1>) -> Host {
-			            func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
-			                func __safeDI_t0Builder() -> T0 {
-			                    func __safeDI_t1Builder() -> T1 {
-			                        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			                        let t3Builder = Instantiator<T3> {
-			                            __safeDI_t3Builder(t1Builder: t1Builder)
-			                        }
-			                        return T1(t3Builder: t3Builder)
-			                    }
-			                    let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			                    return T0(t1Builder: t1Builder)
+			        func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
+			            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+			            return T3(t0Builder: t0Builder, t1Builder: t1Builder)
+			        }
+			        func __safeDI_t0Builder() -> T0 {
+			            func __safeDI_make_t1Builder() -> Instantiator<T1> {
+			                Instantiator<T1> {
+			                    __safeDI_t1Builder(t1Builder: __safeDI_make_t1Builder())
 			                }
-			                let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-			                return T3(t0Builder: t0Builder, t1Builder: t1Builder)
 			            }
+			            let t1Builder = __safeDI_make_t1Builder()
+			            return T0(t1Builder: t1Builder)
+			        }
+			        func __safeDI_t1Builder(t1Builder: Instantiator<T1>) -> T1 {
+			            let t3Builder = Instantiator<T3> {
+			                __safeDI_t3Builder(t1Builder: t1Builder)
+			            }
+			            return T1(t3Builder: t3Builder)
+			        }
+			        func __safeDI_hostBuilder(t1Builder: Instantiator<T1>) -> Host {
 			            let t3Builder = Instantiator<T3> {
 			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
@@ -6469,10 +6476,9 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsCaptureError_whenSendableBuilderInClosedOnFunctionsBodyReceivesParameterDeclaringScopeBuildsAfterCallingFunction() async {
-		// `Root` builds its `yBuilder` after `aBuilder`, since `Y` receives `aBuilder`, so it passes the function the cycle
-		// closes on `nil`, and `Mid`'s cycle-closing scope passes its own `yBuilder`: `Z`'s `@Sendable` builder function, inside
-		// the function's body, captures the parameter whichever scope declares a `yBuilder` later.
+	mutating func generate_throwsCaptureError_whenSendableBuilderInClosedOnFunctionsBodyReceivesParameterDeclaringScopePasses() async {
+		// `Root`'s `aBuilder` and `yBuilder` receive each other, so `A`'s function is passed `Root`'s `yBuilder`, and `Mid`'s
+		// inside `Mid`'s function: `Z`'s `@Sendable` builder function captures both, and the remedy names both declarations.
 		let fixture = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let yBuilder: Instantiator<Y>"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received let aBuilder: Instantiator<A>"]),
@@ -6482,7 +6488,8 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Z.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> A -> Z. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `A` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>?`, which the tree of `Root` receives from outside it, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` as `SendableInstantiator<Y>` where it is declared and where it is received as `Instantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["Z.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> A -> Z. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `A` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `Root`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `Mid` and `Root`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["Root.swift"]):9:5: note: `yBuilder: Instantiator<Y>` is declared here
 			"""
 		}) {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -7313,7 +7320,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let label = Label()
-		        @Sendable nonisolated func __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label>?) -> Outer {
+		        @Sendable nonisolated func __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label?>) -> Outer {
 		            let innerBuilder = SendableInstantiator<Inner> {
 		                __safeDI_innerBuilder(label: label)
 		            }
@@ -7322,7 +7329,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label>?) -> Inner {
+		        @Sendable nonisolated func __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label?>) -> Inner {
 		            let outerBuilder = SendableInstantiator<Outer> {
 		                __safeDI_outerBuilder(label: label)
 		            }
@@ -7332,22 +7339,22 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_lazyBuilder() -> Redeclarer {
 		            let label = SendableLazilyInstantiated<Label>(__safeDI_label)
 		            let innerBuilder = SendableInstantiator<Inner> {
-		                __safeDI_innerBuilder(label: label)
+		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label?> { label.instance })
 		            }
 		            return Redeclarer(label: label, innerBuilder: innerBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_label() -> Label {
 		            Label()
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>?) -> Reader {
-		            Reader(label: label?.instance)
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label?>) -> Reader {
+		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
-		            __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		            __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label?> { label })
 		        }
 		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
 		            let outerBuilder = SendableInstantiator<Outer> {
-		                __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		                __safeDI_outerBuilder(label: SendableLazilyInstantiated<Label?> { label })
 		            }
 		            return Mid(label: label, outerBuilder: outerBuilder)
 		        }
@@ -7376,7 +7383,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let label = Label()
-		        func __safeDI_outerBuilder(label: Label) -> Outer {
+		        func __safeDI_outerBuilder(label: LazilyInstantiated<Label>) -> Outer {
 		            let innerBuilder = Instantiator<Inner> {
 		                __safeDI_innerBuilder(label: label)
 		            }
@@ -7385,7 +7392,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_innerBuilder(label: Label) -> Inner {
+		        func __safeDI_innerBuilder(label: LazilyInstantiated<Label>) -> Inner {
 		            let outerBuilder = Instantiator<Outer> {
 		                __safeDI_outerBuilder(label: label)
 		            }
@@ -7396,14 +7403,14 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        func __safeDI_lazyBuilder() -> Redeclarer {
 		            let label = LazilyInstantiated<Label>(__safeDI_label)
 		            let innerBuilder = Instantiator<Inner> {
-		                __safeDI_innerBuilder(label: label.instance)
+		                __safeDI_innerBuilder(label: label)
 		            }
 		            return Redeclarer(label: label, innerBuilder: innerBuilder)
 		        }
 		        func __safeDI_sBuilder() -> SRedeclarer {
 		            let label = SendableLazilyInstantiated<Label>(__safeDI_label_)
 		            let innerBuilder = Instantiator<Inner> {
-		                __safeDI_innerBuilder(label: label.instance)
+		                __safeDI_innerBuilder(label: LazilyInstantiated<Label> { label.instance })
 		            }
 		            return SRedeclarer(label: label, innerBuilder: innerBuilder)
 		        }
@@ -7413,11 +7420,11 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_label_() -> Label {
 		            Label()
 		        }
-		        func __safeDI_readerBuilder(label: Label) -> Reader {
-		            Reader(label: label)
+		        func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
+		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = Instantiator<Outer> {
-		            __safeDI_outerBuilder(label: label)
+		            __safeDI_outerBuilder(label: LazilyInstantiated<Label> { label })
 		        }
 		        self.init(label: label, outerBuilder: outerBuilder)
 		    }
@@ -7440,7 +7447,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: label)
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: label)
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7461,7 +7468,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_label() -> Label {
 		            Label()
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
 		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
@@ -7472,7 +7479,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7726,7 +7733,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: label)
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: label)
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7736,7 +7743,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		\(plainDeclaredFirst ? plainBuilder + lazyBuilder : lazyBuilder + plainBuilder)            return Inner(outerBuilder: outerBuilder, \(plainDeclaredFirst ? "plainBuilder: plainBuilder, lazyBuilder: lazyBuilder" : "lazyBuilder: lazyBuilder, plainBuilder: plainBuilder"))
 		        }
-		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
+		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
 		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
@@ -7747,7 +7754,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
+		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -8626,6 +8633,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
 
 		""" : ""
+		// The root's function of `T3` reads the root's `yBuilder` from above it, where the root declares one.
 		let rootArgument = rootDeclaresYBuilder ? "yBuilder" : "nil"
 		// `Z` builds its own `yBuilder` inside a `@Sendable` function, so its function is another than the root's, named apart.
 		let zYBuilderFunction = rootDeclaresYBuilder ? "__safeDI_yBuilder_" : "__safeDI_yBuilder"
@@ -8635,28 +8643,35 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		try await expectGeneratedTree(of: fixture, root: "Root", equals: """
 		extension Root {
 		    public convenience init() {
-		\(rootYBuilderDeclaration)        @Sendable nonisolated func __safeDI_t3Builder(yBuilder: Instantiator<Y>?) -> T3 {
-		            let w = W(yBuilder: yBuilder)
-		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-		            return T3(w: w, t0Builder: t0Builder)
-		        }
-		        @Sendable nonisolated func __safeDI_t0Builder() -> T0 {
+		\(rootYBuilderDeclaration)        func __safeDI_t0Builder() -> T0 {
 		            let zBuilder = SendableInstantiator<Z>(__safeDI_zBuilder)
 		            return T0(zBuilder: zBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_zBuilder() -> Z {
 		            let yBuilder = Instantiator<Y>(\(zYBuilderFunction))
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t3Builder(yBuilder: yBuilder)
+		                __safeDI_t3Builder_(yBuilder: yBuilder)
 		            }
 		            return Z(yBuilder: yBuilder, t3Builder: t3Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t3Builder_(yBuilder: Instantiator<Y>?) -> T3 {
+		            let w = W(yBuilder: yBuilder)
+		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder_)
+		            return T3(w: w, t0Builder: t0Builder)
+		        }
+		        @Sendable nonisolated func __safeDI_t0Builder_() -> T0 {
+		            let zBuilder = SendableInstantiator<Z>(__safeDI_zBuilder)
+		            return T0(zBuilder: zBuilder)
 		        }
 		        @Sendable nonisolated func \(zYBuilderFunction)() -> Y {
 		            Y()
 		        }
-		        let t3Builder = Instantiator<T3> {
-		            __safeDI_t3Builder(yBuilder: \(rootArgument))
+		        func __safeDI_t3Builder() -> T3 {
+		            let w = W(yBuilder: \(rootArgument))
+		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+		            return T3(w: w, t0Builder: t0Builder)
 		        }
+		        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 		        self.init(\(rootInitializerArguments))
 		    }
 		}

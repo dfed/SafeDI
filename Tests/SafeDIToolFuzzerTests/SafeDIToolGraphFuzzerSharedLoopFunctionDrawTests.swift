@@ -281,31 +281,31 @@ struct SafeDIToolGraphFuzzerSharedLoopFunctionDrawTests {
 	extension Root {
 	    public convenience init() {
 	        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
-	            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
-	                let t6Builder = Instantiator<T6x1> {
-	                    __safeDI_t6Builder(t5: $0)
+	            func __safeDI_make_t4Builder() -> Instantiator<T4x1> {
+	                Instantiator<T4x1> {
+	                    __safeDI_t4Builder(t3: $0, t6Builder: __safeDI_make_t6Builder())
 	                }
-	                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
-	                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
 	            }
-	            let t4Builder = Instantiator<T4x1> {
-	                __safeDI_t4Builder(t3: $0)
-	            }
-	            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
-	                let t4Builder = Instantiator<T4x1> {
-	                    __safeDI_t4Builder(t3: $0)
+	            func __safeDI_make_t6Builder() -> Instantiator<T6x1> {
+	                Instantiator<T6x1> {
+	                    __safeDI_t6Builder(t5: $0, t3: t3, t4Builder: __safeDI_make_t4Builder())
 	                }
-	                func __safeDI_t3Builder() -> T3x1 {
-	                    T3x1()
-	                }
-	                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
-	                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
-	                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
 	            }
-	            let t6Builder = Instantiator<T6x1> {
-	                __safeDI_t6Builder(t5: $0)
-	            }
+	            let t4Builder = __safeDI_make_t4Builder()
+	            let t6Builder = __safeDI_make_t6Builder()
 	            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+	        }
+	        func __safeDI_t4Builder(t3: T3x1, t6Builder: Instantiator<T6x1>?) -> T4x1 {
+	            let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+	            return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+	        }
+	        func __safeDI_t6Builder(t5: T5x1?, t3: T3x1?, t4Builder: Instantiator<T4x1>) -> T6x1 {
+	            let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+	            let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+	            return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+	        }
+	        func __safeDI_t3Builder() -> T3x1 {
+	            T3x1()
 	        }
 	        let t1Builder1 = Instantiator<T5x1> {
 	            __safeDI_t1Builder1(t3: $0)

@@ -122,11 +122,9 @@ struct TypeFactsModuleGraph: Sendable {
 /// the set freezes reads them too. A row holds no ID order: its edges follow the record's order, which every world
 /// shares.
 ///
-/// A marked seam: a row's build positions are the first clean reacher's sibling order (`SiblingOrder.order`, over that
-/// world's own property IDs and its fold of what each child's subtree receives), not an order the module derives itself.
-/// Every later world's own order is compared with it where a test observes (`TypeFactsModuleEdgesObservation`). The seam
-/// is removed once the module serves what each clean subtree receives (step 2's served receives) by the module's property
-/// IDs (row 25), from which the module orders the siblings itself.
+/// A production row's build positions are the module's order of the declaration's children (`TypeFactsModuleOrders`); a
+/// mock's are the first clean reacher's, over that world's fold of what each child's subtree receives. Every later world's
+/// own row is compared with the module's where a test observes (`TypeFactsModuleEdgesObservation`).
 ///
 /// Holds each row once for as long as the module's worlds live: the runs, and per declaration the run and row it is in.
 struct TypeFactsModuleEdges: Sendable {
