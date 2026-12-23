@@ -834,27 +834,6 @@ public actor DependencyTreeGenerator {
 		let recorded: FillFindingsFromFacts.Recorded
 	}
 
-	/// The roots whose node records do not lay them out, which no run can generate yet. The tree each was built from
-	/// before it was deleted reported what the module's checks of the roots find (labels no one parameter can pass
-	/// around a cycle, fills' findings, a `@Sendable` builder's captures) first, so each root's labels and captures are
-	/// kept here and checked with the other roots' before the first root's error is thrown (`throwingAfterChecks`).
-	struct RootsNotLaidOut {
-		/// The error of the first root whose node records do not lay it out, in the roots' order.
-		private(set) var firstError: DependencyTreeGeneratorError?
-		/// The labels each such root's world finds no one parameter can pass around a cycle.
-		private(set) var unpassableCycleLabels = [UnpassableCycleLabel]()
-		/// The captures each such root's world folds, where the module folds them.
-		private(set) var sendableCaptures = [ScopeGenerator.NonSendableWrapperCapture]()
-
-		mutating func record(_ error: DependencyTreeGeneratorError, unpassableCycleLabels: [UnpassableCycleLabel], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]?) {
-			if firstError == nil {
-				firstError = error
-			}
-			self.unpassableCycleLabels += unpassableCycleLabels
-			self.sendableCaptures += sendableCaptures ?? []
-		}
-	}
-
 	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
 	/// from its plan by type, where it has one. A root within the limit is built, checked and generated as before any
 	/// root was planned by type, at the same cost; only a tree that grows with its paths passes it.

@@ -1012,37 +1012,6 @@ extension ScopeGenerator.NonSendableWrapperCapture {
 }
 
 extension ScopeGenerator.SeamRoot {
-	/// What a seam's own root is handed, by label: each parameter, outside every function, a deferred one as the
-	/// `LazilyInstantiated` its body holds it in.
-	func captureDeclarations(of seam: Instantiable) -> [String: [CaptureFold.Declaration]] {
-		let autoclosureCallByLabel = autoclosureCallByLabel(of: seam)
-		var declarationsByLabel = [String: [CaptureFold.Declaration]]()
-		for parameter in signature.parameters {
-			let declaration = if case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil {
-				CaptureFold.Declaration(
-					property: Property(
-						label: parameter.property.label,
-						typeDescription: .simple(
-							name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
-							generics: [parameter.property.typeDescription],
-						),
-					),
-					instanceProperty: parameter.property,
-					declaringType: nil,
-					declarationLocation: nil,
-				)
-			} else {
-				CaptureFold.Declaration(
-					property: parameter.property,
-					instanceProperty: parameter.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
-					declaringType: nil,
-					declarationLocation: nil,
-				)
-			}
-			declarationsByLabel[parameter.property.label, default: []].append(declaration)
-		}
-		return declarationsByLabel
-	}
 }
 
 extension WorldCaptureFold {
