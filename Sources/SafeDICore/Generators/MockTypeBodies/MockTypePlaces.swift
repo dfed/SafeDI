@@ -30,6 +30,7 @@ struct MockTypePlaces: Sendable {
 		takesPlaces = [Bool](repeating: false, count: bodies.count)
 		mayBeLeftOut = [Bool](repeating: false, count: bodies.count)
 		takesSendablePlaces = mayBeLeftOut
+		readsNoConfiguration = mayBeLeftOut
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
 		for (caller, body) in bodies.enumerated() where !body.isRoot && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
@@ -39,6 +40,7 @@ struct MockTypePlaces: Sendable {
 				))
 			}
 		}
+		findBodiesReadingNoConfiguration(in: module)
 		var closable = Set<Identity>()
 		for body in bodies where body.isInLoopOfCalls {
 			for call in body.calls where bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
@@ -129,6 +131,10 @@ struct MockTypePlaces: Sendable {
 	private(set) var mayBeLeftOut: [Bool]
 	/// By body: whether the places its function takes are the `Sendable` ones, which a `@Sendable` function may capture.
 	private(set) var takesSendablePlaces: [Bool]
+	/// By body: whether the type's configuration describes the type's other construction, with its initializer or with its
+	/// hand-written mock method, and lacks what this one takes. Every such body is beneath a call the configurations leave
+	/// out, or `configurationsBuiltTwoWays` refuses the module, so nothing overrides it: it is built with defaults.
+	private(set) var readsNoConfiguration: [Bool]
 	private(set) var slotCount = 0
 	/// Whether a loop builds one type under two property types, such as its own and a protocol it fulfills. A call then
 	/// reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`), which may be
@@ -141,6 +147,36 @@ struct MockTypePlaces: Sendable {
 	/// By slot, where calls read their own field first and loops build the slot's type both with its initializer and with its
 	/// hand-written mock method: the slots, in order, that build it the slot's way. Empty otherwise.
 	private(set) var slotsBuiltAlike = [[Int]]()
+
+	/// Finds the bodies of types built both ways whose configuration describes the other way, and leaves out their calls:
+	/// the configuration has no member for them. A configuration describes a construction that no call left out is above:
+	/// one with the initializer, else one with the mock method (`MockLowering.recordsReadingConfiguration`).
+	private mutating func findBodiesReadingNoConfiguration(in module: TypeBodies) {
+		let bodies = module.bodies
+		let configured = bodies.indices.filter { !bodies[$0].isRoot && bodies[$0].mockConstruction.hasConfiguration }
+		// By configuration: the first of its bodies, which all take the same.
+		let bodyByConfiguration = Dictionary(configured.map { (Configuration(of: bodies[$0]), $0) }, uniquingKeysWith: { first, _ in first })
+		guard bodyByConfiguration.keys.contains(where: { bodyByConfiguration[$0.builtTheOtherWay] != nil }) else { return }
+		var isReached = [Bool](repeating: false, count: bodies.count)
+		var pending = module.roots
+		while let body = pending.popLast() {
+			guard !isReached[body] else { continue }
+			isReached[body] = true
+			pending += bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(bodies[body].calls[$0].body) }
+		}
+		let reached = Set(configured.filter { isReached[$0] }.map { Configuration(of: bodies[$0]) })
+		for index in configured {
+			let configuration = Configuration(of: bodies[index])
+			guard let other = bodyByConfiguration[configuration.builtTheOtherWay], !reached.contains(configuration),
+			      reached.contains(configuration.builtTheOtherWay) || configuration.usesHandWrittenMock,
+			      MockTypeConfigurations.requirements(of: bodies[index]) != MockTypeConfigurations.requirements(of: bodies[other])
+			else { continue }
+			readsNoConfiguration[index] = true
+			for call in calls[index].indices {
+				calls[index][call].isCut = true
+			}
+		}
+	}
 
 	/// Finds the slots of each configuration, where its type has another.
 	private mutating func findSlotsBuiltAlike(bodiesBySlot: [[Int]], in module: TypeBodies) {

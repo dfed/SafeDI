@@ -45,7 +45,7 @@ struct MockTypeConfigurations: Sendable {
 					isVisited[called][isBeneathCut ? 1 : 0] = true
 					visitCount += 1
 					toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut, property: body.items[Int(body.calls[call].spot)].property, parentConcreteType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable.asSource))
-				} else if let property = visit.property {
+				} else if let property = visit.property, !places.readsNoConfiguration[visit.body] {
 					records.append(Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters))
 				}
 			}
@@ -66,6 +66,14 @@ struct MockTypeConfigurations: Sendable {
 			buildsPropertyNode: !body.calls.isEmpty,
 			overridesFields: Self.members(of: index, in: module, places: places).map(\.overridesField),
 			configurations: recordsByRoot[position],
+		)
+	}
+
+	/// What the construction of the type of `body` reads of the type's configuration.
+	static func requirements(of body: TypeBody) -> MockLowering.OneWayConstruction.Requirements {
+		MockLowering.OneWayConstruction.Requirements(
+			of: ScopeGenerator.MockConstruction(instantiable: body.scope.instantiable, useMockInitializer: body.usesHandWrittenMock, builderTypesDeclaredEscaping: []),
+			childProperties: body.calls.map { body.items[Int($0.spot)].property },
 		)
 	}
 

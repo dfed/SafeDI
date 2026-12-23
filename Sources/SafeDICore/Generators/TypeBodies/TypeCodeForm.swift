@@ -27,6 +27,8 @@ protocol TypeCodeForm {
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument]
 	/// What the caller's function writes before the item `call` builds.
 	func lines(before call: TypeCodeCall) -> [String]
+	/// What the function of the body of the index `body` writes before it constructs the type.
+	func linesBeforeConstruction(ofBody body: Int) -> [String]
 	/// How `construction`, of the type of the body of the index `body`, is spelled: in place at `call`, or in the body's own
 	/// function where that is `nil`.
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall?) -> String
@@ -72,6 +74,10 @@ struct ProductionTypeCodeForm: TypeCodeForm {
 	}
 
 	func lines(before _: TypeCodeCall) -> [String] {
+		[]
+	}
+
+	func linesBeforeConstruction(ofBody _: Int) -> [String] {
 		[]
 	}
 

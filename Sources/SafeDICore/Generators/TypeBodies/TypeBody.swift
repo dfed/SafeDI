@@ -120,6 +120,8 @@ struct TypeBody: Sendable {
 		var values = [Property]()
 		/// Those of `values` that are overrides of what every reader beneath a mock receives only if available.
 		var overridesOfOnlyIfAvailable = Set<Property>()
+		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
+		var declaredByType = Set<Property>()
 		var namesApart = [Property: String]()
 	}
 
@@ -146,6 +148,7 @@ struct TypeBody: Sendable {
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
+		valuesDeclaredByType = boundByRoot.declaredByType
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
@@ -162,6 +165,8 @@ struct TypeBody: Sendable {
 	let forwardedDependencies: [Int32]
 	/// The values a mock root takes as overrides of what is received only if available (`RootBindings`).
 	let overridesOfOnlyIfAvailable: Set<Property>
+	/// The values a mock root takes that its type declares itself (`RootBindings`).
+	let valuesDeclaredByType: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	var items = [Item]()

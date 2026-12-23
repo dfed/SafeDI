@@ -181,6 +181,7 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: index)
 		}
+		lines += form.linesBeforeConstruction(ofBody: function.body)
 		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}

@@ -110,6 +110,9 @@ struct MockTypeBodies: Sendable {
 		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters where !bind(parameter.property, as: parameter.name) {
 			return nil
 		}
+		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
+		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
+		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
 		let uncovered = Set(signature.uncoveredParameters.map(\.property.asUnwrappedProperty))
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)

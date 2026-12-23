@@ -400,7 +400,7 @@ struct TypeBodies: Sendable {
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
-		for binding in bindings[value.property.label] ?? [] {
+		for binding in nearestFirst(bindings[value.property.label] ?? [], giving: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):
 				let item = body.items[Int(index)]
@@ -428,6 +428,41 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return (nil, [])
+	}
+
+	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
+	/// bind it in several forms, for the types beneath it that ask for each. What the root's type declares itself comes
+	/// first, as in an app. Then a read by value takes the binding of the value itself, and only without one the instance of
+	/// a lazy wrapper: one that stands before the read, and a `Sendable` one first where a `@Sendable` function reads it.
+	private func nearestFirst(_ bindings: [Binding], giving value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
+		guard body.isRoot, bindings.count > 1 else { return bindings }
+		// A read by the root's own construction stands after its last item.
+		let isReadInSendableFunction = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
+			bodies[Int(built)].isSendable
+		} else {
+			false
+		}
+		func rank(_ binding: Binding) -> Int {
+			let property: Property
+			let isDeclaredByType: Bool
+			switch binding {
+			case let .item(item):
+				property = body.items[Int(item)].property
+				// What a mock root builds for types beneath its own is no dependency of its type.
+				isDeclaredByType = body.scope.instantiable.dependencies.indices.contains(Int(body.items[Int(item)].dependency))
+			case let .forwarded(position):
+				property = body.forwarded[Int(position)]
+				isDeclaredByType = body.valuesDeclaredByType.contains(property)
+			}
+			guard let form = Self.form(of: value, givenBy: property) else { return 4 }
+			guard !isDeclaredByType else { return 0 }
+			guard form.contains(.isLazy) else { return 1 }
+			if case let .item(item) = binding, item > spot {
+				return 4
+			}
+			return property.propertyType.isSendable == isReadInSendableFunction ? 2 : 3
+		}
+		return (0...4).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it.
