@@ -19,7 +19,8 @@
 // SOFTWARE.
 
 /// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
-/// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers. Made only for a root whose answers find that
+/// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
+/// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
 /// one may be captured (`RootReads.mayCaptureNonSendableWrapper`), so a root that captures none pays nothing for it.
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
@@ -108,6 +109,7 @@ struct RootCaptures {
 					steps += 1
 					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil
+					guard builder != nil || !isLeftToTheCompiler(row, of: called) else { continue }
 					let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaringBody: state.body, dependency: declared.dependency, builder: builder), in: Int(call.body), from: index)
 					states[reached].declarations.append(self.index(ofDeclaration: declared.dependency, in: state.body))
 				}
@@ -125,9 +127,17 @@ struct RootCaptures {
 			steps += 1
 			let call = body.calls[Int(use.call)]
 			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
+			guard builder != nil || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
 			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, dependency: passed.dependency, builder: builder), in: Int(call.body), from: index)
 			states[reached].callers.append(index)
 		}
+	}
+
+	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
+	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
+	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
+	private func isLeftToTheCompiler(_ row: Int, of body: TypeBody) -> Bool {
+		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
 	}
 
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
