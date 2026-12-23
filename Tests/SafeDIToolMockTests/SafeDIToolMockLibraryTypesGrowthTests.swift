@@ -137,31 +137,26 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 
 	// MARK: Private
 
-	/// The mock of `Orchard` offers `leaf: Orchard`, which `Bough` reads only if available beneath `Estate`'s and `Field`'s
-	/// builders of that label. `Field` builds the chain.
+	/// The mock of `Orchard` offers `leaf: Orchard`, which only `Bough` reads, beneath the builder `leaf` that `Picker`
+	/// receives. `Orchard` builds the chain.
 	private static let typesOfferingValueBeneathBuilderOfItsLabel = """
 	@Instantiable(generateMock: true)
 	public final class Orchard: Instantiable {
-	    public init(boughBuilder: Instantiator<Bough>, pickerBuilder: Instantiator<Picker>) { self.boughBuilder = boughBuilder; self.pickerBuilder = pickerBuilder }
+	    public init(boughBuilder: Instantiator<Bough>, pickerBuilder: Instantiator<Picker>, shelf: Shelf00) { self.boughBuilder = boughBuilder; self.pickerBuilder = pickerBuilder; self.shelf = shelf }
 	    @Instantiated let boughBuilder: Instantiator<Bough>
 	    @Instantiated let pickerBuilder: Instantiator<Picker>
+	    @Instantiated let shelf: Shelf00
 	}
 	@Instantiable
 	public final class Bough: Instantiable {
-	    public init(estateBuilder: Instantiator<Estate>, leaf: Orchard?) { self.estateBuilder = estateBuilder; self.leaf = leaf }
-	    @Instantiated let estateBuilder: Instantiator<Estate>
+	    public init(orchard: Orchard, leaf: Orchard?) { self.orchard = orchard; self.leaf = leaf }
+	    @Instantiated let orchard: Orchard
 	    @Received(onlyIfAvailable: true) let leaf: Orchard?
 	}
 	@Instantiable
 	public final class Picker: Instantiable {
 	    public init(leaf: Instantiator<Orchard>) { self.leaf = leaf }
 	    @Received let leaf: Instantiator<Orchard>
-	}
-	@Instantiable
-	public final class Estate: Instantiable {
-	    public init(leaf: Instantiator<Orchard>, shelf: Shelf00) { self.leaf = leaf; self.shelf = shelf }
-	    @Instantiated let leaf: Instantiator<Orchard>
-	    @Instantiated let shelf: Shelf00
 	}
 	"""
 
