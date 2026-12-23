@@ -698,7 +698,7 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.`default`) } else { Child(default: safeDIOverrides.`default`) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.default) } else { Child(default: safeDIOverrides.default) }
 		        }
 		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)

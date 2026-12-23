@@ -157,7 +157,7 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		        }
 		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Leaf(token: token_SendableLazilyInstantiated__Token) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance, leaf) } else { Source(token: token_SendableLazilyInstantiated__Token.instance, leaf: leaf) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_LazilyInstantiated__Token.instance, leaf) } else { Source(token: token_LazilyInstantiated__Token.instance, leaf: leaf) }
 		        }
 		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        let pinner = if let safeDIBuilder = safeDIOverrides.pinner { safeDIBuilder(token_LazilyInstantiated__Token) } else { Pinner(token: token_LazilyInstantiated__Token) }

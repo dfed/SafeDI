@@ -81,6 +81,8 @@ struct TypeBody: Sendable {
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
 		let isRequired: Bool
+		/// Whether the type instantiates the value only if available, and nothing in the module provides it.
+		let isUnprovided: Bool
 		/// The dependency of the type the read is made for, by its position in the type's declaration.
 		let dependency: Int32
 		var answer = Answer.nothing
@@ -107,6 +109,8 @@ struct TypeBody: Sendable {
 		/// The most explicit spelling of the value among the reads beneath the row (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
+		/// Whether a type that the body or one beneath it builds reads the value as one that nothing provides (`Read.isUnprovided`).
+		var isUnprovided: Bool
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
 	}

@@ -146,10 +146,8 @@ struct MockTypeHomes: Sendable {
 	private static func mayDeclareHome(_ instantiable: Instantiable, mockedTypes: Set<TypeDescription>, isDeclaredInModule: (Instantiable) -> Bool) -> Bool {
 		guard MockHome.typeRefusal(of: instantiable) == nil else { return false }
 		return switch instantiable.generateMock {
-		case .internal:
+		case .internal, .public:
 			mockedTypes.contains(instantiable.concreteInstantiable)
-		case .public:
-			false
 		case .none:
 			instantiable.mockInitializer == nil && !instantiable.declarationType.isExtension && isDeclaredInModule(instantiable)
 		}
@@ -176,7 +174,7 @@ extension MockTypeBodies {
 
 	/// The declarations of the homes `callers` reach through calls of homes, by the type whose file holds them, each with
 	/// what it needs imported (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`).
-	/// - Throws: Where a home needs a value no call of it has.
+	/// - Throws: What writing a home’s function does (`RootCode`).
 	func homeDeclarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) throws -> (texts: [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]], fulfillers: [TypeDescription: Set<FulfillerImports.Fulfiller>]) {
 		var declarationByRow = [Int32: MockHomes.Declaration]()
 		var typeByRow = [Int32: TypeDescription]()
@@ -186,7 +184,6 @@ extension MockTypeBodies {
 			guard declarationByRow[row] == nil else { continue }
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
-			try reads.throwMissingValue(in: module, root: instantiable)
 			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self))
 				.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)

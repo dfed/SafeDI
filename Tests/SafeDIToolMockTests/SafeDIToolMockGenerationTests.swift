@@ -21780,7 +21780,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.entering(0, Detail.SafeDIMockConfiguration()))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detailBuilder, session, banner) } else { Screen(detailBuilder: detailBuilder, session: session, banner: banner) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detailBuilder, session_LazilyInstantiated__Session.instance, banner) } else { Screen(detailBuilder: detailBuilder, session: session_LazilyInstantiated__Session.instance, banner: banner) }
 		        }
 		        let detailBuilder = Instantiator<Detail> {
 		            __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.detailBuilder))

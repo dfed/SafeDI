@@ -76,24 +76,14 @@ extension MockLowering.RootSignature {
 }
 
 extension RootReads {
-	/// - Throws: Where some function the root reaches needs a value that no call hands it: the first, in the order the
-	///   functions are reached.
+	/// - Throws: Where the mock needs a value that `mock()` neither takes nor makes: the first, in the order its own body
+	///   reads them. A value that a function further in needs and no caller has is one the mock's own body reads from above.
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
-		for (index, function) in functions.enumerated() where function.sharedName == nil {
-			let body = module.bodies[function.body]
-			for (row, held) in body.rows.enumerated() where held.isRequired && !rows[self.index(ofRow: Int32(row), in: index)].exists {
-				throw missingValue(held, of: body, in: module, root: root)
-			}
-			for call in body.calls where !call.isInPlace && functions[self.function(ofBody: call.body)].sharedName != nil {
-				let called = module.bodies[Int(call.body)]
-				for (row, held) in called.rows.enumerated() where held.isRequired && !form(of: call.answers[row], given: call.forms[row], in: index).contains(.exists) {
-					throw missingValue(held, of: called, in: module, root: root)
-				}
-			}
-		}
-	}
-
-	private func missingValue(_ row: TypeBody.Row, of body: TypeBody, in module: TypeBodies, root: Instantiable) -> DependencyTreeGenerator.DependencyTreeGeneratorError {
-		.notLaidOut(.mockValueMissing(value: module.values[Int(row.value)].property.asSource, type: body.scope.instantiable.concreteInstantiable.asSource), root: root)
+		let needed = module.bodies[functions[0].body].rows
+		guard let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) else { return }
+		throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
+			.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
+			root: root,
+		)
 	}
 }
