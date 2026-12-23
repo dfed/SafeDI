@@ -159,12 +159,12 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
-		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
-		}
-
 		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
 		}
 
 		extension Root {
@@ -225,12 +225,12 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
-		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder(values_token) })
-		}
-
 		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { token in __safeDI_placeBuilder(token) }))
+		}
+
+		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder(values_token) })
 		}
 
 		extension Root {
