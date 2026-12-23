@@ -123,9 +123,13 @@ struct RootCode {
 			else { return "" }
 			for read in use.fields {
 				let read = body.reads[Int(read)]
-				if case .made = read.answer { return "" }
+				if case .made = read.answer {
+					return ""
+				}
 				let source = source(of: read.answer, given: read.form, in: function)
-				if source.value != source.expression { return "" }
+				if source.value != source.expression {
+					return ""
+				}
 			}
 			let handed = source(of: use.answer, given: [.exists], in: function).expression
 			let base = "\(handed)_\(scopeEnum.cases[position].name)".spelledAsJoinedIdentifier
