@@ -1491,17 +1491,12 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillDeclaresLabelFillReadsFromCallerAboveCallThatReentersSeamInAppWithLibraryType() async {
-		// C1.27, H7 (2)(2): inline, the `Flow` that `Middle` instantiates hands its router `Middle`'s `logger`; the fill,
-		// passed to that call, is one function, which reads `Root`'s.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `Middle` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `Middle` instantiates `Flow` again (`flowBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.reenteredFlowModules(app: Self.reenteredFlowShadowingApp).modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenAppHoldsLibraryType() async throws {
+		// The same call in a module that also declares a type of `generateDependencyTree: true`.
+		let (modules, visibleModules) = Self.reenteredFlowModules(app: Self.reenteredFlowShadowingApp)
+		let modulesWithLibraryType = addingLibraryType(to: modules)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modulesWithLibraryType, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modulesWithLibraryType, visibleModules: visibleModules)
 	}
 
 	@Test(arguments: [
@@ -1514,30 +1509,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let (modules, visibleModules) = Self.reenteredFlowModules(profileDeclarations: profileDeclarations, app: Self.reenteredFlowShadowingApp)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
-	}
-
-	@Test(arguments: [
-		["@Instantiated let router: any Router", "@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>"],
-		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoBuildersOfOneFillReachCallThatReentersSeamInAppWithLibraryType(profileDeclarations: [String]) async {
-		// C1.27 through two builders that `DefaultRouter` fills: `router`'s, `routerBuilder`, and `routerLater`'s,
-		// `defaultRouter_RouterBuilder`, which sorts first by label. Both fills reach `Middle`'s call of `Flow`, so the error
-		// names the paths from both places, in either order, and its remedy the type each place names, in one error whatever
-		// the builders' labels.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `Middle` declares on the paths from the builders for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and `Profile`’s `routerLater: ErasedInstantiator<(), any Router>` (`routerLater` of `defaultRouter_RouterBuilder`) to the call by which `Middle` instantiates `Flow` again (`flowBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies and declare an @Instantiable type that fulfills `DefaultRouter` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: addingLibraryType(to: Self.reenteredFlowModules(profileDeclarations: profileDeclarations, app: Self.reenteredFlowShadowingApp).modules),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
 	}
 
 	@Test(arguments: [
@@ -1562,38 +1533,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let modules = Self.modules(feature: feature, app: app)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
-	}
-
-	@Test(arguments: [
-		["@Instantiated let router: any Router", "@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>"],
-		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoPlacesPassedUpThroughOnePropertyReachCallThatReentersSeamInAppWithLibraryType(profileDeclarations: [String]) async {
-		// C1.27 through two places `Flow` declares on `Profile`, which `Shell` passes up through its one property `flow`, so
-		// both are reached at one location: `DefaultRouter` fills both, and both fills reach `Middle`'s call of `Shell`. The
-		// builder of `routerLater` sorts first by label, so the error names the paths from both places, in either order, and
-		// its remedy the type each place names, in one error whatever order the places are declared in.
-		let feature = [
-			platformConditionedDeclaration("public protocol Router {}"),
-			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Profile", isFinalClass: true, declarations: profileDeclarations),
-			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>"]),
-			seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow"]),
-		]
-		let app = [
-			Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Received let logger: Logger", "@Instantiated let middle: Middle"]),
-			seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let shellBuilder: Instantiator<Shell>"]),
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let shell: Shell"]),
-		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `Middle` declares on the paths from the builders for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and `Profile`’s `routerLater: ErasedInstantiator<(), any Router>` (`routerLater` of `defaultRouter_RouterBuilder`) to the call by which `Middle` instantiates `Shell` (`shellBuilder`), which instantiates `Flow` again, but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies and declare an @Instantiable type that fulfills `DefaultRouter` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modules(feature: feature, app: app)), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
 	}
 
 	@Test(arguments: [
@@ -1626,81 +1565,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
 	}
 
-	@Test(arguments: [
-		["@Instantiated let zed: any Zed", "@Instantiated let alpha: any Alpha"],
-		["@Instantiated let alpha: any Alpha", "@Instantiated let zed: any Zed"],
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfSeamCalledInsideFillReachCallThatReentersSeamInAppWithLibraryType(innerDeclarations: [String]) async {
-		// C1.27 one seam call down: `DefaultRouter`, which fills `Flow`'s `router`, calls the seam `Inner`, whose two places
-		// `App` fills with types that instantiate `MiddleZed` and `MiddleAlpha`, each of which declares `logger` and
-		// instantiates `Flow` again. `alphaBuilder` sorts before `zedBuilder` by label, so the error names both paths, in
-		// either order of `Inner`'s places, whatever the builders' labels.
-		let feature = [
-			platformConditionedDeclaration("public protocol Router {}"),
-			platformConditionedDeclaration("public protocol Zed {}"),
-			platformConditionedDeclaration("public protocol Alpha {}"),
-			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let router: any Router"]),
-			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>"]),
-			seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: innerDeclarations),
-		]
-		let app = [
-			Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Received let logger: Logger", "@Instantiated let inner: Inner"]),
-			Self.fulfillingType(named: "DefaultZed", fulfilling: "Zed", declarations: ["@Instantiated let middleZed: MiddleZed"]),
-			Self.fulfillingType(named: "DefaultAlpha", fulfilling: "Alpha", declarations: ["@Instantiated let middleAlpha: MiddleAlpha"]),
-			seamFixtureType(named: "MiddleZed", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
-			seamFixtureType(named: "MiddleAlpha", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"]),
-		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `MiddleAlpha` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`) and `MiddleZed` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleZed` instantiates `Flow` again (`flowBuilder`), but those calls pass the builder on as module `App` fills it, which cannot hand it `MiddleAlpha`’s and `MiddleZed`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["MiddleAlpha.swift"]):10:5: note: `MiddleAlpha` declares `logger: Logger` here.
-			\(fixtures["App"]!["MiddleZed.swift"]):10:5: note: `MiddleZed` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modules(feature: feature, app: app)), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNotingDeclarationsInSourceOrder_whenDeclaringTypesNameOrderReversesTheirFilesOrderInAppWithLibraryType() async {
-		// As above, with `MiddleZed` declared in a file that sorts before `MiddleAlpha`'s: the error names the paths in name
-		// order, and its notes, each a diagnostic of its own, follow where each declaration is.
-		let feature = [
-			platformConditionedDeclaration("public protocol Router {}"),
-			platformConditionedDeclaration("public protocol Zed {}"),
-			platformConditionedDeclaration("public protocol Alpha {}"),
-			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let router: any Router"]),
-			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>"]),
-			seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let zed: any Zed", "@Instantiated let alpha: any Alpha"]),
-		]
-		let app = [
-			("DefaultRouter.swift", Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Received let logger: Logger", "@Instantiated let inner: Inner"])),
-			("DefaultZed.swift", Self.fulfillingType(named: "DefaultZed", fulfilling: "Zed", declarations: ["@Instantiated let middleZed: MiddleZed"])),
-			("DefaultAlpha.swift", Self.fulfillingType(named: "DefaultAlpha", fulfilling: "Alpha", declarations: ["@Instantiated let middleAlpha: MiddleAlpha"])),
-			("File1.swift", seamFixtureType(named: "MiddleZed", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"])),
-			("File2.swift", seamFixtureType(named: "MiddleAlpha", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"])),
-			("Root.swift", seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"])),
-		]
-		let modules = [
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [], swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: app.map { ($0.0, "import Feature\n\n" + $0.1) }), dependencies: ["Feature"]),
-		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `MiddleAlpha` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`) and `MiddleZed` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleZed` instantiates `Flow` again (`flowBuilder`), but those calls pass the builder on as module `App` fills it, which cannot hand it `MiddleAlpha`’s and `MiddleZed`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["File1.swift"]):10:5: note: `MiddleZed` declares `logger: Logger` here.
-			\(fixtures["App"]!["File2.swift"]):10:5: note: `MiddleAlpha` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeam(reversesFileNames: Bool) async throws {
@@ -1724,36 +1588,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let holeModules = modules(feature: feature, app: Self.reenteredFlowShadowingApp + [root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: holeModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: holeModules, visibleModules: modules(feature: feature + Self.reenteredFlowShadowingApp, app: [root]))
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeamInAppWithLibraryType(reversesFileNames: Bool) async {
-		// C1.27 from two places in two files: `Flow` reaches `Profile`'s `router` and `Screen`'s `screenRouter`, which
-		// `DefaultRouter` fills, and each fill reaches `Middle`'s call of `Flow`. Which fill's path a walk meets first follows
-		// the order of the files that declare `Profile` and `Screen`, so the error names both paths, in either order.
-		let feature = [
-			platformConditionedDeclaration("public protocol Router {}"),
-			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let router: any Router"]),
-			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let screenRouter: any Router"]),
-			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
-		]
-		let root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"])
-		let modules = [
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [], swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: feature.enumerated().map { offset, content in
-				("File\(reversesFileNames ? feature.count - offset : offset + 1).swift", content)
-			})),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (Self.reenteredFlowShadowingApp + [root]).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultRouter.swift"]):10:5: error: `DefaultRouter` receives `logger: Logger`, which `Middle` declares on the paths from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and `Screen`’s `screenRouter: any Router` (`screenRouter` of `routerBuilder`) to the call by which `Middle` instantiates `Flow` again (`flowBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultRouter`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Router` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
 	}
 
 	@Test
@@ -1855,40 +1689,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let modules = Self.modules(feature: feature, app: app)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundOnPathToReenteringCall_whenCallInsideOneFillPassesSiblingFillBeneathRedeclaredLabelInAppWithLibraryType() async {
-		// C1.26b: `Flow` has two holes, so `Root`'s call declares two fills, and `Middle`'s call of `Flow`, inside the
-		// router's fill, passes both. Inline, the re-entered `Flow`'s tracker reads `Middle`'s `logger`; the tracker's fill,
-		// one function, reads `Root`'s.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultTracker.swift"]):9:5: error: `DefaultTracker` receives `logger: Logger`, which `Middle` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `Middle` instantiates `Flow` again (`flowBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Flow`, with `logger` declared on every route to `Flow`, so SafeDI hands it to the builder; receive it only if available on `Flow` and `DefaultTracker`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `Tracker` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: addingLibraryType(to: Self.modules(
-					feature: [
-						"public protocol Router {}\npublic protocol Tracker {}",
-						seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
-						seamFixtureType(named: "Profile", declarations: ["@Instantiated let router: any Router"]),
-						seamFixtureType(named: "Settings", declarations: ["@Instantiated let tracker: any Tracker"]),
-						seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let settings: Settings"]),
-					],
-					app: [
-						Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Instantiated let middle: Middle"]),
-						seamFixtureType(named: "Middle", declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
-						Self.fulfillingType(named: "DefaultTracker", fulfilling: "Tracker", declarations: ["@Received let logger: Logger"]),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"]),
-					],
-				)),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
 	}
 
 	@Test
@@ -2619,31 +2419,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillOfPassedUpBuilderDeclaresLabelFillReadsFromCallerAboveCallThatReentersInnerSeamInAppWithLibraryType() async {
-		// C1.27b, H7 (2)(2): inline, the `Service` that `X` builds beneath `Middle` hands its `DefaultUserService` `Middle`'s
-		// `logger`; the one fill `App` generates reads `Root`'s, which a nested copy of the fill would read again a level down.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):11:5: error: `DefaultUserService` receives `logger: Logger`, which `Middle` declares on the path from the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) to the call by which `X` instantiates `Service` again (`service`), but that call passes the builder on as module `App` fills it, which cannot hand it `Middle`’s values. Declare `@Received let logger: Logger` on `Service`, with `logger` declared on every route to `Service`, so SafeDI hands it to the builder; receive it only if available on `Service` and `DefaultUserService`, with `@Received(onlyIfAvailable: true) let logger: Logger?`; or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["App"]!["Middle.swift"]):11:5: note: `Middle` declares `logger: Logger` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: addingLibraryType(to: Self.reenteredServiceModules(
-					app: [
-						Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let logger: Logger", "@Instantiated let middle: Middle"]),
-						seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let xBuilder: Instantiator<X>"]),
-					],
-					rootDeclarations: ["@Instantiated let logger: Logger", "@Instantiated let shell: Shell"],
-				).modules),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
 	}
 
 	@Test

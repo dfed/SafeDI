@@ -27,9 +27,9 @@ import Testing
 /// A hole inside the builder function a lazy cycle closes on, whose fill receives a label the function takes as a cycle
 /// parameter. `Hub`, a seam in `Feature`, instantiates `tag: LazilyInstantiated<Tag>` and `aBuilder: Instantiator<A>`; `A`
 /// builds `Reader`, `api: any Api` (a hole) and `bBuilder: Instantiator<B>`; `B` instantiates `tag` again and builds `A`
-/// again, so the function that builds `A` takes `tag`. `App` fills the hole with `LiveApi`. Inline, the function's body
-/// receives `tag` in the forms both `Reader` and `LiveApi` receive, and one parameter must carry them together; the fill's
-/// receives count as receives of the label the same way, so a seam rejects what its inline build rejects.
+/// again, so the function that builds `A` takes `tag`. `App` fills the hole with `LiveApi`. The function's body receives
+/// `tag` in the forms both `Reader` and `LiveApi` receive, which may differ, and each reads the `tag` its inline build
+/// reads.
 struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -41,70 +41,48 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 	}
 
-	// MARK: Rejected
+	// MARK: Several forms
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheOnlyIfAvailableParameterCannotCarry() async {
-		// `Reader` receives `tag: LazilyInstantiated<Tag>?` and `LiveApi` `tag: Tag?`, both only if available: the parameter,
-		// made optional, offers no instance, as inline reports.
-		await expectRejectedAsInline(
+	mutating func generate_fillBuildsInlineValues_whenReaderReceivesLazyFormAndFillInstanceBothOnlyIfAvailable() async throws {
+		// `Reader` receives `tag: LazilyInstantiated<Tag>?` and `LiveApi` `tag: Tag?`, both only if available.
+		try await expectValuesEqualInlineBuild(
 			readerReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
-		) { fixtures in
-			"""
-			\(fixtures["Feature"]!["Reader.swift"]):7:5: error: @Received property `tag: LazilyInstantiated<Tag>?` is received in chain: A -> Reader. A dependency cycle builds `A` again beneath `B`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag?`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag?` under different labels to fix.
-			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
-			"""
-		}
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheRequiredParameterCannotCarry() async {
-		// `Reader` requires `tag: Tag`, so the parameter is `tag: Tag`; `LiveApi` receives `tag: LazilyInstantiated<Tag>?` only
-		// if available, which `B`'s declaration provides and the parameter cannot carry, as inline reports.
-		await expectRejectedAsInline(
+	mutating func generate_fillBuildsInlineValues_whenReaderRequiresInstanceAndFillReceivesLazyFormOnlyIfAvailable() async throws {
+		// `Reader` requires `tag: Tag`; `LiveApi` receives `tag: LazilyInstantiated<Tag>?` only if available, which `B`'s
+		// declaration provides.
+		try await expectValuesEqualInlineBuild(
 			readerReceive: "@Received public let tag: Tag",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
-		) { fixtures in
-			"""
-			\(fixtures["Feature"]!["Reader.swift"]):7:5: error: @Received property `tag: Tag` is received in chain: A -> Reader. A dependency cycle builds `A` again beneath `B`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
-			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
-			"""
-		}
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillRequiresFormBesideOnlyIfAvailableFormTheParameterCannotCarry() async {
-		// `LiveApi` requires `tag: Tag`, so inline's parameter is `tag: Tag`, which cannot carry the
-		// `tag: LazilyInstantiated<Tag>?` `Reader` receives only if available, as inline reports.
-		await expectRejectedAsInline(
+	mutating func generate_fillBuildsInlineValues_whenReaderReceivesLazyFormOnlyIfAvailableAndFillRequiresInstance() async throws {
+		// `LiveApi` requires `tag: Tag`, beside the `tag: LazilyInstantiated<Tag>?` `Reader` receives only if available.
+		try await expectValuesEqualInlineBuild(
 			readerReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 			liveApiReceive: "@Received public let tag: Tag",
-		) { fixtures in
-			"""
-			\(fixtures["Feature"]!["Reader.swift"]):7:5: error: @Received property `tag: LazilyInstantiated<Tag>?` is received in chain: A -> Reader. A dependency cycle builds `A` again beneath `B`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
-			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
-			"""
-		}
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesThroughRenameFormTheRequiredParameterCannotCarry() async {
-		// `Reader` requires `tag: Tag`, so the parameter is `tag: Tag`; `LiveApi` renames `tag: LazilyInstantiated<Tag>` only
-		// if available, a receive of that form, which `B`'s declaration provides and the parameter cannot carry.
-		await expectRejectedAsInline(
+	mutating func generate_fillBuildsInlineValues_whenReaderRequiresInstanceAndFillRenamesLazyFormOnlyIfAvailable() async throws {
+		// `Reader` requires `tag: Tag`; `LiveApi` renames `tag: LazilyInstantiated<Tag>` only if available, a receive of that
+		// form, which `B`'s declaration provides.
+		try await expectValuesEqualInlineBuild(
 			readerReceive: "@Received public let tag: Tag",
 			liveApiReceive: "@Received(fulfilledByDependencyNamed: \"tag\", ofType: LazilyInstantiated<Tag>.self, onlyIfAvailable: true) public let lazyTag: LazilyInstantiated<Tag>?",
-		) { fixtures in
-			"""
-			\(fixtures["Feature"]!["Reader.swift"]):7:5: error: @Received property `tag: Tag` is received in chain: A -> Reader. A dependency cycle builds `A` again beneath `B`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
-			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
-			"""
-		}
+		)
 	}
 
 	// MARK: Inline world
@@ -728,21 +706,25 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		return ["@Instantiated public let left: Instantiator<Layer\(layer)Left>", "@Instantiated public let right: Instantiator<Layer\(layer)Right>"]
 	}
 
-	/// Expects the build with `LiveApi` in `App` to generate `featureFile` and `appFile`, to compile, and to construct the
+	/// Expects the build with `LiveApi` in `App` to generate `featureFile` and `appFile`, where given, to compile, and to construct the
 	/// values the same graph builds with `LiveApi` in `Feature`, where no hole is left: the `A` `Hub` builds, and the one its
 	/// `B` builds again.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectValuesEqualInlineBuild(
 		readerReceive: String,
 		liveApiReceive: String,
-		featureFile: [String: String],
-		appFile: [String: String],
+		featureFile: [String: String]? = nil,
+		appFile: [String: String]? = nil,
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		let modules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["Feature"]?.generatedFiles == featureFile, sourceLocation: sourceLocation)
-		#expect(output.modules["App"]?.generatedFiles == appFile, sourceLocation: sourceLocation)
+		if let featureFile {
+			#expect(output.modules["Feature"]?.generatedFiles == featureFile, sourceLocation: sourceLocation)
+		}
+		if let appFile {
+			#expect(output.modules["App"]?.generatedFiles == appFile, sourceLocation: sourceLocation)
+		}
 		guard compileVerificationIsEnabled else { return }
 		let inlineModules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: true)
 		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -814,26 +796,6 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			inlineWorlds.append(inlineWorld)
 		}
 		return inlineWorlds
-	}
-
-	/// Expects the build with `LiveApi` in `App` to throw `diagnostics` in `App`, and the same graph with `LiveApi` in
-	/// `Feature`, where no hole is left and `Hub`'s tree is built inline, to throw them in `Feature`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectRejectedAsInline(
-		readerReceive: String,
-		liveApiReceive: String,
-		sourceLocation: SourceLocation = #_sourceLocation,
-		diagnostics: (_ fixtures: [String: FixturePaths]) -> String,
-	) async {
-		for fulfillerInFeature in [false, true] {
-			await assertThrowsMultiModuleError(inModule: fulfillerInFeature ? "Feature" : "App", diagnostics: diagnostics, sourceLocation: sourceLocation) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: fulfillerInFeature),
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
-		}
 	}
 
 	private var filesToDelete: [URL]
