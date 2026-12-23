@@ -1,14 +1,16 @@
-Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T20:29:51Z.
-Parts 2/60; apps 200. The known seeds are counted apart, below.
-mocks | both fail: 17
-mocks | equal: 59
-mocks | head fails where 2.4.6 works: 23
+Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T20:31:35Z.
+Parts 3/60; apps 300. The known seeds are counted apart, below.
+mocks | VALUES DIFFER: 1
+mocks | both fail: 31
+mocks | equal: 83
+mocks | head fails where 2.4.6 works: 34
 mocks | head works where 2.4.6 fails: 1
-production | both fail: 13
-production | equal: 83
-production | head fails where 2.4.6 works: 4
+production | both fail: 20
+production | equal: 125
+production | head fails where 2.4.6 works: 5
 -- VALUES DIFFER, silent nil: 0; the head says what 399 does not say in 0
--- VALUES DIFFER: 0; the head says what 399 does not say in 0
--- head fails where 2.4.6 works: 27; the head says what 399 does not say in 0
--- reasons for the head's failures: refused (notLaidOut): 5; no-compile: 5; refused (builderLoop): 4; refused (sendable): 3; CRASHES or says nothing: 2; refused: 2; refused (notLaidOut, sendable): 1; refused (publicMockForm): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor): 1; refused (mockActor, sendable): 1; refused (publicMockCallFills): 1
+-- VALUES DIFFER: 1; the head says what 399 does not say in 0
+-- head fails where 2.4.6 works: 39; the head says what 399 does not say in 1
+  100057 mocks
+-- reasons for the head's failures: refused (notLaidOut): 7; refused (sendable): 5; no-compile: 5; refused: 4; refused (builderLoop): 4; refused (builderLoop, notLaidOut): 2; refused (publicMockForm): 2; refused (publicMockCallFills): 2; CRASHES or says nothing: 2; refused (builderLoop, sendable): 1; refused (builderLoop, publicMockForm): 1; refused (notLaidOut, sendable): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor): 1; refused (mockActor, sendable): 1
 -- known seeds:
