@@ -1,0 +1,26 @@
+Mock apps of the 3,000 that published 2.4.6 builds and runs: 1072. As of 2026-12-23T20:53:18Z.
+399 known for 399 of them; cf6e03ab for 1072.
+
+result	cf6e03ab	399
+equal	786	100
+refused	234	254
+doesn't compile	9	11
+crashes (or ends saying nothing)	18	17
+other values	25	17
+
+refused apps by reason (an app with several reasons counts under each)
+reason	cf6e03ab	399
+notLaidOut	106	108
+sendable	58	58
+publicMockForm	38	38
+builderLoop	36	49
+publicMockCallFills	17	17
+no bracket, kind notLaidOut	9	8
+no reason given	8	13
+onlyIfAvailableAnsweredApart	3	3
+cycle	2	2
+cycleMemberBuiltTwoWays	2	3
+mockActor	2	2
+fillHoldsCall	2	2
+onlyIfAvailable	2	2
+no bracket, kind fillHandedSendableMemo	1	1
