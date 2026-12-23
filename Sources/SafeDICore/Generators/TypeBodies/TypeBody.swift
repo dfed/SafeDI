@@ -425,6 +425,10 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
+	/// For a level of a library the called library calls, in a library's own tree whose caller fills places beneath what the
+	/// level's places hold: the levels that its places hold, the outermost first, which its function then builds itself.
+	/// What leads to those open places is handed level by level, so no closure of the caller's can build what the places hold.
+	var levelsHeldAtPlaces = [SeamSignature.ScopeEnum.Key]()
 	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders); -1 for any other
 	/// body.
 	var levelPosition: Int32 = -1
