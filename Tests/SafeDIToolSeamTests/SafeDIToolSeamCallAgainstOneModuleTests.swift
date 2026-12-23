@@ -91,7 +91,7 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		// One module builds the lazy value first, for the fill; a library cannot know that a fill reads it.
 		let error = try #require(await messages(ofRunning: Self.lazyValueBesideSendableBuilder.modules(reversed: true)))
 		#expect(error == [
-			"error: `Second` receives `first: any Service`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `service: any Service` (`service` of `second_ServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Second` in module `Lib` or a module it lists among its SafeDI dependencies.",
+			"error: `Second` receives `first: any Service`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `service: any Service` (`service` of `second_ServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Second` in module `Lib` or a module it lists among its SafeDI dependencies, or declare `first` before `service` in `Screen`.",
 			"note: `Screen` declares `first: LazilyInstantiated<any Service>` here.",
 		])
 	}
@@ -108,7 +108,15 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
 		let oneModuleError = try #require(await messages(ofRunning: app.oneModule(reversed: reversed)))
 		#expect(error == oneModuleError)
-		#expect(error.first == (reversed ? app.reversedRejection ?? app.rejection : app.rejection))
+		#expect(error.first == app.rejection)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsLoopLabelError_whenLibrarysLoopCannotHandFillTheLabelInItsForm(reversed: Bool) async throws {
+		let app = Self.labelLoopsFunctionTakesInOneForm
+		let error = try #require(await messages(ofRunning: app.modules(reversed: reversed)))
+		#expect(error.first == (reversed ? app.reversedRejection : app.rejection))
 	}
 
 	// MARK: Apps
@@ -129,7 +137,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 						LibraryAppType("Fill", .fulfilling("Place"), [read]),
 						LibraryAppType("Root", .root, ["@Instantiated let \(held)", "@Instantiated let a: Alpha"]),
 					],
-					openUntil: "The label two forms are read in is refused until library calls read the module’s order (piece 2 of the generator’s rewrite).",
 				)
 			}
 		}
@@ -150,7 +157,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				LibraryAppType("LiveFirst", .fulfilling("First"), ["@Instantiated let screen: Screen", "@Instantiated let x: X"]),
 				LibraryAppType("Root", .root, ["@Instantiated let top: Top"]),
 			],
-			openUntil: passedOnBuilderIsRefused,
 		),
 		LibraryApp(
 			name: "one call beneath a nearer value, required read",
@@ -165,7 +171,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				LibraryAppType("LiveFirst", .fulfilling("First"), ["@Instantiated let screen: Screen", "@Instantiated let x: X"]),
 				LibraryAppType("Root", .root, ["@Instantiated let top: Top", "@Instantiated let x: X"]),
 			],
-			openUntil: passedOnBuilderIsRefused,
 		),
 		LibraryApp(
 			name: "the filling type opens the library again beside the value",
@@ -177,7 +182,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				LibraryAppType("Writer", .fulfilling("Writing"), ["@Instantiated let courierBuilder: Instantiator<Courier>", "@Instantiated let ledger: Ledger"]),
 				LibraryAppType("Root", .root, ["@Instantiated let courier: Courier", "@Instantiated let writerBuilder: Instantiator<Writer>"]),
 			],
-			openUntil: passedOnBuilderIsRefused,
 		),
 		LibraryApp(
 			name: "the value beside the library reads the library",
@@ -189,7 +193,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				LibraryAppType("Writer", .fulfilling("Writing"), ["@Instantiated let courier: Courier", "@Instantiated let ledger: Ledger"]),
 				LibraryAppType("Root", .root, ["@Instantiated let writerBuilder: Instantiator<Writer>"]),
 			],
-			openUntil: passedOnBuilderIsRefused,
 		),
 		LibraryApp(
 			name: "two calls of the app, one beneath a nearer value",
@@ -301,7 +304,6 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			LibraryAppType("Second", .conforming("Service"), ["@Received let first: any Service", "@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
 			LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
 		],
-		openUntil: "A lazy value the `@Sendable` function builds again is taken for one it captures until library calls read the module’s facts (piece 2 of the generator’s rewrite).",
 	)
 
 	/// Labels a level function or the closure at a place would use for names of its own.
@@ -345,26 +347,26 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			],
 			rejection: "error: @Received property `value: Theme?` is hidden in chain: Root -> Screen -> Fill. `Screen` declares `value: Alpha` with the same label, so the types below `Screen` receive `value: Alpha` instead. Give `value: Alpha` on `Screen` a different label to fix.",
 		),
-		LibraryApp(
-			name: "the function of a loop in the library cannot take the label in the fill’s form too",
-			protocols: ["Api"],
-			library: [
-				LibraryAppType("Tag"),
-				LibraryAppType("Reader", .plain, ["@Received let tag: Tag"]),
-				LibraryAppType("Inner", .plain, ["@Instantiated let reader: Reader", "@Instantiated let api: any Api", "@Instantiated let outerBuilder: Instantiator<Outer>"]),
-				LibraryAppType("Outer", .plain, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
-				LibraryAppType("Hub", .seam, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
-			],
-			app: [
-				LibraryAppType("LiveApi", .fulfilling("Api"), ["@Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?"]),
-				LibraryAppType("Root", .root, ["@Instantiated let hub: Hub"]),
-			],
-			rejection: "error: @Received property `tag: Tag` is received in chain: Inner -> Reader. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
-			reversedRejection: "error: @Received property `tag: LazilyInstantiated<Tag>?` is received in chain: Inner -> LiveApi. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
-		),
 	]
 
-	private static let passedOnBuilderIsRefused = "A builder passed on past a value its fill reads is refused until level functions take what they read (piece 2 of the generator’s rewrite)."
+	/// One module builds it. A library publishes its loop’s function with the label in one form, so an app cannot.
+	private static let labelLoopsFunctionTakesInOneForm = LibraryApp(
+		name: "the function of a loop in the library cannot take the label in the fill’s form too",
+		protocols: ["Api"],
+		library: [
+			LibraryAppType("Tag"),
+			LibraryAppType("Reader", .plain, ["@Received let tag: Tag"]),
+			LibraryAppType("Inner", .plain, ["@Instantiated let reader: Reader", "@Instantiated let api: any Api", "@Instantiated let outerBuilder: Instantiator<Outer>"]),
+			LibraryAppType("Outer", .plain, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			LibraryAppType("Hub", .seam, ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+		],
+		app: [
+			LibraryAppType("LiveApi", .fulfilling("Api"), ["@Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?"]),
+			LibraryAppType("Root", .root, ["@Instantiated let hub: Hub"]),
+		],
+		rejection: "error: @Received property `tag: Tag` is received in chain: Inner -> Reader. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
+		reversedRejection: "error: @Received property `tag: LazilyInstantiated<Tag>?` is received in chain: Inner -> LiveApi. A dependency cycle builds `Inner` again beneath `Outer`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.",
+	)
 
 	/// A library type whose one place opens it again through a builder, and whose other place reads what stands beside it.
 	private static let courier = LibraryAppType("Courier", .seam, [
@@ -382,18 +384,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Expects `app`, its library in a module of its own, to build for `Root()` what it builds in one module, and to keep
-	/// no more of it alive. An app with an `openUntil` is expected to fail, so the test fails once it no longer does.
+	/// no more of it alive.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ app: LibraryApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		if let reason = app.openUntil {
-			await withKnownIssue(Comment(rawValue: reason)) {
-				try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
-			}
-		} else {
-			try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
-		}
+		try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -478,8 +474,6 @@ struct LibraryApp: CustomTestStringConvertible {
 	let protocols: [String]
 	let library: [LibraryAppType]
 	let app: [LibraryAppType]
-	/// Why the app fails today, and what makes it work: the entry goes with the change that repairs it.
-	var openUntil: String?
 	/// The first message `generate` rejects the app with, where it does.
 	var rejection: String?
 	/// The first message with every type's properties in reverse, where it names another receive than `rejection`.

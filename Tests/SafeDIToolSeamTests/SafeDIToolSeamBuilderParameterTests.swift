@@ -100,18 +100,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics) })
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_88819F20AD4FA546.self\(Self.pluginComment(integration, seam: "Service"))
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -410,24 +407,21 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Top() -> Top.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(shell: __safeDI_userServiceBuilder_Shell())
+			        func __safeDI_userServiceBuilder() -> Top.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(shell: __safeDI_shell())
 			        }
-			        func __safeDI_userServiceBuilder_Shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(service: __safeDI_userServiceBuilder_Service())
+			        func __safeDI_shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(service: __safeDI_service())
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics) })
 			        }
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_05FFBABA108F1161.self // If this line does not compile, compile the code SafeDI generates for module Outer into Outer: under Bazel, add Outer’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Top(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Top())
+			            return Top(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)
@@ -499,24 +493,21 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Top() -> Top.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(shell: __safeDI_userServiceBuilder_Shell())
+			        func __safeDI_userServiceBuilder() -> Top.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(shell: __safeDI_shell())
 			        }
-			        func __safeDI_userServiceBuilder_Shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(service: __safeDI_userServiceBuilder_Service())
+			        func __safeDI_shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(service: __safeDI_service())
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: __safeDI_userServiceBuilder_Service_Profile_Scope())
+			        func __safeDI_service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: __safeDI_profile())
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService()
-			                return userService
-			            })
+			        func __safeDI_profile() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService() })
 			        }
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_FDD5EB11805719F6.self // If this line does not compile, compile the code SafeDI generates for module Outer into Outer: under Bazel, add Outer’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Top(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Top())
+			            return Top(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)
@@ -879,51 +870,40 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_ServiceI() -> ServiceI.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: { values_analytics, values_session in __safeDI_userServiceBuilder_ServiceI_ProfileI_Scope(analytics: values_analytics) })
+			        func __safeDI_userServiceBuilder() -> ServiceI.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: { values_analytics, values_session in __safeDI_profileBuilder(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_ServiceI_ProfileI_Scope(analytics: Analytics) -> ServiceI.__safeDI_UserServiceCarrier_ProfileI<any UserService> {
-			            .init(userService: { scope_name, scope_cache in
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
-			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_ServiceS() -> ServiceS.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(profileBuilder: { __safeDI_userServiceBuilder_ServiceS_ProfileS_Scope() })
-			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_ServiceS_ProfileS_Scope() -> ServiceS.__safeDI_UserServiceCarrier_ProfileS<any UserService> {
-			            .init(userService: { scope_name, scope_cache, scope_analytics in
-			                let analytics = scope_analytics
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
-			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_ServiceN() -> ServiceN.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(screenBuilder_Sendable: __safeDI_userServiceSendableBuilder_ServiceN_Screen_Scope())
-			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_ServiceN_Screen_Scope() -> ServiceN.__safeDI_UserServiceSendableCarrier_Screen<any UserService> {
-			            .init(profileBuilder: { __safeDI_userServiceBuilder_ServiceN_ProfileN_Scope() })
-			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_ServiceN_ProfileN_Scope() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
-			            .init(userService: { scope_analytics in
-			                let analytics = scope_analytics
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
+			        func __safeDI_profileBuilder(analytics: Analytics) -> ServiceI.__safeDI_UserServiceCarrier_ProfileI<any UserService> {
+			            .init(userService: { values_name, values_cache in DefaultUserService(analytics: analytics) })
 			        }
 			        func __safeDI_serviceI() -> ServiceI {
 			            _ = ServiceI.__safeDI_ServiceI_C4222560C035015D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return ServiceI(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_ServiceI())
+			            return ServiceI(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let serviceI: ServiceI = __safeDI_serviceI()
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> ServiceS.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(profileBuilder: { __safeDI_profileBuilder_() })
+			        }
+			        @Sendable nonisolated func __safeDI_profileBuilder_() -> ServiceS.__safeDI_UserServiceCarrier_ProfileS<any UserService> {
+			            .init(userService: { values_name, values_cache, values_analytics in DefaultUserService(analytics: values_analytics) })
+			        }
 			        func __safeDI_serviceS() -> ServiceS {
 			            _ = ServiceS.__safeDI_ServiceS_00476506BB25D96C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return ServiceS(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_ServiceS())
+			            return ServiceS(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 			        }
 			        let serviceS: ServiceS = __safeDI_serviceS()
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_() -> ServiceN.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(screenBuilder_Sendable: __safeDI_screenBuilder_Sendable())
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder_Sendable() -> ServiceN.__safeDI_UserServiceSendableCarrier_Screen<any UserService> {
+			            .init(profileBuilder: { __safeDI_profileBuilder__() })
+			        }
+			        @Sendable nonisolated func __safeDI_profileBuilder__() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
+			            .init(userService: { values_analytics in DefaultUserService(analytics: values_analytics) })
+			        }
 			        func __safeDI_serviceN() -> ServiceN {
 			            _ = ServiceN.__safeDI_ServiceN_644FE1FC01129C32.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return ServiceN(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_ServiceN())
+			            return ServiceN(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_())
 			        }
 			        let serviceN: ServiceN = __safeDI_serviceN()
 			        self.init(serviceI: serviceI, serviceS: serviceS, serviceN: serviceN)
@@ -1034,47 +1014,34 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_namedUserService_AnyUserServiceBuilder_ServiceW_erasedUserServiceBuilder(analytics: Analytics) -> ErasedInstantiator<String, AnyUserService>.Builder {
-			            func __safeDI_erasedUserServiceBuilder(name: String) -> NamedUserService {
-			                NamedUserService(name: name, analytics: analytics)
-			            }
-			            return { forwarded in AnyUserService(__safeDI_erasedUserServiceBuilder(name: forwarded)) }
-			        }
-			        func __safeDI_userServiceBuilder_ServiceW_lazyUserService(_ scope_analytics: Analytics) -> any UserService {
-			            let analytics = scope_analytics
-			            func __safeDI_lazyUserService() -> DefaultUserService {
-			                DefaultUserService(analytics: analytics)
-			            }
-			            return __safeDI_lazyUserService()
-			        }
-			        func __safeDI_namedUserService_AnyUserServiceBuilder_ServiceW() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceCarrier<AnyUserService> {
-			            .init(erasedUserServiceBuilder: { values_analytics, values_lazyUserService, values_sendableLazyUserService in __safeDI_namedUserService_AnyUserServiceBuilder_ServiceW_erasedUserServiceBuilder(analytics: values_analytics) })
-			        }
-			        func __safeDI_userServiceBuilder_ServiceW() -> ServiceW.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(lazyUserService: { scope_analytics in __safeDI_userServiceBuilder_ServiceW_lazyUserService(scope_analytics) })
-			        }
 			        let analytics = Analytics()
+			        func __safeDI_namedUserService_AnyUserServiceBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceCarrier<AnyUserService> {
+			            .init(erasedUserServiceBuilder: { values_analytics, values_lazyUserService, values_sendableLazyUserService in { AnyUserService(__safeDI_erasedUserServiceBuilder(name: $0, analytics: values_analytics)) } })
+			        }
+			        func __safeDI_erasedUserServiceBuilder(name: String, analytics: Analytics) -> NamedUserService {
+			            NamedUserService(name: name, analytics: analytics)
+			        }
+			        @Sendable nonisolated func __safeDI_namedUserService_AnyUserServiceSendableBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceSendableCarrier<AnyUserService> {
+			            .init(sendableErasedUserServiceBuilder: { { AnyUserService(__safeDI_sendableErasedUserServiceBuilder(name: $0)) } })
+			        }
+			        @Sendable nonisolated func __safeDI_sendableErasedUserServiceBuilder(name: String) -> NamedUserService {
+			            NamedUserService(name: name, analytics: analytics)
+			        }
+			        func __safeDI_userServiceBuilder() -> ServiceW.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(lazyUserService: { values_analytics in __safeDI_lazyUserService(analytics: values_analytics) })
+			        }
+			        func __safeDI_lazyUserService(analytics: Analytics) -> DefaultUserService {
+			            DefaultUserService(analytics: analytics)
+			        }
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> ServiceW.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(sendableLazyUserService: { __safeDI_sendableLazyUserService() })
+			        }
+			        @Sendable nonisolated func __safeDI_sendableLazyUserService() -> DefaultUserService {
+			            DefaultUserService(analytics: analytics)
+			        }
 			        func __safeDI_serviceW() -> ServiceW {
 			            _ = ServiceW.__safeDI_ServiceW_B33BD3B9124E7655.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            @Sendable nonisolated func __safeDI_namedUserService_AnyUserServiceSendableBuilder_ServiceW_sendableErasedUserServiceBuilder() -> SendableErasedInstantiator<String, AnyUserService>.Builder {
-			                @Sendable nonisolated func __safeDI_sendableErasedUserServiceBuilder(name: String) -> NamedUserService {
-			                    NamedUserService(name: name, analytics: analytics)
-			                }
-			                return { forwarded in AnyUserService(__safeDI_sendableErasedUserServiceBuilder(name: forwarded)) }
-			            }
-			            @Sendable nonisolated func __safeDI_userServiceSendableBuilder_ServiceW_sendableLazyUserService() -> any UserService {
-			                @Sendable nonisolated func __safeDI_sendableLazyUserService() -> DefaultUserService {
-			                    DefaultUserService(analytics: analytics)
-			                }
-			                return __safeDI_sendableLazyUserService()
-			            }
-			            @Sendable nonisolated func __safeDI_namedUserService_AnyUserServiceSendableBuilder_ServiceW() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceSendableCarrier<AnyUserService> {
-			                .init(sendableErasedUserServiceBuilder: { __safeDI_namedUserService_AnyUserServiceSendableBuilder_ServiceW_sendableErasedUserServiceBuilder() })
-			            }
-			            @Sendable nonisolated func __safeDI_userServiceSendableBuilder_ServiceW() -> ServiceW.__safeDI_UserServiceSendableCarrier<any UserService> {
-			                .init(sendableLazyUserService: { __safeDI_userServiceSendableBuilder_ServiceW_sendableLazyUserService() })
-			            }
-			            return ServiceW(__safeDI_analytics: analytics, __safeDI_namedUserService_AnyUserServiceBuilder: __safeDI_namedUserService_AnyUserServiceBuilder_ServiceW(), __safeDI_namedUserService_AnyUserServiceSendableBuilder: __safeDI_namedUserService_AnyUserServiceSendableBuilder_ServiceW(), __safeDI_userServiceBuilder: __safeDI_userServiceBuilder_ServiceW(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_ServiceW())
+			            return ServiceW(__safeDI_analytics: analytics, __safeDI_namedUserService_AnyUserServiceBuilder: __safeDI_namedUserService_AnyUserServiceBuilder(), __safeDI_namedUserService_AnyUserServiceSendableBuilder: __safeDI_namedUserService_AnyUserServiceSendableBuilder(), __safeDI_userServiceBuilder: __safeDI_userServiceBuilder(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 			        }
 			        let serviceW: ServiceW = __safeDI_serviceW()
 			        self.init(analytics: analytics, serviceW: serviceW)
@@ -1193,25 +1160,22 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_Home_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Home<any UserService> {
-			            .init(avatar: { values_session in __safeDI_userServiceBuilder_Service_Avatar_Scope(analytics: analytics, session: values_session) })
-			        }
-			        func __safeDI_userServiceBuilder_Service_Avatar_Scope(analytics: Analytics, session: Session?) -> Service.__safeDI_UserServiceCarrier_Avatar<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(analytics: analytics, session: session)
-			                return userService
-			            })
-			        }
-			        func __safeDI_userServiceBuilder_Service_Settings_Scope(analytics: Analytics, session: Session?) -> Service.__safeDI_UserServiceCarrier_Settings<any UserService> {
-			            .init(avatar: { values_theme in __safeDI_userServiceBuilder_Service_Avatar_Scope(analytics: analytics, session: session) })
-			        }
 			        let session = Session()
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(home: { values_analytics in __safeDI_home(analytics: values_analytics) }, settings: { values_analytics, values_home in __safeDI_settings(analytics: values_analytics) })
+			        }
+			        func __safeDI_home(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Home<any UserService> {
+			            .init(avatar: { values_session in __safeDI_avatar(analytics: analytics, session: values_session) })
+			        }
+			        func __safeDI_avatar(analytics: Analytics, session: Session?) -> Service.__safeDI_UserServiceCarrier_Avatar<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics, session: session) })
+			        }
+			        func __safeDI_settings(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Settings<any UserService> {
+			            .init(avatar: { values_theme in __safeDI_avatar(analytics: analytics, session: session) })
+			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_BC1954D39AB33269.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(home: { values_analytics in __safeDI_userServiceBuilder_Service_Home_Scope(analytics: values_analytics) }, settings: { values_analytics, values_home in __safeDI_userServiceBuilder_Service_Settings_Scope(analytics: values_analytics, session: session) })
-			            }
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(session: session, service: service)
@@ -1294,19 +1258,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let logger = Logger()
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_theme in __safeDI_profile(theme: values_theme) })
+			        }
+			        func __safeDI_profile(theme: Theme) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { values_cache in DefaultUserService(cache: values_cache, logger: logger, theme: theme) })
+			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_4B8CB51610CF3807.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(profile: { values_theme in __safeDI_userServiceBuilder_Service_Profile_Scope(theme: values_theme) })
-			            }
-			            func __safeDI_userServiceBuilder_Service_Profile_Scope(theme: Theme) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			                .init(userService: { scope_cache in
-			                    let cache = scope_cache
-			                    let userService: any UserService = DefaultUserService(cache: cache, logger: logger, theme: theme)
-			                    return userService
-			                })
-			            }
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service, logger: logger)
@@ -1380,18 +1340,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
+			        }
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics, filter: nil) })
+			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
-			            }
-			            func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			                .init(userService: {
-			                    let userService: any UserService = DefaultUserService(analytics: analytics, filter: nil)
-			                    return userService
-			                })
-			            }
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        let filter: any FilterProtocol = AppFilter(service: service)
@@ -1458,27 +1415,19 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_routerBuilder_Flow_Profile_Scope_router(analytics: Analytics) -> any Router {
-			            func __safeDI_router() -> DefaultRouter {
-			                func __safeDI_flowBuilder() -> Flow {
-			                    _ = Flow.__safeDI_Flow_287A0AC19C2DCB4F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
-			                }
-			                let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
-			                return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
-			            }
-			            let router: any Router = __safeDI_router()
-			            return router
-			        }
-			        func __safeDI_routerBuilder_Flow() -> Flow.__safeDI_RouterCarrier<any Router> {
-			            .init(profileBuilder: { values_analytics in __safeDI_routerBuilder_Flow_Profile_Scope(analytics: values_analytics) })
-			        }
-			        func __safeDI_routerBuilder_Flow_Profile_Scope(analytics: Analytics) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
-			            .init(router: { __safeDI_routerBuilder_Flow_Profile_Scope_router(analytics: analytics) })
-			        }
 			        func __safeDI_flow() -> Flow {
 			            _ = Flow.__safeDI_Flow_287A0AC19C2DCB4F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
+			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder())
+			        }
+			        func __safeDI_routerBuilder() -> Flow.__safeDI_RouterCarrier<any Router> {
+			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder(analytics: values_analytics) })
+			        }
+			        func __safeDI_profileBuilder(analytics: Analytics) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
+			            .init(router: { __safeDI_router(analytics: analytics) })
+			        }
+			        func __safeDI_router(analytics: Analytics) -> DefaultRouter {
+			            let flowBuilder = Instantiator<Flow>(__safeDI_flow)
+			            return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        self.init(flow: flow)
@@ -1510,25 +1459,17 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        let logger = Logger()
 			        func __safeDI_flow() -> Flow {
 			            _ = Flow.__safeDI_Flow_8B6BC87EC3B21A9A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_routerBuilder_Flow_Profile_Scope_router() -> any Router {
-			                func __safeDI_router() -> DefaultRouter {
-			                    func __safeDI_flowBuilder() -> Flow {
-			                        _ = Flow.__safeDI_Flow_8B6BC87EC3B21A9A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                        return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
-			                    }
-			                    let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
-			                    return DefaultRouter(logger: logger, flowBuilder: flowBuilder)
-			                }
-			                let router: any Router = __safeDI_router()
-			                return router
-			            }
-			            func __safeDI_routerBuilder_Flow() -> Flow.__safeDI_RouterCarrier<any Router> {
-			                .init(profileBuilder: __safeDI_routerBuilder_Flow_Profile_Scope())
-			            }
-			            func __safeDI_routerBuilder_Flow_Profile_Scope() -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
-			                .init(router: { __safeDI_routerBuilder_Flow_Profile_Scope_router() })
-			            }
-			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
+			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder())
+			        }
+			        func __safeDI_routerBuilder() -> Flow.__safeDI_RouterCarrier<any Router> {
+			            .init(profileBuilder: __safeDI_profileBuilder())
+			        }
+			        func __safeDI_profileBuilder() -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
+			            .init(router: { __safeDI_router() })
+			        }
+			        func __safeDI_router() -> DefaultRouter {
+			            let flowBuilder = Instantiator<Flow>(__safeDI_flow)
+			            return DefaultRouter(logger: logger, flowBuilder: flowBuilder)
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        self.init(logger: logger, flow: flow)
@@ -1541,7 +1482,16 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillDeclaresLabelFillReadsFromCallerAboveCallThatReentersSeam() async {
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenScopeInsideFillDeclaresLabelAboveCallThatReentersSeam() async throws {
+		// C1.27: the `Flow` that `Middle` instantiates hands its router `Middle`’s `logger`, as inline does.
+		let (modules, visibleModules) = Self.reenteredFlowModules(app: Self.reenteredFlowShadowingApp)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillDeclaresLabelFillReadsFromCallerAboveCallThatReentersSeamInAppWithLibraryType() async {
 		// C1.27, H7 (2)(2): inline, the `Flow` that `Middle` instantiates hands its router `Middle`'s `logger`; the fill,
 		// passed to that call, is one function, which reads `Root`'s.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -1550,7 +1500,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.reenteredFlowModules(app: Self.reenteredFlowShadowingApp).modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.reenteredFlowModules(app: Self.reenteredFlowShadowingApp).modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -1559,7 +1509,19 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoBuildersOfOneFillReachCallThatReentersSeam(profileDeclarations: [String]) async {
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenTwoBuildersOfOneFillReachCallThatReentersSeam(profileDeclarations: [String]) async throws {
+		// C1.27 through two builders that `DefaultRouter` fills, declared in either order.
+		let (modules, visibleModules) = Self.reenteredFlowModules(profileDeclarations: profileDeclarations, app: Self.reenteredFlowShadowingApp)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
+	}
+
+	@Test(arguments: [
+		["@Instantiated let router: any Router", "@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>"],
+		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoBuildersOfOneFillReachCallThatReentersSeamInAppWithLibraryType(profileDeclarations: [String]) async {
 		// C1.27 through two builders that `DefaultRouter` fills: `router`'s, `routerBuilder`, and `routerLater`'s,
 		// `defaultRouter_RouterBuilder`, which sorts first by label. Both fills reach `Middle`'s call of `Flow`, so the error
 		// names the paths from both places, in either order, and its remedy the type each place names, in one error whatever
@@ -1571,7 +1533,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.reenteredFlowModules(profileDeclarations: profileDeclarations, app: Self.reenteredFlowShadowingApp).modules,
+				modules: addingLibraryType(to: Self.reenteredFlowModules(profileDeclarations: profileDeclarations, app: Self.reenteredFlowShadowingApp).modules),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -1583,7 +1545,31 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoPlacesPassedUpThroughOnePropertyReachCallThatReentersSeam(profileDeclarations: [String]) async {
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenTwoPlacesPassedUpThroughOnePropertyReachCallThatReentersSeam(profileDeclarations: [String]) async throws {
+		// C1.27 through two places `Flow` declares on `Profile`, which `Shell` passes up through its one property `flow`.
+		let feature = [
+			platformConditionedDeclaration("public protocol Router {}"),
+			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Profile", isFinalClass: true, declarations: profileDeclarations),
+			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>"]),
+			seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow"]),
+		]
+		let app = [
+			Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Received let logger: Logger", "@Instantiated let middle: Middle"]),
+			seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let shellBuilder: Instantiator<Shell>"]),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let shell: Shell"]),
+		]
+		let modules = Self.modules(feature: feature, app: app)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
+	}
+
+	@Test(arguments: [
+		["@Instantiated let router: any Router", "@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>"],
+		["@Instantiated(fulfilledByType: \"DefaultRouter\") let routerLater: ErasedInstantiator<(), any Router>", "@Instantiated let router: any Router"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPathAndRemedyOfEveryPlace_whenTwoPlacesPassedUpThroughOnePropertyReachCallThatReentersSeamInAppWithLibraryType(profileDeclarations: [String]) async {
 		// C1.27 through two places `Flow` declares on `Profile`, which `Shell` passes up through its one property `flow`, so
 		// both are reached at one location: `DefaultRouter` fills both, and both fills reach `Middle`'s call of `Shell`. The
 		// builder of `routerLater` sorts first by label, so the error names the paths from both places, in either order, and
@@ -1606,7 +1592,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: app), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modules(feature: feature, app: app)), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -1615,7 +1601,37 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		["@Instantiated let alpha: any Alpha", "@Instantiated let zed: any Zed"],
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfSeamCalledInsideFillReachCallThatReentersSeam(innerDeclarations: [String]) async {
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenFillsOfSeamCalledInsideFillReachCallThatReentersSeam(innerDeclarations: [String]) async throws {
+		// C1.27 one seam call down: `MiddleZed` and `MiddleAlpha` each declare `logger` and instantiate `Flow` again, and each
+		// `Flow`’s router reads the `logger` of the one that built it.
+		let feature = [
+			platformConditionedDeclaration("public protocol Router {}"),
+			platformConditionedDeclaration("public protocol Zed {}"),
+			platformConditionedDeclaration("public protocol Alpha {}"),
+			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let router: any Router"]),
+			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>"]),
+			seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: innerDeclarations),
+		]
+		let app = [
+			Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Received let logger: Logger", "@Instantiated let inner: Inner"]),
+			Self.fulfillingType(named: "DefaultZed", fulfilling: "Zed", declarations: ["@Instantiated let middleZed: MiddleZed"]),
+			Self.fulfillingType(named: "DefaultAlpha", fulfilling: "Alpha", declarations: ["@Instantiated let middleAlpha: MiddleAlpha"]),
+			seamFixtureType(named: "MiddleZed", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			seamFixtureType(named: "MiddleAlpha", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"]),
+		]
+		let modules = Self.modules(feature: feature, app: app)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
+	}
+
+	@Test(arguments: [
+		["@Instantiated let zed: any Zed", "@Instantiated let alpha: any Alpha"],
+		["@Instantiated let alpha: any Alpha", "@Instantiated let zed: any Zed"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfSeamCalledInsideFillReachCallThatReentersSeamInAppWithLibraryType(innerDeclarations: [String]) async {
 		// C1.27 one seam call down: `DefaultRouter`, which fills `Flow`'s `router`, calls the seam `Inner`, whose two places
 		// `App` fills with types that instantiate `MiddleZed` and `MiddleAlpha`, each of which declares `logger` and
 		// instantiates `Flow` again. `alphaBuilder` sorts before `zedBuilder` by label, so the error names both paths, in
@@ -1644,13 +1660,13 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			\(fixtures["App"]!["MiddleZed.swift"]):10:5: note: `MiddleZed` declares `logger: Logger` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: app), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modules(feature: feature, app: app)), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNotingDeclarationsInSourceOrder_whenDeclaringTypesNameOrderReversesTheirFilesOrder() async {
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNotingDeclarationsInSourceOrder_whenDeclaringTypesNameOrderReversesTheirFilesOrderInAppWithLibraryType() async {
 		// As above, with `MiddleZed` declared in a file that sorts before `MiddleAlpha`'s: the error names the paths in name
 		// order, and its notes, each a diagnostic of its own, follow where each declaration is.
 		let feature = [
@@ -1681,13 +1697,38 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			\(fixtures["App"]!["File2.swift"]):10:5: note: `MiddleAlpha` declares `logger: Logger` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeam(reversesFileNames: Bool) async {
+	mutating func generate_handsReenteredSeamsFillTheNearestLogger_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeam(reversesFileNames: Bool) async throws {
+		// C1.27 from two places in two files, whose names sort in either order.
+		let feature = [
+			platformConditionedDeclaration("public protocol Router {}"),
+			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Profile", isFinalClass: true, declarations: ["@Instantiated let router: any Router"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated let screenRouter: any Router"]),
+			seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"])
+		func modules(feature: [String], app: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [], swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: feature.enumerated().map { offset, content in
+					("File\(reversesFileNames ? feature.count - offset : offset + 1).swift", content)
+				})),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+		}
+		let holeModules = modules(feature: feature, app: Self.reenteredFlowShadowingApp + [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: holeModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: holeModules, visibleModules: modules(feature: feature + Self.reenteredFlowShadowingApp, app: [root]))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarryNamingEveryPath_whenFillsOfPlacesDeclaredInTwoFilesReachCallThatReentersSeamInAppWithLibraryType(reversesFileNames: Bool) async {
 		// C1.27 from two places in two files: `Flow` reaches `Profile`'s `router` and `Screen`'s `screenRouter`, which
 		// `DefaultRouter` fills, and each fill reaches `Middle`'s call of `Flow`. Which fill's path a walk meets first follows
 		// the order of the files that declare `Profile` and `Screen`, so the error names both paths, in either order.
@@ -1711,7 +1752,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			\(fixtures["App"]!["Middle.swift"]):10:5: note: `Middle` declares `logger: Logger` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -1763,35 +1804,29 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_routerBuilder_Flow_Profile_Scope_router(logger: Logger) -> any Router {
-			            func __safeDI_router() -> DefaultRouter {
-			                func __safeDI_middle() -> Middle {
-			                    let logger = Logger()
-			                    func __safeDI_flowBuilder() -> Flow {
-			                        _ = Flow.__safeDI_Flow_BB3B971411AA9560.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                        return Flow(__safeDI_logger: logger, __safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
-			                    }
-			                    let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
-			                    return Middle(logger: logger, flowBuilder: flowBuilder)
-			                }
-			                let middle: Middle = __safeDI_middle()
-			                return DefaultRouter(logger: logger, middle: middle)
-			            }
-			            let router: any Router = __safeDI_router()
-			            return router
-			        }
-			        func __safeDI_routerBuilder_Flow() -> Flow.__safeDI_RouterCarrier<any Router> {
-			            .init(profileBuilder: { values_logger in __safeDI_routerBuilder_Flow_Profile_Scope(logger: values_logger) })
-			        }
-			        func __safeDI_routerBuilder_Flow_Profile_Scope(logger: Logger) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
-			            .init(router: { __safeDI_routerBuilder_Flow_Profile_Scope_router(logger: logger) })
-			        }
 			        let logger = Logger()
-			        func __safeDI_flow() -> Flow {
+			        func __safeDI_flow(logger: Logger) -> Flow {
 			            _ = Flow.__safeDI_Flow_BB3B971411AA9560.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Flow(__safeDI_logger: logger, __safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
+			            return Flow(__safeDI_logger: logger, __safeDI_routerBuilder: __safeDI_routerBuilder())
 			        }
-			        let flow: Flow = __safeDI_flow()
+			        func __safeDI_routerBuilder() -> Flow.__safeDI_RouterCarrier<any Router> {
+			            .init(profileBuilder: { values_logger in __safeDI_profileBuilder(logger: values_logger) })
+			        }
+			        func __safeDI_profileBuilder(logger: Logger) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
+			            .init(router: { __safeDI_router(logger: logger) })
+			        }
+			        func __safeDI_router(logger: Logger) -> DefaultRouter {
+			            let middle: Middle = __safeDI_middle()
+			            return DefaultRouter(logger: logger, middle: middle)
+			        }
+			        func __safeDI_middle() -> Middle {
+			            let logger = Logger()
+			            let flowBuilder = Instantiator<Flow> {
+			                __safeDI_flow(logger: logger)
+			            }
+			            return Middle(logger: logger, flowBuilder: flowBuilder)
+			        }
+			        let flow: Flow = __safeDI_flow(logger: logger)
 			        self.init(logger: logger, flow: flow)
 			    }
 			}
@@ -1802,7 +1837,29 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundOnPathToReenteringCall_whenCallInsideOneFillPassesSiblingFillBeneathRedeclaredLabel() async {
+	mutating func generate_handsReenteredSeamsSiblingFillTheNearestLogger_whenCallInsideOneFillPassesItBeneathRedeclaredLabel() async throws {
+		// C1.26b: `Middle`’s call of `Flow`, inside the router’s fill, builds the tracker too, which reads `Middle`’s `logger`.
+		let feature = [
+			"public protocol Router {}\npublic protocol Tracker {}",
+			seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Profile", declarations: ["@Instantiated let router: any Router"]),
+			seamFixtureType(named: "Settings", declarations: ["@Instantiated let tracker: any Tracker"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let profileBuilder: Instantiator<Profile>", "@Instantiated let settings: Settings"]),
+		]
+		let app = [
+			Self.fulfillingType(named: "DefaultRouter", fulfilling: "Router", declarations: ["@Instantiated let middle: Middle"]),
+			seamFixtureType(named: "Middle", declarations: ["@Instantiated let logger: Logger", "@Instantiated let flowBuilder: Instantiator<Flow>"]),
+			Self.fulfillingType(named: "DefaultTracker", fulfilling: "Tracker", declarations: ["@Received let logger: Logger"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"]),
+		]
+		let modules = Self.modules(feature: feature, app: app)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + app.dropLast(), app: [app[app.count - 1]]))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsDeclarationBoundOnPathToReenteringCall_whenCallInsideOneFillPassesSiblingFillBeneathRedeclaredLabelInAppWithLibraryType() async {
 		// C1.26b: `Flow` has two holes, so `Root`'s call declares two fills, and `Middle`'s call of `Flow`, inside the
 		// router's fill, passes both. Inline, the re-entered `Flow`'s tracker reads `Middle`'s `logger`; the tracker's fill,
 		// one function, reads `Root`'s.
@@ -1813,7 +1870,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
+				modules: addingLibraryType(to: Self.modules(
 					feature: [
 						"public protocol Router {}\npublic protocol Tracker {}",
 						seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
@@ -1827,7 +1884,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 						Self.fulfillingType(named: "DefaultTracker", fulfilling: "Tracker", declarations: ["@Received let logger: Logger"]),
 						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let flow: Flow"]),
 					],
-				),
+				)),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -1867,24 +1924,21 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userServiceBuilder(cache: Cache) -> ErasedInstantiator<(), AnyUserService>.Builder {
-			            func __safeDI_userServiceBuilder() -> LoopingUserService {
-			                let userServiceBuilder = ErasedInstantiator<(), AnyUserService> {
-			                    AnyUserService(__safeDI_userServiceBuilder())
-			                }
-			                return LoopingUserService(cache: cache, userServiceBuilder: userServiceBuilder)
+			        func __safeDI_loopingUserService_AnyUserServiceBuilder() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
+			            .init(aBuilder: { values_analytics in __safeDI_aBuilder() })
+			        }
+			        func __safeDI_aBuilder() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
+			            .init(userServiceBuilder: { values_cache in { _ in AnyUserService(__safeDI_userServiceBuilder(cache: values_cache)) } })
+			        }
+			        func __safeDI_userServiceBuilder(cache: Cache) -> LoopingUserService {
+			            let userServiceBuilder = ErasedInstantiator<(), AnyUserService> {
+			                AnyUserService(__safeDI_userServiceBuilder(cache: cache))
 			            }
-			            return { _ in AnyUserService(__safeDI_userServiceBuilder()) }
-			        }
-			        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
-			            .init(aBuilder: { values_analytics in __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope() })
-			        }
-			        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
-			            .init(userServiceBuilder: { values_cache in __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userServiceBuilder(cache: values_cache) })
+			            return LoopingUserService(cache: cache, userServiceBuilder: userServiceBuilder)
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_3E8C64CC37574E80.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder_Service())
+			            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -1922,28 +1976,23 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_routerSendableBuilder_Flow_Profile_Scope_router(_ scope_analytics: Analytics) -> any Router {
-			            let analytics = scope_analytics
-			            func __safeDI_router() -> DefaultRouter {
-			                @Sendable nonisolated func __safeDI_flowBuilder() -> Flow {
-			                    _ = Flow.__safeDI_Flow_891DD096F317DEFA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Flow(__safeDI_routerSendableBuilder: __safeDI_routerSendableBuilder_Flow())
-			                }
-			                let flowBuilder = SendableInstantiator<Flow>(__safeDI_flowBuilder)
-			                return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
-			            }
-			            let router: any Router = __safeDI_router()
-			            return router
+			        @Sendable nonisolated func __safeDI_routerSendableBuilder() -> Flow.__safeDI_RouterSendableCarrier<any Router> {
+			            .init(profileBuilder: { __safeDI_profileBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_routerSendableBuilder_Flow() -> Flow.__safeDI_RouterSendableCarrier<any Router> {
-			            .init(profileBuilder: { __safeDI_routerBuilder_Flow_Profile_Scope() })
+			        @Sendable nonisolated func __safeDI_profileBuilder() -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
+			            .init(router: { values_analytics in __safeDI_router(analytics: values_analytics) })
 			        }
-			        @Sendable nonisolated func __safeDI_routerBuilder_Flow_Profile_Scope() -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
-			            .init(router: { scope_analytics in __safeDI_routerSendableBuilder_Flow_Profile_Scope_router(scope_analytics) })
+			        @Sendable nonisolated func __safeDI_router(analytics: Analytics) -> DefaultRouter {
+			            let flowBuilder = SendableInstantiator<Flow>(__safeDI_flowBuilder)
+			            return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
+			        }
+			        @Sendable nonisolated func __safeDI_flowBuilder() -> Flow {
+			            _ = Flow.__safeDI_Flow_891DD096F317DEFA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Flow(__safeDI_routerSendableBuilder: __safeDI_routerSendableBuilder())
 			        }
 			        func __safeDI_flow() -> Flow {
 			            _ = Flow.__safeDI_Flow_891DD096F317DEFA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Flow(__safeDI_routerSendableBuilder: __safeDI_routerSendableBuilder_Flow())
+			            return Flow(__safeDI_routerSendableBuilder: __safeDI_routerSendableBuilder())
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        self.init(flow: flow)
@@ -1979,30 +2028,40 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner_Profile_Scope_userService() -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_shellBuilder() -> Shell {
-			                    _ = Shell.__safeDI_Shell_71F7ACF3A0FE0790.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Shell(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_Shell())
-			                }
-			                let shellBuilder = Instantiator<Shell>(__safeDI_shellBuilder)
-			                return DefaultUserService(shellBuilder: shellBuilder)
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			        func __safeDI_userServiceBuilder() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: __safeDI_profileBuilder())
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Shell() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(innerBuilder: { __safeDI_userServiceBuilder_Inner() })
+			        func __safeDI_profileBuilder() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService() })
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: __safeDI_userServiceBuilder_Inner_Profile_Scope())
+			        func __safeDI_userService() -> DefaultUserService {
+			            let shellBuilder = Instantiator<Shell>(__safeDI_shellBuilder)
+			            return DefaultUserService(shellBuilder: shellBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner_Profile_Scope() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Inner_Profile_Scope_userService() })
+			        func __safeDI_shellBuilder() -> Shell {
+			            _ = Shell.__safeDI_Shell_71F7ACF3A0FE0790.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Shell(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
+			        }
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(innerBuilder: { __safeDI_innerBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_innerBuilder() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: __safeDI_profileBuilder_())
+			        }
+			        @Sendable nonisolated func __safeDI_profileBuilder_() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService_() })
+			        }
+			        @Sendable nonisolated func __safeDI_userService_() -> DefaultUserService {
+			            let shellBuilder = Instantiator<Shell>(__safeDI_shellBuilder_)
+			            return DefaultUserService(shellBuilder: shellBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_shellBuilder_() -> Shell {
+			            _ = Shell.__safeDI_Shell_71F7ACF3A0FE0790.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Shell(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 			        }
 			        func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_A417016111E0E196.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Inner())
+			            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let inner: Inner = __safeDI_inner()
 			        self.init(inner: inner)
@@ -2060,37 +2119,29 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_c() -> C {
-			                    let p1Builder = Instantiator<P1>(__safeDI_p1Builder)
-			                    return C(p1Builder: p1Builder)
-			                }
-			                let c: C = __safeDI_c()
-			                return DefaultUserService(c: c)
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
-			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })
-			        }
 			        func __safeDI_p1Builder() -> P1 {
 			            let a: A = __safeDI_a()
 			            return P1(a: a)
 			        }
 			        func __safeDI_a() -> A {
 			            let c: C = __safeDI_c()
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(Self.pluginComment(integration, seam: "Service"))
-			                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-			            }
 			            let service: Service = __safeDI_service()
 			            return A(c: c, service: service)
 			        }
 			        func __safeDI_c() -> C {
 			            let p1Builder = Instantiator<P1>(__safeDI_p1Builder)
 			            return C(p1Builder: p1Builder)
+			        }
+			        func __safeDI_service() -> Service {
+			            _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(Self.pluginComment(integration, seam: "Service"))
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+			        }
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(userService: { __safeDI_userService() })
+			        }
+			        func __safeDI_userService() -> DefaultUserService {
+			            let c: C = __safeDI_c()
+			            return DefaultUserService(c: c)
 			        }
 			        let p1Builder = Instantiator<P1>(__safeDI_p1Builder)
 			        self.init(p1Builder: p1Builder)
@@ -2215,21 +2266,18 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(service: __safeDI_userServiceBuilder_Service())
+			        func __safeDI_userServiceBuilder() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(service: __safeDI_service())
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(analytics: analytics)
-			                return userService
-			            })
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics) })
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_565244EB8BF587C3.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Shell())
+			            return Shell(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(shell: shell)
@@ -2260,21 +2308,18 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_userServiceBuilder(name: String) -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(service: __safeDI_service(name: name))
+			        }
+			        func __safeDI_service(name: String) -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(name: name) })
+			        }
+			        func __safeDI_profile(name: String) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(name: name) })
+			        }
 			        func __safeDI_shellBuilder(name: String) -> Shell {
 			            _ = Shell.__safeDI_Shell_5F684AA1609EA82C.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_userServiceBuilder_Shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(service: __safeDI_userServiceBuilder_Service())
-			            }
-			            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope() })
-			            }
-			            func __safeDI_userServiceBuilder_Service_Profile_Scope() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			                .init(userService: {
-			                    let userService: any UserService = DefaultUserService(name: name)
-			                    return userService
-			                })
-			            }
-			            return Shell(__safeDI_name: name, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Shell())
+			            return Shell(__safeDI_name: name, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder(name: name))
 			        }
 			        let shellBuilder = Instantiator<Shell> {
 			            __safeDI_shellBuilder(name: $0)
@@ -2418,26 +2463,25 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			import Mid
 			#endif
 
+			nonisolated func __safeDI_level_Service_4A7EA61AC1C971FD<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+			    .init(userService: { __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Service_87F8DDF0F60D2A8B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+			    .init(profile: { values_analytics in __safeDI_level_Service_4A7EA61AC1C971FD(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_analytics) }) })
+			}
+
 			extension Root {
 			    public init() {
-			        func __safeDI_loggerBuilder_Shell() -> Shell.SafeDIScope_Logger.__safeDI_Builder<any Logger> {
-			            .init(service_userServiceBuilder: { values in __safeDI_loggerBuilder_Shell_Service(theme: values.theme) })
+			        func __safeDI_loggerBuilder() -> Shell.SafeDIScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(service_userServiceBuilder: { values in __safeDI_level_Service_87F8DDF0F60D2A8B(__safeDI_placeBuilder: { analytics in __safeDI_service_userServiceBuilder(analytics: analytics, theme: values.theme) }) })
 			        }
-			        func __safeDI_loggerBuilder_Shell_DefaultUserService_Scope(analytics: Analytics, theme: Theme) -> Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger> {
-			            .init(logger: { _ in
-			                let logger: any Logger = DefaultLogger(analytics: analytics, theme: theme)
-			                return logger
-			            })
-			        }
-			        func __safeDI_loggerBuilder_Shell_Service(theme: Theme) -> Service.__safeDI_UserServiceCarrier<Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger>> {
-			            .init(profile: { values_analytics in __safeDI_loggerBuilder_Shell_Service_Profile_Scope(analytics: values_analytics, theme: theme) })
-			        }
-			        func __safeDI_loggerBuilder_Shell_Service_Profile_Scope(analytics: Analytics, theme: Theme) -> Service.__safeDI_UserServiceCarrier_Profile<Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger>> {
-			            .init(userService: { __safeDI_loggerBuilder_Shell_DefaultUserService_Scope(analytics: analytics, theme: theme) })
+			        func __safeDI_service_userServiceBuilder(analytics: Analytics, theme: Theme) -> Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger> {
+			            .init(logger: { _ in DefaultLogger(analytics: analytics, theme: theme) })
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_B596207D9781422F.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_loggerBuilder: __safeDI_loggerBuilder_Shell())
+			            return Shell(__safeDI_loggerBuilder: __safeDI_loggerBuilder())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(shell: shell)
@@ -2517,37 +2561,41 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: Analytics) -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_xBuilder() -> X {
-			                    func __safeDI_service() -> Service {
-			                        _ = Service.__safeDI_Service_BD432000A5245330.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                        return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-			                    }
-			                    let service: Service = __safeDI_service()
-			                    return X(analytics: analytics, service: service)
-			                }
-			                let xBuilder = Instantiator<X>(__safeDI_xBuilder)
-			                return DefaultUserService(xBuilder: xBuilder)
+			        func __safeDI_userServiceBuilder() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(xBuilder: { values_analytics in __safeDI_xBuilder() })
+			        }
+			        func __safeDI_xBuilder() -> Shell.__safeDI_UserServiceCarrier_X<any UserService> {
+			            .init(service: __safeDI_service())
+			        }
+			        func __safeDI_service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder(analytics: values_analytics) })
+			        }
+			        func __safeDI_profileBuilder(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService(analytics: analytics) })
+			        }
+			        func __safeDI_userService(analytics: Analytics) -> DefaultUserService {
+			            let xBuilder = Instantiator<X> {
+			                __safeDI_xBuilder_(analytics: analytics)
 			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			            return DefaultUserService(xBuilder: xBuilder)
 			        }
-			        func __safeDI_userServiceBuilder_Shell() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(xBuilder: { values_analytics in __safeDI_userServiceBuilder_Shell_X_Scope() })
+			        func __safeDI_xBuilder_(analytics: Analytics) -> X {
+			            let service: Service = __safeDI_service_()
+			            return X(analytics: analytics, service: service)
 			        }
-			        func __safeDI_userServiceBuilder_Shell_X_Scope() -> Shell.__safeDI_UserServiceCarrier_X<any UserService> {
-			            .init(service: __safeDI_userServiceBuilder_Service())
+			        func __safeDI_service_() -> Service {
+			            _ = Service.__safeDI_Service_BD432000A5245330.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_())
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_userServiceBuilder_() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder_(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: analytics) })
+			        func __safeDI_profileBuilder_(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService(analytics: analytics) })
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_BAC2BA33550B635E.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Shell())
+			            return Shell(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let shell: Shell = __safeDI_shell()
 			        self.init(shell: shell)
@@ -2560,7 +2608,22 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillOfPassedUpBuilderDeclaresLabelFillReadsFromCallerAboveCallThatReentersInnerSeam() async {
+	mutating func generate_handsReenteredInnerSeamsFillTheNearestLogger_whenScopeInsideFillOfPassedUpBuilderDeclaresLabel() async throws {
+		// C1.27b: the `Service` that `X` builds beneath `Middle` hands its `DefaultUserService` `Middle`’s `logger`.
+		let (modules, visibleModules) = Self.reenteredServiceModules(
+			app: [
+				Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let logger: Logger", "@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let xBuilder: Instantiator<X>"]),
+			],
+			rootDeclarations: ["@Instantiated let logger: Logger", "@Instantiated let shell: Shell"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: visibleModules)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenScopeInsideFillOfPassedUpBuilderDeclaresLabelFillReadsFromCallerAboveCallThatReentersInnerSeamInAppWithLibraryType() async {
 		// C1.27b, H7 (2)(2): inline, the `Service` that `X` builds beneath `Middle` hands its `DefaultUserService` `Middle`'s
 		// `logger`; the one fill `App` generates reads `Root`'s, which a nested copy of the fill would read again a level down.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -2570,13 +2633,13 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.reenteredServiceModules(
+				modules: addingLibraryType(to: Self.reenteredServiceModules(
 					app: [
 						Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let logger: Logger", "@Instantiated let middle: Middle"]),
 						seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let logger: Logger", "@Instantiated let xBuilder: Instantiator<X>"]),
 					],
 					rootDeclarations: ["@Instantiated let logger: Logger", "@Instantiated let shell: Shell"],
-				).modules,
+				).modules),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -2624,9 +2687,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// calls hide `logger` from the fill of `userService`, whichever place's file comes first, so both are reported.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `logger: Logger`, which `Shell1` builds where it calls `Inner`, but `Shell1` passes the builder for `ProfileA`’s `userService: any UserService` (`userService` of `userServiceBuilder`) on from its own caller, which cannot hand it `Shell1`’s values. Declare `@Received let logger: Logger` on `Inner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell1` fills the builder itself.
+			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `logger: Logger`, which `Shell1` builds where it calls `Inner`, but `Shell1` passes the builders for `ProfileA`’s `userService: any UserService` (`userService` of `userServiceBuilder`) and `ProfileB`’s `gadget: any Gadget` (`gadget` of `gadgetBuilder`) on from its own caller, which cannot hand them `Shell1`’s values. Declare `@Received let logger: Logger` on `Inner`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `Gadget` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell1` fills the builders itself and declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell1` fills the builders itself.
 			\(fixtures["Feature"]!["Shell1.swift"]):8:5: note: `Shell1` declares `logger: Logger` here.
-			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `logger: Logger`, which `Shell2` builds where it calls `Inner`, but `Shell2` passes the builder for `ProfileA`’s `userService: any UserService` (`userService` of `userServiceBuilder`) on from its own caller, which cannot hand it `Shell2`’s values. Declare `@Received let logger: Logger` on `Inner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell2` fills the builder itself.
+			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `logger: Logger`, which `Shell2` builds where it calls `Inner`, but `Shell2` passes the builders for `ProfileA`’s `userService: any UserService` (`userService` of `userServiceBuilder`) and `ProfileB`’s `gadget: any Gadget` (`gadget` of `gadgetBuilder`) on from its own caller, which cannot hand them `Shell2`’s values. Declare `@Received let logger: Logger` on `Inner`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `Gadget` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell2` fills the builders itself and declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies, so `Shell2` fills the builders itself.
 			\(fixtures["Feature"]!["Shell2.swift"]):8:5: note: `Shell2` declares `logger: Logger` here.
 			"""
 		}) {
@@ -2717,21 +2780,18 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Shell() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
-		            .init(serviceBuilder: { __safeDI_userServiceBuilder_Service() })
+		        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
+		            .init(serviceBuilder: { __safeDI_serviceBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+		        @Sendable nonisolated func __safeDI_serviceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 		        }
-		        @Sendable nonisolated func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: {
-		                let userService: any UserService = DefaultUserService(analytics: analytics)
-		                return userService
-		            })
+		        @Sendable nonisolated func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { DefaultUserService(analytics: analytics) })
 		        }
 		        func __safeDI_shell() -> Shell {
 		            _ = Shell.__safeDI_Shell_79A7924A7CEE4816.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Shell(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_Shell())
+		            return Shell(__safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 		        }
 		        let shell: Shell = __safeDI_shell()
 		        self.init(shell: shell)
@@ -2774,32 +2834,25 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_defaultRouter_AnyRouterBuilder_Flow_Avatar_Scope_routerBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyRouter>.Builder {
-		            func __safeDI_routerBuilder() -> DefaultRouter {
-		                func __safeDI_flowBuilder() -> Flow {
-		                    _ = Flow.__safeDI_Flow_B1FDAEC0A55D0F09.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Flow(__safeDI_defaultRouter_AnyRouterBuilder: __safeDI_defaultRouter_AnyRouterBuilder_Flow())
-		                }
-		                let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
-		                return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
-		            }
-		            return { _ in AnyRouter(__safeDI_routerBuilder()) }
-		        }
-		        func __safeDI_defaultRouter_AnyRouterBuilder_Flow() -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier<AnyRouter> {
-		            .init(homeBuilder: { values_analytics in __safeDI_defaultRouter_AnyRouterBuilder_Flow_Home_Scope(analytics: values_analytics) }, settingsBuilder: { values_analytics, values_homeBuilder in __safeDI_defaultRouter_AnyRouterBuilder_Flow_Settings_Scope(analytics: values_analytics) })
-		        }
-		        func __safeDI_defaultRouter_AnyRouterBuilder_Flow_Home_Scope(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Home<AnyRouter> {
-		            .init(avatar: __safeDI_defaultRouter_AnyRouterBuilder_Flow_Avatar_Scope(analytics: analytics))
-		        }
-		        func __safeDI_defaultRouter_AnyRouterBuilder_Flow_Avatar_Scope(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Avatar<AnyRouter> {
-		            .init(routerBuilder: { __safeDI_defaultRouter_AnyRouterBuilder_Flow_Avatar_Scope_routerBuilder(analytics: analytics) })
-		        }
-		        func __safeDI_defaultRouter_AnyRouterBuilder_Flow_Settings_Scope(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Settings<AnyRouter> {
-		            .init(settingsAvatar: __safeDI_defaultRouter_AnyRouterBuilder_Flow_Avatar_Scope(analytics: analytics))
-		        }
 		        func __safeDI_flow() -> Flow {
 		            _ = Flow.__safeDI_Flow_B1FDAEC0A55D0F09.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Flow(__safeDI_defaultRouter_AnyRouterBuilder: __safeDI_defaultRouter_AnyRouterBuilder_Flow())
+		            return Flow(__safeDI_defaultRouter_AnyRouterBuilder: __safeDI_defaultRouter_AnyRouterBuilder())
+		        }
+		        func __safeDI_defaultRouter_AnyRouterBuilder() -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier<AnyRouter> {
+		            .init(homeBuilder: { values_analytics in __safeDI_homeBuilder(analytics: values_analytics) }, settingsBuilder: { values_analytics, values_homeBuilder in __safeDI_settingsBuilder(analytics: values_analytics) })
+		        }
+		        func __safeDI_homeBuilder(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Home<AnyRouter> {
+		            .init(avatar: __safeDI_avatar(analytics: analytics))
+		        }
+		        func __safeDI_avatar(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Avatar<AnyRouter> {
+		            .init(routerBuilder: { { _ in AnyRouter(__safeDI_routerBuilder(analytics: analytics)) } })
+		        }
+		        func __safeDI_routerBuilder(analytics: Analytics) -> DefaultRouter {
+		            let flowBuilder = Instantiator<Flow>(__safeDI_flow)
+		            return DefaultRouter(flowBuilder: flowBuilder, analytics: analytics)
+		        }
+		        func __safeDI_settingsBuilder(analytics: Analytics) -> Flow.__safeDI_DefaultRouter_AnyRouterCarrier_Settings<AnyRouter> {
+		            .init(settingsAvatar: __safeDI_avatar(analytics: analytics))
 		        }
 		        let flow: Flow = __safeDI_flow()
 		        self.init(flow: flow)
@@ -2841,38 +2894,30 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: Analytics, session: LazilyInstantiated<Session>) -> any UserService {
-		            func __safeDI_userService() -> DefaultUserService {
-		                func __safeDI_xBuilder() -> X {
-		                    func __safeDI_service() -> Service {
-		                        _ = Service.__safeDI_Service_D1BC628AFB1F5E70.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-		                    }
-		                    let service: Service = __safeDI_service()
-		                    return X(analytics: analytics, service: service)
-		                }
-		                let xBuilder = Instantiator<X>(__safeDI_xBuilder)
-		                return DefaultUserService(session: session.instance, xBuilder: xBuilder)
-		            }
-		            let userService: any UserService = __safeDI_userService()
-		            return userService
-		        }
-		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profileBuilder: { values_analytics, values_session in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics, session: values_session) })
-		        }
-		        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics, session: LazilyInstantiated<Session>) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: { __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: analytics, session: session) })
-		        }
 		        let analytics = Analytics()
-		        func __safeDI_xBuilder() -> X {
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_D1BC628AFB1F5E70.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-		            }
+		        func __safeDI_xBuilder(analytics: Analytics) -> X {
 		            let service: Service = __safeDI_service()
 		            return X(analytics: analytics, service: service)
 		        }
-		        let xBuilder = Instantiator<X>(__safeDI_xBuilder)
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_D1BC628AFB1F5E70.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+		        }
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profileBuilder: { values_analytics, values_session in __safeDI_profileBuilder(session: values_session, analytics: values_analytics) })
+		        }
+		        func __safeDI_profileBuilder(session: LazilyInstantiated<Session>, analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { __safeDI_userService(session: session, analytics: analytics) })
+		        }
+		        func __safeDI_userService(session: LazilyInstantiated<Session>, analytics: Analytics) -> DefaultUserService {
+		            let xBuilder = Instantiator<X> {
+		                __safeDI_xBuilder(analytics: analytics)
+		            }
+		            return DefaultUserService(session: session.instance, xBuilder: xBuilder)
+		        }
+		        let xBuilder = Instantiator<X> {
+		            __safeDI_xBuilder(analytics: analytics)
+		        }
 		        self.init(analytics: analytics, xBuilder: xBuilder)
 		    }
 		}
@@ -3073,26 +3118,25 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		import Mid
 		#endif
 
+		nonisolated func __safeDI_level_Service_4A7EA61AC1C971FD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cache) -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Built> {
+		    .init(userService: { values_cache in __safeDI_placeBuilder(values_cache) })
+		}
+
+		nonisolated func __safeDI_level_Service_87F8DDF0F60D2A8B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cache) -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		    .init(profile: { values_analytics in __safeDI_level_Service_4A7EA61AC1C971FD(__safeDI_placeBuilder: { cache in __safeDI_placeBuilder(cache) }) })
+		}
+
 		extension Root {
 		    public init() {
-		        func __safeDI_loggerBuilder_Shell() -> Shell.SafeDIScope_Logger.__safeDI_Builder<any Logger> {
-		            .init(service_userServiceBuilder: { _ in __safeDI_loggerBuilder_Shell_Service() })
+		        func __safeDI_loggerBuilder() -> Shell.SafeDIScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(service_userServiceBuilder: { values in __safeDI_level_Service_87F8DDF0F60D2A8B(__safeDI_placeBuilder: { cache in __safeDI_service_userServiceBuilder(cache: cache) }) })
 		        }
-		        func __safeDI_loggerBuilder_Shell_DefaultUserService_Scope(cache: Cache) -> Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger> {
-		            .init(logger: { _ in
-		                let logger: any Logger = DefaultLogger(cache: cache)
-		                return logger
-		            })
-		        }
-		        func __safeDI_loggerBuilder_Shell_Service() -> Service.__safeDI_UserServiceCarrier<Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger>> {
-		            .init(profile: { values_analytics in __safeDI_loggerBuilder_Shell_Service_Profile_Scope() })
-		        }
-		        func __safeDI_loggerBuilder_Shell_Service_Profile_Scope() -> Service.__safeDI_UserServiceCarrier_Profile<Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger>> {
-		            .init(userService: { values_cache in __safeDI_loggerBuilder_Shell_DefaultUserService_Scope(cache: values_cache) })
+		        func __safeDI_service_userServiceBuilder(cache: Cache) -> Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger> {
+		            .init(logger: { _ in DefaultLogger(cache: cache) })
 		        }
 		        func __safeDI_shell() -> Shell {
 		            _ = Shell.__safeDI_Shell_3E84FA43D00B93E2.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Shell(__safeDI_loggerBuilder: __safeDI_loggerBuilder_Shell())
+		            return Shell(__safeDI_loggerBuilder: __safeDI_loggerBuilder())
 		        }
 		        let shell: Shell = __safeDI_shell()
 		        self.init(shell: shell)
@@ -3128,25 +3172,26 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_xBuilder() -> X {
-		            let xBuilder = Instantiator<X>(__safeDI_xBuilder)
-		            func __safeDI_service() -> Service {
-		                _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		                    .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
-		                }
-		                func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		                    .init(userService: {
-		                        let userService: any UserService = DefaultUserService(analytics: analytics, xBuilder: xBuilder)
-		                        return userService
-		                    })
-		                }
-		                return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-		            }
-		            let service: Service = __safeDI_service()
+		        func __safeDI_service(xBuilder: Instantiator<X>?) -> Service {
+		            _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(xBuilder: xBuilder))
+		        }
+		        func __safeDI_userServiceBuilder(xBuilder: Instantiator<X>?) -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics, xBuilder: xBuilder) })
+		        }
+		        func __safeDI_profile(analytics: Analytics, xBuilder: Instantiator<X>?) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { DefaultUserService(analytics: analytics, xBuilder: xBuilder) })
+		        }
+		        func __safeDI_xBuilder(xBuilder: Instantiator<X>?) -> X {
+		            let service: Service = __safeDI_service(xBuilder: xBuilder)
 		            return X(service: service)
 		        }
-		        let xBuilder = Instantiator<X>(__safeDI_xBuilder)
+		        func __safeDI_make_xBuilder() -> Instantiator<X> {
+		            Instantiator<X> {
+		                __safeDI_xBuilder(xBuilder: __safeDI_make_xBuilder())
+		            }
+		        }
+		        let xBuilder = __safeDI_make_xBuilder()
 		        self.init(xBuilder: xBuilder)
 		    }
 		}
@@ -3218,33 +3263,26 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: Analytics) -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_other() -> Other {
-			                    _ = Other.__safeDI_Other_DDAA36B10A33C087.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    func __safeDI_loggerBuilder_Other() -> Other.__safeDI_LoggerCarrier<any Logger> {
-			                        .init(logger: {
-			                            let logger: any Logger = DefaultLogger(analytics: analytics)
-			                            return logger
-			                        })
-			                    }
-			                    return Other(__safeDI_loggerBuilder: __safeDI_loggerBuilder_Other())
-			                }
-			                let other: Other = __safeDI_other()
-			                return DefaultUserService(analytics: analytics, other: other)
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService(analytics: analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: analytics) })
+			        func __safeDI_userService(analytics: Analytics) -> DefaultUserService {
+			            let other: Other = __safeDI_other(analytics: analytics)
+			            return DefaultUserService(analytics: analytics, other: other)
+			        }
+			        func __safeDI_other(analytics: Analytics) -> Other {
+			            _ = Other.__safeDI_Other_DDAA36B10A33C087.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Other(__safeDI_loggerBuilder: __safeDI_loggerBuilder(analytics: analytics))
+			        }
+			        func __safeDI_loggerBuilder(analytics: Analytics) -> Other.__safeDI_LoggerCarrier<any Logger> {
+			            .init(logger: { DefaultLogger(analytics: analytics) })
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -3332,21 +3370,18 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let logger = Logger()
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(xBuilder: { values_analytics in __safeDI_xBuilder() }, profile: { values_analytics, values_xBuilder in __safeDI_profile(analytics: values_analytics) })
+			        }
+			        func __safeDI_xBuilder() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
+			            .init(serviceBuilder: { __safeDI_userServiceBuilder() })
+			        }
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(analytics: analytics, logger: logger) })
+			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_EC0B8D93AE2813AE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(xBuilder: { values_analytics in __safeDI_userServiceBuilder_Service_X_Scope() }, profile: { values_analytics, values_xBuilder in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
-			            }
-			            func __safeDI_userServiceBuilder_Service_X_Scope() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
-			                .init(serviceBuilder: { __safeDI_userServiceBuilder_Service() })
-			            }
-			            func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			                .init(userService: {
-			                    let userService: any UserService = DefaultUserService(analytics: analytics, logger: logger)
-			                    return userService
-			                })
-			            }
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(logger: logger, service: service)
@@ -3849,24 +3884,21 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let logger = Logger()
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(xBuilder: { values_analytics in __safeDI_xBuilder() }, profile: { values_analytics, values_xBuilder in __safeDI_profile(analytics: values_analytics) })
+		        }
+		        func __safeDI_xBuilder() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
+		            .init(otherBuilder: { __safeDI_otherBuilder() })
+		        }
+		        func __safeDI_otherBuilder() -> Other.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(serviceBuilder: { __safeDI_userServiceBuilder() })
+		        }
+		        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { DefaultUserService(analytics: analytics, logger: logger) })
+		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_D7FB9FEDF15F042C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		                .init(xBuilder: { values_analytics in __safeDI_userServiceBuilder_Service_X_Scope() }, profile: { values_analytics, values_xBuilder in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
-		            }
-		            func __safeDI_userServiceBuilder_Service_X_Scope() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
-		                .init(otherBuilder: { __safeDI_userServiceBuilder_Other() })
-		            }
-		            func __safeDI_userServiceBuilder_Other() -> Other.__safeDI_UserServiceCarrier<any UserService> {
-		                .init(serviceBuilder: { __safeDI_userServiceBuilder_Service() })
-		            }
-		            func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		                .init(userService: {
-		                    let userService: any UserService = DefaultUserService(analytics: analytics, logger: logger)
-		                    return userService
-		                })
-		            }
-		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(logger: logger, service: service)
@@ -4001,24 +4033,27 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: { values_shellBuilder in __safeDI_userServiceBuilder_Inner_Profile_Scope() })
+			        func __safeDI_userServiceBuilder() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: { values_shellBuilder in __safeDI_profileBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner_Profile_Scope() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService()
-			                return userService
-			            })
+			        func __safeDI_profileBuilder() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService() })
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Inner() -> Inner.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(shellBuilder_Sendable: { __safeDI_userServiceSendableBuilder_Shell() })
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> Inner.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(shellBuilder_Sendable: { __safeDI_shellBuilder_Sendable() })
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Shell() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(innerBuilder: { __safeDI_userServiceBuilder_Inner() }, innerBuilder_Sendable: { __safeDI_userServiceSendableBuilder_Inner() })
+			        @Sendable nonisolated func __safeDI_shellBuilder_Sendable() -> Shell.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(innerBuilder: { __safeDI_innerBuilder() }, innerBuilder_Sendable: { __safeDI_userServiceSendableBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_innerBuilder() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: { values_shellBuilder in __safeDI_profileBuilder_() })
+			        }
+			        @Sendable nonisolated func __safeDI_profileBuilder_() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService() })
 			        }
 			        func __safeDI_inner() -> Inner {
 			            _ = Inner.__safeDI_Inner_1CB63519C6E39EB7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Inner(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_Inner())
+			            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 			        }
 			        let inner: Inner = __safeDI_inner()
 			        self.init(inner: inner)
@@ -4125,28 +4160,31 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profile: { values_analytics, values_xBuilder in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
-		        }
-		        @Sendable nonisolated func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: {
-		                let userService: any UserService = DefaultUserService(analytics: analytics)
-		                return userService
-		            })
-		        }
-		        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Service() -> Service.__safeDI_UserServiceSendableCarrier<any UserService> {
-		            .init(xBuilder: { __safeDI_userServiceBuilder_Service_X_Scope() }, xBuilder_Sendable: { __safeDI_userServiceSendableBuilder_Service_X_Scope() })
-		        }
-		        @Sendable nonisolated func __safeDI_userServiceBuilder_Service_X_Scope() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
-		            .init(serviceBuilder: __safeDI_userServiceBuilder_Service())
-		        }
-		        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Service_X_Scope() -> Service.__safeDI_UserServiceSendableCarrier_X<any UserService> {
-		            .init(serviceBuilder_Sendable: { __safeDI_userServiceSendableBuilder_Service() })
-		        }
 		        let logger = Logger()
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values_analytics, values_xBuilder in __safeDI_profile(analytics: values_analytics) })
+		        }
+		        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { DefaultUserService(analytics: analytics) })
+		        }
+		        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> Service.__safeDI_UserServiceSendableCarrier<any UserService> {
+		            .init(xBuilder: { __safeDI_xBuilder() }, xBuilder_Sendable: { __safeDI_xBuilder_Sendable() })
+		        }
+		        @Sendable nonisolated func __safeDI_xBuilder_Sendable() -> Service.__safeDI_UserServiceSendableCarrier_X<any UserService> {
+		            .init(serviceBuilder_Sendable: { __safeDI_userServiceSendableBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_xBuilder() -> Service.__safeDI_UserServiceCarrier_X<any UserService> {
+		            .init(serviceBuilder: __safeDI_serviceBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_serviceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values_analytics, values_xBuilder in __safeDI_profile_(analytics: values_analytics) })
+		        }
+		        @Sendable nonisolated func __safeDI_profile_(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { DefaultUserService(analytics: analytics) })
+		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_892207815EFA79E6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_Service())
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(logger: logger, service: service)
@@ -4289,25 +4327,21 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(aBuilder: __safeDI_userServiceBuilder_A(), bBuilder: __safeDI_userServiceBuilder_B())
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(aBuilder: __safeDI_aBuilder(), bBuilder: __safeDI_bBuilder())
 		        }
-		        func __safeDI_userServiceBuilder_A() -> A.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(inner: __safeDI_userServiceBuilder_Inner())
+		        func __safeDI_aBuilder() -> A.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_userServiceBuilder_Inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(userService: { scope_analytics in
-		                let analytics = scope_analytics
-		                let userService: any UserService = DefaultUserService(analytics: analytics)
-		                return userService
-		            })
+		        func __safeDI_inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(userService: { values_analytics in DefaultUserService(analytics: values_analytics) })
 		        }
-		        func __safeDI_userServiceBuilder_B() -> B.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(inner: __safeDI_userServiceBuilder_Inner())
+		        func __safeDI_bBuilder() -> B.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_06859F90809E073F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -4471,30 +4505,33 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(a: __safeDI_userServiceBuilder_A())
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(a: __safeDI_a())
 			        }
-			        func __safeDI_userServiceBuilder_A() -> A.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(inner: __safeDI_userServiceBuilder_Inner())
+			        func __safeDI_a() -> A.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(inner: __safeDI_inner())
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: __safeDI_userServiceBuilder_Inner_Profile_Scope())
+			        func __safeDI_inner() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: __safeDI_profile())
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceBuilder_Inner_Profile_Scope() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService()
-			                return userService
-			            })
+			        func __safeDI_profile() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService() })
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_Service() -> Service.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(b_Sendable: __safeDI_userServiceSendableBuilder_B())
+			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder() -> Service.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(b_Sendable: __safeDI_b_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_userServiceSendableBuilder_B() -> B.__safeDI_UserServiceSendableCarrier<any UserService> {
-			            .init(innerBuilder: { __safeDI_userServiceBuilder_Inner() })
+			        @Sendable nonisolated func __safeDI_b_Sendable() -> B.__safeDI_UserServiceSendableCarrier<any UserService> {
+			            .init(innerBuilder: { __safeDI_innerBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_innerBuilder() -> Inner.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: __safeDI_profile_())
+			        }
+			        @Sendable nonisolated func __safeDI_profile_() -> Inner.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService() })
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_2DEC2B49E0A0F049.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder(), __safeDI_userServiceSendableBuilder: __safeDI_userServiceSendableBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -4822,27 +4859,25 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userService(analytics: Analytics) -> AnyUserService {
-		            func __safeDI_userService() -> LoopingUserService {
-		                func __safeDI_otherBuilder() -> A {
-		                    let userService = AnyUserService(__safeDI_userService())
-		                    return A(userService: userService, analytics: analytics)
-		                }
-		                let otherBuilder = Instantiator<A>(__safeDI_otherBuilder)
-		                return LoopingUserService(otherBuilder: otherBuilder, analytics: analytics)
+		        func __safeDI_loopingUserService_AnyUserServiceBuilder() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
+		            .init(aBuilder: { values_analytics in __safeDI_aBuilder(analytics: values_analytics) })
+		        }
+		        func __safeDI_aBuilder(analytics: Analytics) -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
+		            .init(userService: { AnyUserService(__safeDI_userService(analytics: analytics)) })
+		        }
+		        func __safeDI_userService(analytics: Analytics) -> LoopingUserService {
+		            let otherBuilder = Instantiator<A> {
+		                __safeDI_otherBuilder(analytics: analytics)
 		            }
-		            let userService = AnyUserService(__safeDI_userService())
-		            return userService
+		            return LoopingUserService(otherBuilder: otherBuilder, analytics: analytics)
 		        }
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
-		            .init(aBuilder: { values_analytics in __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope(analytics: values_analytics) })
-		        }
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope(analytics: Analytics) -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
-		            .init(userService: { __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userService(analytics: analytics) })
+		        func __safeDI_otherBuilder(analytics: Analytics) -> A {
+		            let userService = AnyUserService(__safeDI_userService(analytics: analytics))
+		            return A(userService: userService, analytics: analytics)
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_E6A40ED30BF8C769.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder_Service())
+		            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -4855,28 +4890,27 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userServiceBuilder(analytics: Analytics) -> ErasedInstantiator<(), AnyUserService>.Builder {
-		            func __safeDI_userServiceBuilder() -> LoopingUserService {
-		                func __safeDI_otherBuilder() -> A {
-		                    let userServiceBuilder = ErasedInstantiator<(), AnyUserService> {
-		                        AnyUserService(__safeDI_userServiceBuilder())
-		                    }
-		                    return A(userServiceBuilder: userServiceBuilder, analytics: analytics)
-		                }
-		                let otherBuilder = Instantiator<A>(__safeDI_otherBuilder)
-		                return LoopingUserService(otherBuilder: otherBuilder, analytics: analytics)
+		        func __safeDI_loopingUserService_AnyUserServiceBuilder() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
+		            .init(aBuilder: { values_analytics in __safeDI_aBuilder(analytics: values_analytics) })
+		        }
+		        func __safeDI_aBuilder(analytics: Analytics) -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
+		            .init(userServiceBuilder: { { _ in AnyUserService(__safeDI_userServiceBuilder(analytics: analytics)) } })
+		        }
+		        func __safeDI_userServiceBuilder(analytics: Analytics) -> LoopingUserService {
+		            let otherBuilder = Instantiator<A> {
+		                __safeDI_otherBuilder(analytics: analytics)
 		            }
-		            return { _ in AnyUserService(__safeDI_userServiceBuilder()) }
+		            return LoopingUserService(otherBuilder: otherBuilder, analytics: analytics)
 		        }
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service() -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier<AnyUserService> {
-		            .init(aBuilder: { values_analytics in __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope(analytics: values_analytics) })
-		        }
-		        func __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope(analytics: Analytics) -> Service.__safeDI_LoopingUserService_AnyUserServiceCarrier_A<AnyUserService> {
-		            .init(userServiceBuilder: { __safeDI_loopingUserService_AnyUserServiceBuilder_Service_A_Scope_userServiceBuilder(analytics: analytics) })
+		        func __safeDI_otherBuilder(analytics: Analytics) -> A {
+		            let userServiceBuilder = ErasedInstantiator<(), AnyUserService> {
+		                AnyUserService(__safeDI_userServiceBuilder(analytics: analytics))
+		            }
+		            return A(userServiceBuilder: userServiceBuilder, analytics: analytics)
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_C0E4808CE1DCFBF9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder_Service())
+		            return Service(__safeDI_loopingUserService_AnyUserServiceBuilder: __safeDI_loopingUserService_AnyUserServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -4921,28 +4955,25 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_userServiceImpl_AnyUserServiceBuilder_Service() -> Service.__safeDI_UserServiceImpl_AnyUserServiceCarrier<AnyUserService> {
-		            .init(aBuilder: { values_analytics in __safeDI_userServiceImpl_AnyUserServiceBuilder_Service_A_Scope(analytics: values_analytics) })
+		        func __safeDI_userServiceImpl_AnyUserServiceBuilder() -> Service.__safeDI_UserServiceImpl_AnyUserServiceCarrier<AnyUserService> {
+		            .init(aBuilder: { values_analytics in __safeDI_aBuilder(analytics: values_analytics) })
 		        }
-		        func __safeDI_userServiceImpl_AnyUserServiceBuilder_Service_A_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceImpl_AnyUserServiceCarrier_A<AnyUserService> {
-		            .init(userService: {
-		                let userService = AnyUserService(UserServiceImpl(analytics: analytics))
-		                return userService
-		            })
+		        func __safeDI_aBuilder(analytics: Analytics) -> Service.__safeDI_UserServiceImpl_AnyUserServiceCarrier_A<AnyUserService> {
+		            .init(userService: { AnyUserService(UserServiceImpl(analytics: analytics)) })
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_ABE5E07FF6FEC0FF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_userServiceImpl_AnyUserServiceBuilder: __safeDI_userServiceImpl_AnyUserServiceBuilder_Service())
+		            return Service(__safeDI_userServiceImpl_AnyUserServiceBuilder: __safeDI_userServiceImpl_AnyUserServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
-		        func __safeDI_aBuilder(analytics: Analytics) -> A {
+		        func __safeDI_aBuilder_(analytics: Analytics) -> A {
 		            let userService = AnyUserService(UserServiceImpl(analytics: analytics))
 		            return A(userService: userService, analytics: analytics)
 		        }
 		        func __safeDI_other() -> Other {
 		            let analytics = Analytics()
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(analytics: analytics)
+		                __safeDI_aBuilder_(analytics: analytics)
 		            }
 		            return Other(analytics: analytics, aBuilder: aBuilder)
 		        }
@@ -5169,61 +5200,49 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_clockBuilder_Service() -> Service.__safeDI_ClockCarrier<any Clock> {
-		            .init(profile: { values_userServiceBuilder, values_default in __safeDI_clockBuilder_Service_Profile_Scope(default: values_default) })
+		        func __safeDI_clockBuilder() -> Service.__safeDI_ClockCarrier<any Clock> {
+		            .init(profile: { values_userServiceBuilder, values_default in __safeDI_profile(default: values_default) })
 		        }
-		        func __safeDI_clockBuilder_Service_Profile_Scope(default: Count) -> Service.__safeDI_ClockCarrier_Profile<any Clock> {
-		            .init(case: { scope_badge in
-		                let `case`: any Clock = SystemClock(default: `default`)
-		                return `case`
-		            })
+		        func __safeDI_profile(`default`: Count) -> Service.__safeDI_ClockCarrier_Profile<any Clock> {
+		            .init(case: { values_badge in SystemClock(default: `default`) })
 		        }
-		        func __safeDI_userServiceBuilder__Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profile: { values_userServiceBuilder, values_default in __safeDI_userServiceBuilder__Service_Profile_Scope() })
+		        func __safeDI_userServiceBuilder_() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values_userServiceBuilder, values_default in __safeDI_profile_() })
 		        }
-		        func __safeDI_userServiceBuilder__Service_Profile_Scope() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: { scope_badge, scope_case in
-		                let userService: any UserService = DefaultUserService()
-		                return userService
-		            })
-		        }
-		        func __safeDI_userServiceBuilder_Tray() -> Tray.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(panel: __safeDI_userServiceBuilder_Tray_Panel_Scope())
-		        }
-		        func __safeDI_userServiceBuilder_Tray_Panel_Scope() -> Tray.__safeDI_UserServiceCarrier_Panel<any UserService> {
-		            .init(userService: { scope_gadget in
-		                let userService: any UserService = DefaultUserService()
-		                return userService
-		            })
-		        }
-		        func __safeDI_userServiceBuilder_Twin() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(a_b: __safeDI_userServiceBuilder_Twin_Left_Scope(), a: { values_a_b in __safeDI_userServiceBuilder_Twin_Right_Scope() })
-		        }
-		        func __safeDI_userServiceBuilder_Twin_Left_Scope() -> Twin.__safeDI_UserServiceCarrier_Left<any UserService> {
-		            .init(c: __safeDI_userServiceBuilder_Twin_Owner_Scope())
-		        }
-		        func __safeDI_userServiceBuilder_Twin_Owner_Scope() -> Twin.__safeDI_UserServiceCarrier_Owner<any UserService> {
-		            .init(userService: {
-		                let userService: any UserService = DefaultUserService()
-		                return userService
-		            })
-		        }
-		        func __safeDI_userServiceBuilder_Twin_Right_Scope() -> Twin.__safeDI_UserServiceCarrier_Right<any UserService> {
-		            .init(b_c: __safeDI_userServiceBuilder_Twin_Owner_Scope())
+		        func __safeDI_profile_() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { values_badge, values_case in DefaultUserService() })
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_6E7AFB88F26FC982.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_userServiceBuilder: nil, __safeDI_clockBuilder: __safeDI_clockBuilder_Service(), __safeDI_userServiceBuilder_: __safeDI_userServiceBuilder__Service())
+		            return Service(__safeDI_userServiceBuilder: nil, __safeDI_clockBuilder: __safeDI_clockBuilder(), __safeDI_userServiceBuilder_: __safeDI_userServiceBuilder_())
 		        }
 		        let service: Service = __safeDI_service()
+		        func __safeDI_userServiceBuilder() -> Tray.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(panel: __safeDI_panel())
+		        }
+		        func __safeDI_panel() -> Tray.__safeDI_UserServiceCarrier_Panel<any UserService> {
+		            .init(userService: { values_gadget in DefaultUserService() })
+		        }
 		        func __safeDI_tray() -> Tray {
 		            _ = Tray.__safeDI_Tray_70F0EF61182B5B16.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Tray(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Tray())
+		            return Tray(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let tray: Tray = __safeDI_tray()
+		        func __safeDI_userServiceBuilder__() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(a_b: __safeDI_a_b(), a: { values_a_b in __safeDI_a() })
+		        }
+		        func __safeDI_a_b() -> Twin.__safeDI_UserServiceCarrier_Left<any UserService> {
+		            .init(c: __safeDI_c())
+		        }
+		        func __safeDI_c() -> Twin.__safeDI_UserServiceCarrier_Owner<any UserService> {
+		            .init(userService: { DefaultUserService() })
+		        }
+		        func __safeDI_a() -> Twin.__safeDI_UserServiceCarrier_Right<any UserService> {
+		            .init(b_c: __safeDI_c())
+		        }
 		        func __safeDI_twin() -> Twin {
 		            _ = Twin.__safeDI_Twin_525E7512F473C319.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Twin())
+		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder__())
 		        }
 		        let twin: Twin = __safeDI_twin()
 		        self.init(service: service, tray: tray, twin: twin)
@@ -5424,18 +5443,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profile: { values in __safeDI_userServiceBuilder_Service_Profile_Scope(session: values.session) })
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values in __safeDI_profile(session: values.session) })
 		        }
-		        func __safeDI_userServiceBuilder_Service_Profile_Scope(session: Session) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: {
-		                let userService: any UserService = SessionUserService(session: session)
-		                return userService
-		            })
+		        func __safeDI_profile(session: Session) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { SessionUserService(session: session) })
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_718D498CC135CC61.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_theme: nil, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            return Service(__safeDI_theme: nil, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -5449,18 +5465,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(profile: { values in __safeDI_userServiceBuilder_Service_Profile_Scope(badge: values.badge) })
+		        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(profile: { values in __safeDI_profile(badge: values.badge) })
 		        }
-		        func __safeDI_userServiceBuilder_Service_Profile_Scope(badge: Badge) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-		            .init(userService: {
-		                let userService: any UserService = BadgeUserService(badge: badge)
-		                return userService
-		            })
+		        func __safeDI_profile(badge: Badge) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+		            .init(userService: { BadgeUserService(badge: badge) })
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_718D498CC135CC61.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let service: Service = __safeDI_service()
 		        self.init(service: service)
@@ -5807,20 +5820,16 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() -> AnyUserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return DefaultUserService()
-			            }
-			            let userService = AnyUserService(__safeDI_userService())
-			            return userService
+			        func __safeDI_defaultUserService_AnyUserServiceBuilder() -> Service.__safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService> {
+			            .init(userService: { AnyUserService(__safeDI_userService()) })
 			        }
-			        func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.__safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService> {
-			            .init(userService: { __safeDI_defaultUserService_AnyUserServiceBuilder_Service_userService() })
+			        func __safeDI_userService() -> DefaultUserService {
+			            _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return DefaultUserService()
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_72413E7A58396775.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_defaultUserService_AnyUserServiceBuilder_Service())
+			            return Service(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_defaultUserService_AnyUserServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -5855,31 +5864,23 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_routerBuilder_Flow_Profile_Scope_router(analytics: Analytics) -> any Router {
-			            func __safeDI_router() -> DefaultRouter {
-			                func __safeDI_routerBuilder() -> Gadget {
-			                    Gadget()
-			                }
-			                let routerBuilder = Instantiator<Gadget>(__safeDI_routerBuilder)
-			                func __safeDI_flowBuilder() -> Flow {
-			                    _ = Flow.__safeDI_Flow_287A0AC19C2DCB4F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
-			                }
-			                let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
-			                return DefaultRouter(routerBuilder: routerBuilder, flowBuilder: flowBuilder, analytics: analytics)
-			            }
-			            let router: any Router = __safeDI_router()
-			            return router
-			        }
-			        func __safeDI_routerBuilder_Flow() -> Flow.__safeDI_RouterCarrier<any Router> {
-			            .init(profileBuilder: { values_analytics in __safeDI_routerBuilder_Flow_Profile_Scope(analytics: values_analytics) })
-			        }
-			        func __safeDI_routerBuilder_Flow_Profile_Scope(analytics: Analytics) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
-			            .init(router: { __safeDI_routerBuilder_Flow_Profile_Scope_router(analytics: analytics) })
-			        }
 			        func __safeDI_flow() -> Flow {
 			            _ = Flow.__safeDI_Flow_287A0AC19C2DCB4F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder_Flow())
+			            return Flow(__safeDI_routerBuilder: __safeDI_routerBuilder())
+			        }
+			        func __safeDI_routerBuilder() -> Flow.__safeDI_RouterCarrier<any Router> {
+			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder(analytics: values_analytics) })
+			        }
+			        func __safeDI_profileBuilder(analytics: Analytics) -> Flow.__safeDI_RouterCarrier_Profile<any Router> {
+			            .init(router: { __safeDI_router(analytics: analytics) })
+			        }
+			        func __safeDI_router(analytics: Analytics) -> DefaultRouter {
+			            let routerBuilder = Instantiator<Gadget>(__safeDI_routerBuilder_)
+			            let flowBuilder = Instantiator<Flow>(__safeDI_flow)
+			            return DefaultRouter(routerBuilder: routerBuilder, flowBuilder: flowBuilder, analytics: analytics)
+			        }
+			        func __safeDI_routerBuilder_() -> Gadget {
+			            Gadget()
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        self.init(flow: flow)
@@ -5916,45 +5917,33 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService() -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                func __safeDI_inner2() -> Inner2 {
-			                    _ = Inner2.__safeDI_Inner2_F91144DC01AACBD8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Inner2(__safeDI_trackerBuilder: __safeDI_trackerBuilder_Inner2())
-			                }
-			                let inner2: Inner2 = __safeDI_inner2()
-			                return DefaultUserService(inner2: inner2)
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
-			        }
-			        func __safeDI_trackerBuilder_Inner2_Badge_Scope_userService() -> any Tracker {
-			            func __safeDI_userService() -> DefaultTracker {
-			                func __safeDI_serviceBuilder() -> Service {
-			                    _ = Service.__safeDI_Service_79F1716338ED155B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
-			                }
-			                let serviceBuilder = Instantiator<Service>(__safeDI_serviceBuilder)
-			                return DefaultTracker(serviceBuilder: serviceBuilder)
-			            }
-			            let userService: any Tracker = __safeDI_userService()
-			            return userService
-			        }
-			        func __safeDI_trackerBuilder_Inner2() -> Inner2.__safeDI_TrackerCarrier<any Tracker> {
-			            .init(badgeBuilder: __safeDI_trackerBuilder_Inner2_Badge_Scope())
-			        }
-			        func __safeDI_trackerBuilder_Inner2_Badge_Scope() -> Inner2.__safeDI_TrackerCarrier_Badge<any Tracker> {
-			            .init(userService: { __safeDI_trackerBuilder_Inner2_Badge_Scope_userService() })
-			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: __safeDI_userServiceBuilder_Service_Profile_Scope())
-			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_Profile_Scope_userService() })
-			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_79F1716338ED155B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
+			        }
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profileBuilder: __safeDI_profileBuilder())
+			        }
+			        func __safeDI_profileBuilder() -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService() })
+			        }
+			        func __safeDI_userService() -> DefaultUserService {
+			            let inner2: Inner2 = __safeDI_inner2()
+			            return DefaultUserService(inner2: inner2)
+			        }
+			        func __safeDI_inner2() -> Inner2 {
+			            _ = Inner2.__safeDI_Inner2_F91144DC01AACBD8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Inner2(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
+			        }
+			        func __safeDI_trackerBuilder() -> Inner2.__safeDI_TrackerCarrier<any Tracker> {
+			            .init(badgeBuilder: __safeDI_badgeBuilder())
+			        }
+			        func __safeDI_badgeBuilder() -> Inner2.__safeDI_TrackerCarrier_Badge<any Tracker> {
+			            .init(userService: { __safeDI_userService_() })
+			        }
+			        func __safeDI_userService_() -> DefaultTracker {
+			            let serviceBuilder = Instantiator<Service>(__safeDI_service)
+			            return DefaultTracker(serviceBuilder: serviceBuilder)
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -6245,22 +6234,19 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_session in __safeDI_userServiceBuilder_Service_Profile_Scope(session: values_session) })
-			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(session: LazilyInstantiated<Session>) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(session: session.instance)
-			                return userService
-			            })
-			        }
 			        func __safeDI_session() -> Session {
 			            Session()
 			        }
 			        let session = LazilyInstantiated<Session>(__safeDI_session)
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_session in __safeDI_profile(session: values_session) })
+			        }
+			        func __safeDI_profile(session: LazilyInstantiated<Session>) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { DefaultUserService(session: session.instance) })
+			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_CABA3B2C4B6DA643.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_session: session, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_session: session, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(session: session, service: service)
@@ -6286,23 +6272,19 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: Analytics) -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                let renamedAnalytics: Analytics = analytics // Declared as DefaultUserService.renamedAnalytics
-			                return DefaultUserService(renamedAnalytics: renamedAnalytics)
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+			        func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+			            .init(userService: { __safeDI_userService(analytics: analytics) })
 			        }
-			        func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_Profile_Scope_userService(analytics: analytics) })
+			        func __safeDI_userService(analytics: Analytics) -> DefaultUserService {
+			            let renamedAnalytics: Analytics = analytics // Declared as DefaultUserService.renamedAnalytics
+			            return DefaultUserService(renamedAnalytics: renamedAnalytics)
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -6894,7 +6876,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	/// unindented to the left margin.
 	private static func serviceBuilderFunction(in file: String) -> String {
 		let lines = file.components(separatedBy: "\n")
-		guard let start = lines.firstIndex(where: { $0.hasSuffix("func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {") }),
+		guard let start = lines.firstIndex(where: { $0.hasSuffix("func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {") }),
 		      let service = lines[start...].firstIndex(where: { $0.hasSuffix("func __safeDI_service() -> Service {") })
 		else { return "" }
 		let indent = String(lines[start].prefix { $0 == " " })

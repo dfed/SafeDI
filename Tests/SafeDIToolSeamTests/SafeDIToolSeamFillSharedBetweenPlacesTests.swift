@@ -58,7 +58,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 			let appCode = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-			#expect(appCode.components(separatedBy: "let api: any Api = LiveApi(").count - 1 == 4, "\(screenCount)")
+			#expect(appCode.components(separatedBy: "LiveApi(").count - 1 == 4, "\(screenCount)")
 		}
 	}
 
