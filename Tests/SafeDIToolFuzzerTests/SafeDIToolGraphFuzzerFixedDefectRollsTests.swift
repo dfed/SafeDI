@@ -199,7 +199,9 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        let apartV2: S0_TwinApartT2? = safeDIOverrides.apartV2
 				        let __safeDI_entered = __safeDI_Entered(configuration: ())
 				        func __safeDI_apartV1(apartV2: S0_TwinApartT2?, __safeDI_entered: __safeDI_Entered<S0_TwinApartT1.SafeDIMockConfiguration>) -> S0_TwinApartT1 {
-				            let apartV5Builder = Instantiator<S0_TwinApartT5> { __safeDI_apartV5Builder(apartV2: apartV2, __safeDI_entered: __safeDI_entered.entering(1, S0_TwinApartT5.SafeDIMockConfiguration())) }
+				            let apartV5Builder = Instantiator<S0_TwinApartT5> {
+				                __safeDI_apartV5Builder(apartV2: apartV2, __safeDI_entered: __safeDI_entered.entering(1, S0_TwinApartT5.SafeDIMockConfiguration()))
+				            }
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apartV5Builder) } else { S0_TwinApartT1(apartV5Builder: apartV5Builder) }
 				        }
 				        func __safeDI_apartV5Builder(apartV2: S0_TwinApartT2?, __safeDI_entered: __safeDI_Entered<S0_TwinApartT5.SafeDIMockConfiguration>) -> S0_TwinApartT5 {
@@ -210,7 +212,9 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        }
 				        let apartV1: S0_TwinApartT1 = __safeDI_apartV1(apartV2: apartV2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.apartV1))
 				        func __safeDI_apartV2(safeDIOverrides: S0_TwinApartT2.SafeDIMockConfiguration) -> S0_TwinApartT2 {
-				            let apartV5Builder = Instantiator<S0_TwinApartT5> { __safeDI_apartV5Builder(apartV2: nil, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.apartV5Builder)) }
+				            let apartV5Builder = Instantiator<S0_TwinApartT5> {
+				                __safeDI_apartV5Builder(apartV2: nil, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.apartV5Builder))
+				            }
 				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(apartV5Builder) } else { S0_TwinApartT2(apartV5Builder: apartV5Builder) }
 				        }
 				        func __safeDI_apartH(safeDIOverrides: S0_TwinApartH.SafeDIMockConfiguration) -> S0_TwinApartH {
@@ -279,7 +283,9 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(apartV1) } else { S1_TwinApartT2(apartV1: apartV1) }
 				        }
 				        func __safeDI_apartV1(apartV2: S1_TwinApartT2?, __safeDI_entered: __safeDI_Entered<S1_TwinApartT1.SafeDIMockConfiguration>) -> S1_TwinApartT1 {
-				            let apartV5Builder = Instantiator<S1_TwinApartT5> { __safeDI_apartV5Builder(apartV2: apartV2, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.apartV5Builder)) }
+				            let apartV5Builder = Instantiator<S1_TwinApartT5> {
+				                __safeDI_apartV5Builder(apartV2: apartV2, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.apartV5Builder))
+				            }
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apartV5Builder) } else { S1_TwinApartT1(apartV5Builder: apartV5Builder) }
 				        }
 				        func __safeDI_apartV5Builder(apartV2: S1_TwinApartT2?, __safeDI_entered: __safeDI_Entered<S1_TwinApartT5.SafeDIMockConfiguration>) -> S1_TwinApartT5 {
@@ -357,19 +363,20 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        let anotherX_S0_AnotherFormX: S0_AnotherFormX? = safeDIOverrides.anotherX_S0_AnotherFormX
 				        let __safeDI_entered = __safeDI_Entered(configuration: ())
 				        func __safeDI_anotherG(__safeDI_entered: __safeDI_Entered<S0_AnotherFormG.SafeDIMockConfiguration>) -> S0_AnotherFormG {
-				            let anotherX: S0_AnotherFormX? = anotherX_S0_AnotherFormX
-				            let anotherC: S0_AnotherFormC = __safeDI_anotherC(__safeDI_entered: __safeDI_entered.entering(1, S0_AnotherFormC.SafeDIMockConfiguration()))
+				            let anotherC: S0_AnotherFormC = __safeDI_anotherC(__safeDI_entered: __safeDI_entered.entering(0, S0_AnotherFormC.SafeDIMockConfiguration()))
 				            let anotherA: S0_AnotherFormA = __safeDI_anotherA(anotherX: anotherX_S0_AnotherFormP, safeDIOverrides: __safeDI_entered.configuration.anotherA)
 				            let anotherH: S0_AnotherFormH = __safeDI_anotherH(safeDIOverrides: __safeDI_entered.configuration.anotherH)
-				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherX, anotherC, anotherA, anotherH) } else { S0_AnotherFormG(anotherX: anotherX, anotherC: anotherC, anotherA: anotherA, anotherH: anotherH) }
+				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherX_S0_AnotherFormX, anotherC, anotherA, anotherH) } else { S0_AnotherFormG(anotherX: anotherX_S0_AnotherFormX, anotherC: anotherC, anotherA: anotherA, anotherH: anotherH) }
 				        }
 				        func __safeDI_anotherC(__safeDI_entered: __safeDI_Entered<S0_AnotherFormC.SafeDIMockConfiguration>) -> S0_AnotherFormC {
-				            let anotherMBuilder = Instantiator<S0_AnotherFormM> { __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.anotherMBuilder)) }
-				            return S0_AnotherFormC(anotherMBuilder: anotherMBuilder)
+				            let anotherMBuilder = Instantiator<S0_AnotherFormM> {
+				                __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.anotherMBuilder))
+				            }
+				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherMBuilder) } else { S0_AnotherFormC(anotherMBuilder: anotherMBuilder) }
 				        }
 				        func __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_Entered<S0_AnotherFormM.SafeDIMockConfiguration>) -> S0_AnotherFormM {
-				            let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.anotherG))
-				            return S0_AnotherFormM(anotherG: anotherG)
+				            let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.anotherG))
+				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherG) } else { S0_AnotherFormM(anotherG: anotherG) }
 				        }
 				        func __safeDI_anotherA(anotherX: (any S0_AnotherFormP)?, safeDIOverrides: S0_AnotherFormA.SafeDIMockConfiguration) -> S0_AnotherFormA {
 				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S0_AnotherFormD(anotherW: anotherW) }
@@ -380,7 +387,7 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            let anotherA: S0_AnotherFormA = __safeDI_anotherA(anotherX: anotherX, safeDIOverrides: safeDIOverrides.anotherA)
 				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherA) } else { S0_AnotherFormH(anotherX: anotherX, anotherA: anotherA) }
 				        }
-				        let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.anotherG))
+				        let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.anotherG))
 				        return S0_AnotherFormM(anotherG: anotherG)
 				    }
 				}
@@ -484,19 +491,20 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        let anotherX: S0_AnotherFormX? = anotherX_S0_AnotherFormX
 				        let __safeDI_entered = __safeDI_Entered(configuration: ())
 				        func __safeDI_anotherC(__safeDI_entered: __safeDI_Entered<S0_AnotherFormC.SafeDIMockConfiguration>) -> S0_AnotherFormC {
-				            let anotherMBuilder = Instantiator<S0_AnotherFormM> { __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.anotherMBuilder)) }
+				            let anotherMBuilder = Instantiator<S0_AnotherFormM> {
+				                __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.anotherMBuilder))
+				            }
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherMBuilder) } else { S0_AnotherFormC(anotherMBuilder: anotherMBuilder) }
 				        }
 				        func __safeDI_anotherMBuilder(__safeDI_entered: __safeDI_Entered<S0_AnotherFormM.SafeDIMockConfiguration>) -> S0_AnotherFormM {
-				            let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.anotherG))
+				            let anotherG: S0_AnotherFormG = __safeDI_anotherG(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.anotherG))
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherG) } else { S0_AnotherFormM(anotherG: anotherG) }
 				        }
 				        func __safeDI_anotherG(__safeDI_entered: __safeDI_Entered<S0_AnotherFormG.SafeDIMockConfiguration>) -> S0_AnotherFormG {
-				            let anotherX: S0_AnotherFormX? = anotherX_S0_AnotherFormX
 				            let anotherC: S0_AnotherFormC = __safeDI_anotherC(__safeDI_entered: __safeDI_entered.entering(0, S0_AnotherFormC.SafeDIMockConfiguration()))
 				            let anotherA: S0_AnotherFormA = __safeDI_anotherA(anotherX: anotherX_S0_AnotherFormP, safeDIOverrides: __safeDI_entered.configuration.anotherA)
 				            let anotherH: S0_AnotherFormH = __safeDI_anotherH(safeDIOverrides: __safeDI_entered.configuration.anotherH)
-				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherX, anotherC, anotherA, anotherH) } else { S0_AnotherFormG(anotherX: anotherX, anotherC: anotherC, anotherA: anotherA, anotherH: anotherH) }
+				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherX_S0_AnotherFormX, anotherC, anotherA, anotherH) } else { S0_AnotherFormG(anotherX: anotherX_S0_AnotherFormX, anotherC: anotherC, anotherA: anotherA, anotherH: anotherH) }
 				        }
 				        func __safeDI_anotherA(anotherX: (any S0_AnotherFormP)?, safeDIOverrides: S0_AnotherFormA.SafeDIMockConfiguration) -> S0_AnotherFormA {
 				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S0_AnotherFormD(anotherW: anotherW) }
@@ -797,20 +805,10 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        let anotherX_S1_AnotherFormP: (any S1_AnotherFormP)? = safeDIOverrides.anotherX_S1_AnotherFormP
 				        let anotherX_S1_AnotherFormX: S1_AnotherFormX? = safeDIOverrides.anotherX_S1_AnotherFormX
 				        let __safeDI_entered = __safeDI_Entered(configuration: ())
-				        func __safeDI_anotherA(anotherX: (any S1_AnotherFormP)?, safeDIOverrides: S1_AnotherFormA.SafeDIMockConfiguration) -> S1_AnotherFormA {
-				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S1_AnotherFormD(anotherW: anotherW) }
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherD) } else { S1_AnotherFormA(anotherX: anotherX, anotherD: anotherD) }
-				        }
-				        func __safeDI_anotherH(safeDIOverrides: S1_AnotherFormH.SafeDIMockConfiguration) -> S1_AnotherFormH {
-				            let anotherX: any S1_AnotherFormP = if let safeDIBuilder = safeDIOverrides.anotherX { safeDIBuilder() } else { S1_AnotherFormX() }
-				            let anotherA: S1_AnotherFormA = __safeDI_anotherA(anotherX: anotherX, safeDIOverrides: safeDIOverrides.anotherA)
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherA) } else { S1_AnotherFormH(anotherX: anotherX, anotherA: anotherA) }
-				        }
 				        func __safeDI_anotherG(safeDIOverrides: S1_AnotherFormG.SafeDIMockConfiguration) -> S1_AnotherFormG {
-				            let anotherX: S1_AnotherFormX? = anotherX_S1_AnotherFormX
-				            let anotherA: S1_AnotherFormA = __safeDI_anotherA(anotherX: anotherX_S1_AnotherFormP, safeDIOverrides: safeDIOverrides.anotherA)
-				            let anotherH: S1_AnotherFormH = __safeDI_anotherH(safeDIOverrides: safeDIOverrides.anotherH)
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherA, anotherH) } else { S1_AnotherFormG(anotherX: anotherX, anotherA: anotherA, anotherH: anotherH) }
+				            let anotherA: S1_AnotherFormA = S1_AnotherFormA.__safeDI_mockBuilder(anotherX: anotherX_S1_AnotherFormP, anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherA)
+				            let anotherH: S1_AnotherFormH = S1_AnotherFormH.__safeDI_mockBuilder(anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherH)
+				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX_S1_AnotherFormX, anotherA, anotherH) } else { S1_AnotherFormG(anotherX: anotherX_S1_AnotherFormX, anotherA: anotherA, anotherH: anotherH) }
 				        }
 				        let anotherG: S1_AnotherFormG = __safeDI_anotherG(safeDIOverrides: safeDIOverrides.anotherG)
 				        func __safeDI_anotherZ(__safeDI_entered: __safeDI_Entered<S1_AnotherFormZ.SafeDIMockConfiguration>) -> S1_AnotherFormZ {
@@ -818,7 +816,9 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherZ2) } else { S1_AnotherFormZ(anotherZ2: anotherZ2) }
 				        }
 				        func __safeDI_anotherZ2(__safeDI_entered: __safeDI_Entered<S1_AnotherFormZ2.SafeDIMockConfiguration>) -> S1_AnotherFormZ2 {
-				            let anotherZBuilder = Instantiator<S1_AnotherFormZ> { __safeDI_anotherZ(__safeDI_entered: __safeDI_entered.entering(1, S1_AnotherFormZ.SafeDIMockConfiguration(), nearestOfType: true)) }
+				            let anotherZBuilder = Instantiator<S1_AnotherFormZ> {
+				                __safeDI_anotherZ(__safeDI_entered: __safeDI_entered.entering(1, S1_AnotherFormZ.SafeDIMockConfiguration(), nearestOfType: true))
+				            }
 				            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anotherZBuilder) } else { S1_AnotherFormZ2(anotherZBuilder: anotherZBuilder) }
 				        }
 				        let anotherZ: S1_AnotherFormZ = __safeDI_anotherZ(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anotherZ))
@@ -881,17 +881,8 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				        let anotherX_S1_AnotherFormP: (any S1_AnotherFormP)? = safeDIOverrides.anotherX_S1_AnotherFormP
 				        let anotherX_S1_AnotherFormX: S1_AnotherFormX? = safeDIOverrides.anotherX_S1_AnotherFormX
 				        let anotherX: S1_AnotherFormX? = anotherX_S1_AnotherFormX
-				        func __safeDI_anotherA(anotherX: (any S1_AnotherFormP)?, safeDIOverrides: S1_AnotherFormA.SafeDIMockConfiguration) -> S1_AnotherFormA {
-				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S1_AnotherFormD(anotherW: anotherW) }
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherD) } else { S1_AnotherFormA(anotherX: anotherX, anotherD: anotherD) }
-				        }
-				        let anotherA: S1_AnotherFormA = __safeDI_anotherA(anotherX: anotherX_S1_AnotherFormP, safeDIOverrides: safeDIOverrides.anotherA)
-				        func __safeDI_anotherH(safeDIOverrides: S1_AnotherFormH.SafeDIMockConfiguration) -> S1_AnotherFormH {
-				            let anotherX: any S1_AnotherFormP = if let safeDIBuilder = safeDIOverrides.anotherX { safeDIBuilder() } else { S1_AnotherFormX() }
-				            let anotherA: S1_AnotherFormA = __safeDI_anotherA(anotherX: anotherX, safeDIOverrides: safeDIOverrides.anotherA)
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherA) } else { S1_AnotherFormH(anotherX: anotherX, anotherA: anotherA) }
-				        }
-				        let anotherH: S1_AnotherFormH = __safeDI_anotherH(safeDIOverrides: safeDIOverrides.anotherH)
+				        let anotherA: S1_AnotherFormA = S1_AnotherFormA.__safeDI_mockBuilder(anotherX: anotherX_S1_AnotherFormP, anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherA)
+				        let anotherH: S1_AnotherFormH = S1_AnotherFormH.__safeDI_mockBuilder(anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherH)
 				        return S1_AnotherFormG(anotherX: anotherX, anotherA: anotherA, anotherH: anotherH)
 				    }
 				}
@@ -985,11 +976,7 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				    ) -> S1_AnotherFormH {
 				        let anotherW: (any S1_AnotherFormP)? = safeDIOverrides.anotherW
 				        let anotherX: any S1_AnotherFormP = if let safeDIBuilder = safeDIOverrides.anotherX { safeDIBuilder() } else { S1_AnotherFormX() }
-				        func __safeDI_anotherA(safeDIOverrides: S1_AnotherFormA.SafeDIMockConfiguration) -> S1_AnotherFormA {
-				            let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S1_AnotherFormD(anotherW: anotherW) }
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherD) } else { S1_AnotherFormA(anotherX: anotherX, anotherD: anotherD) }
-				        }
-				        let anotherA: S1_AnotherFormA = __safeDI_anotherA(safeDIOverrides: safeDIOverrides.anotherA)
+				        let anotherA: S1_AnotherFormA = S1_AnotherFormA.__safeDI_mockBuilder(anotherX: anotherX, anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherA)
 				        return S1_AnotherFormH(anotherX: anotherX, anotherA: anotherA)
 				    }
 				}
@@ -1033,6 +1020,16 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            let anotherA: S1_AnotherFormA.SafeDIMockConfiguration
 				            let safeDIBuilder: ((any S1_AnotherFormP, S1_AnotherFormA) -> S1_AnotherFormH)?
 				        }
+				    }
+				}
+				#endif
+
+				#if DEBUG
+				extension S1_AnotherFormH {
+				    static func __safeDI_mockBuilder(anotherW: (any S1_AnotherFormP)?, safeDIOverrides: S1_AnotherFormH.SafeDIMockConfiguration) -> S1_AnotherFormH {
+				        let anotherX: any S1_AnotherFormP = if let safeDIBuilder = safeDIOverrides.anotherX { safeDIBuilder() } else { S1_AnotherFormX() }
+				        let anotherA: S1_AnotherFormA = S1_AnotherFormA.__safeDI_mockBuilder(anotherX: anotherX, anotherW: anotherW, safeDIOverrides: safeDIOverrides.anotherA)
+				        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherA) } else { S1_AnotherFormH(anotherX: anotherX, anotherA: anotherA) }
 				    }
 				}
 				#endif
@@ -1118,6 +1115,15 @@ struct SafeDIToolGraphFuzzerFixedDefectRollsTests {
 				            let anotherD: (((any S1_AnotherFormP)?) -> S1_AnotherFormD)?
 				            let safeDIBuilder: (((any S1_AnotherFormP)?, S1_AnotherFormD) -> S1_AnotherFormA)?
 				        }
+				    }
+				}
+				#endif
+
+				#if DEBUG
+				extension S1_AnotherFormA {
+				    static func __safeDI_mockBuilder(anotherX: (any S1_AnotherFormP)?, anotherW: (any S1_AnotherFormP)?, safeDIOverrides: S1_AnotherFormA.SafeDIMockConfiguration) -> S1_AnotherFormA {
+				        let anotherD = if let safeDIBuilder = safeDIOverrides.anotherD { safeDIBuilder(anotherW) } else { S1_AnotherFormD(anotherW: anotherW) }
+				        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(anotherX, anotherD) } else { S1_AnotherFormA(anotherX: anotherX, anotherD: anotherD) }
 				    }
 				}
 				#endif

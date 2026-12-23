@@ -25,7 +25,9 @@ import Testing
 
 /// Base corpus seeds whose mocks reach one variant from callers of two types, one of which sees a label received only if
 /// available only hidden by a child it builds, while the other sees the label (`OnlyIfAvailableAnswers`, the merge of a
-/// call's context).
+/// call's context). Each test compares what node records lay out with what the walk writes, so every mock here is laid out
+/// from them.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 	/// Seed 21's `S21_Root0` mock reaches such a variant on a cycle: the records give each function that reads the label
 	/// a parameter for it (`labelsAnsweredPerCall`), which the hiding call passes `nil` and the other call its declaration,
