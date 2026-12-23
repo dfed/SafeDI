@@ -254,11 +254,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		let differences = try #require(comparison).differences
-		#expect(differences == [
-			DifferentialValueDifference(probe: "pair", path: ["<1> Pair", "first"], feature: "first: <2> Leaf (sample b)", knownRight: "first: <2> Leaf (sample a)"),
-			DifferentialValueDifference(probe: "pair", path: ["<1> Pair", "second"], feature: "second: <3> Leaf (sample a)", knownRight: "second: <3> Leaf (sample b)"),
-		])
+		#expect(try #require(comparison).differences == [])
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
@@ -2144,6 +2140,60 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  aBuilder: Instantiator<A>
 		    instantiate(): <14> A
 		      lazyB: <15> LazilyInstantiated<B> (instance not read: A.lazyB is being read twice on this path)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_traversesTheBuildersOfBothInstancesOneValueHolds_whenLimitsTellContextsApartByCalls() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+
+			public final class Row {
+			    init(leafBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    let leafBuilder: Instantiator<Leaf>
+			}
+
+			public final class Root {
+			    static func make() -> Root {
+			        Root(first: Row(leafBuilder: Instantiator { Leaf() }), second: Row(leafBuilder: Instantiator { Leaf() }))
+			    }
+
+			    init(first: Row, second: Row) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    let first: Row
+			    let second: Row
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Root.make()")],
+			limits: DifferentialValueLimits(traversalContextLength: 1),
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Root.make()
+		<1> Root
+		  first: <2> Row
+		    leafBuilder: Instantiator<Leaf>
+		      instantiate(): <3> Leaf
+		      instantiate() again: <4> Leaf
+		  second: <5> Row
+		    leafBuilder: Instantiator<Leaf>
+		      instantiate(): <6> Leaf
+		      instantiate() again: <7> Leaf
 
 		""")
 	}

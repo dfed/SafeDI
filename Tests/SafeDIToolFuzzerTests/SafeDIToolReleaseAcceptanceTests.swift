@@ -217,7 +217,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleAboveBeyondComparator).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+		] + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
 	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
@@ -254,19 +254,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 				222, 300, 331, 457,
 			]),
 			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
-				664, 674, 675,
+				639, 664, 674, 675,
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
 	}()
-
-	/// The above apps whose values the fuzzer's probes can't yet read: the probes don't compile, where they read a builder
-	/// of forwarded properties or a closure property as these apps declare them. The matrix judges every one right.
-	static let crossModuleAboveBeyondComparator: [ListedSeed] = [
-		127, 133, 134, 135, 138, 140, 149, 153, 162, 171, 173, 176, 177, 180, 181, 292, 2_085, 2_094, 2_100, 2_119,
-		2_125, 2_127, 2_128, 2_134, 2_136, 2_149, 2_150, 2_151, 2_156, 2_163, 2_168, 2_169, 2_178, 2_180, 2_183, 2_191,
-		2_195, 2_203, 2_209, 2_213, 2_217, 2_226, 2_233, 2_244, 2_249, 2_259, 2_269,
-	].map { ListedSeed(corpus: .crossModuleAbove, seed: $0, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: probesDoNotCompileReason) }
 
 	/// The open defects the cross-module matrix found against 2.4.6, by corpus, class and what each graph shows. The fix
 	/// that removes one removes its seed here.
@@ -293,6 +285,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			]),
 			openDefects(.crossModuleFilled, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
 				1_003,
+			]),
+			openDefects(.crossModuleFilled, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				400,
 			]),
 			openDefects(.crossModuleFills, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				0, 2, 3, 4, 9, 10, 11, 13, 14, 17, 18, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 37, 39, 40, 41, 42, 43, 44, 45,
@@ -367,8 +362,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				2_774, 3_023, 3_157,
 			]),
 			openDefects(.crossModuleAbove, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				366, 378, 389, 399, 414, 421, 429, 450, 460, 468, 471, 477, 496, 504, 506, 507, 536, 544, 552, 563,
-				566, 570, 811, 909, 1_042, 1_326, 2_572, 2_598, 2_665, 2_734, 2_789, 2_901, 2_927, 2_935,
+				389, 399, 414, 421, 429, 450, 460, 468, 477, 506, 507, 552, 563, 566, 570,
 			]),
 			openDefects(.crossModuleAbove, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				7, 11, 20, 56, 68, 72, 77, 95, 98, 113, 158, 161, 183, 184, 227, 232, 243, 248, 257, 271, 274, 297,
@@ -396,11 +390,18 @@ struct SafeDIToolReleaseAcceptanceTests {
 				259, 1_098, 1_104, 1_125, 1_243, 1_253, 1_451, 1_459, 2_506, 2_972,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
-				367, 376, 377, 387, 388, 390, 410, 415, 435, 457, 458, 470, 476, 479, 486, 492, 501, 510, 511, 512,
-				523, 525, 531, 540, 545, 584,
+				367, 376, 377, 387, 388, 390, 410, 415, 435, 457, 458, 470, 471, 476, 479, 486, 492, 496, 501, 504, 510,
+				511, 512, 523, 525, 531, 540, 544, 545, 584,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
-				2_873,
+				2_854, 2_873,
+			]),
+			exemptions(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				1_583, 1_615, 1_715, 2_539, 2_902, 2_923, 2_998, 3_002, 3_146,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				94, 354, 366, 378, 423, 536, 811, 909, 962, 1_042, 1_117, 1_261, 1_326, 1_518, 2_572, 2_577, 2_585,
+				2_598, 2_665, 2_734, 2_789, 2_849, 2_901, 2_927, 2_935,
 			]),
 			openDefects(.crossModuleOpenApp, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				10, 25, 70, 88, 103, 114, 118, 133, 152, 161, 182, 194, 199, 209, 219, 222, 227, 236, 240, 252, 263,
@@ -409,27 +410,26 @@ struct SafeDIToolReleaseAcceptanceTests {
 				739, 743, 754, 762, 786, 802, 809, 827, 832, 860, 892, 905, 913, 950, 953,
 			]),
 			openDefects(.crossModuleOpenApp, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				8, 41, 111, 135, 136, 150, 163, 187, 257, 298, 299, 300, 306, 309, 325, 328, 347, 355, 395, 413, 415,
-				417, 421, 432, 435, 442, 459, 485, 491, 507, 515, 525, 528, 538, 541, 551, 558, 559, 566, 604, 610,
-				612, 614, 644, 657, 663, 670, 693, 702, 717, 718, 736, 740, 741, 748, 763, 776, 779, 796, 798, 816,
-				817, 821, 836, 838, 840, 844, 855, 880, 894, 911, 925, 931, 941, 942, 948, 952, 965, 970, 983, 985,
+				41, 111, 136, 150, 163, 187, 299, 325, 347, 355, 395, 415, 417, 432, 459, 485, 491, 507, 515, 525, 528,
+				551, 558, 559, 566, 610, 612, 614, 644, 657, 693, 702, 718, 740, 741, 748, 776, 796, 817, 821, 836, 838,
+				840, 855, 880, 894, 911, 931, 942, 952, 970, 983, 985,
 			]),
 			openDefects(.crossModuleOpenApp, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				12, 49, 60, 66, 69, 97, 112, 120, 183, 195, 332, 363, 372, 426, 446, 449, 503, 510, 560, 565, 567, 583,
 				626, 699, 708, 750, 820, 823, 882, 968, 971, 974, 977,
 			]),
 			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
-				0, 4, 27, 47, 76, 81, 90, 98, 102, 106, 109, 126, 139, 146, 147, 164, 165, 173, 210, 224, 229, 250,
-				251, 254, 266, 270, 275, 283, 289, 291, 304, 311, 319, 330, 348, 357, 384, 397, 401, 418, 431, 439,
-				447, 448, 451, 464, 465, 475, 502, 514, 523, 542, 543, 553, 563, 569, 570, 575, 576, 596, 598, 615,
-				634, 645, 654, 660, 672, 678, 698, 711, 745, 747, 769, 782, 831, 847, 852, 856, 873, 879, 919, 923,
-				936, 955, 957, 978,
+				0, 4, 8, 27, 47, 76, 81, 90, 98, 102, 106, 109, 126, 139, 146, 147, 164, 165, 173, 210, 224, 229, 250,
+				251, 254, 257, 266, 270, 275, 283, 289, 291, 304, 306, 309, 311, 319, 330, 348, 357, 384, 397, 401, 413,
+				418, 431, 439, 442, 447, 448, 451, 464, 465, 475, 502, 514, 523, 542, 543, 553, 563, 569, 570, 575, 576,
+				596, 598, 604, 615, 634, 645, 654, 660, 672, 678, 698, 711, 717, 745, 747, 763, 769, 779, 782, 831, 844,
+				847, 852, 856, 873, 879, 919, 923, 936, 955, 957, 978,
+			]),
+			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				135, 298, 300, 328, 421, 435, 538, 541, 663, 670, 736, 764, 787, 798, 816, 925, 941, 948, 965,
 			]),
 			openDefects(.crossModuleTypes, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				133, 597, 782, 803, 832, 973, 1_006,
-			]),
-			openDefects(.crossModuleTypes, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				474, 949,
 			]),
 			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				35, 49, 67, 70, 93, 147, 154, 169, 172, 177, 178, 189, 204, 414, 425, 486, 504, 506, 524, 530, 549,
@@ -447,11 +447,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleTypes, .valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
 				115,
 			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				474, 640, 949,
+			]),
 			openDefects(.crossModuleManual, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				219, 791,
 			]),
 			openDefects(.crossModuleManual, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				76, 109, 202, 793,
+				76,
 			]),
 			openDefects(.crossModuleManual, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				81, 88, 89, 91, 92, 101, 108, 110, 111, 122, 128, 136, 145, 148, 153, 175, 181, 197, 199, 200, 201,
@@ -466,6 +469,15 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleManual, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				488,
 			]),
+			exemptions(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				126,
+			]),
+			exemptions(.crossModuleManual, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+				133, 637,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				109, 179, 202, 662, 793,
+			]),
 			openDefects(.crossModuleClosures, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				70, 73,
 			]),
@@ -473,7 +485,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				6, 14, 43, 56, 62, 91, 95,
 			]),
 			openDefects(.crossModuleClosures, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
-				0, 2, 7, 16, 21, 34, 36, 53, 59, 89,
+				0, 2, 7, 16, 19, 21, 34, 36, 53, 59, 89,
 			]),
 			openDefects(.crossModuleReentry, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				228, 472, 664,
@@ -486,7 +498,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			]),
 			openDefects(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				17, 35, 45, 62, 71, 108, 112, 167, 215, 284, 293, 319, 327, 346, 366, 376, 449, 469, 487, 494, 530, 531,
-				540, 546, 571, 579, 588, 634, 662, 668, 669,
+				540, 546, 558, 571, 579, 588, 634, 662, 668, 669,
 			]),
 			exemptions(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				8, 26, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 64, 66, 69, 70, 76, 77, 79, 82, 84, 86, 87,
@@ -552,6 +564,27 @@ struct SafeDIToolReleaseAcceptanceTests {
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
 
+	/// The seeds whose mocks or generated initializers don't take every parameter each older release's took, by the
+	/// release's name, each with why. A lost parameter is a break beside the seed's class, which this list doesn't alter: a
+	/// seed's values may agree. A listed seed that loses none fails the run as stale.
+	static let seedsThatLoseParametersByRelease: [String: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64: String]]] = [
+		"2.4.6": [
+			.loopMatrix: [74: mockParameterIsGoneReason, 75: overrideIsGoneReason],
+			.crossModuleFilled: seeds([347, 464], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleConnect: seeds([1_431, 1_445, 1_864, 1_874, 1_884, 1_894], losingFor: overrideIsGoneReason),
+			.crossModuleAbove: seeds([367, 376, 387, 470, 492, 496, 507, 584], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleOpenApp: seeds([
+				0, 114, 311, 349, 397, 542, 543, 551, 604, 697, 706, 741, 821, 911, 955,
+			], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleLandings: seeds([224, 225] + Array(1_122...1_134), losingFor: openPlaceIsFilledReason)
+				.merging([893: overrideIsGoneReason]) { _, reason in reason },
+		],
+	]
+
+	private static func seeds(_ seeds: [UInt64], losingFor reason: String) -> [UInt64: String] {
+		Dictionary(uniqueKeysWithValues: seeds.map { ($0, reason) })
+	}
+
 	private static func openDefects(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
 		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
 	}
@@ -570,6 +603,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
 	/// The compiler reports an error in the generated code, or stops without one.
 	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
+	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
+	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
+	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
+	/// The builder made a copy of a place that another builder the initializer takes serves now, so a call that passes it
+	/// does not compile. Only a module that sets `generatePlainDependencyTreeInitializers` has such an initializer.
+	static let plainInitializerParameterIsGoneReason = "a library type’s plain initializer no longer takes a builder that 2.4.6’s requires"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
 	/// The tool stops with a fatal error while it generates the graph, so release acceptance lists the seed in
 	/// `GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree` and does not run it.
@@ -593,11 +632,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let readsAnotherDeclarationReason = "a type built in a loop is handed another declaration of the label than by 2.4.6"
 	/// The builder is a parameter of a public mock's `__safeDI_mock`, one for each place that needs the value.
 	static let suppliedBuilderIsHandedOtherValuesReason = "a builder supplied to a public mock is handed other values than by 2.4.6"
-	static let suppliedBuilderOfAnotherPlaceReason = "a public mock calls the builder supplied for another place than 2.4.6 calls"
+	static let suppliedBuilderOfAnotherPlaceReason = "generated code calls the builder supplied for another place than 2.4.6 calls"
 	/// `__safeDI_mock` takes one builder for each place, and only code SafeDI generates calls it. In a loop that comes round
 	/// again, this tree calls the builder of the nearest place, as both releases do when each round’s types are declared
 	/// apart, where 2.4.6 calls another round’s: 2.4.6’s defect, which this tree fixed.
-	static let suppliedBuilderOfItsOwnPlaceReason = "a public mock in a loop calls the builder supplied for the place it is in, where 2.4.6 calls another round’s"
+	static let suppliedBuilderOfItsOwnPlaceReason = "generated code in a loop calls the builder supplied for the place it is in, where 2.4.6 calls another round’s"
 
 	/// 2.4.6 builds a class only mocks may use, `mockOnly: true`, in a production root whose dependency it fulfills beside the
 	/// production class, whichever comes first by name; this tree builds the production class.
@@ -611,7 +650,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// each value a bounded number of times, found both graphs' values and creation order equal to 2.4.5's in both of its
 	/// modes, 63 to 70 probes each.
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
-	static let probesDoNotCompileReason = "the fuzzer’s probes don’t compile: they read a builder of forwarded properties or a closure property as the app declares it"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
 
@@ -704,6 +742,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 				#expect(Set(seeds).count == seeds.count, "\(release) \(corpus)")
 			}
 			#expect(listedSeeds.allSatisfy { $0.classFitsKind && $0.seed < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: $0.corpus)) }, "\(release)")
+		}
+	}
+
+	@Test
+	func isolatedTraversalContextLength_isShorter_whenBothReleasesGenerateTheSameCode() {
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.crossModuleAbove.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: true) == 2)
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.crossModuleAbove.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false) == 6)
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.seam.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: true) == nil)
+	}
+
+	@Test
+	func seedsThatLoseParameters_areSeedsOfTheirCorpus_forEachRelease() {
+		for (release, seedsByCorpus) in Self.seedsThatLoseParametersByRelease {
+			for (corpus, seeds) in seedsByCorpus {
+				#expect(seeds.keys.allSatisfy { $0 < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: corpus)) }, "\(release) \(corpus)")
+			}
 		}
 	}
 
@@ -854,6 +908,19 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
 		#expect(verdict == warned)
+	}
+
+	@Test
+	func classify_reportsTheLostParameters_whenCurrentOverridesDropABuilder() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(
+			older: .cleanRun(generatedFiles: ["Home+SafeDI.swift": "extension Home { public struct SafeDIOverrides { public init(s1Builder: Int? = nil, s2Builder: Int? = nil) {} } }"]),
+			current: .cleanRun(generatedFiles: ["Home+SafeDI.swift": "extension Home { public struct SafeDIOverrides { public init(s1Builder: Int? = nil) {} } }"]),
+			probes: Self.noProbes,
+		)
+		#expect(classification == .comparesValues(
+			GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, lostParameters: ["Home.SafeDIOverrides.init no longer takes `s2Builder`"]),
+			probes: [],
+		))
 	}
 
 	@Test
@@ -1065,6 +1132,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
 		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
+		let seedsThatLoseParameters = Self.seedsThatLoseParametersByRelease[configuration.release.name]?[configuration.corpus] ?? [:]
 		var classCounts = [GraphFuzzerReleaseAcceptanceClass: Int]()
 		var rejectionCounts = [GraphFuzzerReleaseRejection: Int]()
 		var annotationCounts = [GraphFuzzerReleaseAnnotation: Int]()
@@ -1114,6 +1182,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 			} else if let listedSeed {
 				report.append("stale \(seed) \(listedSeed.verdictClass.rawValue) \(listedSeed.reason)")
 				Issue.record(Comment(rawValue: "Seed \(seed) is listed as \(listedSeed.kind.rawValue) of class \(listedSeed.verdictClass.rawValue) against \(configuration.release.name), but is class \(verdict.verdictClass.rawValue). Remove it from the list."))
+			}
+			// Beside its class: a caller who passes the parameter doesn't compile, whatever the values are.
+			let reasonForLoss = seedsThatLoseParameters[seed]
+			if !verdict.lostParameters.isEmpty {
+				for loss in verdict.lostParameters {
+					report.append("    \(loss)")
+				}
+				if let reasonForLoss {
+					report.append("open-defect \(seed) \(reasonForLoss)")
+				} else {
+					report.append("failure \(seed) parameters \(verdict.lostParameters[0])")
+					Issue.record(Comment(rawValue: "Seed \(seed) of the \(configuration.corpus.rawValue) corpus's release acceptance loses parameters \(configuration.release.name) offers:\n\(verdict.lostParameters.joined(separator: "\n"))"))
+				}
+			} else if let reasonForLoss {
+				report.append("stale \(seed) parameters \(reasonForLoss)")
+				Issue.record(Comment(rawValue: "Seed \(seed) is listed as losing parameters against \(configuration.release.name), but loses none. Remove it from the list."))
 			}
 		}
 		report.append("classes " + GraphFuzzerReleaseAcceptanceClass.allCases.sorted().map { "\($0.rawValue)=\(classCounts[$0, default: 0])" }.joined(separator: " "))

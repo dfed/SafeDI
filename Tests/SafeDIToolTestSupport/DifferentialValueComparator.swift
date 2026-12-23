@@ -381,9 +381,10 @@ struct DifferentialValueLimits: Equatable {
 	///     describes each instantiator once, which bounds a probe whose loops of builders meet one instantiator at every
 	///     lap.
 	///   - traversalContextLength: When set, a wrapper is traversed only the first time a probe meets it, by its owner
-	///     type and property, beneath the same last calls, this many of them. It bounds a probe of a small graph whose
-	///     loops of builders re-enter one another, whose paths otherwise multiply with each lap, by the number of such
-	///     contexts, at the price of not judging a place that differs from an earlier one only further up.
+	///     type and property and by the stored properties that lead to it from the call before, beneath the same last calls,
+	///     this many of them. It bounds a probe of a small graph whose loops of builders re-enter one another, whose paths
+	///     otherwise multiply with each lap, by the number of such contexts, at the price of not judging a place that differs
+	///     from an earlier one only further up.
 	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false, traversalContextLength: Int? = nil) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
@@ -1707,6 +1708,7 @@ enum DifferentialValueOracle {
 			let number: Int
 			let read: () -> Any
 			let callsOnPath: [String]
+			let routedCallsOnPath: [String]
 			let isInsideSecondCall: Bool
 		}
 
@@ -1744,6 +1746,11 @@ enum DifferentialValueOracle {
 		private var samples = SampleBuilders()
 		/// The wrappers being traversed, each as `<owner type>.<label>`.
 		private var callsOnPath = [String]()
+		/// The labels of the stored properties from the last call's value, or the probe's, to the value being described.
+		private var labelsSinceLastCall = [String]()
+		/// `callsOnPath`, each with the labels that lead to it from the call before it: `Row.builder by reader.renamed.builder`.
+		/// One call's value may hold two instances of a type, whose builders are one owner type's property.
+		private var routedCallsOnPath = [String]()
 		/// Whether an instantiator's second call is being described, beneath which each instantiator is called once.
 		private var isInsideSecondCall = false
 		private var traversalsLeft = 0
@@ -1805,6 +1812,9 @@ enum DifferentialValueOracle {
 					emit(lineStart)
 					traversalsLeft -= 1
 					callsOnPath.append(call)
+					routedCallsOnPath.append(routed(call))
+					let labelsToWrapper = labelsSinceLastCall
+					labelsSinceLastCall = []
 					let callLabel = takesSample ? "instantiate(sample)" : "instantiate()"
 					describe(instantiate(), label: callLabel, owner: typeName, indent: indent + 1)
 					if !isInsideSecondCall {
@@ -1813,6 +1823,8 @@ enum DifferentialValueOracle {
 						isInsideSecondCall = false
 					}
 					callsOnPath.removeLast()
+					routedCallsOnPath.removeLast()
+					labelsSinceLastCall = labelsToWrapper
 				}
 			case let .readInstanceLast(read, isInstantiatedNow):
 				// A lazily instantiated wrapper is SafeDI's storage, whose value is its instance, created once at first read:
@@ -1834,12 +1846,17 @@ enum DifferentialValueOracle {
 				} else {
 					emit("\(prefix)<\(number)> \(typeName) (\(state)instance read last)")
 					traversalsLeft -= 1
-					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], isInsideSecondCall: isInsideSecondCall))
+					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], routedCallsOnPath: routedCallsOnPath + [routed(call)], isInsideSecondCall: isInsideSecondCall))
 				}
 			case let .notTraversed(reason):
 				guard let lineStart = lineStart() else { return }
 				emit("\(lineStart) (not traversed\(reason.map { ": \($0)" } ?? ""))")
 			}
+		}
+
+		/// `call`, the wrapper being described, with the labels that lead to it from the last call's value.
+		private func routed(_ call: String) -> String {
+			"\(call) by \(labelsSinceLastCall.joined(separator: "."))"
 		}
 
 		/// Why a wrapper met as `call` is not traversed: it is being traversed twice on the path already, or the probe's
@@ -1849,7 +1866,7 @@ enum DifferentialValueOracle {
 				"\(call) is being \(verb) twice on this path"
 			} else if traversalsLeft <= 0 {
 				"the probe's \(traversalsPerProbe) traversals are spent"
-			} else if let traversalContextLength, !traversedContexts.insert(callsOnPath.suffix(traversalContextLength) + [call, isInsideSecondCall ? "second call" : "first call"]).inserted {
+			} else if let traversalContextLength, !traversedContexts.insert(routedCallsOnPath.suffix(traversalContextLength) + [routed(call), isInsideSecondCall ? "second call" : "first call"]).inserted {
 				"\(call) was \(verb) beneath the same \(traversalContextLength) calls"
 			} else {
 				nil
@@ -2017,7 +2034,9 @@ enum DifferentialValueOracle {
 
 		private func describe(children: [Mirror.Child], owner: String, indent: Int) {
 			for (index, child) in children.enumerated() {
+				labelsSinceLastCall.append(child.label ?? "\(index)")
 				describe(child.value, label: child.label ?? "\(index)", owner: owner, indent: indent)
+				labelsSinceLastCall.removeLast()
 			}
 		}
 
@@ -2064,6 +2083,7 @@ enum DifferentialValueOracle {
 				let deferred = deferredInstances[index]
 				index += 1
 				callsOnPath = deferred.callsOnPath
+				routedCallsOnPath = deferred.routedCallsOnPath
 				isInsideSecondCall = deferred.isInsideSecondCall
 				let instance = deferred.read()
 				// Marked here, where it is read last, whichever line saw it first, so that one early build is one
@@ -2072,6 +2092,7 @@ enum DifferentialValueOracle {
 				describe(instance, label: "<\(deferred.number)>.instance", owner: "<\(deferred.number)>", indent: 0, note: note)
 			}
 			callsOnPath = []
+			routedCallsOnPath = []
 			isInsideSecondCall = false
 			deferredInstances.removeAll()
 		}
