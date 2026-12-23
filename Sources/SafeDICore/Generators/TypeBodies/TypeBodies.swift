@@ -181,9 +181,8 @@ struct TypeBodies: Sendable {
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && body.isRoot:
 				// The root itself binds it, from its overrides.
 				continue
-			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && !body.isSendable:
-				// The root's overrides may hold what nothing builds. A `@Sendable` function captures no override, so its body
-				// binds `nil`, as production's does.
+			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
+				// The root's overrides may hold what nothing builds.
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1))
 				body.reads.append(read(property, onlyIfAvailable: true, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:

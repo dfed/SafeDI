@@ -468,6 +468,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		// The functions that mocks share, the places of their loops and their configurations are the module's.
+		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

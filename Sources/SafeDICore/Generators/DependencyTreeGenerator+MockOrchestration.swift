@@ -1048,7 +1048,7 @@ extension DependencyTreeGenerator {
 		// most of any root enters.
 		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
 		let enteredPlacesDeclarations = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].compactMap { form -> String? in
-			let uses = enteredPlacesUses.filter { $0.form == form }
+			let uses = enteredPlacesUses.filter { $0.forms.contains(form) }
 			return uses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
 				form: form,
 				entersNearest: uses.contains(where: \.entersNearest),

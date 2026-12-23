@@ -30,6 +30,7 @@ struct MockTypeHomes: Sendable {
 	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, isDeclaredInModule: (Instantiable) -> Bool) {
 		let shared = Self.recordsBuiltByOtherTypes(among: roots)
 		guard !shared.isEmpty else { return }
+		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		var callers = [[Int]](repeating: [], count: module.bodies.count)
 		for (caller, body) in module.bodies.enumerated() {
 			for call in body.calls {
@@ -71,6 +72,7 @@ struct MockTypeHomes: Sendable {
 	/// share the declaration.
 	private static func recordsBuiltByOtherTypes(among roots: [(mockedType: TypeDescription, scope: ConstructionScope)]) -> Set<ObjectIdentifier> {
 		let table = MockWorldsTable(worlds: roots.map { (mockedType: $0.mockedType, root: $0.scope) })
+		GenerationWork.record(table.declarationCount, by: .findingHomesOfMockTypes)
 		let rootDeclarations = Set((0..<table.worldCount).map(table.rootDeclaration(ofWorld:)))
 		var records = Set<ObjectIdentifier>()
 		var recordsEachMockWrites = Set<ObjectIdentifier>()
@@ -169,7 +171,7 @@ extension MockTypeBodies {
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
 			try reads.throwMissingValue(in: module, root: instantiable)
-			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, handsSendablePlaces: false))
+			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self))
 				.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)
 			declarationByRow[row] = MockHomes.Declaration(

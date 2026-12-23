@@ -27,14 +27,15 @@ extension MockLowering {
 		let module = types.module
 		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwMissingValue(in: module, root: instantiable)
-		let form = MockTypeCodeForm(of: types, handsSendablePlaces: reads.functions.contains { types.places.areCapturedAsSendable(by: $0.body, in: module) })
+		let form = MockTypeCodeForm(of: types)
 		var lines = [String]()
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
-		if reads.functions.contains(where: { types.places.takesPlaces[$0.body] }) {
+		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
+		if !formsOfPlaces.isEmpty {
 			var use = types.enteredPlacesUse
-			use.form = form.placesForm
+			use.forms = formsOfPlaces
 			moduleEnteredPlacesUse = use
-			lines = ["\(TypeKeyBody.rootStatementIndentation)let \(ReservedName.mockEnteredPlacesParameterName) = \(form.placesForm.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())"]
+			lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		}
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
