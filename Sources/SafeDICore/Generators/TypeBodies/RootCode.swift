@@ -29,7 +29,8 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		var allocator = GeneratedNameAllocator(reserving: [])
+		let library = reads.functions.first.flatMap { module.bodies[$0.body].library }.flatMap { module.libraries[$0] }
+		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -52,6 +53,13 @@ struct RootCode {
 		rowNames = Self.rowNames(of: reads, in: module)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
+		levelNames = reads.functions.indices.map(namesOfLevelsReadFirst(in:))
+		for (function, names) in levelNames.enumerated() {
+			let body = module.bodies[reads.functions[function].body]
+			for (use, name) in names.enumerated() where !name.isEmpty {
+				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+			}
+		}
 	}
 
 	private let form: any TypeCodeForm
@@ -82,6 +90,61 @@ struct RootCode {
 
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
+
+	/// The name each function binds each of its uses of a level under before the closure that reads the level, by the use's
+	/// index; empty where the use is read in place.
+	private var levelNames = [[String]]()
+	/// The uses bound so before each item, in the order the body reads them.
+	private var levelsReadFirst = [Spot: [Int32]]()
+
+	/// An item of a function's body.
+	private struct Spot: Hashable {
+		let function: Int
+		let item: Int32
+	}
+
+	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
+	///
+	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
+	/// the closure is called, and so does one that takes a member of the closure's own loop of builders.
+	private func namesOfLevelsReadFirst(in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		switch body.kind {
+		case .type:
+			break
+		case .libraryCall, .level, .placeBuilder:
+			return []
+		}
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		return body.levelUses.map { use in
+			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty,
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
+			else { return "" }
+			for read in use.fields {
+				let read = body.reads[Int(read)]
+				if case .made = read.answer { return "" }
+				let source = source(of: read.answer, given: read.form, in: function)
+				if source.value != source.expression { return "" }
+			}
+			let handed = source(of: use.answer, given: [.exists], in: function).expression
+			let base = "\(handed)_\(scopeEnum.cases[position].name)".spelledAsJoinedIdentifier
+			var name = base
+			var suffix = 1
+			while !taken.insert(name).inserted {
+				suffix += 1
+				name = "\(base)\(suffix)"
+			}
+			return name
+		}
+	}
+
+	/// What binds, before the item at `spot`, the levels its closure reads (`namesOfLevelsReadFirst(in:)`).
+	private func linesOfLevels(before spot: Int, in function: Int) -> [String] {
+		(levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
+			"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
+		}
+	}
 
 	/// A call of a level's function that takes a closure for what the level's places hold.
 	private struct HandingCall: Hashable {
@@ -587,7 +650,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -595,7 +658,9 @@ struct RootCode {
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		return members.flatMap { linesOfForm(before: $0, in: function) } + members.flatMap { member in
+		var lines = members.flatMap { linesOfForm(before: $0, in: function) }
+		lines += members.flatMap { linesOfLevels(before: $0, in: function) }
+		return lines + members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
 		} + members.filter { function > 0 || areRootItemsReadByName[$0] }.map { member in
 			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
@@ -810,7 +875,7 @@ struct RootCode {
 	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
 		let expression = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
 		let isInStruct = expression.hasPrefix("\(Self.valuesName).")
-		return Source(expression: expression, form: form, nameInsideClosure: isInStruct ? "\(Self.valuesName)_\(expression.dropFirst(Self.valuesName.count + 1))".spelledAsJoinedIdentifier : nil)
+		return Source(expression: expression, form: form, nameInsideClosure: isInStruct ? "\(Self.valuesName)_\(expression.dropFirst(Self.valuesName.count + 1))".replacing(".", with: "_").spelledAsJoinedIdentifier : nil)
 	}
 
 	/// What the use `use` of a level by the body of `function` reads: the level the body is handed, or what the member of it
@@ -873,6 +938,9 @@ struct RootCode {
 	/// the closure that builds the fill hands the fill: that closure captures the builder.
 	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
+		if case .type = body.kind, !levelNames[function][Int(use)].isEmpty {
+			return Source(expression: levelNames[function][Int(use)], form: form)
+		}
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)
 		guard case .level = body.kind, body.levelUses[Int(use)].member != nil, body.members[spot].place?.property.propertyType.isAnyInstantiator == true, case let .built(built, _, _) = body.items[spot].kind else {
@@ -880,7 +948,7 @@ struct RootCode {
 		}
 		let forwarded = module.bodies[Int(built)].forwarded
 		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
-		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: forwarded.isEmpty ? "()" : "($0)")
+		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: forwarded.isEmpty ? "(())" : "($0)")
 	}
 
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {

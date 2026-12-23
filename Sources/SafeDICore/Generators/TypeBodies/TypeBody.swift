@@ -210,9 +210,12 @@ struct TypeBody: Sendable {
 				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
 			}
 			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
+			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
 		}
 
 		let type: TypeDescription
+		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
+		let parameterNames: Set<String>
 		/// Where each builder the library's initializer takes is among the values the root binds.
 		let positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]
 		let labelsOfMemos: Set<String>
