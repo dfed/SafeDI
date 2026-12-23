@@ -1263,57 +1263,33 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_apBuilder() -> Mid.__safeDI_APCarrier<any AP> {
+			            .init(a: { values_leaf in __safeDI_a() })
+			        }
+			        func __safeDI_a() -> A {
+			            let anyBBuilder = ErasedInstantiator<(), AnyB> {
+			                AnyB(__safeDI_anyBBuilder())
+			            }
+			            return A(anyBBuilder: anyBBuilder)
+			        }
+			        func __safeDI_anyBBuilder() -> B {
+			            let anyCBuilder = ErasedInstantiator<(), AnyC> {
+			                AnyC(__safeDI_anyCBuilder())
+			            }
+			            let aBuilder = Instantiator<A>(__safeDI_a)
+			            let reader = Reader(leaf: nil)
+			            return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
+			        }
+			        func __safeDI_anyCBuilder() -> C {
+			            let aBuilder = Instantiator<A>(__safeDI_a)
+			            return C(aBuilder: aBuilder)
+			        }
+			        func __safeDI_bpBuilder() -> Mid.__safeDI_BPCarrier<any BP> {
+			            .init(b: { values_leaf, values_a in __safeDI_anyBBuilder() })
+			        }
 			        func __safeDI_mid() -> Mid {
 			            _ = Mid.__safeDI_Mid_6766373E8329BFD7.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_apBuilder_Mid_a(_ scope_leaf: Leaf?) -> any AP {
-			                func __safeDI_a() -> A {
-			                    let anyBBuilder = ErasedInstantiator<(), AnyB> {
-			                        AnyB(__safeDI_anyBBuilder())
-			                    }
-			                    return A(anyBBuilder: anyBBuilder)
-			                }
-			                func __safeDI_anyBBuilder() -> B {
-			                    let anyCBuilder = ErasedInstantiator<(), AnyC> {
-			                        AnyC(__safeDI_anyCBuilder())
-			                    }
-			                    let aBuilder = Instantiator<A>(__safeDI_a)
-			                    let reader = Reader(leaf: nil)
-			                    return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
-			                }
-			                func __safeDI_anyCBuilder() -> C {
-			                    let aBuilder = Instantiator<A>(__safeDI_a)
-			                    return C(aBuilder: aBuilder)
-			                }
-			                return __safeDI_a()
-			            }
-			            func __safeDI_bpBuilder_Mid_b(_ scope_leaf: Leaf?, _ scope_a: LazilyInstantiated<any AP>) -> any BP {
-			                func __safeDI_b() -> B {
-			                    let anyCBuilder = ErasedInstantiator<(), AnyC> {
-			                        AnyC(__safeDI_anyCBuilder())
-			                    }
-			                    let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                    let reader = Reader(leaf: nil)
-			                    return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
-			                }
-			                func __safeDI_anyCBuilder() -> C {
-			                    let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                    return C(aBuilder: aBuilder)
-			                }
-			                func __safeDI_aBuilder() -> A {
-			                    let anyBBuilder = ErasedInstantiator<(), AnyB> {
-			                        AnyB(__safeDI_b())
-			                    }
-			                    return A(anyBBuilder: anyBBuilder)
-			                }
-			                return __safeDI_b()
-			            }
-			            func __safeDI_apBuilder_Mid() -> Mid.__safeDI_APCarrier<any AP> {
-			                .init(a: { scope_leaf in __safeDI_apBuilder_Mid_a(scope_leaf) })
-			            }
-			            func __safeDI_bpBuilder_Mid() -> Mid.__safeDI_BPCarrier<any BP> {
-			                .init(b: { scope_leaf, scope_a in __safeDI_bpBuilder_Mid_b(scope_leaf, scope_a) })
-			            }
-			            return Mid(__safeDI_apBuilder: __safeDI_apBuilder_Mid(), __safeDI_bpBuilder: __safeDI_bpBuilder_Mid())
+			            return Mid(__safeDI_apBuilder: __safeDI_apBuilder(), __safeDI_bpBuilder: __safeDI_bpBuilder())
 			        }
 			        let mid: Mid = __safeDI_mid()
 			        self.init(mid: mid)
@@ -1453,71 +1429,47 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_apBuilder() -> Mid.__safeDI_APCarrier<any AP> {
+			            .init(a: { values_leaf in __safeDI_a() })
+			        }
+			        func __safeDI_a() -> A {
+			            let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
+			                AnyB(__safeDI_anyBBuilder())
+			            }
+			            return A(anyBBuilder: anyBBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_anyBBuilder() -> B {
+			            let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
+			                AnyC(__safeDI_anyCBuilder())
+			            }
+			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			            let reader = Reader(leaf: nil)
+			            return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
+			        }
+			        @Sendable nonisolated func __safeDI_anyCBuilder() -> C {
+			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			            return C(aBuilder: aBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
+			            let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
+			                AnyB(__safeDI_anyBBuilder())
+			            }
+			            return A(anyBBuilder: anyBBuilder)
+			        }
+			        func __safeDI_bpBuilder() -> Mid.__safeDI_BPCarrier<any BP> {
+			            .init(b: { values_leaf, values_a in __safeDI_b() })
+			        }
+			        func __safeDI_b() -> B {
+			            let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
+			                AnyC(__safeDI_anyCBuilder())
+			            }
+			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			            let reader = Reader(leaf: nil)
+			            return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
+			        }
 			        func __safeDI_mid() -> Mid {
 			            _ = Mid.__safeDI_Mid_6766373E8329BFD7.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_apBuilder_Mid_a(_ scope_leaf: Leaf?) -> any AP {
-			                func __safeDI_a() -> A {
-			                    @Sendable nonisolated func __safeDI_anyBBuilder() -> B {
-			                        let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
-			                            AnyC(__safeDI_anyCBuilder())
-			                        }
-			                        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			                        let reader = Reader(leaf: nil)
-			                        return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
-			                    }
-			                    @Sendable nonisolated func __safeDI_anyCBuilder() -> C {
-			                        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			                        return C(aBuilder: aBuilder)
-			                    }
-			                    @Sendable nonisolated func __safeDI_aBuilder() -> A {
-			                        let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                            AnyB(__safeDI_anyBBuilder())
-			                        }
-			                        return A(anyBBuilder: anyBBuilder)
-			                    }
-			                    let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                        AnyB(__safeDI_anyBBuilder())
-			                    }
-			                    return A(anyBBuilder: anyBBuilder)
-			                }
-			                return __safeDI_a()
-			            }
-			            func __safeDI_bpBuilder_Mid_b(_ scope_leaf: Leaf?, _ scope_a: LazilyInstantiated<any AP>) -> any BP {
-			                func __safeDI_b() -> B {
-			                    @Sendable nonisolated func __safeDI_anyCBuilder() -> C {
-			                        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			                        return C(aBuilder: aBuilder)
-			                    }
-			                    @Sendable nonisolated func __safeDI_aBuilder() -> A {
-			                        let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                            AnyB(__safeDI_anyBBuilder())
-			                        }
-			                        return A(anyBBuilder: anyBBuilder)
-			                    }
-			                    @Sendable nonisolated func __safeDI_anyBBuilder() -> B {
-			                        let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
-			                            AnyC(__safeDI_anyCBuilder())
-			                        }
-			                        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			                        let reader = Reader(leaf: nil)
-			                        return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
-			                    }
-			                    let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
-			                        AnyC(__safeDI_anyCBuilder())
-			                    }
-			                    let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			                    let reader = Reader(leaf: nil)
-			                    return B(anyCBuilder: anyCBuilder, aBuilder: aBuilder, reader: reader)
-			                }
-			                return __safeDI_b()
-			            }
-			            func __safeDI_apBuilder_Mid() -> Mid.__safeDI_APCarrier<any AP> {
-			                .init(a: { scope_leaf in __safeDI_apBuilder_Mid_a(scope_leaf) })
-			            }
-			            func __safeDI_bpBuilder_Mid() -> Mid.__safeDI_BPCarrier<any BP> {
-			                .init(b: { scope_leaf, scope_a in __safeDI_bpBuilder_Mid_b(scope_leaf, scope_a) })
-			            }
-			            return Mid(__safeDI_apBuilder: __safeDI_apBuilder_Mid(), __safeDI_bpBuilder: __safeDI_bpBuilder_Mid())
+			            return Mid(__safeDI_apBuilder: __safeDI_apBuilder(), __safeDI_bpBuilder: __safeDI_bpBuilder())
 			        }
 			        let mid: Mid = __safeDI_mid()
 			        self.init(mid: mid)
@@ -2335,72 +2287,47 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_seam() -> Seam {
-			            _ = Seam.__safeDI_Seam_15A94BFC90D2C32E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            func __safeDI_apiBuilder_Seam_api2(_ scope_x: LazilyInstantiated<X>, _ scope_mid: Mid, _ scope_wrap0: Wrap0, _ scope_wrap1: Wrap1, _ scope_wrap2: Wrap2) -> any Api {
-			                func __safeDI_api2() -> Live {
-			                    func __safeDI_model(x: SendableLazilyInstantiated<X>?) -> Model {
-			                        func __safeDI_b() -> Y {
-			                            @Sendable nonisolated func __safeDI_x() -> X {
-			                                X()
-			                            }
-			                            let x = SendableLazilyInstantiated<X>(__safeDI_x)
-			                            let model: Model = __safeDI_model(x: x)
-			                            return Y(x: x, model: model)
-			                        }
-			                        let b = Instantiator<Y>(__safeDI_b)
-			                        let leaf = Leaf(x: x)
-			                        return Model(b: b, leaf: leaf)
-			                    }
-			                    let model: Model = __safeDI_model(x: nil)
-			                    return Live(model: model)
-			                }
-			                let api2: any Api = __safeDI_api2()
-			                return api2
-			            }
-			            func __safeDI_apiBuilder_Seam_Mid_Scope_api2() -> any Api {
-			                func __safeDI_api2() -> Live {
-			                    func __safeDI_model(x: SendableLazilyInstantiated<X>?) -> Model {
-			                        func __safeDI_b() -> Y {
-			                            @Sendable nonisolated func __safeDI_x() -> X {
-			                                X()
-			                            }
-			                            let x = SendableLazilyInstantiated<X>(__safeDI_x)
-			                            let model: Model = __safeDI_model(x: x)
-			                            return Y(x: x, model: model)
-			                        }
-			                        let b = Instantiator<Y>(__safeDI_b)
-			                        let leaf = Leaf(x: x)
-			                        return Model(b: b, leaf: leaf)
-			                    }
-			                    let model: Model = __safeDI_model(x: nil)
-			                    return Live(model: model)
-			                }
-			                let api2: any Api = __safeDI_api2()
-			                return api2
-			            }
-			            func __safeDI_apiBuilder_Seam() -> Seam.__safeDI_ApiCarrier<any Api> {
-			                .init(mid: { values_x in __safeDI_apiBuilder_Seam_Mid_Scope() }, wrap0: { values_x, values_mid in __safeDI_apiBuilder_Seam_Wrap0_Scope() }, wrap1: { values_x, values_mid, values_wrap0 in __safeDI_apiBuilder_Seam_Wrap1_Scope() }, wrap2: { values_x, values_mid, values_wrap0, values_wrap1 in __safeDI_apiBuilder_Seam_Wrap2_Scope() }, api2: { scope_x, scope_mid, scope_wrap0, scope_wrap1, scope_wrap2 in __safeDI_apiBuilder_Seam_api2(scope_x, scope_mid, scope_wrap0, scope_wrap1, scope_wrap2) })
-			            }
-			            func __safeDI_apiBuilder_Seam_Mid_Scope() -> Seam.__safeDI_ApiCarrier_Mid<any Api> {
-			                .init(api2: { __safeDI_apiBuilder_Seam_Mid_Scope_api2() })
-			            }
-			            func __safeDI_apiBuilder_Seam_Wrap0_Scope() -> Seam.__safeDI_ApiCarrier_Wrap0<any Api> {
-			                .init(mid: __safeDI_apiBuilder_Seam_Mid_Scope())
-			            }
-			            func __safeDI_apiBuilder_Seam_Wrap1_Scope() -> Seam.__safeDI_ApiCarrier_Wrap1<any Api> {
-			                .init(mid: __safeDI_apiBuilder_Seam_Mid_Scope())
-			            }
-			            func __safeDI_apiBuilder_Seam_Wrap2_Scope() -> Seam.__safeDI_ApiCarrier_Wrap2<any Api> {
-			                .init(mid: __safeDI_apiBuilder_Seam_Mid_Scope())
-			            }
-			            return Seam(__safeDI_apiBuilder: __safeDI_apiBuilder_Seam())
+			        func __safeDI_apiBuilder() -> Seam.__safeDI_ApiCarrier<any Api> {
+			            .init(mid: { values_x in __safeDI_mid() }, wrap0: { values_x, values_mid in __safeDI_wrap0() }, wrap1: { values_x, values_mid, values_wrap0 in __safeDI_wrap1() }, wrap2: { values_x, values_mid, values_wrap0, values_wrap1 in __safeDI_wrap2() }, api2: { values_x, values_mid, values_wrap0, values_wrap1, values_wrap2 in __safeDI_api2() })
 			        }
-			        let seam: Seam = __safeDI_seam()
-			        func __safeDI_x() -> X {
+			        func __safeDI_mid() -> Seam.__safeDI_ApiCarrier_Mid<any Api> {
+			            .init(api2: { __safeDI_api2() })
+			        }
+			        func __safeDI_api2() -> Live {
+			            let model: Model = __safeDI_model(x: nil)
+			            return Live(model: model)
+			        }
+			        func __safeDI_model(x: SendableLazilyInstantiated<X>?) -> Model {
+			            let b = Instantiator<Y>(__safeDI_b)
+			            let leaf = Leaf(x: x)
+			            return Model(b: b, leaf: leaf)
+			        }
+			        func __safeDI_b() -> Y {
+			            let x = SendableLazilyInstantiated<X>(__safeDI_x)
+			            let model: Model = __safeDI_model(x: x)
+			            return Y(x: x, model: model)
+			        }
+			        @Sendable nonisolated func __safeDI_x() -> X {
 			            X()
 			        }
-			        let x = Instantiator<X>(__safeDI_x)
+			        func __safeDI_wrap0() -> Seam.__safeDI_ApiCarrier_Wrap0<any Api> {
+			            .init(mid: __safeDI_mid())
+			        }
+			        func __safeDI_wrap1() -> Seam.__safeDI_ApiCarrier_Wrap1<any Api> {
+			            .init(mid: __safeDI_mid())
+			        }
+			        func __safeDI_wrap2() -> Seam.__safeDI_ApiCarrier_Wrap2<any Api> {
+			            .init(mid: __safeDI_mid())
+			        }
+			        func __safeDI_seam() -> Seam {
+			            _ = Seam.__safeDI_Seam_15A94BFC90D2C32E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Seam(__safeDI_apiBuilder: __safeDI_apiBuilder())
+			        }
+			        let seam: Seam = __safeDI_seam()
+			        func __safeDI_x_() -> X {
+			            X()
+			        }
+			        let x = Instantiator<X>(__safeDI_x_)
 			        self.init(seam: seam, x: x)
 			    }
 			}
