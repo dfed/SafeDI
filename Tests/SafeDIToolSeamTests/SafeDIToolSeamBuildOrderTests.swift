@@ -42,9 +42,33 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 	@Test(arguments: WaysIntoLoop.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsOpenPlaceAfterSiblingThatClosesLoop_howeverTheLoopIsEntered(ways: WaysIntoLoop, reversesProperties: Bool) async throws {
-		for leafReceives in [nil, "@Received(onlyIfAvailable: true) public let a: A?", "@Received public let a: A"] {
-			#expect(try await orders(ways: ways, leafReceives: leafReceives, reversesProperties: reversesProperties)["C"] == [["a", "leaf"]], "\(leafReceives ?? "")")
+	mutating func generate_handsOpenPlaceTheSiblingThatClosesLoop_howeverTheLoopIsEntered(ways: WaysIntoLoop, reversesProperties: Bool) async throws {
+		// `C` builds `a`, which leads back into the loop, before its open place `leaf`: the type that fills `leaf` holds the
+		// `a` of the `C` it is built for.
+		guard compileVerificationIsEnabled else { return }
+		for leafReceives in ["@Received(onlyIfAvailable: true) public let a: A?", "@Received public let a: A"] {
+			let modules = modulesOfScreen(ways: ways, leafReceives: leafReceives, reversesProperties: reversesProperties)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let probe = DifferentialValueProbe(
+				name: "whether each leaf holds the a its C holds",
+				expression: """
+				{ () -> [String] in
+				    let screen = Root().screen
+				    func c(beneath a: A) -> C { a.anyBBuilder.instantiate().value.anyCBuilder.instantiate().value }
+				    let first = c(beneath: screen.\(ways.firstOfLoop))
+				    let next = c(beneath: first.a)
+				    return [first, next].map { "\\(($0.leaf as! LeafFill).a === $0.a)" }
+				}()
+				""",
+			)
+			let description = try await DifferentialValueOracle.describe(SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules), probes: [probe], filesToDelete: &filesToDelete)
+			#expect(description == """
+			probe whether each leaf holds the a its C holds
+			Array<String>
+			  0: String "true"
+			  1: String "true"
+
+			""", "\(leafReceives)")
 		}
 	}
 
@@ -108,15 +132,25 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 				["@Instantiated public let aBuilder: Instantiator<A>", "@Instantiated public let otherBuilder: Instantiator<A>"]
 			}
 		}
+
+		/// The first type of the loop, read from the seam.
+		var firstOfLoop: String {
+			switch self {
+			case .lazyValue, .lazyValueAndBuilder:
+				"a.instance"
+			case .builder, .twoBuilders:
+				"otherBuilder.instantiate()"
+			}
+		}
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The orders each type’s children are built in, in the seam’s module and in one that builds the seam and fills its
-	/// place, `leaf` on `C`, with a type that declares `leafReceives`.
-	private mutating func orders(ways: WaysIntoLoop, leafReceives: String?, reversesProperties: Bool) async throws -> [String: Set<[String]>] {
+	/// A module with the seam `Screen`, which builds the first type of the loop as `ways` says, and one that builds `Screen`
+	/// and fills its place, `leaf` on `C`, with a type that declares `leafReceives`.
+	private func modulesOfScreen(ways: WaysIntoLoop, leafReceives: String, reversesProperties: Bool) -> [ModuleFixture] {
 		func type(_ name: String, attribute: String = "", conformances: String = "", _ declarations: [String]) -> String {
 			let declarations = reversesProperties ? declarations.reversed() : declarations
 			let properties = declarations.map { declaration -> (label: Substring, type: Substring) in
@@ -148,7 +182,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		func builder(of name: String) -> String {
 			"@Instantiated(fulfilledByType: \"\(name)\", erasedToConcreteExistential: true) public let any\(name)Builder: ErasedInstantiator<(), Any\(name)>"
 		}
-		let modules = [
+		return [
 			ModuleFixture(
 				name: "Feature",
 				packageName: "Shop",
@@ -164,16 +198,11 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 				name: "App",
 				packageName: "Shop",
 				swiftFileContent: [
-					"import Feature\n\n" + type("LeafFill", attribute: "(fulfillingAdditionalTypes: [(any Leaf).self])", conformances: "Leaf, ", leafReceives.map { [$0] } ?? []),
+					"import Feature\n\n" + type("LeafFill", attribute: "(fulfillingAdditionalTypes: [(any Leaf).self])", conformances: "Leaf, ", [leafReceives]),
 					"import Feature\n\n" + type("Root", attribute: "(isRoot: true)", ["@Instantiated public let screen: Screen"]),
 				],
 				dependencies: ["Feature"],
 			),
 		]
-		var files = [URL]()
-		defer { filesToDelete.append(contentsOf: files) }
-		return try await TypeFactsBuildOrderObservation.orders {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
-		}
 	}
 }

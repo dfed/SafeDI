@@ -2456,13 +2456,13 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	fileprivate mutating func generate_findsRoutesOfFilledCallsInWorkThatGrowsNoFasterThanTheGraph_whenOneDimensionDoubles(shape: LoopShape) async throws {
+	fileprivate mutating func generate_answersReadsInWorkThatGrowsNoFasterThanTheGraph_whenOneDimensionDoubles(shape: LoopShape) async throws {
 		// Were the functions above each call searched for or copied at each, or every call looked at again for each that changes,
 		// the work would grow with the square of the dimension, fourfold where that doubles.
 		var work = [Int]()
 		var workPerLine = [Double]()
 		for size in [8, 16, 32, 64] {
-			let workLog = GenerationWorkLog(of: [.findingRoutesOfFilledCalls])
+			let workLog = GenerationWorkLog(of: [.answeringReadsFromAbove])
 			let output = try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolMultiModuleTest(
 					modules: shape.modules(size: size),

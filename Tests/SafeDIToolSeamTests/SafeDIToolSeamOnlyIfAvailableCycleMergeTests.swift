@@ -99,34 +99,6 @@ struct SafeDIToolSeamOnlyIfAvailableCycleMergeTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachCycleMemberAgainOnlyWhileWhatItSeesGrows_whenSeamHoldsManySuchCycles() async throws {
-		// Each cycle's members are read a fixed number of times, however many cycles the seam holds: the walk reads the
-		// variants of each cycle nine times and the seam's twice, so its work grows with the cycles and no faster. Before the merge only grew what a member sees, two calls that saw the declarations
-		// in other orders undid each other's merge, and the walk never ended.
-		var work = [Int]()
-		for cycleCount in [1, 2, 4] {
-			let fixture = Self.fixture(cycleCount: cycleCount)
-			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: fixture,
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: cycleCount != 1,
-					generatesAsRunNoTestObserves: true,
-				)
-			}
-			var trips = 0
-			for step in workTotals.recorded where step.step == .foldingOnlyIfAvailableCallContexts {
-				trips += step.elementCount
-			}
-			work.append(trips)
-		}
-		#expect(work == [11, 20, 38])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]

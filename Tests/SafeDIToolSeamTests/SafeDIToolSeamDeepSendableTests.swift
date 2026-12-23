@@ -64,14 +64,14 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		)
 
 		// One read of a `carried_Sendable` member for each `@Sendable` function on the path but the wrapper's own, whose member
-		// is `held`, each at the top of its function. A carried level is the carrier's `let` child, so it is read without a call.
+		// is `held`, each handed to the function that reads it. A carried level is the carrier's `let` child, so it is read without a call.
 		let generatedSeam = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
 		let seamLines = generatedSeam.split(separator: "\n").map(String.init)
 		#expect(seamLines.filter { $0.hasPrefix("    public init(") } == [
 			"    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {",
 		])
-		#expect(seamLines.filter { $0.hasSuffix(".carried_Sendable") }.count == carrierCount + 1)
-		#expect(seamLines.filter { $0.hasSuffix(".held()") }.count == 1)
+		#expect(seamLines.filter { $0.hasSuffix(".carried_Sendable)") }.count == carrierCount + 1)
+		#expect(seamLines.filter { $0.hasSuffix("{ up.held() }") }.count == 1)
 		// One level function for the root carrier and one for each level's carrier, each returning its level's carrier; the
 		// fill of `held`, which returns the gadget, is no level function.
 		let generatedFill = try #require(output.modules["App"]?.generatedFiles["App.swift"])

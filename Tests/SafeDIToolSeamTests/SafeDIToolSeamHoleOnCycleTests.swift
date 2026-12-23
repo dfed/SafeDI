@@ -1456,8 +1456,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// The value harness's area C-45, reduced. `Hub` builds `n3` outside its cycle and `n1Builder`, whose `N0` enters the
 		// cycle `N0`, `N3`, `N0`. `N3`'s `api` is filled in `Mid` by `RemoteApi`, whose `session` `App` fills with a
 		// `LiveSession` that receives `v1` where available. One function builds `N3` for `Hub`'s `n3` and for each lap of the
-		// cycle, so the lap's call of `N0` again hands on the maker of `N3`'s payload its own caller has: `Hub`'s `n3` the
-		// payload it was given, and a lap the one made from `n1Builder`'s payload, which each lap calls with its own `v1`.
+		// cycle, and every lap makes the level its `N3` reads from its own `v1`, the laps beneath `Hub`'s `n3` included.
 		let modules = Self.memberOfBuilderCycleBuiltOutsideItToo(isReversed: false)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
@@ -1587,7 +1586,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		]
 	}
 
-	/// Expects the session of each `N3` a cycle's `N0` builds to hold that `N0`'s `v1`, and of each `N3` outside it none.
+	/// Expects the session of each `N3` that an `N0` builds to hold that `N0`'s `v1`, the `N0` beneath `Hub`'s own `N3` included,
+	/// and the session of `Hub`'s own `N3`, which no `N0` builds, to hold none.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectEachN3HoldsTheV1OfItsN0(in output: MultiModuleTestOutput, of modules: [ModuleFixture]) async throws {
 		let probe = DifferentialValueProbe(
@@ -1599,7 +1599,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    let lap = hub.n1Builder.instantiate().n0Builder.instantiate()
 			    let nextLap = lap.n3.n0Builder.instantiate()
 			    let lapOfOwn = hub.n3.n0Builder.instantiate()
-			    return ["\\(v1(of: lap.n3) === lap.v1)", "\\(v1(of: nextLap.n3) === nextLap.v1)", "\\(v1(of: hub.n3) == nil)", "\\(v1(of: lapOfOwn.n3) == nil)"]
+			    return ["\\(v1(of: lap.n3) === lap.v1)", "\\(v1(of: nextLap.n3) === nextLap.v1)", "\\(v1(of: hub.n3) == nil)", "\\(v1(of: lapOfOwn.n3) === lapOfOwn.v1)"]
 			}()
 			""",
 		)

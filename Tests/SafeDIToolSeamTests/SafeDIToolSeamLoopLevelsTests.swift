@@ -434,9 +434,9 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_capturesOneValueInEachLoopMembersFunction_whenSeamsLoopGrows() async throws {
+	mutating func generate_capturesNothingInEachLoopMembersFunction_whenLibrarysLoopGrows() async throws {
 		// Loops of 8, 16 and 32 screens, each holding a place and receiving the next screen's builder: each member's
-		// builder function captures the box alone, however long the loop, where it captured every member's level.
+		// builder function takes what it reads and captures nothing, however long the loop.
 		var captureCountsByLoopLength = [Int: Set<Int>]()
 		for loopLength in [8, 16, 32] {
 			let feature = ["public protocol Api {}"] + (0..<loopLength).map { index in
@@ -444,9 +444,9 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			} + [seamFixtureType(named: "Home", isSeam: true, declarations: (0..<loopLength).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })]
 			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: [Self.defaultApi, Self.root]), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			let captures = try LocalFunctionCaptures.captures(inInitializerTaking: "__safeDI_apiBuilder", of: #require(output.modules["Feature"]?.generatedFiles["Feature.swift"]))
-			captureCountsByLoopLength[loopLength] = Set((0..<loopLength).map { captures["__safeDI_screen\($0)Builder", default: []].count })
+			captureCountsByLoopLength[loopLength] = try Set((0..<loopLength).map { try #require(captures["__safeDI_screen\($0)Builder"]).count })
 		}
-		#expect(captureCountsByLoopLength == [8: [1], 16: [1], 32: [1]])
+		#expect(captureCountsByLoopLength == [8: [0], 16: [0], 32: [0]])
 	}
 
 	@Test
