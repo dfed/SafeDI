@@ -59,7 +59,8 @@ enum FillFindingsFromFacts {
 	/// binds, which are judged once per set of routes that binds the same
 	/// (`judgedFills(of:enclosingKeys:inheritedCalledCopyDeclarations:routes:in:work:)`), and the tree merges the findings
 	/// each route repeats (`DependencyTreeGenerator.FillFindingsMerge`). In a world whose calls each make their own fills
-	/// (`FillJudgeWorld.makesFillsAtEveryCall`) no call re-enters another's, so each is judged once.
+	/// (`FillJudgeWorld.makesFillsAtEveryCall`) each call is judged once, inside the fills that enclose it on every way to it
+	/// (`keysEnclosingOnEveryWay(from:in:work:)`).
 	///
 	/// Where `startingCall` names one, the walk starts there instead of at the world's root: the answer is then that
 	/// call's fills' and those of every call in their trees.
@@ -185,6 +186,7 @@ enum FillFindingsFromFacts {
 		// The visits made, by declaration: a declaration is nearly always visited once, so a visit is compared with the few
 		// of its own declaration rather than hashed, which hashes every key and label it carries.
 		var visitsByDeclaration = [DeclarationID: [JudgeVisit]]()
+		let keysOnEveryWay = world.makesFillsAtEveryCall ? keysEnclosingOnEveryWay(from: start, in: world, work: &work) : [:]
 		var visits = [JudgeVisit(declaration: start, enclosingKeys: [], inheritedCalledCopyDeclarations: [:])]
 		while let visit = visits.popLast() {
 			guard visit.declaration >= 0, !(visitsByDeclaration[visit.declaration]?.contains(visit) ?? false) else { continue }
@@ -202,7 +204,7 @@ enum FillFindingsFromFacts {
 			let fillEdges = world.reentryFillEdges(of: call)
 			var children = [JudgeVisit]()
 			for child in world.edges(from: call).dropLast(fillEdges.count) where !world.isLeaf(child) {
-				children.append(JudgeVisit(declaration: child, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited))
+				children.append(JudgeVisit(declaration: child, enclosingKeys: keysOnEveryWay[child] ?? enclosingKeys, inheritedCalledCopyDeclarations: inherited))
 			}
 			let ownFillEdges = fillEdges.filter { !enclosingKeys.contains($0.key) }
 			guard !ownFillEdges.isEmpty else {
@@ -221,10 +223,7 @@ enum FillFindingsFromFacts {
 			let judgements = madeFills.judgements
 			// A fill of a public mock call passes on to the calls in its tree what it is hidden, the labels already inherited
 			// first, less the fields it binds of its place's.
-			// Where each call makes the functions of its own fills, a call inside them is judged alike whatever calls enclose it,
-			// so it carries no key: carried, a loop whose fills each build two libraries is judged once for each set of the fills
-			// on a way around it, which double with each of its members.
-			let keysInsideCall = world.makesFillsAtEveryCall ? [] : enclosingKeys.union(fillEdges.map(\.key))
+			let keysInsideCall = enclosingKeys.union(fillEdges.map(\.key))
 			let isPublicMockCall = world.scope(of: call).publicMockCall != nil
 			for fillEdge in ownFillEdges {
 				var childInherited = inherited
@@ -240,7 +239,7 @@ enum FillFindingsFromFacts {
 						childInherited[label] = nil
 					}
 				}
-				children.append(JudgeVisit(declaration: fillEdge.target, enclosingKeys: keysInsideCall, inheritedCalledCopyDeclarations: childInherited))
+				children.append(JudgeVisit(declaration: fillEdge.target, enclosingKeys: keysOnEveryWay[fillEdge.target] ?? keysInsideCall, inheritedCalledCopyDeclarations: childInherited))
 			}
 			visits.append(contentsOf: children.reversed())
 			let scope = world.scope(of: call)
@@ -266,6 +265,43 @@ enum FillFindingsFromFacts {
 		}
 		// Completed by no receives, which leaves each finding as it was recorded.
 		return .judged(.init(findings: merge.findings(completedBy: DependencyTreeGenerator.SeamTreeReceives()), seamTreeReceives: seamTreeReceives, work: work))
+	}
+
+	/// The keys of the fills that enclose each declaration `start` reaches on every way to it: a fill a call passes is the
+	/// call's own to judge where some way there lies outside the fills of that key. One set per way would double with each
+	/// member of a loop whose fills each build two libraries. A set only shrinks, and a declaration is read again only when
+	/// its set has, so the answer is the same in whatever order the ways are met.
+	private static func keysEnclosingOnEveryWay(from start: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> [DeclarationID: Set<String>] {
+		var keysByDeclaration: [DeclarationID: Set<String>] = [start: []]
+		var waiting: Set = [start]
+		// Read first to last, so that a declaration two calls build is read after both have met it.
+		var pending = [start]
+		var next = 0
+		while next < pending.count {
+			let declaration = pending[next]
+			next += 1
+			waiting.remove(declaration)
+			work += 1
+			let keys = keysByDeclaration[declaration] ?? []
+			func meet(_ target: DeclarationID, enclosedBy keysThisWay: Set<String>) {
+				let keysOnEveryWay = keysByDeclaration[target].map { $0.intersection(keysThisWay) } ?? keysThisWay
+				if keysByDeclaration[target]?.count != keysOnEveryWay.count {
+					keysByDeclaration[target] = keysOnEveryWay
+					if waiting.insert(target).inserted {
+						pending.append(target)
+					}
+				}
+			}
+			let fillEdges = world.reentryFillEdges(of: declaration)
+			for child in world.edges(from: declaration).dropLast(fillEdges.count) where !world.isLeaf(child) {
+				meet(child, enclosedBy: keys)
+			}
+			let keysInsideCall = keys.union(fillEdges.map(\.key))
+			for fillEdge in fillEdges where !keys.contains(fillEdge.key) {
+				meet(fillEdge.target, enclosedBy: keysInsideCall)
+			}
+		}
+		return keysByDeclaration
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
