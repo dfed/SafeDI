@@ -1011,9 +1011,6 @@ extension ScopeGenerator.NonSendableWrapperCapture {
 	}
 }
 
-extension ScopeGenerator.SeamRoot {
-}
-
 extension WorldCaptureFold {
 	/// What a fold reads of the places a call's fills fill, found once for the module however many roots' worlds hold the
 	/// call: a call's scope record, which every world of the module made from one frozen map shares, names the call, and
