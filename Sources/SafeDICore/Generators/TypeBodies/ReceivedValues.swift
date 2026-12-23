@@ -33,12 +33,19 @@ struct ReceivedValues {
 		unfulfilledReceivesByBody = module.bodies.map { body in
 			unfulfilledReceiveLocations.isEmpty ? [] : body.scope.instantiable.dependencies.filter { $0.declarationLocation.map(unfulfilledReceiveLocations.contains) == true }
 		}
+		for (body, receives) in zip(module.bodies, unfulfilledReceivesByBody) {
+			for receive in receives where receive.source.isReceived {
+				unfulfilledPropertyBySupplier[ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: receive.property.label)] = receive.property
+			}
+		}
 		findValuesOfRows()
 	}
 
 	private let module: TypeBodies
 	/// The receives and aliases of each body's type that nothing provides somewhere.
 	private let unfulfilledReceivesByBody: [[Dependency]]
+	/// The property each of those receives has, by the supplier that names it. A type's bodies declare the same.
+	private var unfulfilledPropertyBySupplier = [ReceivedValueSupply.Supplier: Property]()
 	/// What each row of each body is handed, each value once.
 	private var valuesByRow = [[[ReceivedValueSupply.Value]]]()
 	/// Whether a call hands each row of each body nothing, as no declaration above it provides the row's value.
@@ -53,14 +60,32 @@ struct ReceivedValues {
 			for read in body.reads {
 				let isAlias = Int(read.spot) < body.items.count
 				let label = isAlias ? body.items[Int(read.spot)].property.label : module.values[Int(read.value)].property.label
-				let isUnfulfilled = unfulfilledReceivesByBody[index].contains { $0.property.label == label }
-				let values: [ReceivedValueSupply.Value] = if case let .row(row) = read.answer {
-					valuesByRow[index][Int(row)] + (isUnprovidedByRow[index][Int(row)] ? [.passedNil(.noProvidingDeclaration)] : [])
-				} else {
-					value(of: read.answer, in: body).map { [$0] } ?? []
+				let unfulfilledReceive = unfulfilledReceivesByBody[index].first { $0.property.label == label }
+				guard case let .row(row) = read.answer else {
+					if let value = value(of: read.answer, in: body) {
+						supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: value))
+					}
+					continue
+				}
+				var values = valuesByRow[index][Int(row)]
+				if isUnprovidedByRow[index][Int(row)] {
+					// An alias reads what the body itself receives, unless it hides that under its own name or is reported itself.
+					let receiveBesideAlias = isAlias && unfulfilledReceive == nil && label != module.values[Int(read.value)].property.label ? receive(standingFor: Int(row), of: index) : nil
+					values.append(receiveBesideAlias.map { .unfulfilled($0) } ?? .passedNil(.noProvidingDeclaration))
 				}
 				for value in values {
-					supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: isUnfulfilled && value == .passedNil(.noProvidingDeclaration) ? .unfulfilled(nil) : value))
+					let handed: ReceivedValueSupply.Value
+					switch value {
+					case .declaration, .passedNil(.providerNotYetBuilt):
+						handed = value
+					case .passedNil(.noProvidingDeclaration):
+						handed = unfulfilledReceive == nil ? value : .unfulfilled(nil)
+					case let .unfulfilled(supplier):
+						// A receive that is reported needs exactly its property above it, never one that merely gives its value.
+						let required = unfulfilledReceive.map { $0.source.fulfillingProperty ?? $0.property }
+						handed = required == nil || supplier.flatMap { unfulfilledPropertyBySupplier[$0] } == required ? value : .unfulfilled(nil)
+					}
+					supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: handed))
 				}
 			}
 		}
