@@ -81,24 +81,28 @@ struct RootCode {
 
 	/// Names what the closures of each member's calls are handed: by the label it is read by, or apart from it where code in
 	/// the closure can read the same name of the member's closure, of its function, or of a closure around it.
+	///
+	/// The work is one look at each row and at each answer of the functions whose calls hand such a closure.
 	private func nameHandedValues() -> [HandingCall: [String]] {
 		var names = [HandingCall: [String]]()
 		for (index, function) in reads.functions.enumerated() {
 			let body = module.bodies[function.body]
+			guard body.calls.contains(where: { module.bodies[Int($0.body)].placeBuilder >= 0 }) else { continue }
+			let namesOfRows = Set(body.rows.indices.map { rowNames[function.firstRow + $0] })
+			let rowsRead = handedRowsRead(by: body)
 			var namesInUse = [Int32: Set<String>]()
 			for (position, call) in body.calls.enumerated() {
 				let placeBuilder = module.bodies[Int(call.body)].placeBuilder
 				guard placeBuilder >= 0 else { continue }
-				var taken = namesInUse[call.spot] ?? Set(body.rows.indices.map { rowNames[function.firstRow + $0] } + memberParameterNames(at: Int(call.spot), in: index))
+				var taken = namesInUse[call.spot] ?? Set(memberParameterNames(at: Int(call.spot), in: index))
 				let handed = reads.function(ofBody: placeBuilder)
 				let closure = module.bodies[Int(placeBuilder)]
 				var named = [String](repeating: "_", count: closure.rows.count)
-				for row in closure.rowsInParameterOrder where reads.rows[reads.index(ofRow: row, in: handed)].exists {
-					guard isRead(row, handedByCallAt: Int32(position), of: index) else { continue }
+				for row in closure.rowsInParameterOrder where reads.rows[reads.index(ofRow: row, in: handed)].exists && rowsRead.contains(HandedRow(call: Int32(position), row: row)) {
 					let label = rowNames[reads.index(ofRow: row, in: handed)]
 					var name = label
 					var suffix = 1
-					while !taken.insert(name).inserted {
+					while namesOfRows.contains(name) || !taken.insert(name).inserted {
 						name = "\(label)_handed\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
 						suffix += 1
 					}
@@ -111,14 +115,27 @@ struct RootCode {
 		return names
 	}
 
-	/// Whether a call the function makes in the closure that its call `call` hands takes the closure's row `row`.
-	private func isRead(_ row: Int32, handedByCallAt call: Int32, of function: Int) -> Bool {
-		let body = module.bodies[reads.functions[function].body]
-		return module.bodies[Int(module.bodies[Int(body.calls[Int(call)].body)].placeBuilder)].handedUses[Int(row)].contains { use in
-			guard Int(use.body) == reads.functions[function].body, body.calls[Int(use.call)].answers[Int(use.row)] == .handed(call: call, row: row) else { return false }
-			let taken = reads.rows[reads.index(ofRow: use.row, in: reads.function(ofBody: body.calls[Int(use.call)].body))]
-			return taken.exists && taken.capturedItem == nil
+	/// A row of the closure that the call `call` of a function hands a level's function.
+	private struct HandedRow: Hashable {
+		let call: Int32
+		let row: Int32
+	}
+
+	/// What the calls `body` makes in the closures its other calls hand take of what those closures are handed.
+	private func handedRowsRead(by body: TypeBody) -> Set<HandedRow> {
+		var rowsRead = Set<HandedRow>()
+		for call in body.calls where !call.within.isEmpty {
+			let called = reads.function(ofBody: call.body)
+			for (row, answer) in call.answers.enumerated() {
+				if case let .handed(handing, handed) = answer {
+					let taken = reads.rows[reads.index(ofRow: Int32(row), in: called)]
+					if taken.exists, taken.capturedItem == nil {
+						rowsRead.insert(HandedRow(call: handing, row: handed))
+					}
+				}
+			}
 		}
+		return rowsRead
 	}
 
 	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
@@ -380,8 +397,8 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
-		// The last call is the innermost.
-		for index in body.calls.indices.reversed() where body.calls[index].spot == Int32(spot) {
+		// A member's calls stand together, the last the innermost.
+		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
 			let call = body.calls[index]
 			let called = reads.function(ofBody: call.body)
 			let arguments = arguments(of: call, calling: called, in: function)
