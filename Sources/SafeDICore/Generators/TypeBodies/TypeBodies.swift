@@ -769,7 +769,7 @@ struct TypeBodies: Sendable {
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, isUnprovided: Bool, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
-				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1 {
+				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
 				}
 				return (.row(addRow(of: value, isRequired: isRequired, isUnprovided: isUnprovided, spelledAs: spelling, in: index)), [])
@@ -889,8 +889,9 @@ struct TypeBodies: Sendable {
 				var caller = bodies[index]
 				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
 				// The place's hole type is the innermost level's.
-				use = levelUse(ofMemberFor: item.property.label, returning: level, isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
+				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
 				if use != nil {
+					use?.isMadeInClosure = level.isReturnedByClosure
 					let firstRead = bodies[index].reads.count
 					bodies[index].reads = caller.reads
 					for read in firstRead..<caller.reads.count {
@@ -907,7 +908,7 @@ struct TypeBodies: Sendable {
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
-				guard let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
+				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
 				let position = Int(made.spot)
 				let held: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
@@ -923,6 +924,8 @@ struct TypeBodies: Sendable {
 				}
 				if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
+				} else if !level.keys[level.keys.count - 1].isSendable {
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
 				}
 			}
 			if let use {

@@ -51,6 +51,9 @@ struct TypeBody: Sendable {
 	struct Level: Hashable, Sendable {
 		/// Never empty; the outermost first.
 		let keys: [SeamSignature.ScopeEnum.Key]
+		/// Whether a function takes a `@Sendable` closure that returns the level, and not the level: what a `@Sendable` function
+		/// inside another library builds reads a level that isn't `Sendable`, which the function can't capture.
+		var isReturnedByClosure = false
 	}
 
 	/// A read of a level: of one the body is handed or, where `member` is a case of its enum, of what that member returns.
@@ -67,6 +70,10 @@ struct TypeBody: Sendable {
 		var fields = [Int32]()
 		/// The item the read is made for.
 		let spot: Int32
+		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
+		var isMadeInClosure = false
+		/// Whether what the body is handed is a closure that returns the level.
+		var callsClosure = false
 		var answer = Answer.nothing
 	}
 
@@ -293,6 +300,11 @@ struct TypeBody: Sendable {
 
 		/// The type of `level`, as the library's extension spells it.
 		func type(of level: Level) -> TypeDescription {
+			let type = typeOfHeldLevel(level)
+			return level.isReturnedByClosure ? .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: type), specifiers: [], attributes: ["Sendable"]) : type
+		}
+
+		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
 			let builtType = level.keys[0].holeType.builtType
 			return level.keys.reversed().reduce(level.keys.last.flatMap { builtTypeByHoleType[$0.holeType] } ?? builtType) { built, key in
 				guard let scopeEnum = enumsByKey[key] else { return built }

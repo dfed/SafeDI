@@ -1025,7 +1025,8 @@ public actor DependencyTreeGenerator {
 							seamRoot: seamRoot,
 							narrowestTierStatements: rootCode.statements(),
 							unavailableProperties: [],
-							typesDeclaredEscaping: scope.typesDeclaredEscaping,
+							// What the library hands its caller is spelled as any type of its tree declares it.
+							typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
 							loopLevelsTypesInTree: [:],
 						))
 					}

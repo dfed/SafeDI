@@ -892,7 +892,7 @@ struct RootCode {
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let use = body.levelUses[Int(use)]
-		let handed = source(of: use.answer, given: [.exists], in: function).expression
+		let handed = source(of: use.answer, given: [.exists], in: function).expression + (use.callsClosure ? "()" : "")
 		let level = use.way.reduce(handed) { level, step in
 			let enumCase = step.scopeEnum.cases[step.position]
 			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
@@ -950,6 +950,7 @@ struct RootCode {
 		if case .type = body.kind, !levelNames[function][Int(use)].isEmpty {
 			return Source(expression: levelNames[function][Int(use)], form: form)
 		}
+		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)
 		guard case .level = body.kind, body.levelUses[Int(use)].member != nil, body.members[spot].place?.property.propertyType.isAnyInstantiator == true, case let .built(built, _, _) = body.items[spot].kind else {
