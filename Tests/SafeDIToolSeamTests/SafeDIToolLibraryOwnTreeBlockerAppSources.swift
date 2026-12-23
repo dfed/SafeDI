@@ -3010,4 +3010,469 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Received public let user: User
 	}
 	"""#,
+	"lazy-loop-below-forwarded-leaf": #"""
+	// module: App package: shop
+	@Instantiable
+	public final class Leaf: Instantiable, @unchecked Sendable {
+	    public init(aBuilder: Instantiator<A>, token: Token) {
+	        self.aBuilder = aBuilder
+	        self.token = token
+	    }
+
+	    @Instantiated public let aBuilder: Instantiator<A>
+	    @Received public let token: Token
+	}
+
+	@Instantiable
+	public final class Token: Instantiable, @unchecked Sendable {
+	    public init() {
+	    }
+	}
+
+	public final class Engine: Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class A: Instantiable, @unchecked Sendable {
+	    public init(b: SendableLazilyInstantiated<B>, leaf: Leaf, engine: Engine) {
+	        self.b = b
+	        self.leaf = leaf
+	        self.engine = engine
+	    }
+
+	    @Instantiated public let b: SendableLazilyInstantiated<B>
+	    @Forwarded public let leaf: Leaf
+	    @Instantiated public let engine: Engine
+	}
+
+	@Instantiable
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(token: Token, c: SendableLazilyInstantiated<C>, leaf: Leaf) {
+	        self.token = token
+	        self.c = c
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated public let token: Token
+	    @Instantiated public let c: SendableLazilyInstantiated<C>
+	    @Received public let leaf: Leaf
+	}
+
+	@Instantiable
+	public final class C: Instantiable, @unchecked Sendable {
+	    public init(aBuilder: SendableInstantiator<A>) {
+	        self.aBuilder = aBuilder
+	    }
+
+	    @Instantiated public let aBuilder: SendableInstantiator<A>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(token: Token, mid: Mid) {
+	        self.token = token
+	        self.mid = mid
+	    }
+
+	    @Instantiated public let token: Token
+	    @Instantiated public let mid: Mid
+	}
+
+	@Instantiable
+	public final class Mid: Instantiable, @unchecked Sendable {
+	    public init(aBuilder: Instantiator<A>) {
+	        self.aBuilder = aBuilder
+	    }
+
+	    @Instantiated public let aBuilder: Instantiator<A>
+	}
+
+	// module: Shop package: shop
+	import App
+
+	@Instantiable
+	extension Engine: Instantiable {
+	    public static func instantiate() -> Engine {
+	        Engine()
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Shop: Instantiable, @unchecked Sendable {
+	    public init(library: Root) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Root
+	}
+	"""#,
+	"loop-label-spelled-two-ways": #"""
+	// module: App package: shop
+
+	public protocol ModelP {}
+	public protocol Engine {}
+
+	@Instantiable
+	public final class Hloop: Instantiable {
+	    public init(model: ModelP) {
+	        self.model = model
+	    }
+
+	    @Instantiated let model: ModelP
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [ModelP.self])
+	public final class Model: Instantiable, ModelP {
+	    public init(engine: any Engine, yBuilder: Instantiator<Y>) {
+	        self.engine = engine
+	        self.yBuilder = yBuilder
+	    }
+
+	    @Instantiated let engine: any Engine
+	    @Instantiated let yBuilder: Instantiator<Y>
+	}
+
+	@Instantiable
+	public final class Y: Instantiable {
+	    public init(model: ModelP) {
+	        self.model = model
+	    }
+
+	    @Instantiated let model: ModelP
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Root: Instantiable {
+	    public init(model: any ModelP, hloop: Hloop) {
+	        self.model = model
+	        self.hloop = hloop
+	    }
+
+	    @Instantiated let model: any ModelP
+	    @Instantiated let hloop: Hloop
+	}
+
+	// module: Shop package: shop
+	import App
+
+	@Instantiable(fulfillingAdditionalTypes: [Engine.self])
+	public final class LiveEngine: Instantiable, Engine {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Shop: Instantiable {
+	    public init(library: Root) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Root
+	}
+	"""#,
+	"fill-builds-library-in-two-forms": #"""
+	// module: Feature package: shop
+	public protocol P0: Sendable {}
+	
+	@Instantiable(generateDependencyTree: true)
+	public final class S0: Instantiable, @unchecked Sendable {
+	    public init(p0: any P0) { self.p0 = p0 }
+	    @Instantiated public let p0: any P0
+	}
+
+	// module: App package: shop
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [P0.self])
+	public final class F0: Instantiable, P0, @unchecked Sendable {
+	    public init(s0OtherBuilder: SendableInstantiator<S0>, s0Builder: Instantiator<S0>) { self.s0OtherBuilder = s0OtherBuilder; self.s0Builder = s0Builder }
+	    @Instantiated public let s0OtherBuilder: SendableInstantiator<S0>
+	    @Instantiated public let s0Builder: Instantiator<S0>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(s0Builder: S0) { self.s0Builder = s0Builder }
+	    @Instantiated public let s0Builder: S0
+	}
+	"""#,
+	"loop-reads-value-library-type-declares-lazily": #"""
+	// module: App package: shop
+
+	public final class Engine { public init() {} }
+
+	@Instantiable
+	public final class Mark: Instantiable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable
+	public final class T: Instantiable {
+	    public init(mark: Mark, next: Instantiator<M>, engine: Engine) {
+	        self.mark = mark
+	        self.next = next
+	        self.engine = engine
+	    }
+	    @Received public let mark: Mark
+	    @Instantiated public let next: Instantiator<M>
+	    @Instantiated public let engine: Engine
+	}
+
+	@Instantiable
+	public final class C: Instantiable {
+	    public init(mark: Mark, tBuilder: Instantiator<T>) {
+	        self.mark = mark
+	        self.tBuilder = tBuilder
+	    }
+	    @Instantiated public let mark: Mark
+	    @Instantiated public let tBuilder: Instantiator<T>
+	}
+
+	@Instantiable
+	public final class M: Instantiable {
+	    public init(cBuilder: Instantiator<C>, engine: Engine) {
+	        self.cBuilder = cBuilder
+	        self.engine = engine
+	    }
+	    @Instantiated public let cBuilder: Instantiator<C>
+	    @Instantiated public let engine: Engine
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Two: Instantiable {
+	    public init(tBuilder: Instantiator<T>, cBuilder: Instantiator<C>, mark: LazilyInstantiated<Mark>) {
+	        self.tBuilder = tBuilder
+	        self.cBuilder = cBuilder
+	        self.mark = mark
+	    }
+	    @Instantiated public let tBuilder: Instantiator<T>
+	    @Instantiated public let cBuilder: Instantiator<C>
+	    @Instantiated public let mark: LazilyInstantiated<Mark>
+	}
+
+	// module: Shop package: shop
+	import App
+
+	@Instantiable
+	extension Engine: Instantiable {
+	    public static func instantiate() -> Engine {
+	        Engine()
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Shop: Instantiable, @unchecked Sendable {
+	    public init(library: Two) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Two
+	}
+	"""#,
+	"three-builders-into-one-loop": #"""
+	// module: App package: shop
+
+	public final class Engine { public init() {} }
+
+	@Instantiable
+	public final class A: Instantiable {
+	    public init(b: Instantiator<B>, engine: Engine) {
+	        self.b = b
+	        self.engine = engine
+	    }
+
+	    @Instantiated let b: Instantiator<B>
+	    @Instantiated let engine: Engine
+	}
+
+	@Instantiable
+	public final class B: Instantiable {
+	    public init(two: Instantiator<Two>) {
+	        self.two = two
+	    }
+
+	    @Instantiated let two: Instantiator<Two>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Two: Instantiable {
+	    public init(two: Instantiator<Two>, b: Instantiator<B>, a: Instantiator<A>) {
+	        self.two = two
+	        self.b = b
+	        self.a = a
+	    }
+
+	    @Instantiated let two: Instantiator<Two>
+	    @Instantiated let b: Instantiator<B>
+	    @Instantiated let a: Instantiator<A>
+	}
+
+	// module: Shop package: shop
+	import App
+
+	@Instantiable
+	extension Engine: Instantiable {
+	    public static func instantiate() -> Engine {
+	        Engine()
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Shop: Instantiable, @unchecked Sendable {
+	    public init(library: Two) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Two
+	}
+	"""#,
+	"lazy-row-builds-panel-and-screen-again": #"""
+	// module: Feature package: featurepackage
+
+	@Instantiable
+	public final class Badge: Instantiable, Sendable {
+	    public init() {
+	    }
+
+	}
+
+	// module: App package: apppackage
+	import Feature
+
+	@Instantiable
+	public final class Screen: Instantiable, Sendable {
+	    public init(panelBuilder: SendableInstantiator<Panel>?, badge: Badge?, childBuilder: SendableInstantiator<Child>) {
+	        self.panelBuilder = panelBuilder
+	        self.badge = badge
+	        self.childBuilder = childBuilder
+	    }
+
+	    @Received(onlyIfAvailable: true) public let panelBuilder: SendableInstantiator<Panel>?
+	    @Received(onlyIfAvailable: true) public let badge: Badge?
+	    @Instantiated public let childBuilder: SendableInstantiator<Child>
+	}
+
+	@Instantiable
+	public final class Child: Instantiable, Sendable {
+	    public init(screenBuilder: SendableInstantiator<Screen>, badge: Badge) {
+	        self.screenBuilder = screenBuilder
+	        self.badge = badge
+	    }
+
+	    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+	    @Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable, Sendable {
+	    public init(screenBuilder: SendableInstantiator<Screen>?, lazyRow: SendableLazilyInstantiated<Row>, badge: Badge?) {
+	        self.screenBuilder = screenBuilder
+	        self.lazyRow = lazyRow
+	        self.badge = badge
+	    }
+
+	    @Received(onlyIfAvailable: true) public let screenBuilder: SendableInstantiator<Screen>?
+	    @Instantiated public let lazyRow: SendableLazilyInstantiated<Row>
+	    @Received(onlyIfAvailable: true) public let badge: Badge?
+	}
+
+	@Instantiable
+	public final class Row: Instantiable, Sendable {
+	    public init(badge: Badge, screenBuilder: SendableInstantiator<Screen>, panelBuilder: SendableInstantiator<Panel>) {
+	        self.badge = badge
+	        self.screenBuilder = screenBuilder
+	        self.panelBuilder = panelBuilder
+	    }
+
+	    @Instantiated public let badge: Badge
+	    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+	    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Host: Instantiable, Sendable {
+	    public init(panelBuilder: SendableInstantiator<Panel>, badge: Badge, screenBuilder: SendableInstantiator<Screen>) {
+	        self.panelBuilder = panelBuilder
+	        self.badge = badge
+	        self.screenBuilder = screenBuilder
+	    }
+
+	    @Instantiated public let panelBuilder: SendableInstantiator<Panel>
+	    @Instantiated public let badge: Badge
+	    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(host: Host) {
+	        self.host = host
+	    }
+
+	    @Instantiated public let host: Host
+	}
+	"""#,
+	"loop-value-declared-under-second-name": #"""
+	// module: App package: shop
+	@Instantiable
+	public final class Left: Instantiable {
+	    public init(tok: Value) {
+	        self.tok = tok
+	    }
+
+	    @Instantiated let tok: Value
+	}
+
+	@Instantiable
+	public final class Mid: Instantiable {
+	    public init(auth: LazilyInstantiated<Value>, reader: Reader) {
+	        self.auth = auth
+	        self.reader = reader
+	    }
+
+	    @Instantiated let auth: LazilyInstantiated<Value>
+	    @Instantiated let reader: Reader
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(tok: Value?) {
+	        self.tok = tok
+	    }
+
+	    @Received(onlyIfAvailable: true) let tok: Value?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Seam: Instantiable {
+	    public init(auth: Value, left: Left) {
+	        self.auth = auth
+	        self.left = left
+	    }
+
+	    @Instantiated let auth: Value
+	    @Instantiated let left: Left
+	}
+
+	@Instantiable
+	public final class Value: Instantiable {
+	    public init(midBuilder: Instantiator<Mid>) {
+	        self.midBuilder = midBuilder
+	    }
+
+	    @Instantiated let midBuilder: Instantiator<Mid>
+	}
+
+	// module: Shop package: shop
+	import App
+
+	@Instantiable(isRoot: true)
+	public final class Shop: Instantiable {
+	    public init(library: Seam) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Seam
+	}
+	"""#,
 ]

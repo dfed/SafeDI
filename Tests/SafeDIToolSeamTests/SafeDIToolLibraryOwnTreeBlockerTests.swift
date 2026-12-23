@@ -123,6 +123,13 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("one-type-fills-two-places-in-loop"),
 		app("open-values-by-name-in-module-loop", openUntil: pieceThreeHeadThree, root: "Shop"),
 		app("library-receives-its-own-builder-renamed", openUntil: pieceThreeHeadThree, root: "Root2", opening: "Root2().t1Builder.instantiate(T3())"),
+		app("lazy-loop-below-forwarded-leaf", root: "Shop"),
+		app("loop-label-spelled-two-ways", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("fill-builds-library-in-two-forms", root: "Home"),
+		app("loop-reads-value-library-type-declares-lazily", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("three-builders-into-one-loop", root: "Shop"),
+		app("lazy-row-builds-panel-and-screen-again", openUntil: pieceThreeHeadThree),
+		app("loop-value-declared-under-second-name", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own
