@@ -268,6 +268,31 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// The library's `.safedi` file publishes a place once for each way there, and the app may work for each it reads, but
+	/// never for a way once more for another: four times the ways are at most four times the work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {
+		var appWork = [[GenerationWork.Step: Int]]()
+		var ways = [Int]()
+		for layers in [6, 8, 10, 12] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
+			// One way leads to the first layer, and every second layer opens two screens for each way to it.
+			ways.append((0..<layers).map { 1 << ($0 / 2) }.reduce(0, +))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return (1..<3).contains { index in
+				let counted = (from: counts[index] - counts[index - 1], to: counts[index + 1] - counts[index])
+				let led = (from: ways[index] - ways[index - 1], to: ways[index + 1] - ways[index])
+				return counted.to * led.from * 10 > counted.from * led.to * 11
+			}
+		}
+		#expect(stepsThatGrowFaster == [])
+	}
+
 	// MARK: Shapes
 
 	/// One call of a library with many places.
