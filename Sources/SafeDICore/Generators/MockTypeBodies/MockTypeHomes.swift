@@ -28,6 +28,8 @@
 /// Made once per module. The work grows with the module's bodies and their calls.
 struct MockTypeHomes: Sendable {
 	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, isDeclaredInModule: (Instantiable) -> Bool) {
+		// A single mock shares nothing.
+		guard roots.count >= 2 else { return }
 		let shared = Self.recordsBuiltByOtherTypes(among: roots)
 		guard !shared.isEmpty else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
@@ -48,6 +50,7 @@ struct MockTypeHomes: Sendable {
 		}
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
+		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
 		let reads = RootReads(everyRootOf: module)
 		for (index, function) in reads.functions.enumerated() {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
@@ -59,12 +62,17 @@ struct MockTypeHomes: Sendable {
 	private var rowsByBody = [Int: [RootReads.Row]]()
 	/// The roots whose mock builds the mocked type again beneath it, which writes every function itself.
 	private var rootsBuiltBeneathThemselves = Set<Int>()
+	/// By root: the bodies its own body calls. Its mock writes the function of such a type without a mock of its own, also
+	/// where it calls it again beneath, as mocks did before: a function in the extension of a type on no actor can't build
+	/// a type on the main actor, while one within the mock can. A type with a mock builds its subtree in its own isolation
+	/// anyway. One element per child of a root.
+	private var childrenByRoot = [Int: Set<Int>]()
 
 	/// The function that the code of `root`, which spells `attributes`, calls for the body of the index `index`; `nil`
 	/// where it writes its own.
 	func home(ofBody index: Int, in module: TypeBodies, calledFrom root: Int, attributes: String) -> RootReads.SharedFunction? {
 		let instantiable = module.bodies[index].scope.instantiable
-		guard let rows = rowsByBody[index], !rootsBuiltBeneathThemselves.contains(root), MockHomes.may(callFromAttributes: attributes, homeAttributes: instantiable.mockAttributes) else { return nil }
+		guard let rows = rowsByBody[index], !rootsBuiltBeneathThemselves.contains(root), instantiable.generateMock != .none || childrenByRoot[root]?.contains(index) != true, MockHomes.may(callFromAttributes: attributes, homeAttributes: instantiable.mockAttributes) else { return nil }
 		return RootReads.SharedFunction(name: "\(instantiable.concreteInstantiable.asSource).\(ReservedName.mockBuilderFunctionName)", rows: rows)
 	}
 
