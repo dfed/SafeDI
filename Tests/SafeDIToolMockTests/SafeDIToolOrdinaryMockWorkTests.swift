@@ -1,0 +1,245 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// What generating the mocks of an ordinary app costs, counted, so that the answer is the same on every machine. The
+/// time and memory against the newest release are `Scripts/mock-speed-check.py`'s, on the same apps.
+///
+/// The app has features of ten screens (`files(screenCount:closesLoop:)`). A mock's tree is the same size however many
+/// features there are, so each feature more has to add the same work and the same text: names have a fixed width, which
+/// makes the text comparable to the byte. Every step of `GenerationWork` is held to that, also one that is added later.
+struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_doesSameWorkForEachFeatureAdded_whenOrdinaryAppsMocksDouble(closesLoop: Bool) async throws {
+		let costs = try await costs(closesLoop: closesLoop)
+		var stepsThatGrowFaster = [String]()
+		// Naming the mock roots reads the parents of each world's declarations, which is listed growth debt.
+		for step in GenerationWork.Step.allCases where step != .answeringWorldParents {
+			let counts = costs.map { $0.work[step, default: 0] }
+			// From 20 to 40 screens two features are added, and from 40 to 80 four. One part in a hundred is left for a table
+			// that grows by whole blocks.
+			if 100 * (counts[2] - counts[1]) > 202 * (counts[1] - counts[0]) {
+				stepsThatGrowFaster.append("\(step.rawValue): \(counts)")
+			}
+		}
+		#expect(stepsThatGrowFaster == [])
+		// The mocks were generated: without this, a run that counts nothing would pass.
+		#expect(costs.map { $0.work[.promotingMockRoot, default: 0] > 0 } == [true, true, true])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesSameTextForEachFeatureAdded_whenOrdinaryAppsMocksDouble(closesLoop: Bool) async throws {
+		let texts = try await costs(closesLoop: closesLoop).map(\.text)
+		#expect(texts[2].bytes - texts[1].bytes == 2 * (texts[1].bytes - texts[0].bytes))
+		#expect(texts[2].sharedFunctions - texts[1].sharedFunctions == 2 * (texts[1].sharedFunctions - texts[0].sharedFunctions))
+		#expect(texts[2].localFunctions - texts[1].localFunctions == 2 * (texts[1].localFunctions - texts[0].localFunctions))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesNoMoreFunctionsInsideMocksThanRelease246_whenAppIsOrdinary(closesLoop: Bool) async throws {
+		let text = try await cost(screenCount: 80, closesLoop: closesLoop).text
+		#expect(text.localFunctions <= Self.released(closesLoop: closesLoop).localFunctions)
+	}
+
+	/// Mock code may be a little larger than 2.4.6's where a function takes more parameters: by a tenth in one module, and
+	/// by 4% over the apps together.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesLittleMoreMockCodeThanRelease246_whenAppsAreOrdinary() async throws {
+		var bytes = 0
+		var releasedBytes = 0
+		for closesLoop in [false, true] {
+			let text = try await cost(screenCount: 80, closesLoop: closesLoop).text
+			let released = Self.released(closesLoop: closesLoop)
+			#expect(100 * text.bytes <= 110 * released.bytes)
+			bytes += text.bytes
+			releasedBytes += released.bytes
+		}
+		#expect(100 * bytes <= 104 * releasedBytes)
+	}
+
+	// MARK: Private
+
+	struct Text: Equatable, Sendable {
+		let bytes: Int
+		/// The functions written once for the module, in a type's extension.
+		let sharedFunctions: Int
+		/// The functions written inside another function, once for each mock that needs them.
+		let localFunctions: Int
+	}
+
+	private struct Cost {
+		let work: [GenerationWork.Step: Int]
+		let text: Text
+	}
+
+	private var filesToDelete: [URL]
+
+	/// The text SafeDI 2.4.6 wrote for the app at 80 screens: its published `SafeDITool generate --combined-output`, over the
+	/// files `mock-speed-check.py --write-shape ordinary-80` and `loop-80` write, which are these.
+	private static func released(closesLoop: Bool) -> Text {
+		if closesLoop {
+			Text(bytes: 1_005_029, sharedFunctions: 63, localFunctions: 488)
+		} else {
+			Text(bytes: 874_177, sharedFunctions: 126, localFunctions: 216)
+		}
+	}
+
+	/// The costs at 20, 40 and 80 screens.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func costs(closesLoop: Bool) async throws -> [Cost] {
+		var costs = [Cost]()
+		for screenCount in [20, 40, 80] {
+			try await costs.append(cost(screenCount: screenCount, closesLoop: closesLoop))
+		}
+		return costs
+	}
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func cost(screenCount: Int, closesLoop: Bool) async throws -> Cost {
+		let workTotals = GenerationWorkTotals()
+		let files = Self.files(screenCount: screenCount, closesLoop: closesLoop)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: files,
+				buildCombinedOutput: true,
+				filesToDelete: &filesMade,
+				skipCompileVerification: true,
+				activeCompilationConditions: ["DEBUG"],
+				generatesAsRunNoTestObserves: true,
+			)
+		}
+		var work = [GenerationWork.Step: Int]()
+		for counted in workTotals.recorded {
+			work[counted.step] = counted.elementCount
+		}
+		let generated = try #require(output.combinedOutput)
+		let lines = generated.split(separator: "\n")
+		return Cost(
+			work: work,
+			text: Text(
+				bytes: generated.utf8.count,
+				sharedFunctions: lines.count { $0.contains("static func __safeDI_") },
+				localFunctions: lines.count { $0.contains("func __safeDI_") && !$0.contains("static func __safeDI_") },
+			),
+		)
+	}
+
+	/// The app's source files by path, those `shape_ordinary` of `Scripts/mock-speed-check.py` writes. Every screen and every
+	/// second view model has a mock. A feature's entry screen opens three screens, which open two each; with `closesLoop`
+	/// the first feature's last screen opens its entry screen again. The features share three services, an avatar, a
+	/// player whose initializer takes defaults and a catalog of twelve types without mocks.
+	private static func files(screenCount: Int, closesLoop: Bool) -> [String: String] {
+		let services = ["network: Network", "database: Database", "imageCache: ImageCache"]
+		var shared = ["Network", "Database", "ImageCache"].map { type($0) }
+		shared.append(type("ImageLoader", ["@Received imageCache: ImageCache"]))
+		shared.append(type("Avatar", ["@Instantiated imageLoader: ImageLoader"]))
+		shared.append(type("Player", ["@Received network: Network"], defaults: ["volume: Double = 0.5", "isMuted: Bool = false"], hasMock: true))
+		for index in 0..<12 {
+			let children = (3 * index + 1...3 * index + 3).filter { $0 < 12 }.map { "@Instantiated catalog\($0): Catalog\($0)" }
+			shared.append(type("Catalog\(index)", children + ["@Received \(services[index % 3])"]))
+		}
+		var files = ["Shared.swift": file(shared)]
+		for screen in 0..<screenCount {
+			let position = screen % 10
+			let entry = screen - position
+			let opened = switch position {
+			case 0: [1, 2, 3]
+			case 1: [4, 5]
+			case 2: [6, 7]
+			case 3: [8, 9]
+			case 9 where closesLoop && entry == 0: [0]
+			default: [Int]()
+			}
+			let name = padded(screen)
+			let viewModel = ["@Received id: Int", "@Instantiated repository: Repository\(name)", "@Instantiated formatter: Formatter\(name)"]
+			let properties = ["@Forwarded id: Int", "@Instantiated viewModel: ViewModel\(name)"]
+				+ (position % 3 == 0 ? ["@Instantiated avatar: Avatar"] : [])
+				+ (position % 4 == 0 ? ["@Instantiated player: Player"] : [])
+				+ opened.map { padded(entry + $0) }.map { "@Instantiated screen\($0)Builder: Instantiator<Screen\($0)>" }
+			files["Screen\(name).swift"] = file([
+				type("Repository\(name)", ["@Received database: Database", "@Received network: Network"]),
+				type("Formatter\(name)"),
+				type(
+					"ViewModel\(name)",
+					viewModel + (position % 5 == 0 ? ["@Instantiated catalog0: Catalog0"] : []),
+					defaults: position % 3 == 0 ? ["title: String = \"Untitled\"", "pageSize: Int = 20"] : [],
+					hasMock: position % 2 == 0,
+				),
+				type("Screen\(name)", properties, hasMock: true),
+			])
+		}
+		return files
+	}
+
+	private static func padded(_ screen: Int) -> String {
+		let digits = String(screen)
+		return String(repeating: "0", count: 3 - digits.count) + digits
+	}
+
+	private static func file(_ types: [String]) -> String {
+		"import SafeDI\n\n" + types.joined(separator: "\n")
+	}
+
+	/// A class with `properties`, each spelled `@Macro label: Type`, and `defaults`, each an initializer parameter with its
+	/// default value.
+	private static func type(_ name: String, _ properties: [String] = [], defaults: [String] = [], hasMock: Bool = false) -> String {
+		let declared = properties.map { property in
+			let words = property.split(separator: " ", maxSplits: 1)
+			return (macro: words[0], declaration: words[1])
+		}
+		let parameters = declared.map { String($0.declaration) } + defaults
+		let labels = parameters.map { $0.prefix { $0 != ":" } }
+		return """
+		@Instantiable\(hasMock ? "(generateMock: true)" : "")
+		public final class \(name): Instantiable {
+			public init(\(parameters.joined(separator: ", "))) {
+		\(labels.map { "\t\tself.\($0) = \($0)\n" }.joined())\t}
+
+		\(declared.map { "\t\($0.macro) public let \($0.declaration)\n" }.joined())\(defaults.map { "\tpublic let \($0.prefix { $0 != "=" }.dropLast())\n" }.joined())}
+
+		"""
+	}
+}

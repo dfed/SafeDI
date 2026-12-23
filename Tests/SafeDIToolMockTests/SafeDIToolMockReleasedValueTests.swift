@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// What a generated `mock()` builds outside the loop tests of `SafeDIToolMockLoopReleasedValueTests`, compared with what
-/// published SafeDI 2.4.6 built from the same fixture, for the mock code of 2.4.7: a label the mock binds in two forms,
+/// published SafeDI 2.4.6 built from the same fixture: a label the mock binds in two forms,
 /// configurations set deep in the tree, a type built both by its hand-written mock method and by its initializer, and an
 /// optional value nobody provides. Each test compiles the fixture and its generated code with a program that prints the
 /// values it meets, and compares the print with 2.4.6's, which is written in the test, in both orders of each type's
@@ -278,10 +278,73 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` forwards `user`, and its `Panel` takes a `LazilyInstantiated<User>` of the same label. The `Worker` built in a
+	/// `@Sendable` function and the `Badge` beside it are handed the forwarded user, and only `Panel` the wrapper's own. `Page`
+	/// takes the label as both kinds of lazy wrapper, of which only the `Sendable` one may be read in the `@Sendable` function.
+	/// As in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsThreadSafeBuilderAndPlainReaderPassedValue_whenMockAlsoTakesLazyWrappersOfItsLabel(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.twoLazyFormsFixture : Self.twoLazyFormsReversedFixture,
+			running: Self.twoLazyFormsProgram,
+			printed: #"""
+			Screen.mock, user U: user=U panel=user worker=U badge=U
+			Screen.mock, user U, panel's user P: user=U panel=P worker=U badge=U
+			Page.mock: panel=user gauge=user worker=user badge=user
+			"""#,
+		)
+	}
+
+	/// `Screen` instantiates `user` lazily, and its mock takes another `User` for `Gauge`, which `Screen` receives and which
+	/// takes `user` in the other kind of lazy wrapper. `Panel`, which `Screen` builds, receives what `Screen` declares, as in
+	/// an app. This is a deliberate difference from 2.4.6, which hands `Panel` the value taken for `Gauge`.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsChildValueMockedTypeDeclares_whenMockAlsoTakesValueOfItsLabelForAnotherType(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.ownLazyValueFixture : Self.ownLazyValueReversedFixture,
+			running: Self.ownLazyValueProgram,
+			printed: #"""
+			Screen.mock: screen=screen’s panel=screen’s gauge=gauge’s
+			"""#,
+		)
+	}
+
+	/// The initializer of `Counter` takes `count` as a `@Sendable @autoclosure`, which `mock()` hands the value its configuration
+	/// holds at each of the two places that build a `Counter`, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachPlaceItsOwnDefault_whenDefaultIsSendableAutoclosure(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.sendableAutoclosureFixture : Self.sendableAutoclosureReversedFixture,
+			running: Self.sendableAutoclosureProgram,
+			printed: #"""
+			Parent.mock: own=1 child's=1
+			Parent.mock, own count 2: own=2 child's=1
+			Parent.mock, child's count 3: own=1 child's=3
+			"""#,
+		)
+	}
+
+	/// `Service` is built with its initializer by `Holder` and with its hand-written mock method by the `Ticker` beneath it. Its
+	/// configuration describes the initializer, so the mock method is called with its own defaults, as in 2.4.6.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsMockMethodWithItsDefaults_whenTypeBuiltByInitializerIsBuiltByMockMethodBeneathItself() async throws {
+		try await expectReleasedPrint(
+			of: Self.leftOutMockMethodFixture,
+			running: Self.leftOutMockMethodProgram,
+			printed: #"""
+			Holder.mock: stub > made by mock, stub, calm
+			Holder.mock, service S: S > made by mock, stub, calm
+			"""#,
+		)
+	}
+
 	/// A loop of three mocked types, `Parser`, `Client` and `Screen`, behind thread-safe builders: once a mock above the loop
 	/// enters it at `Parser`, the loop is cut at `Screen`’s `parserBuilder`, which leaves `Screen.SafeDIMockConfiguration`
-	/// and adds `clientBuilder` to `Parser`’s. The configurations are compared in full with 2.4.6’s text, which they keep in
-	/// 2.4.7 (the field that disappears is listed for a later release).
+	/// and adds `clientBuilder` to `Parser`’s. The configurations are compared in full with 2.4.6’s text, which they keep.
 	@Test(arguments: PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_dropsConfigurationFieldWhereLoopIsCut_whenAnotherMockEntersLoopFromAbove(propertyOrder: PropertyOrder) async throws {
@@ -457,6 +520,376 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	print(describe("Other.mock, tracker T", Other.mock(tracker_Tracker: t)))
 	print(describe("Other.mock, tracker T, override O", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(tracker: o))))
 	print(describe("Other.mock, tracker T, override O, home custom", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(home: { tracker in Home(tracker: Tracker(name: "home got \(tracker.name)")) }, tracker: o))))
+	"""#
+
+	private static let twoLazyFormsFixture = #"""
+	@Instantiable
+	public final class User: Instantiable, Sendable {
+	    public init(name: String = "user") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(user: User, panel: Panel, workerBuilder: SendableInstantiator<Worker>, badge: Badge) {
+	        self.user = user
+	        self.panel = panel
+	        self.workerBuilder = workerBuilder
+	        self.badge = badge
+	    }
+	    @Forwarded let user: User
+	    @Received let panel: Panel
+	    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: LazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: LazilyInstantiated<User>
+	}
+
+	@Instantiable
+	public final class Worker: Instantiable, Sendable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Page: Instantiable {
+	    public init(panel: Panel, gauge: Gauge, workerBuilder: SendableInstantiator<Worker>, badge: Badge) {
+	        self.panel = panel
+	        self.gauge = gauge
+	        self.workerBuilder = workerBuilder
+	        self.badge = badge
+	    }
+	    @Received let panel: Panel
+	    @Instantiated let gauge: Gauge
+	    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let twoLazyFormsReversedFixture = #"""
+	@Instantiable
+	public final class User: Instantiable, Sendable {
+	    public init(name: String = "user") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(badge: Badge, workerBuilder: SendableInstantiator<Worker>, panel: Panel, user: User) {
+	        self.badge = badge
+	        self.workerBuilder = workerBuilder
+	        self.panel = panel
+	        self.user = user
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+	    @Received let panel: Panel
+	    @Forwarded let user: User
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: LazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: LazilyInstantiated<User>
+	}
+
+	@Instantiable
+	public final class Worker: Instantiable, Sendable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Page: Instantiable {
+	    public init(badge: Badge, workerBuilder: SendableInstantiator<Worker>, gauge: Gauge, panel: Panel) {
+	        self.badge = badge
+	        self.workerBuilder = workerBuilder
+	        self.gauge = gauge
+	        self.panel = panel
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+	    @Instantiated let gauge: Gauge
+	    @Received let panel: Panel
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let twoLazyFormsProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    print("\(name): user=\(screen.user.name) panel=\(screen.panel.user.instance.name) worker=\(screen.workerBuilder.instantiate().user.name) badge=\(screen.badge.user.name)")
+	}
+	describe("Screen.mock, user U", Screen.mock(user: User(name: "U")))
+	describe("Screen.mock, user U, panel's user P", Screen.mock(user: User(name: "U"), safeDIOverrides: .init(user_LazilyInstantiated__User: .init(name: "P"))))
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func describe(_ name: String, _ page: Page) {
+	    print("\(name): panel=\(page.panel.user.instance.name) gauge=\(page.gauge.user.instance.name) worker=\(page.workerBuilder.instantiate().user.name) badge=\(page.badge.user.name)")
+	}
+	if #available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *) {
+	    describe("Page.mock", Page.mock())
+	}
+	"""#
+
+	private static let ownLazyValueFixture = #"""
+	public final class User: Sendable {
+	    public init(name: String) {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(user: LazilyInstantiated<User>, panel: Panel, gauge: Gauge) {
+	        self.user = user
+	        self.panel = panel
+	        self.gauge = gauge
+	    }
+	    @Instantiated let user: LazilyInstantiated<User>
+	    @Instantiated let panel: Panel
+	    @Received let gauge: Gauge
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let ownLazyValueReversedFixture = #"""
+	public final class User: Sendable {
+	    public init(name: String) {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(gauge: Gauge, panel: Panel, user: LazilyInstantiated<User>) {
+	        self.gauge = gauge
+	        self.panel = panel
+	        self.user = user
+	    }
+	    @Received let gauge: Gauge
+	    @Instantiated let panel: Panel
+	    @Instantiated let user: LazilyInstantiated<User>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let ownLazyValueProgram = #"""
+	let screen = Screen.mock(user_User: User(name: "gauge’s"), user: LazilyInstantiated { User(name: "screen’s") })
+	print("Screen.mock: screen=\(screen.user.instance.name) panel=\(screen.panel.user.name) gauge=\(screen.gauge.user.instance.name)")
+	"""#
+
+	private static let sendableAutoclosureFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Parent: Instantiable {
+	    public init(child: Child, builder: Instantiator<First>, counter: Counter) {
+	        self.child = child
+	        self.builder = builder
+	        self.counter = counter
+	    }
+	    @Received let child: Child
+	    @Received let builder: Instantiator<First>
+	    @Instantiated let counter: Counter
+	}
+
+	@Instantiable
+	public final class Child: Instantiable {
+	    public init(builder: Instantiator<Counter>) {
+	        self.builder = builder
+	    }
+	    @Received let builder: Instantiator<Counter>
+	}
+
+	@Instantiable
+	public final class First: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Counter: Instantiable {
+	    public init(count: @autoclosure @escaping @Sendable () -> Int = 1) {
+	        self.count = count
+	    }
+	    public let count: @Sendable () -> Int
+	}
+	"""#
+
+	private static let sendableAutoclosureReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Parent: Instantiable {
+	    public init(counter: Counter, builder: Instantiator<First>, child: Child) {
+	        self.counter = counter
+	        self.builder = builder
+	        self.child = child
+	    }
+	    @Instantiated let counter: Counter
+	    @Received let builder: Instantiator<First>
+	    @Received let child: Child
+	}
+
+	@Instantiable
+	public final class Child: Instantiable {
+	    public init(builder: Instantiator<Counter>) {
+	        self.builder = builder
+	    }
+	    @Received let builder: Instantiator<Counter>
+	}
+
+	@Instantiable
+	public final class First: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Counter: Instantiable {
+	    public init(count: @autoclosure @escaping @Sendable () -> Int = 1) {
+	        self.count = count
+	    }
+	    public let count: @Sendable () -> Int
+	}
+	"""#
+
+	private static let sendableAutoclosureProgram = #"""
+	func describe(_ name: String, _ parent: Parent) {
+	    print("\(name): own=\(parent.counter.count()) child's=\(parent.child.builder.instantiate().count())")
+	}
+	describe("Parent.mock", Parent.mock())
+	describe("Parent.mock, own count 2", Parent.mock(safeDIOverrides: .init(counter: .init(count: 2))))
+	describe("Parent.mock, child's count 3", Parent.mock(safeDIOverrides: .init(builder_Counter: .init(count: 3))))
+	"""#
+
+	private static let leftOutMockMethodFixture = #"""
+	public protocol Sharing {
+	    var text: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Holder: Instantiable {
+	    public init(sharing: AnySharing) {
+	        self.sharing = sharing
+	    }
+	    @Instantiated(fulfilledByType: "Service", erasedToConcreteExistential: true) let sharing: AnySharing
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Sharing.self])
+	public final class Service: Instantiable, Sharing {
+	    public init(tickerBuilder: Instantiator<Ticker>, name: String = "service") {
+	        self.tickerBuilder = tickerBuilder
+	        self.name = name
+	    }
+	    @Instantiated let tickerBuilder: Instantiator<Ticker>
+	    let name: String
+	    public var text: String { "\(name) > \(tickerBuilder.instantiate().sharing.text)" }
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Sharing.self], mockOnly: true)
+	extension Service {
+	    public static func mock(name: String = "stub", mood: String? = "calm") -> Sharing {
+	        Stub(text: "made by mock, \(name), \(mood ?? "nil")")
+	    }
+	}
+
+	public struct Stub: Sharing {
+	    public let text: String
+	}
+
+	public struct AnySharing: Sharing {
+	    public init(_ value: any Sharing) {
+	        self.value = value
+	    }
+	    public let value: any Sharing
+	    public var text: String { value.text }
+	}
+
+	@Instantiable
+	public final class Ticker: Instantiable {
+	    public init(sharing: Sharing) {
+	        self.sharing = sharing
+	    }
+	    @Instantiated let sharing: Sharing
+	}
+	"""#
+
+	private static let leftOutMockMethodProgram = #"""
+	print("Holder.mock: \(Holder.mock().sharing.text)")
+	print("Holder.mock, service S: \(Holder.mock(safeDIOverrides: .init(sharing: .init(name: "S"))).sharing.text)")
 	"""#
 
 	private static let requiredInOtherFormFixture = #"""

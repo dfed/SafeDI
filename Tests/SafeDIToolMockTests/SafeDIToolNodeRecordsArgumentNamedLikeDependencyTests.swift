@@ -123,10 +123,10 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        func __safeDI_leaf() -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(safeDIOverrides.leaf.name, shared, safeDIOverrides.leaf.count) } else { Leaf.mock(name: safeDIOverrides.leaf.name, shared: shared, count: safeDIOverrides.leaf.count) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name, shared, safeDIOverrides.count) } else { Leaf.mock(name: safeDIOverrides.name, shared: shared, count: safeDIOverrides.count) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        return Root(leaf: leaf)
 		    }
 		}
