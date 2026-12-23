@@ -317,6 +317,70 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Cabinet` renames the lamp it requires to a protocol under the same label, so every `Shelf` beneath it reads the renamed
+	/// lamp, however the `Drawer` between them is built.
+	@Test(arguments: [false, true], ["Drawer", "Instantiator<Drawer>", "SendableInstantiator<Drawer>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadRenamedValue_whenRenameKeepsLabelOfTypeItReads(reversesProperties: Bool, drawerType: String) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("House", arguments: "generateMock: true", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Instantiated", "cabinet", "Cabinet"),
+				]),
+				FixtureType("Cabinet", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self)"#, "lamp", "any Glowing"),
+					("@Instantiated", drawerType == "Drawer" ? "drawer" : "drawerBuilder", drawerType),
+				]),
+				FixtureType("Drawer", properties: [
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "(any Glowing)?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let house = House.mock(lamp: Lamp("house"))
+			print(house.cabinet.lamp.name, house.cabinet.\(drawerType == "Drawer" ? "drawer" : "drawerBuilder.instantiate()").shelf.lamp?.name ?? "nil")
+			""",
+			printed: "house house",
+		)
+	}
+
+	/// The same where the `Drawer` builds itself again, in every round.
+	@Test(arguments: [false, true], ["Instantiator<Drawer>", "SendableInstantiator<Drawer>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEveryRoundOfLoopRenamedValue_whenRenameKeepsLabelOfTypeItReads(reversesProperties: Bool, drawerType: String) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("House", arguments: "generateMock: true", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Instantiated", "cabinet", "Cabinet"),
+				]),
+				FixtureType("Cabinet", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self)"#, "lamp", "any Glowing"),
+					("@Instantiated", "drawerBuilder", drawerType),
+				]),
+				FixtureType("Drawer", properties: [
+					("@Instantiated", "shelf", "Shelf"),
+					("@Received", "drawerBuilder", drawerType),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "(any Glowing)?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let drawer = House.mock(lamp: Lamp("house")).cabinet.drawerBuilder.instantiate()
+			print(drawer.shelf.lamp?.name ?? "nil", drawer.drawerBuilder.instantiate().shelf.lamp?.name ?? "nil")
+			""",
+			printed: "house house",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -354,7 +418,10 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], areSendable: Bool = false, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": """
 		import SafeDI
-		public final class Lamp: @unchecked Sendable {
+		public protocol Glowing: Sendable {
+		    var name: String { get }
+		}
+		public final class Lamp: Glowing, @unchecked Sendable {
 		    public init(_ name: String) { self.name = name }
 		    public let name: String
 		}

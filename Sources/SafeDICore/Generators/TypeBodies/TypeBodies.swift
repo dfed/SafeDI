@@ -980,9 +980,11 @@ struct TypeBodies: Sendable {
 	/// Hands a type `nil` for what it, or a type beneath it, reads only if available, where the app that builds it could not
 	/// give the value: the nearest declaration above gives a label in one form only, while a mock root holds every form its
 	/// types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
-	/// the mock's caller passes. Where only a type beneath the reader needs the other form, the reader still gets an
-	/// override that the mock offers for reads that are made only if available. A type that instantiates the value itself,
-	/// where nothing in the module provides it, reads no declaration above, so none decides its form.
+	/// the mock's caller passes, but for what the type declares itself under the label, as a rename that keeps its label does:
+	/// that declaration is the nearest to what the type builds. Where only a type beneath the reader needs the other form,
+	/// the reader still gets an override that the mock offers for reads that are made only if available. A type that
+	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
+	/// its form.
 	///
 	/// The work grows with the dependencies and rows of the bodies and what each call hands.
 	private mutating func hideValuesOfOtherForms() {
@@ -1017,7 +1019,7 @@ struct TypeBodies: Sendable {
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
 				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
-					let isWithoutValue = if isInstantiatedByType, isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
+					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
 						true
 					} else if isHiddenByCalledBody {
 						switch called.answers[row] {
@@ -1043,6 +1045,22 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether `answer` is a value that the type of `body` declares itself. A mock root also binds what types beneath its own
+	/// ask for.
+	private func isDeclaredByType(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
+		switch answer {
+		case let .item(index), let .made(index):
+			// What a mock root builds for types beneath its own may share a label with a dependency of its type.
+			let item = body.items[Int(index)]
+			let declared = body.scope.instantiable.dependencies
+			return declared.indices.contains(Int(item.dependency)) && declared[Int(item.dependency)].property.asUnwrappedProperty == item.property.asUnwrappedProperty
+		case let .forwarded(position):
+			return !body.isRoot || body.valuesDeclaredByType.contains(body.forwarded[Int(position)])
+		case .row, .field, .handed, .nothing, .notBoundYet:
+			return false
+		}
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
@@ -1101,13 +1119,10 @@ struct TypeBodies: Sendable {
 			switch binding {
 			case let .item(item):
 				property = body.items[Int(item)].property
-				// What a mock root builds for types beneath its own may share a label with a dependency of its type.
-				let dependency = Int(body.items[Int(item)].dependency)
-				let declared = body.scope.instantiable.dependencies
-				isDeclaredByType = declared.indices.contains(dependency) && declared[dependency].property.asUnwrappedProperty == property.asUnwrappedProperty
+				isDeclaredByType = self.isDeclaredByType(.item(item), in: body)
 			case let .forwarded(position):
 				property = body.forwarded[Int(position)]
-				isDeclaredByType = body.valuesDeclaredByType.contains(property)
+				isDeclaredByType = self.isDeclaredByType(.forwarded(position), in: body)
 				isOverride = body.overridesOfOnlyIfAvailable.contains(property)
 			}
 			guard let form = Self.form(of: value, givenBy: property) else { return 5 }
