@@ -37,7 +37,9 @@ protocol TypeCodeForm {
 }
 
 extension TypeCodeForm {
-	func bound(_ value: String, at _: TypeCodeCall) -> String { value }
+	func bound(_ value: String, at _: TypeCodeCall) -> String {
+		value
+	}
 }
 
 /// A call one body makes of another, by the caller's index among the module's bodies and the call's among the caller's.
