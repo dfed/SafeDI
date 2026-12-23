@@ -58,71 +58,6 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
-		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
-		// world only while that root's records are made, so the module's type facts keep none of them for the roots after
-		// it: a kept world is alive until the last root is planned, and twenty roots would hold twenty at once.
-		let rootDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
-		try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
-		let rootFile = rootDirectory.appendingPathComponent("Roots.swift")
-		try ((0..<20).map { index in
-			"""
-			@Instantiable(isRoot: true)
-			public struct Root\(index): Instantiable {
-			    public init(service: Service) {
-			        self.service = service
-			    }
-			    @Instantiated let service: Service
-			}
-			"""
-		} + [
-			"""
-			@Instantiable
-			public struct Service: Instantiable {
-			    public init(store: Store) {
-			        self.store = store
-			    }
-			    @Instantiated let store: Store
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Store: Instantiable {
-			    public init() {}
-			}
-			""",
-		]).joined(separator: "\n").write(to: rootFile, atomically: true, encoding: .utf8)
-		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
-		try rootFile.relativePath.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
-		let combinedOutput = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".swift")
-		filesToDelete += [rootDirectory, swiftFileCSV, combinedOutput]
-		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
-
-		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
-		func heldWorldCounts(observingNodeRecords: Bool) async throws -> [Int] {
-			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
-			try await Task.detached {
-				try await TypeFactsModuleSetObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await NodeRecordsObservation.$observer.withValue(observingNodeRecords ? TaskLocalFunction { _ in } : nil) {
-						try await Generate.parse(arguments).run()
-					}
-				}
-			}.value
-			continuation.finish()
-			var heldWorldCounts = [Int]()
-			for await heldWorldCount in stream {
-				heldWorldCounts.append(heldWorldCount)
-			}
-			return heldWorldCounts
-		}
-		// The observer is handed the count each time it changes, so a run that never holds a world hands it nothing. The same
-		// run observed by a test holds each root's world until the set freezes, which shows the hook reaches this run.
-		#expect(try await heldWorldCounts(observingNodeRecords: false) == [])
-		#expect(try await heldWorldCounts(observingNodeRecords: true) == Array(1...20) + [0])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenOneNodeIsBuiltAtTwoPlaces() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.sharedLoggerFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -231,10 +166,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	mutating func generate_refusesNodeForItsOtherKind_whenAKindClaimsIt() async {
 		// No declaration fulfills `Analytics`, so `Root`'s property is a node that is always `nil` and that no initializer
 		// builds: two kinds stage 1 does not make. A claim that discharges the first leaves the world refused for the second,
-		// which the module reports as the kind that refused the root: a root whose records are refused is not generated.
+		// which the module reports as the kind that refused the root: a root whose records are refused is not generated. The
+		// module holds a library type, so its roots are laid out from node records.
 		await assertThrowsError(
 			diagnostics: { fixtures in
-				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: production root tree (kind noInitializer). Please file an issue with this graph."
+				"\(fixtures["Root.swift"]):1:1: error: SafeDI cannot yet generate code for `Root`: seam-world root tree (kind noInitializer). Please file an issue with this graph."
 			},
 		) {
 			try await NodeRecordsObservation.$claimsForTesting.withValue(["Analytics": ["unavailableOrInlineSeam"]]) {
@@ -253,6 +189,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 							""",
 							"""
 							public struct Analytics {}
+							""",
+							"""
+							@Instantiable(generateDependencyTree: true)
+							public struct Library: Instantiable {
+							    public init() {}
+							}
 							""",
 						], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 					}
@@ -307,16 +249,16 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_plainBuilder() -> T3 {
-		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
 		            return T3(againBuilder: againBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_againBuilder() -> T3 {
-		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
 		            return T3(againBuilder: againBuilder)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
-		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_againBuilder)
+		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
 		            return Mid(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
 		        }
 		        let mid: Mid = __safeDI_mid()
@@ -413,7 +355,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+		        func __safeDI_pageBuilder() -> Page {
 		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
 		            return Page(pageBuilder: pageBuilder)
 		        }
@@ -422,33 +364,49 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Plain(pageBuilder: pageBuilder)
 		        }
 		        let plain: Plain = __safeDI_plain()
+		        @Sendable nonisolated func __safeDI_pageBuilder_() -> Page {
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_)
+		            return Page(pageBuilder: pageBuilder)
+		        }
 		        @Sendable nonisolated func __safeDI_holderBuilder() -> Holder {
-		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		            let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder_)
 		            return Holder(pageBuilder: pageBuilder)
 		        }
 		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
-		        func __safeDI_firstBuilder_received() -> First {
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
-		            return __safeDI_firstBuilder(secondBuilder: secondBuilder)
-		        }
 		        func __safeDI_firstBuilder(secondBuilder: Instantiator<Second>) -> First {
 		            let thirdBuilder = Instantiator<Third>(__safeDI_thirdBuilder)
 		            return First(secondBuilder: secondBuilder, thirdBuilder: thirdBuilder)
 		        }
 		        func __safeDI_thirdBuilder() -> Third {
-		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
+		            func __safeDI_make_firstBuilder_() -> Instantiator<First> {
+		                Instantiator<First> {
+		                    __safeDI_firstBuilder(secondBuilder: __safeDI_make_secondBuilder_())
+		                }
+		            }
+		            func __safeDI_make_secondBuilder_() -> Instantiator<Second> {
+		                Instantiator<Second> {
+		                    __safeDI_secondBuilder(firstBuilder: __safeDI_make_firstBuilder_())
+		                }
+		            }
+		            let firstBuilder = __safeDI_make_firstBuilder_()
+		            let secondBuilder = __safeDI_make_secondBuilder_()
 		            return Third(firstBuilder: firstBuilder, secondBuilder: secondBuilder)
-		        }
-		        func __safeDI_secondBuilder_received() -> Second {
-		            let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		            return __safeDI_secondBuilder(firstBuilder: firstBuilder)
 		        }
 		        func __safeDI_secondBuilder(firstBuilder: Instantiator<First>) -> Second {
 		            Second(firstBuilder: firstBuilder)
 		        }
-		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder_received)
-		        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_received)
+		        func __safeDI_make_firstBuilder() -> Instantiator<First> {
+		            Instantiator<First> {
+		                __safeDI_firstBuilder(secondBuilder: __safeDI_make_secondBuilder())
+		            }
+		        }
+		        func __safeDI_make_secondBuilder() -> Instantiator<Second> {
+		            Instantiator<Second> {
+		                __safeDI_secondBuilder(firstBuilder: __safeDI_make_firstBuilder())
+		            }
+		        }
+		        let firstBuilder = __safeDI_make_firstBuilder()
+		        let secondBuilder = __safeDI_make_secondBuilder()
 		        self.init(plain: plain, holderBuilder: holderBuilder, firstBuilder: firstBuilder, secondBuilder: secondBuilder)
 		    }
 		}
@@ -560,16 +518,24 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Folder(subfolderBuilder: subfolderBuilder)
 		        }
 		        let folder: Folder = __safeDI_folder()
-		        func __safeDI_aBuilder() -> A {
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		            return A(bBuilder: bBuilder)
+		        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+		            B(aBuilder: aBuilder)
 		        }
-		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		        func __safeDI_bBuilder() -> B {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            return B(aBuilder: aBuilder)
+		        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
+		            A(bBuilder: bBuilder)
 		        }
-		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        func __safeDI_make_aBuilder() -> Instantiator<A> {
+		            Instantiator<A> {
+		                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+		            }
+		        }
+		        func __safeDI_make_bBuilder() -> Instantiator<B> {
+		            Instantiator<B> {
+		                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+		            }
+		        }
+		        let aBuilder = __safeDI_make_aBuilder()
+		        let bBuilder = __safeDI_make_bBuilder()
 		        self.init(other: other, folder: folder, aBuilder: aBuilder, bBuilder: bBuilder)
 		    }
 		}
@@ -1233,7 +1199,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 			types.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { [types] filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				try await executeSafeDIToolTest(swiftFileContent: types + [unrelatedLibraryType], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			counts += reports.map(\.recordCount)
 		}
@@ -2034,12 +2000,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				        }
 				        let lazyParent: LazyParent = __safeDI_lazyParent()
 				        func __safeDI_holder(x: X) -> Holder {
-				            let reader: Reader = __safeDI_reader(x: x)
+				            let reader: Reader = __safeDI_readerBuilder(x: LazilyInstantiated<X> { x })
 				            return Holder(reader: reader)
-				        }
-				        func __safeDI_reader(x: X) -> Reader {
-				            let renamed: X = x // Declared as Reader.renamed
-				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
 				            let x = X()
@@ -2060,11 +2022,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_holder(x: X) -> Holder {
-				            let reader: Reader = __safeDI_reader(x: x)
+				            let reader: Reader = __safeDI_reader(x: LazilyInstantiated<X> { x })
 				            return Holder(reader: reader)
 				        }
-				        func __safeDI_reader(x: X) -> Reader {
-				            let renamed: X = x // Declared as Reader.renamed
+				        func __safeDI_reader(x: LazilyInstantiated<X>) -> Reader {
+				            let renamed: X = x.instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -2076,14 +2038,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				        func __safeDI_x() -> X {
 				            X()
 				        }
-				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            let renamed: X = x.instance // Declared as Reader.renamed
-				            return Reader(renamed: renamed)
-				        }
 				        func __safeDI_lazyParent() -> LazyParent {
 				            let x = LazilyInstantiated<X>(__safeDI_x)
 				            let readerBuilder = Instantiator<Reader> {
-				                __safeDI_readerBuilder(x: x)
+				                __safeDI_reader(x: x)
 				            }
 				            return LazyParent(readerBuilder: readerBuilder, x: x)
 				        }
@@ -2223,21 +2181,33 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(bBuilder: bBuilder)
+			        func __safeDI_bBuilder(cBuilder: Instantiator<C>) -> B {
+			            B(cBuilder: cBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            return B(cBuilder: cBuilder)
+			        func __safeDI_cBuilder(aBuilder: Instantiator<A>) -> C {
+			            C(aBuilder: aBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        func __safeDI_cBuilder() -> C {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return C(aBuilder: aBuilder)
+			        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
+			            A(bBuilder: bBuilder)
 			        }
-			        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+			            }
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(cBuilder: __safeDI_make_cBuilder())
+			            }
+			        }
+			        func __safeDI_make_cBuilder() -> Instantiator<C> {
+			            Instantiator<C> {
+			                __safeDI_cBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        let cBuilder = __safeDI_make_cBuilder()
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, cBuilder: cBuilder)
 			    }
 			}
@@ -2293,17 +2263,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
-			            return A(renamedBBuilder: renamedBBuilder)
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        func __safeDI_aBuilder(renamedBBuilder: Instantiator<B>) -> A {
+			            A(renamedBBuilder: renamedBBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder())
+			            }
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        func __safeDI_make_renamedBBuilder() -> Instantiator<B> {
+			            __safeDI_make_bBuilder()
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        let renamedBBuilder = __safeDI_make_renamedBBuilder()
 			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -2333,33 +2314,49 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_aBuilder(renamedBBuilder: Instantiator<B>?) -> A {
+			            A(renamedBBuilder: renamedBBuilder)
+			        }
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
+			        }
 			        func __safeDI_strict() -> Strict {
-			            func __safeDI_aBuilder() -> A {
-			                let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
-			                return A(renamedBBuilder: renamedBBuilder)
+			            func __safeDI_make_aBuilder() -> Instantiator<A> {
+			                Instantiator<A> {
+			                    __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder())
+			                }
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_bBuilder() -> B {
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                return B(aBuilder: aBuilder)
+			            func __safeDI_make_bBuilder() -> Instantiator<B> {
+			                Instantiator<B> {
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			                }
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Strict.renamedBBuilder
+			            func __safeDI_make_renamedBBuilder() -> Instantiator<B> {
+			                __safeDI_make_bBuilder()
+			            }
+			            let aBuilder = __safeDI_make_aBuilder()
+			            let bBuilder = __safeDI_make_bBuilder()
+			            let renamedBBuilder = __safeDI_make_renamedBBuilder()
 			            return Strict(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let strict: Strict = __safeDI_strict()
 			        func __safeDI_lenient() -> Lenient {
-			            func __safeDI_aBuilder() -> A {
-			                let renamedBBuilder: Instantiator<B>? = Instantiator<B>(__safeDI_bBuilder)
-			                return A(renamedBBuilder: renamedBBuilder)
+			            func __safeDI_make_aBuilder_() -> Instantiator<A> {
+			                Instantiator<A> {
+			                    __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder_())
+			                }
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_bBuilder() -> B {
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                return B(aBuilder: aBuilder)
+			            func __safeDI_make_bBuilder_() -> Instantiator<B> {
+			                Instantiator<B> {
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_())
+			                }
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            let renamedBBuilder: Instantiator<B>? = bBuilder // Declared as Lenient.renamedBBuilder
+			            func __safeDI_make_renamedBBuilder_() -> Instantiator<B>? {
+			                __safeDI_make_bBuilder_()
+			            }
+			            let aBuilder = __safeDI_make_aBuilder_()
+			            let bBuilder = __safeDI_make_bBuilder_()
+			            let renamedBBuilder = __safeDI_make_renamedBBuilder_()
 			            return Lenient(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let lenient: Lenient = __safeDI_lenient()
@@ -2387,17 +2384,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let renamedBBuilder: Instantiator<B>? = Instantiator<B>(__safeDI_bBuilder)
-			            return A(renamedBBuilder: renamedBBuilder)
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        func __safeDI_aBuilder(renamedBBuilder: Instantiator<B>?) -> A {
+			            A(renamedBBuilder: renamedBBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        let renamedBBuilder: Instantiator<B>? = bBuilder // Declared as Root.renamedBBuilder
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder())
+			            }
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        func __safeDI_make_renamedBBuilder() -> Instantiator<B>? {
+			            __safeDI_make_bBuilder()
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        let renamedBBuilder = __safeDI_make_renamedBBuilder()
 			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -2422,17 +2430,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
-			            let renamedBBuilder: SendableInstantiator<B> = SendableInstantiator<B>(__safeDI_bBuilder)
-			            return A(renamedBBuilder: renamedBBuilder)
+			        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
 			        }
-			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
-			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        @Sendable nonisolated func __safeDI_aBuilder(renamedBBuilder: SendableInstantiator<B>) -> A {
+			            A(renamedBBuilder: renamedBBuilder)
 			        }
-			        let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
-			        let renamedBBuilder: SendableInstantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        @Sendable nonisolated func __safeDI_make_aBuilder() -> SendableInstantiator<A> {
+			            SendableInstantiator<A> {
+			                __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder())
+			            }
+			        }
+			        @Sendable nonisolated func __safeDI_make_bBuilder() -> SendableInstantiator<B> {
+			            SendableInstantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        @Sendable nonisolated func __safeDI_make_renamedBBuilder() -> SendableInstantiator<B> {
+			            __safeDI_make_bBuilder()
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        let renamedBBuilder = __safeDI_make_renamedBBuilder()
 			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -2458,18 +2477,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let renamedBBuilder: Instantiator<B> = Instantiator<B>(__safeDI_bBuilder)
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(renamedBBuilder: renamedBBuilder, bBuilder: bBuilder)
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        func __safeDI_aBuilder(renamedBBuilder: Instantiator<B>, bBuilder: Instantiator<B>) -> A {
+			            A(renamedBBuilder: renamedBBuilder, bBuilder: bBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        let renamedBBuilder: Instantiator<B> = bBuilder // Declared as Root.renamedBBuilder
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(renamedBBuilder: __safeDI_make_renamedBBuilder(), bBuilder: __safeDI_make_bBuilder())
+			            }
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        func __safeDI_make_renamedBBuilder() -> Instantiator<B> {
+			            __safeDI_make_bBuilder()
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        let renamedBBuilder = __safeDI_make_renamedBBuilder()
 			        self.init(renamedBBuilder: renamedBBuilder, aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -2497,21 +2526,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_aBuilder() -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(bBuilder: bBuilder)
+			        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
+			            A(bBuilder: bBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            return B(aBuilder: aBuilder)
+			        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+			            B(aBuilder: aBuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        func __safeDI_other() -> Other {
-			            func __safeDI_aBuilder() -> A {
-			                A(bBuilder: bBuilder)
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        }
+			        func __safeDI_make_bBuilder() -> Instantiator<B> {
+			            Instantiator<B> {
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
+			        let bBuilder = __safeDI_make_bBuilder()
+			        func __safeDI_other() -> Other {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(bBuilder: bBuilder)
+			            }
 			            return Other(aBuilder: aBuilder)
 			        }
 			        let other: Other = __safeDI_other()
@@ -2537,17 +2573,23 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_leafBuilder() -> Leaf {
-			            Leaf(leafBuilderAlias: nil)
+			        func __safeDI_leafBuilder(leafBuilderAlias: Instantiator<Leaf>?) -> Leaf {
+			            Leaf(leafBuilderAlias: leafBuilderAlias)
 			        }
-			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        let leafBuilder = Instantiator<Leaf> {
+			            __safeDI_leafBuilder(leafBuilderAlias: nil)
+			        }
 			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            func __safeDI_make_leafBuilder() -> Instantiator<Leaf> {
+			                Instantiator<Leaf> {
+			                    __safeDI_leafBuilder(leafBuilderAlias: __safeDI_make_leafBuilderAlias())
+			                }
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            func __safeDI_make_leafBuilderAlias() -> Instantiator<Leaf>? {
+			                __safeDI_make_leafBuilder()
+			            }
+			            let leafBuilder = __safeDI_make_leafBuilder()
+			            let leafBuilderAlias = __safeDI_make_leafBuilderAlias()
 			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
 			        }
 			        let child: Child = __safeDI_child()
@@ -2573,20 +2615,26 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_leafBuilder(leafBuilderAlias: Instantiator<Leaf>?) -> Leaf {
+			            Leaf(leafBuilderAlias: leafBuilderAlias)
+			        }
 			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return Leaf(leafBuilderAlias: leafBuilderAlias)
+			            func __safeDI_make_leafBuilder() -> Instantiator<Leaf> {
+			                Instantiator<Leaf> {
+			                    __safeDI_leafBuilder(leafBuilderAlias: __safeDI_make_leafBuilderAlias())
+			                }
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            func __safeDI_make_leafBuilderAlias() -> Instantiator<Leaf>? {
+			                __safeDI_make_leafBuilder()
+			            }
+			            let leafBuilder = __safeDI_make_leafBuilder()
+			            let leafBuilderAlias = __safeDI_make_leafBuilderAlias()
 			            return Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias)
 			        }
 			        let child: Child = __safeDI_child()
-			        func __safeDI_leafBuilder() -> Leaf {
-			            Leaf(leafBuilderAlias: nil)
+			        let leafBuilder = Instantiator<Leaf> {
+			            __safeDI_leafBuilder(leafBuilderAlias: nil)
 			        }
-			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
 			        self.init(child: child, leafBuilder: leafBuilder)
 			    }
 			}
@@ -2784,11 +2832,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone. A filled call's records spell what it
 		// hands an optional builder that reaches no filled place as the tree does (`LevelsWithoutScope.passingNil`), from the
 		// called seam's signature alone. The routes to a filled call (`FilledCallRoutes.swift`) are followed one loop of calls
-		// at a time, found by an algorithm over indices that knows no tree (`stronglyConnectedComponents`).
+		// at a time, found by an algorithm over indices that knows no tree (`stronglyConnectedComponents`). A layout holds the
+		// captures its root's error reports (`NonSendableWrapperCapture`), a value no tree makes.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "stronglyConnectedComponents", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments", "LevelsWithoutScope"]
+		let staticHelpers: Set = ["functionName", "stronglyConnectedComponents", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments", "LevelsWithoutScope", "NonSendableWrapperCapture"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
@@ -5258,7 +5307,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
 		        func __safeDI_lazyScreen() -> Screen {
-		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            let screenBuilder = Instantiator<Screen>(__safeDI_lazyScreen)
 		            return Screen(screenBuilder: screenBuilder)
 		        }
 		        let lazyScreen = LazilyInstantiated<Screen>(__safeDI_lazyScreen)

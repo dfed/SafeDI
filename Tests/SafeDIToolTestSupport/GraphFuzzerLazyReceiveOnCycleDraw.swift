@@ -255,7 +255,8 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// Whether `Hub` builds `Reader` through a `Sendable` instantiator while `Opener` holds `leaf` in a plain
 		/// `LazilyInstantiated`: the `@Sendable` closure would capture the wrapper `Hub`'s function takes, so `Hub` takes the
 		/// instance and the opener's call creates it where it builds `Hub`, as release 2.4.5 does (Swift 6.2: "capture of
-		/// non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure").
+		/// non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure"). Production code of a module without
+		/// library types captures the wrapper instead, which the compiler reports.
 		var hubTakesInstanceForSendableCapture: Bool {
 			leafWrapper == .lazy && !holdsBothWrapperKinds && [.sendableInstantiator, .sendableErasedInstantiator].contains(hubReaderWrapper)
 		}
@@ -726,9 +727,13 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 		guard compileVerificationIsEnabled else {
 			return outcomes.map { $0 ?? .valuesNotJudged }
 		}
-		// One compile of each module for every graph of one layout; a graph's files carry its index (`g<index>_`).
+		// One compile of each module for every graph of one layout; a graph's files carry its index (`g<index>_`). A graph
+		// whose generated code declares a type once for the module, such as `__safeDI_Place`, compiles on its own, since two of
+		// them would declare it twice.
 		var compiled = [(index: Int, modules: [GeneratedModule])]()
-		for batch in Dictionary(grouping: accepted, by: { $0.modules.map(\.layout) }).values.sorted(by: { $0[0].index < $1[0].index }) {
+		for batch in Dictionary(grouping: accepted, by: { graph in
+			graph.modules.map(\.layout) + (declaresTypeOfItsModule(graph.modules) ? ["\(graph.index)"] : [])
+		}).values.sorted(by: { $0[0].index < $1[0].index }) {
 			for (index, outcome) in try await compileOutcomes(of: batch) {
 				if let outcome {
 					outcomes[index] = outcome
@@ -743,20 +748,29 @@ enum GraphFuzzerLazyReceiveOnCycleOracle {
 			outcomes[graph.index] = .noProbes
 		}
 		compiled.removeAll { graphs[$0.index].probePaths.isEmpty }
-		let valueGraphs = compiled.map { graph in
-			DifferentialValueGraph(
-				name: graphs[graph.index].name,
-				path: DifferentialValuePath(modules: graph.modules.map { $0.valueModule(prefix: "") }),
-				probePairs: graphs[graph.index].probePaths.map { DifferentialValueProbePair(name: $0.name, featureExpression: $0.expression, knownRightExpression: "\"\($0.expected)\"") },
-			)
-		}
 		var filesToDelete = [URL]()
 		defer { deleting(filesToDelete) }
-		let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete) ?? []
-		for (graph, comparison) in zip(compiled, comparisons) {
-			outcomes[graph.index] = try outcome(of: comparison.result, probePaths: graphs[graph.index].probePaths)
+		// One comparison for the graphs that compile together, and one for each other graph.
+		for batch in [compiled.filter { !declaresTypeOfItsModule($0.modules) }] + compiled.filter({ declaresTypeOfItsModule($0.modules) }).map({ [$0] }) where !batch.isEmpty {
+			let valueGraphs = batch.map { graph in
+				DifferentialValueGraph(
+					name: graphs[graph.index].name,
+					path: DifferentialValuePath(modules: graph.modules.map { $0.valueModule(prefix: "") }),
+					probePairs: graphs[graph.index].probePaths.map { DifferentialValueProbePair(name: $0.name, featureExpression: $0.expression, knownRightExpression: "\"\($0.expected)\"") },
+				)
+			}
+			let comparisons = try await DifferentialValueOracle.compare(graphs: valueGraphs, filesToDelete: &filesToDelete) ?? []
+			for (graph, comparison) in zip(batch, comparisons) {
+				outcomes[graph.index] = try outcome(of: comparison.result, probePaths: graphs[graph.index].probePaths)
+			}
 		}
 		return outcomes.map { $0 ?? .valuesNotJudged }
+	}
+
+	/// Whether the code generated for `modules` declares a type once for its module, which a graph compiled beside this one may
+	/// declare too.
+	private static func declaresTypeOfItsModule(_ modules: [GeneratedModule]) -> Bool {
+		GraphFuzzerOracle.declaresTypeOfItsModuleAtFileScope(modules.flatMap(\.generatedFiles.values))
 	}
 
 	/// One module of an accepted graph: its fixture's files and the code generated for it, both by file name.

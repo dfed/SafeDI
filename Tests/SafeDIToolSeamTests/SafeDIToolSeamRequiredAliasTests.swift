@@ -263,22 +263,30 @@ struct SafeDIToolSeamRequiredAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_tokenBuilder() -> Token {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            return Token(screenBuilder: screenBuilder)
-			        }
-			        let tokenBuilder = Instantiator<Token>(__safeDI_tokenBuilder)
-			        func __safeDI_screenBuilder() -> Screen {
-			            let tokenBuilder = Instantiator<Token>(__safeDI_tokenBuilder)
-			            func __safeDI_detail() -> Detail {
-			                let authTokenBuilder: Instantiator<Token>? = tokenBuilder // Declared as Detail.authTokenBuilder
-			                let child = Child(authTokenBuilder: authTokenBuilder)
-			                return Detail(authTokenBuilder: authTokenBuilder, child: child)
-			            }
-			            let detail: Detail = __safeDI_detail()
+			        func __safeDI_screenBuilder(tokenBuilder: Instantiator<Token>?) -> Screen {
+			            let detail: Detail = __safeDI_detail(tokenBuilder: tokenBuilder)
 			            return Screen(detail: detail)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_detail(tokenBuilder: Instantiator<Token>?) -> Detail {
+			            let authTokenBuilder: Instantiator<Token>? = tokenBuilder // Declared as Detail.authTokenBuilder
+			            let child = Child(authTokenBuilder: authTokenBuilder)
+			            return Detail(authTokenBuilder: authTokenBuilder, child: child)
+			        }
+			        func __safeDI_tokenBuilder(screenBuilder: Instantiator<Screen>) -> Token {
+			            Token(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_make_tokenBuilder() -> Instantiator<Token> {
+			            Instantiator<Token> {
+			                __safeDI_tokenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+			            }
+			        }
+			        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			            Instantiator<Screen> {
+			                __safeDI_screenBuilder(tokenBuilder: __safeDI_make_tokenBuilder())
+			            }
+			        }
+			        let tokenBuilder = __safeDI_make_tokenBuilder()
+			        let screenBuilder = __safeDI_make_screenBuilder()
 			        self.init(tokenBuilder: tokenBuilder, screenBuilder: screenBuilder)
 			    }
 			}

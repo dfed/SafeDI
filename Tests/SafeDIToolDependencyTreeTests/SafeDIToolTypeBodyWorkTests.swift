@@ -1,0 +1,419 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// What laying out roots from the module’s bodies of types costs (`TypeBodies`, `RootReads`, `RootCode`, `RootCaptures`): the
+/// module binds each type and answers its reads once, and a root pays for the functions it writes and what they take.
+struct SafeDIToolTypeBodyWorkTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try? FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsTheSameWorkForEachRoot_whenRootsSharingTypesDouble() async throws {
+		let work = try await work(ofSizes: [5, 10, 20]) { Self.chain(typeCount: 40, rootCount: $0) }
+		for step in Self.steps {
+			#expect(work[5][step] > 0, "\(step)")
+			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
+		}
+		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
+		// it builds reads nothing from it.
+		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 2)
+		#expect(work[10][.answeringReadsFromAbove] - work[5][.answeringReadsFromAbove] == 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_buildsNoWorldOfFacts_whenModuleGeneratesNoLibraryType() async throws {
+		// A world hashes the values of its declarations as it is built, one world for each root: only a module that
+		// generates a library type builds them.
+		var hashedValueCounts = [Bool: Int]()
+		for generatesLibraryType in [false, true] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.chain(typeCount: 5, rootCount: 3) + (generatesLibraryType ? [unrelatedLibraryType] : []),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			for work in workTotals.recorded where work.step == .hashingWorldValues {
+				hashedValueCounts[generatesLibraryType, default: 0] += work.elementCount
+			}
+		}
+		#expect(hashedValueCounts[false] == nil)
+		#expect(hashedValueCounts[true, default: 0] > 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_settlesWhatEachRootWrites_whenRootsOrTheTypesTheyShareDouble() async throws {
+		// Each root writes the functions of the types it builds, so what settles them grows with both, and with nothing else:
+		// each root adds the same, and each type the same for each root.
+		var settled = [Int]()
+		for (rootCount, typeCount) in [(4, 20), (8, 20), (4, 40), (8, 40)] {
+			try await settled.append(work(ofSizes: [rootCount]) { Self.chain(typeCount: typeCount, rootCount: $0) }[rootCount][.settlingReadsOfRoot])
+		}
+		#expect(settled == [388, 776, 788, 1_576])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoopAndItsLabels_whenEachBuilderOfALoopReadsAValueOfItsOwn() async throws {
+		// Each member takes every value of the loop, so the parameters grow with the square of the size, and each is met once
+		// for each call that hands it on.
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let value\($0): Value" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
+			}
+		}
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [141, 481, 1_761])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenLoopThatOnlyOneMemberReadsFromDoubles() async throws {
+		// One member of a loop of builders reads two values, every other only hands them on.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: 2) { _ in [] }
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
+		// The loop above, where every second member declares one of them again: each reaches the reader from
+		// many members, and a member still meets it once for each call that hands it on. The sizes stay small because the test
+		// support checks each graph's receives over every route too, and those double with every few members of this loop.
+		try await expectLinearWork(inSizes: (8, 12, 20)) { size in
+			Self.loopReadByItsLastMember(size: size, valueCount: 2) { member in member % 2 == 1 && member < size - 1 ? [member / 2 % 2] : [] }
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenChainOfTypesReadingOneValueDoubles() async throws {
+		try await expectLinearWork(inSizes: (50, 100, 200)) { Self.chain(typeCount: $0, rootCount: 1) }
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenLoopOfBuildersReadingOneValueDoubles() async throws {
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: Value", "@Instantiated let member0Builder: Instantiator<Member0>"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value: Value"])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLabels_whenLoopOfTwoBuildersReadsTwiceAsManyLabels() async throws {
+		try await expectLinearWork(inSizes: (60, 120, 240)) { labelCount in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<labelCount).map { "@Instantiated let value\($0): Value" } + ["@Instantiated let firstBuilder: Instantiator<First>"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let secondBuilder: Instantiator<Second>"]),
+				seamFixtureType(named: "Second", isFinalClass: true, declarations: (0..<labelCount).map { "@Received let value\($0): Value" } + ["@Instantiated let firstBuilder: Instantiator<First>"]),
+			]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheCallers_whenTwiceAsManyBuildersHandOneTypeAValueOfTheirOwn() async throws {
+		try await expectLinearWork(inSizes: (20, 40, 80)) { callerCount in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<callerCount).map { "@Instantiated let caller\($0)Builder: Instantiator<Caller\($0)>" }),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let reader: Reader"]),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let value: Value"]),
+			] + (0..<callerCount).map { caller in
+				seamFixtureType(named: "Caller\(caller)", isFinalClass: true, declarations: [caller % 2 == 0 ? "@Instantiated let value: Value" : "@Forwarded let value: Value", "@Instantiated let shared: Shared"])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_visitsEachLoopMemberOnce_whenTypeDeclaresTwiceAsManyLoops() async throws {
+		let work = try await work(ofSizes: [10, 20, 40]) { loopCount in
+			let labels = (0..<loopCount).flatMap { ["first\($0)", "second\($0)"] }
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: labels.map { "@Instantiated let \($0)Builder: Instantiator<\($0.capitalized)>" }),
+			] + (0..<loopCount).flatMap { loop in
+				[
+					seamFixtureType(named: "First\(loop)", isFinalClass: true, declarations: ["@Received let second\(loop)Builder: Instantiator<Second\(loop)>"]),
+					seamFixtureType(named: "Second\(loop)", isFinalClass: true, declarations: ["@Received let first\(loop)Builder: Instantiator<First\(loop)>"]),
+				]
+			}
+		}
+		#expect([10, 20, 40].map { work[$0][.writingLoopsOfRoot] } == [20, 40, 80])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenChainAndTypesDeclaringTheWrapperAboveItDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			Self.pages(count: size, building: "Link0") + (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenLadderOfDiamondsBeneathTheWrapperDoubles() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			Self.pages(count: 2, building: "Level0") + (0..<size).flatMap { level in
+				let next = level + 1 < size ? "@Instantiated let level\(level + 1): Level\(level + 1)" : "@Received let value: Value"
+				return [
+					seamFixtureType(named: "Level\(level)", isFinalClass: true, declarations: ["@Instantiated let left\(level): Left\(level)", "@Instantiated let right\(level): Right\(level)"]),
+					seamFixtureType(named: "Left\(level)", isFinalClass: true, declarations: [next]),
+					seamFixtureType(named: "Right\(level)", isFinalClass: true, declarations: [next]),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenNestedLoopsBeneathTheWrapperDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			Self.pages(count: 2, building: "Level0") + (0..<size).map { level in
+				seamFixtureType(named: "Level\(level)", isFinalClass: true, declarations: [
+					level + 1 < size ? "@Instantiated let level\(level + 1)Builder: SendableInstantiator<Level\(level + 1)>" : "@Received let value: Value",
+					"@Instantiated let level\(max(level - 1, 0))Again: SendableInstantiator<Level\(max(level - 1, 0))>",
+				])
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenEachTypeOfAChainIsReachedFromAnotherTypeDeclaringTheWrapper() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let page\($0): Page\($0)" }),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + (0..<size).flatMap { link in
+				[
+					seamFixtureType(named: "Page\(link)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let linkBuilder: SendableInstantiator<Link\(link)>"]),
+					seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"]),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenTwoTypesDeclareTheWrapperAboveEachTypeOfAChainThatReadsIt() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (20, 40, 80)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+			] + ["First", "Second"].map { page in
+				seamFixtureType(named: page, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let link\($0)Builder: SendableInstantiator<Link\($0)>" })
+			} + (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let value: Value"] + (link + 1 < size ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenLayersOfTypesThatHandTheWrapperOnDouble() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			func nodes(ofLayer layer: Int) -> [String] {
+				layer < size ? (0..<3).map { "@Instantiated let node\(layer)of\($0): Node\(layer)of\($0)" } : []
+			}
+			var types = Self.pages(count: 2, building: "Top")
+			types.append(seamFixtureType(named: "Top", isFinalClass: true, declarations: nodes(ofLayer: 0)))
+			for layer in 0..<size {
+				types += (0..<3).map { seamFixtureType(named: "Node\(layer)of\($0)", isFinalClass: true, declarations: layer + 1 < size ? nodes(ofLayer: layer + 1) : ["@Received let value: Value"]) }
+			}
+			return types
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenAThousandTypesDeclareTheWrapperThatOneReaderCaptures() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (250, 500, 1_000)) { size in
+			Self.pages(count: size, building: "Reader") + [
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let value: Value"]),
+			]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsCapturesInLinearWork_whenTwiceAsManySendableBuildersOfOneReaderAreBeneathTheWrapper() async throws {
+		try await expectLinearSearchForCaptures(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>"] + (0..<size).map { "@Instantiated let maker\($0)Builder: Instantiator<Maker\($0)>" }),
+				seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let value: Value?"]),
+			] + (0..<size).map { maker in
+				seamFixtureType(named: "Maker\(maker)", isFinalClass: true, declarations: ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"])
+			}
+		}
+	}
+
+	// MARK: Private
+
+	private struct Work {
+		var countByStep = [GenerationWork.Step: Int]()
+
+		subscript(step: GenerationWork.Step) -> Int {
+			countByStep[step, default: 0]
+		}
+	}
+
+	private struct WorkBySize {
+		var workBySize = [Int: Work]()
+
+		subscript(size: Int) -> Work {
+			workBySize[size, default: Work()]
+		}
+	}
+
+	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
+	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
+
+	private var filesToDelete: [URL]
+
+	/// A loop of `size` builders, each of which builds the next and the one after it, whose last member reads the root's
+	/// `valueCount` lazy values, and in which each member declares again the values `declaringAgain` names.
+	private static func loopReadByItsLastMember(size: Int, valueCount: Int, declaringAgain: (Int) -> [Int]) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Instantiated let value\($0): LazilyInstantiated<Value>" } + ["@Instantiated let member0Builder: Instantiator<Member0>"]),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<size).map { member in
+			seamFixtureType(
+				named: "Member\(member)",
+				isFinalClass: true,
+				declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Instantiated let member\((member + 2) % size)Builder: Instantiator<Member\((member + 2) % size)>"]
+					+ declaringAgain(member).map { "@Instantiated let value\($0): Value" }
+					+ (member == size - 1 ? (0..<valueCount).map { "@Received let value\($0): Value" } : []),
+			)
+		}
+	}
+
+	/// A root that builds `count` pages, each of which declares `value` as a plain lazy wrapper and builds `type` in a
+	/// `@Sendable` function, which cannot capture the wrapper.
+	private static func pages(count: Int, building type: String) -> [String] {
+		[
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let page\($0): Page\($0)" }),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<count).map { page in
+			seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let typeBuilder: SendableInstantiator<\(type)>"])
+		}
+	}
+
+	/// A chain of types whose last reads a value that `Top`, the type every root builds, binds, so that every type between
+	/// hands it on, and no type reads anything from a root.
+	private static func chain(typeCount: Int, rootCount: Int) -> [String] {
+		(0..<rootCount).map { root in
+			seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let top: Top"])
+		} + [
+			seamFixtureType(named: "Top", isFinalClass: true, declarations: ["@Instantiated let value: Value", "@Instantiated let link0: Link0"]),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<typeCount).map { link in
+			seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < typeCount ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"])
+		}
+	}
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(ofSizes sizes: [Int], isRefused: Bool = false, in fixture: (Int) -> [String]) async throws -> WorkBySize {
+		var result = WorkBySize()
+		for size in sizes {
+			let workTotals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete.append(contentsOf: files) }
+			let content = fixture(size)
+			let error = await GenerationWork.$observer.withValue(workTotals.observer) {
+				do {
+					_ = try await executeSafeDIToolTest(
+						swiftFileContent: content,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &files,
+						skipCompileVerification: true,
+					)
+					return (any Error)?.none
+				} catch {
+					return error
+				}
+			}
+			if isRefused {
+				#expect(error != nil)
+			} else if let error {
+				throw error
+			}
+			for work in workTotals.recorded where Self.countedSteps.contains(work.step) {
+				result.workBySize[size, default: Work()].countByStep[work.step, default: 0] += work.elementCount
+			}
+		}
+		return result
+	}
+
+	/// Expects each step to count something, and to add twice as much where the size grows by twice as much.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func expectLinearWork(inSizes sizes: (Int, Int, Int), of fixture: (Int) -> [String]) async throws {
+		let work = try await work(ofSizes: [sizes.0, sizes.1, sizes.2], in: fixture)
+		for step in Self.steps {
+			#expect(work[sizes.0][step] > 0)
+			#expect(work[sizes.2][step] - work[sizes.1][step] == 2 * (work[sizes.1][step] - work[sizes.0][step]), "\(step)")
+		}
+	}
+
+	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much
+	/// where the size grows by twice as much: a join keeps a fixed number of declarations, however many reach it.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func expectLinearSearchForCaptures(inSizes sizes: (Int, Int, Int), of fixture: (Int) -> [String]) async throws {
+		let work = try await work(ofSizes: [sizes.0, sizes.1, sizes.2], isRefused: true, in: fixture)
+		let steps = [sizes.0, sizes.1, sizes.2].map { work[$0][.findingCapturesOfRoot] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+}

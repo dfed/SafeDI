@@ -204,12 +204,12 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_parentBuilder(count: Int, onTap: @escaping OnTap) -> Parent {
+		        func __safeDI_parentBuilder(onTap: @escaping OnTap, count: Int) -> Parent {
 		            let screen = Screen(onTap: onTap)
 		            return Parent(onTap: onTap, count: count, screen: screen)
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(count: $0.count, onTap: $0.onTap)
+		            __safeDI_parentBuilder(onTap: $0.onTap, count: $0.count)
 		        }
 		        self.init(parentBuilder: parentBuilder)
 		    }

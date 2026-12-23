@@ -1132,7 +1132,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 	/// The code the tool generates for `Root` of `fixture`, which its tree writes: node records lay a root out only where
 	/// a test asks, and the check of node records fails the test where their code differs from the tree's.
 	private mutating func treeText(of fixture: String) async throws -> String {
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [unrelatedLibraryType], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 	}
 

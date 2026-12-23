@@ -170,7 +170,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		// at each `@Sendable` function above it, would grow with n².
 		var work = [Int]()
 		for length in [8, 32] {
-			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"])]
+			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"]), unrelatedLibraryType]
 			for index in 0..<length {
 				var declarations = index > 0 ? ["@Instantiated let link\(index - 1)Builder: Instantiator<Link\(index - 1)>"] : []
 				declarations.append(index + 1 < length ? "@Instantiated let link\(index + 1)Builder: Instantiator<Link\(index + 1)>" : "@Instantiated let tailBuilder: SendableInstantiator<Tail>")
@@ -193,8 +193,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			let links = (0..<length).map { "Link\($0) as link\($0)Builder: Instantiator<Link\($0)>: column true" }
 			#expect(Self.nodeSendability(of: report) == ["Root: column false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true"])
 		}
-		// One fold, of `Root`'s world, built once for the module: 17 edges and 8 closed cycles at 8 links. The facts worlds a
-		// seam's place graph is assembled from are built only where a test observes the place graph, and count as no run's work.
+		// One fold, of `Root`'s world, built once for the module, which holds a library type (a module without one builds no
+		// world): 17 edges and 8 closed cycles at 8 links. The facts worlds a seam's place graph is assembled from are built
+		// only where a test observes the place graph, and count as no run's work.
 		#expect(work == [25, 97])
 	}
 

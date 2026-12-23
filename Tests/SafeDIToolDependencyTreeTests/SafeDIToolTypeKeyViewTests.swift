@@ -259,12 +259,21 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_flowBuilder() -> Flow {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            func __safeDI_make_aBuilder() -> Instantiator<A> {
+		                Instantiator<A> {
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
+		                }
+		            }
+		            func __safeDI_make_bBuilder() -> Instantiator<B> {
+		                Instantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+		                }
+		            }
+		            let aBuilder = __safeDI_make_aBuilder()
+		            let bBuilder = __safeDI_make_bBuilder()
 		            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 		        }
-		        func __safeDI_aBuilder() -> A {
-		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
 		            let detail: Detail = __safeDI_detail()
 		            return A(bBuilder: bBuilder, detail: detail)
 		        }
@@ -272,9 +281,8 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
 		            return Detail(flowBuilder: flowBuilder)
 		        }
-		        func __safeDI_bBuilder() -> B {
-		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		            return B(aBuilder: aBuilder)
+		        func __safeDI_bBuilder(aBuilder: Instantiator<A>) -> B {
+		            B(aBuilder: aBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
@@ -349,10 +357,9 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutAViewPerSpelling_whenParentsSpellTheRoutersTypeApart() async throws {
-		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: a
-		// view's key holds each declaration's type as spelled, so `Detail`'s places are two views, and two functions, each
-		// typed as its parent spells the router.
+	mutating func generate_laysOutOneFunction_whenParentsSpellTheRoutersTypeApart() async throws {
+		// The parents above, one spelling the router's type `any Routing` and the other `Routing`, which name one type: both
+		// call one function of `Detail`, whose parameter is typed `any Routing`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
@@ -383,13 +390,10 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		            return First(router: router, detailBuilder: detailBuilder)
 		        }
 		        let first: First = __safeDI_first()
-		        func __safeDI_detailBuilder_(router: Routing) -> Detail {
-		            Detail(router: router)
-		        }
 		        func __safeDI_second() -> Second {
 		            let router: Routing = LiveRouter()
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder_(router: router)
+		                __safeDI_detailBuilder(router: router)
 		            }
 		            return Second(router: router, detailBuilder: detailBuilder)
 		        }
@@ -793,7 +797,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		let workLog = GenerationWorkLog(of: [step])
 		_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: fixture,
+				swiftFileContent: fixture + [unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				// The code is what the type key's other tests compare; this one counts how it is laid out.

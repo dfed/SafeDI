@@ -195,11 +195,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        }
 				        func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = nil // Declared as Detail.authToken
-				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_reader(authToken: Secret?) -> Reader {
-				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken_above // Declared as Reader.authToken
 				            return Reader(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -223,11 +223,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        }
 				        func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
-				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_reader(authToken: Secret?) -> Reader {
-				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken_above // Declared as Reader.authToken
 				            return Reader(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -251,11 +251,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        }
 				        func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = nil // Declared as Detail.authToken
-				            let reader: Reader = __safeDI_reader(authToken: authToken)
+				            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 				            return Detail(authToken: authToken, reader: reader)
 				        }
-				        func __safeDI_reader(authToken: Secret?) -> Reader {
-				            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+				        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+				            let authToken: (any Auth)? = authToken_above // Declared as Reader.authToken
 				            return Reader(authToken: authToken)
 				        }
 				        func __safeDI_screen() -> Screen {
@@ -335,11 +335,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            let sub: Sub = __safeDI_sub(authToken_above: authToken)
 			            return Detail(authToken: authToken, sub: sub)
 			        }
-			        func __safeDI_sub(authToken: Secret?) -> Sub {
-			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			        func __safeDI_sub(authToken_above: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken_above // Declared as Sub.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Sub(authToken: authToken, reader: reader)
 			        }
@@ -429,11 +429,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detailBuilder() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let sub: Sub = __safeDI_sub(authToken: authToken)
+			            let sub: Sub = __safeDI_sub(authToken_above: authToken)
 			            return Detail(authToken: authToken, sub: sub)
 			        }
-			        func __safeDI_sub(authToken: Secret?) -> Sub {
-			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			        func __safeDI_sub(authToken_above: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken_above // Declared as Sub.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Sub(authToken: authToken, reader: reader)
 			        }
@@ -512,11 +512,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_reader(authToken: Secret?) -> Reader {
-			            let authToken: AnyAuth? = (authToken as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
+			        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+			            let authToken: AnyAuth? = (authToken_above as Secret?).map { AnyAuth($0) } // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -594,8 +594,8 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let authToken = Secret()
-			        func __safeDI_reader(authToken: Secret?) -> Reader {
-			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken_above // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
 			        func __safeDI_left() -> Left {
@@ -604,11 +604,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        func __safeDI_screen() -> Screen {
-			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 			            let left: Left = __safeDI_left()
 			            return Screen(reader: reader, left: left)
 			        }
@@ -684,11 +684,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        }
 			        func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken_above: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        func __safeDI_reader(authToken: Secret?) -> Reader {
-			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			        func __safeDI_reader(authToken_above: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken_above // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -758,11 +758,11 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    public convenience init() {
 			        let authToken = Secret()
 			        func __safeDI_left() -> Left {
-			            let sub: Sub = __safeDI_sub()
+			            let sub: Sub = __safeDI_sub(authToken_above: authToken)
 			            return Left(sub: sub)
 			        }
-			        func __safeDI_sub() -> Sub {
-			            let authToken: (any Auth)? = authToken // Declared as Sub.authToken
+			        func __safeDI_sub(authToken_above: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken_above // Declared as Sub.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Sub(authToken: authToken, reader: reader)
 			        }

@@ -110,9 +110,9 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + (sendable ? """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_leaf() -> B {
+			        func __safeDI_leaf(leaf: LeafP?) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(leaf: nil)
+			                __safeDI_aBuilder(leaf: leaf)
 			            }
 			            return B(aBuilder: aBuilder, leaf: nil)
 			        }
@@ -127,11 +127,11 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            return B(aBuilder: aBuilder, leaf: nil)
 			        }
 			        func __safeDI_a(leaf: LeafP?) -> A {
-			            let b: B = __safeDI_b(leaf: leaf)
+			            let b: B = __safeDI_leaf(leaf: leaf)
 			            return A(b: b, leaf: leaf)
 			        }
 			        func __safeDI_mid() -> Mid {
-			            let leaf: LeafP = __safeDI_leaf()
+			            let leaf: LeafP = __safeDI_leaf(leaf: nil)
 			            let a: A = __safeDI_a(leaf: leaf)
 			            let otherBuilder = SendableInstantiator<A> {
 			                __safeDI_aBuilder(leaf: leaf)
@@ -139,7 +139,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            return Mid(a: a, otherBuilder: otherBuilder, leaf: leaf)
 			        }
 			        let mid: Mid = __safeDI_mid()
-			        let leaf: LeafP = __safeDI_leaf()
+			        let leaf: LeafP = __safeDI_leaf(leaf: nil)
 			        self.init(mid: mid, leaf: leaf)
 			    }
 			}
@@ -241,9 +241,9 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + (sendable ? """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_leaf() -> B {
+			        func __safeDI_leaf(leaf: LeafP?) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(leaf: nil)
+			                __safeDI_aBuilder(leaf: leaf)
 			            }
 			            return B(leaf: nil, aBuilder: aBuilder)
 			        }
@@ -257,13 +257,13 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            }
 			            return B(leaf: nil, aBuilder: aBuilder)
 			        }
-			        let leaf: LeafP = __safeDI_leaf()
+			        let leaf: LeafP = __safeDI_leaf(leaf: nil)
 			        func __safeDI_a(leaf: LeafP?) -> A {
-			            let b: B = __safeDI_b(leaf: leaf)
+			            let b: B = __safeDI_leaf(leaf: leaf)
 			            return A(leaf: leaf, b: b)
 			        }
 			        func __safeDI_mid() -> Mid {
-			            let leaf: LeafP = __safeDI_leaf()
+			            let leaf: LeafP = __safeDI_leaf(leaf: nil)
 			            let otherBuilder = SendableInstantiator<A> {
 			                __safeDI_aBuilder(leaf: leaf)
 			            }
@@ -495,8 +495,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        \(attribute)func __safeDI_leaf() -> Leaf {
-			            let leaf = \(prefix)Instantiator<Leaf>(__safeDI_leaf)
+			        \(attribute)func __safeDI_leaf(leaf: \(prefix)Instantiator<Leaf>?) -> Leaf {
 			            let aBuilder = \(prefix)Instantiator<A> {
 			                __safeDI_aBuilder(leaf: leaf)
 			            }
@@ -517,7 +516,12 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            return B(aBuilder: aBuilder, second: second)
 			        }
 			        \(attribute)func __safeDI_midBuilder() -> Mid {
-			            let leaf = \(prefix)Instantiator<Leaf>(__safeDI_leaf)
+			            \(attribute)func __safeDI_make_leaf() -> \(prefix)Instantiator<Leaf> {
+			                \(prefix)Instantiator<Leaf> {
+			                    __safeDI_leaf(leaf: __safeDI_make_leaf())
+			                }
+			            }
+			            let leaf = __safeDI_make_leaf()
 			            let a: A = __safeDI_aBuilder(leaf: leaf)
 			            let b: B = __safeDI_bBuilder(leaf: leaf)
 			            return Mid(a: a, b: b, leaf: leaf)
@@ -894,15 +898,15 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        @Sendable nonisolated func __safeDI_aBuilder() -> A {
-			            let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                AnyB(__safeDI_anyBBuilder())
+			            @Sendable nonisolated func __safeDI_make_anyBBuilder() -> SendableErasedInstantiator<(), AnyB> {
+			                SendableErasedInstantiator<(), AnyB> {
+			                    AnyB(__safeDI_anyBBuilder(anyBBuilder: __safeDI_make_anyBBuilder()))
+			                }
 			            }
+			            let anyBBuilder = __safeDI_make_anyBBuilder()
 			            return A(anyBBuilder: anyBBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_anyBBuilder() -> B {
-			            let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                AnyB(__safeDI_anyBBuilder())
-			            }
+			        @Sendable nonisolated func __safeDI_anyBBuilder(anyBBuilder: SendableErasedInstantiator<(), AnyB>?) -> B {
 			            let anyCBuilder = SendableErasedInstantiator<(), AnyC> {
 			                AnyC(__safeDI_anyCBuilder(anyBBuilder: anyBBuilder))
 			            }
@@ -918,9 +922,12 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            Second(anyBBuilder: nil)
 			        }
 			        func __safeDI_other() -> A {
-			            let anyBBuilder = SendableErasedInstantiator<(), AnyB> {
-			                AnyB(__safeDI_anyBBuilder())
+			            @Sendable nonisolated func __safeDI_make_anyBBuilder_() -> SendableErasedInstantiator<(), AnyB> {
+			                SendableErasedInstantiator<(), AnyB> {
+			                    AnyB(__safeDI_anyBBuilder(anyBBuilder: __safeDI_make_anyBBuilder_()))
+			                }
 			            }
+			            let anyBBuilder = __safeDI_make_anyBBuilder_()
 			            return A(anyBBuilder: anyBBuilder)
 			        }
 			        func __safeDI_mid() -> Mid {
@@ -936,15 +943,15 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_aBuilder() -> A {
-			            let anyBBuilder = ErasedInstantiator<(), AnyB> {
-			                AnyB(__safeDI_anyBBuilder())
+			            func __safeDI_make_anyBBuilder() -> ErasedInstantiator<(), AnyB> {
+			                ErasedInstantiator<(), AnyB> {
+			                    AnyB(__safeDI_anyBBuilder(anyBBuilder: __safeDI_make_anyBBuilder()))
+			                }
 			            }
+			            let anyBBuilder = __safeDI_make_anyBBuilder()
 			            return A(anyBBuilder: anyBBuilder)
 			        }
-			        func __safeDI_anyBBuilder() -> B {
-			            let anyBBuilder = ErasedInstantiator<(), AnyB> {
-			                AnyB(__safeDI_anyBBuilder())
-			            }
+			        func __safeDI_anyBBuilder(anyBBuilder: ErasedInstantiator<(), AnyB>?) -> B {
 			            let anyCBuilder = ErasedInstantiator<(), AnyC> {
 			                AnyC(__safeDI_anyCBuilder(anyBBuilder: anyBBuilder))
 			            }
@@ -1075,7 +1082,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
 			            return Leaf(aBuilder: aBuilder)
 			        }
-			        func __safeDI_reader(leaf: LeafP) -> Reader {
+			        func __safeDI_reader(leaf: LeafP?) -> Reader {
 			            let renamed: LeafP? = leaf // Declared as Reader.renamed
 			            return Reader(renamed: renamed)
 			        }
@@ -1106,7 +1113,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 			            return B(leaf: leaf, aBuilder: aBuilder)
 			        }
-			        func __safeDI_reader(leaf: LeafP) -> Reader {
+			        func __safeDI_reader(leaf: LeafP?) -> Reader {
 			            let renamed: LeafP? = leaf // Declared as Reader.renamed
 			            return Reader(renamed: renamed)
 			        }
@@ -2426,7 +2433,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 		let workTotals = GenerationWorkTotals()
 		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: [loops.swiftFileContent],
+				swiftFileContent: [loops.swiftFileContent, unrelatedLibraryType],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,

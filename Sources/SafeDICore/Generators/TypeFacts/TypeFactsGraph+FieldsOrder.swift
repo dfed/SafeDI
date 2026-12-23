@@ -87,6 +87,8 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
+		// A test's observer, read once for the world.
+		let observer = TypeFactsBuildOrderObservation.observer
 		// A node with no edge, a leaf among them, has no child to order.
 		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
@@ -104,6 +106,12 @@ extension TypeFactsGraph {
 				)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			if let observer, !forMockGeneration, seeds == nil {
+				observer(TypeFactsBuildOrderObservation(
+					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
+					order: labels(of: childEdges, in: order, of: graph),
+				))
+			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
@@ -176,4 +184,23 @@ extension TypeFactsGraph {
 		}
 		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
 	}
+
+	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.
+	private static func labels(of edges: [Int], in order: SiblingOrder.Result, of graph: OrderedGraph<TypeFactsDeclaration>) -> [String] {
+		order.orderedIndices.map { child in
+			let label = graph.nodes[Int(graph.edgeTargets[edges[child]])].property?.label ?? ""
+			return order.loopByChild[child] < 0 ? label : "[\(label)]"
+		}
+	}
+}
+
+/// What a test sees of the order the children of a production declaration are built in, once for each time they are sorted.
+public struct TypeFactsBuildOrderObservation: Sendable {
+	/// The type the declaration builds.
+	public let type: String
+	/// The children's labels in the order they are built, each member of a loop of builders in brackets.
+	public let order: [String]
+
+	/// Called with each order, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsBuildOrderObservation) -> Void>?
 }

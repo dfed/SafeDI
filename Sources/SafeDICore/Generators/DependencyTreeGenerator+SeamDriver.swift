@@ -453,7 +453,7 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
-		typeFacts: inout TypeFactsModuleSet.Builder,
+		typeFacts: inout TypeFactsModuleSet,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], rootsNotLaidOut: RootsNotLaidOut) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
@@ -600,7 +600,6 @@ extension DependencyTreeGenerator {
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
 				built: .nodeRecords(layout),
 				fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
-				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				// The root's captures, folded from the world its records were made of, where the module checks captures.
@@ -691,7 +690,6 @@ extension DependencyTreeGenerator {
 					sourceFilePath: seam.sourceFilePath,
 					built: .nodeRecords(laidOut.layout),
 					fulfillers: laidOut.fulfillers,
-					receivedValueSupplies: laidOut.receivedValueSupplies,
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
@@ -1406,7 +1404,6 @@ extension DependencyTreeGenerator {
 	struct SeamOwnRootLaidOut: Sendable {
 		let layout: NodeRecordsLayout
 		let fulfillers: Set<FulfillerImports.Fulfiller>
-		let receivedValueSupplies: ReceivedValueSupplies?
 		let rootScope: ConstructionScope?
 		/// The world the layout was made of, which the root's captures are folded from (`ownSeamRootCaptures`), held only
 		/// until the root's info is made.
@@ -1421,7 +1418,6 @@ extension DependencyTreeGenerator {
 		SeamOwnRootLaidOut(
 			layout: layout,
 			fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
-			receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 			rootScope: RootScopeInfo.kept(constructionScope),
 			constructionScope: constructionScope,
 			tierOmissionRootScope: layout.seamCallOmitsProvidedValue ? constructionScope : nil,

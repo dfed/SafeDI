@@ -1,0 +1,318 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
+/// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
+/// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
+/// one may be captured (`RootReads.mayCaptureNonSendableWrapper`), so a root that captures none pays nothing for it.
+///
+/// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
+/// in the order the function takes it. So the first chain it meets for a read is the shortest, and the first in that order
+/// among the shortest. It visits each body once, and each row of a body once captured and once not, however many declarations
+/// reach the row, and notes each call that hands a visited row on. Along those notes the first declarations in source order
+/// that reach each row are joined, a fixed number of them and whether there are more (`FirstDeclarations`). So the walk grows
+/// with the functions the root writes and what each takes, joining the declarations with the notes in a bounded number of
+/// steps each, and naming a report's chain and declarations with the types and declarations it names. What a body reads, and
+/// which dependency a read is made for, the module holds already.
+struct RootCaptures {
+	/// What the walk stands at: a body, with or without the wrapper one of its rows is answered by.
+	private struct State {
+		let body: Int
+		/// The state the call is made in, or `nil` for the root's own body.
+		let caller: Int?
+		/// The first wrapper that reaches the row.
+		var wrapper: Wrapper?
+		/// The states whose row, handed on, answers this one's, one for each call.
+		var callers = [Int]()
+		/// The declarations a call answers the row with itself, by their index.
+		var declarations = [Int]()
+	}
+
+	/// A declared wrapper on its way to what reads it.
+	private struct Wrapper {
+		let row: Int32
+		let property: Property
+		/// The body that declares it, and which of the type's dependencies it is there.
+		let declaringBody: Int
+		let dependency: Int32
+		/// The item built by the outermost `@Sendable` function between the declaration and the state, and the body that
+		/// binds the item.
+		var builder: (property: Property, body: Int)?
+	}
+
+	private struct VisitedRow: Hashable {
+		let body: Int
+		let row: Int32
+		let isCaptured: Bool
+	}
+
+	/// A read, which is reported once whatever it captures.
+	private struct Receive: Hashable {
+		let type: ObjectIdentifier
+		let dependency: Int32
+	}
+
+	private let reads: RootReads
+	private let module: TypeBodies
+	private var states = [State]()
+	private var visitedBodies = Set<Int>()
+	private var stateByRow = [VisitedRow: Int]()
+	private var reportedReceives = Set<Receive>()
+	/// The receive each capture reports, by the capture's index.
+	private var receives = [Receive]()
+	/// The states whose wrappers a receive's remedy names the declarations of: each it is captured in, and each outside every
+	/// `@Sendable` function too where the receive names the wrapper, since its type must match theirs too.
+	private var statesByReceive = [Receive: [Int]]()
+	private var declarations = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration]()
+	private var indexByDeclaration = [ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration: Int]()
+	private var steps = 0
+	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
+
+	init(of reads: RootReads, in module: TypeBodies) {
+		self.reads = reads
+		self.module = module
+		visitedBodies.insert(reads.functions[0].body)
+		states.append(State(body: reads.functions[0].body, caller: nil))
+		var next = 0
+		while next < states.count {
+			visit(next)
+			next += 1
+		}
+		nameOtherDeclarations()
+		GenerationWork.record(steps, by: .findingCapturesOfRoot)
+	}
+
+	private mutating func visit(_ index: Int) {
+		let state = states[index]
+		let body = module.bodies[state.body]
+		guard let passed = state.wrapper else {
+			for call in body.calls {
+				let called = module.bodies[Int(call.body)]
+				for row in called.rowsInParameterOrder.map(Int.init) {
+					steps += 1
+					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
+					let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil
+					guard builder != nil || !isLeftToTheCompiler(row, of: called) else { continue }
+					let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaringBody: state.body, dependency: declared.dependency, builder: builder), in: Int(call.body), from: index)
+					states[reached].declarations.append(self.index(ofDeclaration: declared.dependency, in: state.body))
+				}
+				if !call.isInPlace, visitedBodies.insert(Int(call.body)).inserted {
+					states.append(State(body: Int(call.body), caller: index))
+				}
+			}
+			return
+		}
+		for read in body.reads(ofRow: Int(passed.row)) {
+			steps += 1
+			report(body.reads[Int(read)], of: passed, at: index)
+		}
+		for use in body.uses(ofRow: Int(passed.row)) {
+			steps += 1
+			let call = body.calls[Int(use.call)]
+			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
+			guard builder != nil || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
+			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, dependency: passed.dependency, builder: builder), in: Int(call.body), from: index)
+			states[reached].callers.append(index)
+		}
+	}
+
+	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
+	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
+	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
+	private func isLeftToTheCompiler(_ row: Int, of body: TypeBody) -> Bool {
+		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
+	}
+
+	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
+	private mutating func reach(_ wrapper: Wrapper, in body: Int, from caller: Int) -> Int {
+		let row = VisitedRow(body: body, row: wrapper.row, isCaptured: wrapper.builder != nil)
+		if let state = stateByRow[row] {
+			return state
+		} else {
+			stateByRow[row] = states.count
+			states.append(State(body: body, caller: caller, wrapper: wrapper))
+			return states.count - 1
+		}
+	}
+
+	private mutating func index(ofDeclaration dependency: Int32, in body: Int) -> Int {
+		let declaration = declaration(of: dependency, in: body)
+		if let index = indexByDeclaration[declaration] {
+			return index
+		} else {
+			indexByDeclaration[declaration] = declarations.count
+			declarations.append(declaration)
+			return declarations.count - 1
+		}
+	}
+
+	/// The declaration of the wrapper that is the dependency `dependency` of the type of `body`.
+	private func declaration(of dependency: Int32, in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration {
+		let instantiable = module.bodies[body].scope.instantiable
+		return ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(
+			declaringType: instantiable.concreteInstantiable,
+			declarationLocation: instantiable.dependencies[Int(dependency)].declarationLocation,
+		)
+	}
+
+	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
+	/// captures the wrapper.
+	private mutating func report(_ read: TypeBody.Read, of wrapper: Wrapper, at index: Int) {
+		let bodyIndex = states[index].body
+		let body = module.bodies[bodyIndex]
+		let dependency = body.scope.instantiable.dependencies[Int(read.dependency)]
+		let received = if Int(read.spot) < body.items.count, case let .alias(fulfilling, _, _, _) = body.items[Int(read.spot)].kind {
+			fulfilling
+		} else {
+			dependency.property
+		}
+		let receive = Receive(type: ObjectIdentifier(body.scope.identity), dependency: read.dependency)
+		guard let builder = wrapper.builder else {
+			if !received.propertyType.isConstant {
+				statesByReceive[receive, default: []].append(index)
+			}
+			return
+		}
+		statesByReceive[receive, default: []].append(index)
+		guard reportedReceives.insert(receive).inserted else { return }
+		var chain = [TypeDescription]()
+		var caller: Int? = index
+		while let state = caller {
+			steps += 1
+			chain.append(module.bodies[states[state].body].scope.instantiable.concreteInstantiable)
+			caller = states[state].caller
+		}
+		let declaration = declaration(of: wrapper.dependency, in: wrapper.declaringBody)
+		receives.append(receive)
+		captures.append(ScopeGenerator.NonSendableWrapperCapture(
+			receivedProperty: received,
+			declarationLocation: dependency.declarationLocation,
+			chain: chain.reversed(),
+			sendableBuilder: builder.property,
+			sendableBuilderDeclaringType: module.bodies[builder.body].scope.instantiable.concreteInstantiable,
+			capturingSeamType: nil,
+			capturingFillSeamType: nil,
+			capturingFillIsPassedOn: false,
+			wrapperProperty: wrapper.property,
+			wrapperDeclaringType: declaration.declaringType,
+			wrapperDeclarationLocation: declaration.declarationLocation,
+		))
+	}
+
+	/// Names, for each capture, the first other declarations in source order whose wrapper reaches its receive, and whether
+	/// there are more (`NonSendableWrapperCapture.namedOtherWrapperDeclarationCount`).
+	private mutating func nameOtherDeclarations() {
+		guard !captures.isEmpty else { return }
+		// Each declaration's place in source order, so that a set keeps its first declarations by comparing two numbers.
+		let declarationsInSourceOrder = declarations.indices.sorted {
+			ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration.precedesInSourceOrder(declarations[$0], declarations[$1])
+		}
+		var rankByDeclaration = [Int](repeating: 0, count: declarations.count)
+		for (rank, declaration) in declarationsInSourceOrder.enumerated() {
+			rankByDeclaration[declaration] = rank
+		}
+		steps += declarations.count
+		// Every state that hands a row on is in a lower component than what it hands the row to, but for one of its loop.
+		let componentByState = ScopeGenerator.stronglyConnectedComponents(of: states.map { Set($0.callers) })
+		var statesByComponent = [[Int]](repeating: [], count: states.count)
+		for (state, component) in componentByState.enumerated() {
+			statesByComponent[component].append(state)
+		}
+		var setByComponent = [FirstDeclarations](repeating: FirstDeclarations(), count: states.count)
+		for (component, members) in statesByComponent.enumerated() {
+			for member in members {
+				for declaration in states[member].declarations {
+					steps += setByComponent[component].join(FirstDeclarations(rank: rankByDeclaration[declaration]))
+				}
+				for caller in states[member].callers {
+					steps += setByComponent[component].join(setByComponent[componentByState[caller]])
+				}
+			}
+		}
+		for capture in captures.indices {
+			let first = captures[capture]
+			var reaching = FirstDeclarations()
+			for state in statesByReceive[receives[capture]] ?? [] {
+				steps += reaching.join(setByComponent[componentByState[state]])
+			}
+			let others = reaching.ranks.map { declarations[declarationsInSourceOrder[$0]] }.filter {
+				$0.declaringType != first.wrapperDeclaringType || $0.declarationLocation != first.wrapperDeclarationLocation
+			}
+			let named = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount
+			captures[capture].otherWrapperDeclarations = Array(others.prefix(named))
+			captures[capture].hasMoreOtherWrapperDeclarations = reaching.hasMore || others.count > named
+		}
+	}
+}
+
+/// The first declarations of a set in source order, by their places in that order, and whether the set holds more: one more
+/// than a capture names (`NonSendableWrapperCapture.namedOtherWrapperDeclarationCount`), since the declaration of the
+/// capture's own wrapper may be among them. Joining two sets keeps the first of both, so a join costs at most as many steps
+/// as the two keep, however many declarations they hold.
+private struct FirstDeclarations {
+	private(set) var ranks = [Int]()
+	private(set) var hasMore = false
+
+	init() {}
+
+	init(rank: Int) {
+		ranks = [rank]
+	}
+
+	/// Joins `other` into the set, and returns the steps that took.
+	mutating func join(_ other: FirstDeclarations) -> Int {
+		var joined = [Int]()
+		var index = 0
+		var otherIndex = 0
+		while index < ranks.count || otherIndex < other.ranks.count {
+			let next: Int
+			if otherIndex == other.ranks.count || (index < ranks.count && ranks[index] <= other.ranks[otherIndex]) {
+				next = ranks[index]
+				index += 1
+			} else {
+				next = other.ranks[otherIndex]
+				otherIndex += 1
+			}
+			if joined.last != next {
+				joined.append(next)
+			}
+		}
+		let kept = ScopeGenerator.NonSendableWrapperCapture.namedOtherWrapperDeclarationCount + 1
+		hasMore = hasMore || other.hasMore || joined.count > kept
+		ranks = Array(joined.prefix(kept))
+		return 1 + index + otherIndex
+	}
+}
+
+extension TypeBody {
+	/// The property of the body's own that answers a call's row with a wrapper that is not `Sendable`, and which dependency of
+	/// the type it is: the wrapper the row asks for, or a `LazilyInstantiated` of what it asks for.
+	fileprivate func wrapper(answering answer: Answer, of value: ReadValue, in form: ReadForm) -> (property: Property, dependency: Int32)? {
+		guard form.contains(.isDeclaredLazy) || value.property.propertyType.isNonSendableWrapper else { return nil }
+		switch answer {
+		case let .item(item), let .made(item):
+			return (items[Int(item)].property, items[Int(item)].dependency)
+		case let .forwarded(position):
+			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
+		case .row, .nothing:
+			return nil
+		}
+	}
+}

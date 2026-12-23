@@ -111,7 +111,7 @@ struct TypeFactsVariants: Sendable {
 	///   - madeAgain: The world's made-again calls, `nil` for a world with no loop of builders.
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: TypeFactsWorldReads,
+		reads: BitRows,
 		rootAnswer: (_ read: Int32) -> VariantBinding?,
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
@@ -157,7 +157,7 @@ struct TypeFactsVariants: Sendable {
 
 	private init(
 		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: TypeFactsWorldReads,
+		reads: BitRows,
 		seeds: [Seed],
 		rootSources: [AnswerSource],
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
@@ -231,7 +231,7 @@ struct TypeFactsVariants: Sendable {
 		mutating func run(
 			seeds: [Seed],
 			graph: OrderedGraph<some Hashable & Sendable>,
-			reads: TypeFactsWorldReads,
+			reads: BitRows,
 			binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 			family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -347,7 +347,7 @@ struct TypeFactsVariants: Sendable {
 			from caller: Int,
 			of node: Int,
 			binding: (_ read: Int32) -> VariantBinding?,
-			reads: TypeFactsWorldReads,
+			reads: BitRows,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 			offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
 		) {
@@ -385,7 +385,7 @@ struct TypeFactsVariants: Sendable {
 			loopContext: Int32,
 			beneathMember: Int32 = -1,
 			binding: (_ read: Int32) -> VariantBinding?,
-			reads: TypeFactsWorldReads,
+			reads: BitRows,
 			key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
 			madeAgain: MadeAgainEdges?,
 			bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,

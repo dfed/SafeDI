@@ -20,8 +20,8 @@
 
 /// Which declarations of a world read from above what they read in every world of the module: those whose subtrees
 /// follow only the edges their records declare. A declaration's declared edges are the same in every world that reaches
-/// it (`TypeFactsDeclaration.Key`), so what its subtree reads and receives from above is folded once per declaration for
-/// the module (`TypeFactsModuleReads`). A declaration is not clean where its world decides what it reads:
+/// it (`TypeFactsDeclaration.Key`), so what its subtree reads and receives from above is the same in every one, and the
+/// module holds its edges once (`TypeFactsModuleEdges`). A declaration is not clean where its world decides what it reads:
 /// - the world's root, which binds what it declares at the root (`TypeFactsRecordFacts.declaredAtRoot`), and which a
 ///   seam expands in its own world alone;
 /// - a fill and a call's edge to one, whose fields come from the caller;

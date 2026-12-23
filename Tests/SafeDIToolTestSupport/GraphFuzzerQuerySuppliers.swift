@@ -338,9 +338,27 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure != nil, let map = call.calledExpression.as(MemberAccessExprSyntax.self), map.declName.baseName.text == "map", let tuple = map.base?.as(TupleExprSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, let erased = Self.valueCast(element.expression) {
 			// An erased rename of an optional value erases it inside `(x as T?).map { AnyT($0) }`.
 			resolve(erased, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure == nil, let reference = call.calledExpression.as(DeclReferenceExprSyntax.self), let maker = function(named: reference.baseName.text, at: Syntax(call)), let label = labelMade(by: maker) {
+			// A builder on a loop of builders is made by a function beside its declaration, `let xBuilder =
+			// __safeDI_make_xBuilder()`, which a builder of the loop calls for a builder like that declaration's.
+			resolve(name: label, at: Syntax(maker), anywhereInBlocks: true, into: &values, visitedFunctions: &visitedFunctions)
 		} else {
 			unreadable.append("\(fileName): \(expression.trimmedDescription)")
 		}
+	}
+
+	/// The label of the declaration beside `maker`, a function that takes nothing, whose value is a call of it.
+	private func labelMade(by maker: FunctionDeclSyntax) -> String? {
+		guard maker.signature.parameterClause.parameters.isEmpty, let block = maker.parent?.parent?.as(CodeBlockItemListSyntax.self) else { return nil }
+		for item in block {
+			guard let variable = item.item.as(VariableDeclSyntax.self) else { continue }
+			for binding in variable.bindings {
+				if let call = binding.initializer?.value.as(FunctionCallExprSyntax.self), call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == maker.name.text {
+					return binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
+				}
+			}
+		}
+		return nil
 	}
 
 	/// The value `expression` casts, `x` of `x as T?`, which the parser leaves an unfolded sequence.
@@ -459,17 +477,22 @@ private final class CallCollector: SyntaxVisitor {
 extension GraphFuzzerQuerySupplies {
 	/// The JSON `query graph` exports for `fixture`, a graph in one module, read from its files in a directory of their own.
 	static func export(of fixture: GraphFuzzerFixture) async throws -> String {
+		try await export(ofSwiftFiles: fixture.swiftFileContent, activeCompilationConditions: fixture.activeCompilationConditions)
+	}
+
+	/// The same of a module's files.
+	static func export(ofSwiftFiles swiftFileContent: [String], activeCompilationConditions: [String] = []) async throws -> String {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "query-graph-").appendingPathComponent("Module")
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer {
 			try? FileManager.default.removeItem(at: directory.deletingLastPathComponent())
 		}
-		for (index, content) in fixture.swiftFileContent.enumerated() {
+		for (index, content) in swiftFileContent.enumerated() {
 			try content.write(to: directory.appendingPathComponent("File\(index).swift"), atomically: true, encoding: .utf8)
 		}
 		var arguments = ["--include", directory.path]
-		if !fixture.activeCompilationConditions.isEmpty {
-			arguments += ["--active-compilation-conditions"] + fixture.activeCompilationConditions
+		if !activeCompilationConditions.isEmpty {
+			arguments += ["--active-compilation-conditions"] + activeCompilationConditions
 		}
 		return try await QueryGraph.parse(arguments).graph().json()
 	}

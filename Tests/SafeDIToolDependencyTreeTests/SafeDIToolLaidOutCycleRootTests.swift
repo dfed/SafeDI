@@ -181,13 +181,17 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		        func __safeDI_screenBuilder() -> Screen {
 		            let nextBuilder = SendableInstantiator<Next>(__safeDI_nextBuilder)
 		            return Screen(nextBuilder: nextBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_nextBuilder() -> Next {
-		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_)
 		            return Next(screenBuilder: screenBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder_() -> Screen {
+		            let nextBuilder = SendableInstantiator<Next>(__safeDI_nextBuilder)
+		            return Screen(nextBuilder: nextBuilder)
 		        }
 		        func __safeDI_shell() -> Shell {
 		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)

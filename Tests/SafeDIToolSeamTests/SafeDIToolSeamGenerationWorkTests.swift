@@ -172,17 +172,21 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Binding the bodies of a module's types, answering their reads, ordering their rows, settling a root's, writing a root's loops and finding
+		// its captures run only in a module without a seam: `SafeDIToolTypeBodyWorkTests` counts them.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
+			.answeringReadsFromAbove,
 			.answeringWorldParents,
 			.askingConfigurationFieldArgument,
 			.askingMemoCandidates,
 			.askingMockRootWorld,
 			.askingMockWorldsRowQuestions,
 			.askingWhetherFileIsOwn,
+			.bindingTypeBodies,
 			.buildingMockRootWorld,
 			.buildingMockWorldsSharedGraph,
 			.buildingMockWorldTopGraphInTask,
@@ -208,6 +212,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingBodyDeclaringCalledReceivedFunctions,
 			.findingCallersOfVariants,
 			.findingCapturedOverridesLocals,
+			.findingCapturesOfRoot,
 			.findingCarrierASiblingRequires,
 			.findingDeclarationsHiddenByReenteringCalls,
 			.findingEscapingTypeNames,
@@ -264,8 +269,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
 			.holdingEdgeColumns,
-			.holdingModuleGraphColumns,
-			.holdingModuleReadColumns,
 			.holdingReadColumns,
 			.holdingWorldFacts,
 			.indexingFormsAnswered,
@@ -295,6 +298,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.namingMockRootsLeftOutOfRows,
 			.orderingCycleParameters,
 			.orderingPromotedChildren,
+			.orderingRowsOfTypeBodies,
 			.placingHolesOnSeveralPaths,
 			.placingRoutesToHolesOnSeveralPaths,
 			.presentingPassedUpPlacesByTreeWalk,
@@ -324,6 +328,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
+			.settlingReadsOfRoot,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,
@@ -339,6 +344,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.walkingMockWorldsForRows,
 			.walkingMockWorldsRows,
 			.walkingTreeForFills,
+			.writingLoopsOfRoot,
 			.writingMockWorldsRowColumns,
 		])
 		var countedSteps = Set<GenerationWork.Step>()
