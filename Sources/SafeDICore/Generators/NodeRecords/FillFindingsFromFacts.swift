@@ -58,7 +58,8 @@ enum FillFindingsFromFacts {
 	/// what the calls inside them hide) is the call's own, the same on every route, but for the declarations its caller
 	/// binds, which are judged once per set of routes that binds the same
 	/// (`judgedFills(of:enclosingKeys:inheritedCalledCopyDeclarations:routes:in:work:)`), and the tree merges the findings
-	/// each route repeats (`DependencyTreeGenerator.FillFindingsMerge`).
+	/// each route repeats (`DependencyTreeGenerator.FillFindingsMerge`). In a world whose calls each make their own fills
+	/// (`FillJudgeWorld.makesFillsAtEveryCall`) no call re-enters another's, so each is judged once.
 	///
 	/// Where `startingCall` names one, the walk starts there instead of at the world's root: the answer is then that
 	/// call's fills' and those of every call in their trees.
@@ -220,7 +221,10 @@ enum FillFindingsFromFacts {
 			let judgements = madeFills.judgements
 			// A fill of a public mock call passes on to the calls in its tree what it is hidden, the labels already inherited
 			// first, less the fields it binds of its place's.
-			let keysInsideCall = enclosingKeys.union(fillEdges.map(\.key))
+			// Where each call makes the functions of its own fills, a call inside them is judged alike whatever calls enclose it,
+			// so it carries no key: carried, a loop whose fills each build two libraries is judged once for each set of the fills
+			// on a way around it, which double with each of its members.
+			let keysInsideCall = world.makesFillsAtEveryCall ? [] : enclosingKeys.union(fillEdges.map(\.key))
 			let isPublicMockCall = world.scope(of: call).publicMockCall != nil
 			for fillEdge in ownFillEdges {
 				var childInherited = inherited
