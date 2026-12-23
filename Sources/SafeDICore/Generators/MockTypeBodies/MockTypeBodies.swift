@@ -45,7 +45,7 @@ struct MockTypeBodies: Sendable {
 		// is meant.
 		let valuesOfMocks = Set(roots.flatMap { $0.unbuilt.signature.uncoveredParameters.map(\.property) })
 		guard module.bodies.allSatisfy({ body in
-			(body.isRoot || valuesOfMocks.isEmpty || !(body.items.map(\.property) + body.forwarded).contains(where: valuesOfMocks.contains)) && Self.passesEveryArgument(body)
+			body.isRoot || valuesOfMocks.isEmpty || !(body.items.map(\.property) + body.forwarded).contains(where: valuesOfMocks.contains)
 		}) else { return nil }
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges)
 		guard places.canBeHanded(in: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else { return nil }
@@ -93,13 +93,6 @@ struct MockTypeBodies: Sendable {
 			&& scope.builtInlineSeamComment == nil
 	}
 
-	/// Whether each argument of the type's construction is a dependency's or a field of its configuration.
-	private static func passesEveryArgument(_ body: TypeBody) -> Bool {
-		body.mockConstruction.fieldArguments.enumerated().allSatisfy { index, field in
-			field.position <= body.arguments.count + index
-		}
-	}
-
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
 	/// values are of one label and type.
 	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable) -> TypeBody.RootBindings? {
@@ -117,8 +110,14 @@ struct MockTypeBodies: Sendable {
 		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters where !bind(parameter.property, as: parameter.name) {
 			return nil
 		}
-		for override in signature.onlyIfAvailableOverrides where !bind(Property(label: override.receivedProperty.label, typeDescription: override.typeDescription), as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) {
-			return nil
+		let uncovered = Set(signature.uncoveredParameters.map(\.property.asUnwrappedProperty))
+		for override in signature.onlyIfAvailableOverrides {
+			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
+			// Beside a value of the same label and type that the mock takes for a type that instantiates it, which reads get which
+			// depends on where they stand.
+			guard !uncovered.contains(property.asUnwrappedProperty) else { return nil }
+			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
+			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
 			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) where !bind(Property(label: label, typeDescription: type), as: name) {

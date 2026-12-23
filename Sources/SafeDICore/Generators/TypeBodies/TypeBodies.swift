@@ -39,6 +39,9 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		settleReads()
+		if declarations.forMockGeneration {
+			hideValuesOfOtherForms()
+		}
 		orderRows()
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
@@ -155,6 +158,10 @@ struct TypeBodies: Sendable {
 		for (position, dependency) in instantiable.dependencies.enumerated() {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
+		// A mock root may bind the label of its own dependency a second time, as another type, for the types beneath it.
+		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
+			? Set(declarations.children(of: declaration).compactMap { declarations.graph.nodes[$0.declaration].property })
+			: []
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		for child in declarations.children(of: declaration) {
@@ -164,7 +171,12 @@ struct TypeBodies: Sendable {
 			}
 			guard let property = node.property, bound.insert(property).inserted else { continue }
 			// A mock root builds what types beneath it receive too, which is no dependency of its own type.
-			guard let dependency = dependencyByLabel[property.label] ?? (declarations.forMockGeneration && body.isRoot ? Int32(instantiable.dependencies.count) : nil) else { continue }
+			let bindsForOthers = declarations.forMockGeneration && body.isRoot
+			var labeled = dependencyByLabel[property.label]
+			if bindsForOthers, let position = labeled, instantiable.dependencies[Int(position)].property != property, propertiesOfChildren.contains(instantiable.dependencies[Int(position)].property) {
+				labeled = nil
+			}
+			guard let dependency = labeled ?? (bindsForOthers ? Int32(instantiable.dependencies.count) : nil) else { continue }
 			let spot = Int32(body.items.count)
 			var loop = child.loop
 			if loop >= 0 {
@@ -319,6 +331,73 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 	}
 
+	/// Hands a type `nil` for what it, or a type beneath it, reads only if available, where the app that builds it could not
+	/// give the value: the nearest declaration above gives a label in one form only, while a mock root holds every form its
+	/// types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
+	/// the mock's caller passes. Where only a type beneath the reader needs the other form, the reader still gets an
+	/// override that the mock offers for reads that are made only if available.
+	///
+	/// The work grows with the dependencies and rows of the bodies and what each call hands.
+	private mutating func hideValuesOfOtherForms() {
+		var steps = 0
+		func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
+			needed[value.property.label, default: []].contains { Self.form(of: value, givenBy: $0.property) == nil && Self.form(of: $0, givenBy: value.property) == nil }
+		}
+		/// The rows of each body that a caller may leave without a value, each with whether what the body needs hides it.
+		let optionalRowsByBody = bodies.map { body in
+			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter(\.isRequired).map { values[Int($0.value)] }, by: \.property.label)
+			steps += body.rows.count
+			return body.rows.indices.filter { !body.rows[$0].isRequired }.map { row in
+				(row: row, isHidden: isHidden(values[Int(body.rows[row].value)], by: needed))
+			}
+		}
+		for index in bodies.indices {
+			let body = bodies[index]
+			let dependencies = body.scope.instantiable.dependencies
+			let neededByType = [String: [TypeBody.ReadValue]](grouping: dependencies.compactMap { dependency in
+				switch dependency.source {
+				case .received(onlyIfAvailable: false):
+					dependency.property
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+					fulfillingProperty
+				case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true), .instantiated, .forwarded:
+					nil
+				}
+			}.map { TypeBody.ReadValue(property: $0.asUnwrappedProperty, acceptsOptional: $0.typeDescription.isOptional) }, by: \.property.label)
+			steps += dependencies.count
+			for (call, called) in body.calls.enumerated() {
+				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
+				let position = Int(body.items[Int(called.spot)].dependency)
+				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
+				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
+					let isWithoutValue = if isInstantiatedByType, isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
+						true
+					} else if isHiddenByCalledBody {
+						switch called.answers[row] {
+						case .item, .made:
+							body.isRoot
+						case let .forwarded(position):
+							body.isRoot && !body.overridesOfOnlyIfAvailable.contains(body.forwarded[Int(position)])
+						case let .row(above):
+							// What another type beneath the caller needs is no override.
+							body.rows[Int(above)].isRequired
+						case .nothing:
+							false
+						}
+					} else {
+						false
+					}
+					if isWithoutValue {
+						bodies[index].calls[call].answers[row] = .nothing
+						bodies[index].calls[call].forms[row] = []
+					}
+				}
+				steps += optionalRowsByBody[Int(called.body)].count
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
 		for binding in bindings[value.property.label] ?? [] {
@@ -327,6 +406,11 @@ struct TypeBodies: Sendable {
 				let item = body.items[Int(index)]
 				// A rename that keeps its label reads the declaration above it, never itself.
 				if index == spot, case .alias = item.kind {
+					continue
+				}
+				// What nothing in the module builds, a mock's root holds for each type that instantiates it only if available,
+				// so a type that binds it later hides nothing from what it builds before.
+				if index > spot, case .alias(_, _, _, reference: nil) = item.kind {
 					continue
 				}
 				guard let form = Self.form(of: value, givenBy: item.property) else { continue }

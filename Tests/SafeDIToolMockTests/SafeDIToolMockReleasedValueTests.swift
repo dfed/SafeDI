@@ -66,6 +66,40 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type that needs a label from above in one form leaves no other form of it for the types beneath: in an app, the
+	/// nearest declaration gives one form only. So `Lower` and `Needle` get `nil`, also where the caller overrides the builder
+	/// that `Leaf` reads, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenTypeAboveItRequiresLabelInAnotherForm(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.requiredInOtherFormFixture : Self.requiredInOtherFormReversedFixture,
+			running: Self.requiredInOtherFormProgram,
+			printed: #"""
+			Root.mock: leaf=thing middle leaf=thing upper=thing lower=nil meter=A dial=G needle=nil
+			Root.mock, thing T: leaf=thing middle leaf=thing upper=T lower=nil meter=A dial=G needle=nil
+			Root.mock, builder B: leaf=B middle leaf=B upper=thing lower=nil meter=A dial=G needle=nil
+			Root.mock, lower custom: leaf=thing middle leaf=thing upper=thing lower=custom got nil meter=A dial=G needle=nil
+			"""#,
+		)
+	}
+
+	/// The override of a label that `mock()` offers for the types that receive it only if available reaches each of them but
+	/// those a type that requires the label in another form builds itself, the mocked type included, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverrideOnlyToReceiversNotBuiltByRequirerOfOtherForm_whenMockedTypeAlsoRequiresLabelInAnotherForm(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.mockedTypeRequiresOtherFormFixture : Self.mockedTypeRequiresOtherFormReversedFixture,
+			running: Self.mockedTypeRequiresOtherFormProgram,
+			printed: #"""
+			Screen.mock: user=user badge=nil menu badge=nil panel user=user badge=nil
+			Screen.mock, account A: user=user badge=nil menu badge=A panel user=user badge=nil
+			Screen.mock, user U, account A: user=U badge=nil menu badge=A panel user=U badge=nil
+			"""#,
+		)
+	}
+
 	/// A mock's functions read the values `mock()` holds from around them, except where another call hands a different value of
 	/// the same label: `Detail`, two levels down in a loop, forwards `user` again, and `Item` and `Row`, in `Sendable` builders,
 	/// declare `tracker` and `user` again. Each type holds the value of the nearest place above it, in every round, as in 2.4.6.
@@ -423,6 +457,323 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	print(describe("Other.mock, tracker T", Other.mock(tracker_Tracker: t)))
 	print(describe("Other.mock, tracker T, override O", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(tracker: o))))
 	print(describe("Other.mock, tracker T, override O, home custom", Other.mock(tracker_Tracker: t, safeDIOverrides: .init(home: { tracker in Home(tracker: Tracker(name: "home got \(tracker.name)")) }, tracker: o))))
+	"""#
+
+	private static let requiredInOtherFormFixture = #"""
+	public protocol Gauging: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(leaf: Leaf, middle: Middle, meter: Meter, dial: Dial) {
+	        self.leaf = leaf
+	        self.middle = middle
+	        self.meter = meter
+	        self.dial = dial
+	    }
+	    @Instantiated let leaf: Leaf
+	    @Instantiated let middle: Middle
+	    @Instantiated let meter: Meter
+	    @Instantiated let dial: Dial
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable {
+	    public init(thing: Instantiator<Thing>) {
+	        self.thing = thing
+	    }
+	    @Received let thing: Instantiator<Thing>
+	}
+
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(leaf: Leaf, upper: Upper) {
+	        self.leaf = leaf
+	        self.upper = upper
+	    }
+	    @Instantiated let leaf: Leaf
+	    @Instantiated let upper: Upper
+	}
+
+	@Instantiable
+	public final class Upper: Instantiable {
+	    public init(thing: Thing, lower: Lower) {
+	        self.thing = thing
+	        self.lower = lower
+	    }
+	    @Received let thing: Thing
+	    @Instantiated let lower: Lower
+	}
+
+	@Instantiable
+	public final class Lower: Instantiable {
+	    public init(thing: Instantiator<Thing>?) {
+	        self.thing = thing
+	    }
+	    @Received(onlyIfAvailable: true) let thing: Instantiator<Thing>?
+	}
+
+	@Instantiable
+	public final class Meter: Instantiable {
+	    public init(gauge: any Gauging) {
+	        self.gauge = gauge
+	    }
+	    @Received let gauge: any Gauging
+	}
+
+	@Instantiable
+	public final class Dial: Instantiable {
+	    public init(gauge: Gauge, needle: Needle) {
+	        self.gauge = gauge
+	        self.needle = needle
+	    }
+	    @Received let gauge: Gauge
+	    @Instantiated let needle: Needle
+	}
+
+	@Instantiable
+	public final class Needle: Instantiable {
+	    public init(gauge: (any Gauging)?) {
+	        self.gauge = gauge
+	    }
+	    @Received(onlyIfAvailable: true) let gauge: (any Gauging)?
+	}
+
+	@Instantiable
+	public final class Thing: Instantiable {
+	    public init(name: String = "thing") { self.name = name }
+	    public let name: String
+	}
+
+	public final class Gauge: Gauging {
+	    public init(name: String) { self.name = name }
+	    public let name: String
+	}
+	"""#
+
+	private static let requiredInOtherFormReversedFixture = #"""
+	public protocol Gauging: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(leaf: Leaf, middle: Middle, meter: Meter, dial: Dial) {
+	        self.leaf = leaf
+	        self.middle = middle
+	        self.meter = meter
+	        self.dial = dial
+	    }
+	    @Instantiated let dial: Dial
+	    @Instantiated let meter: Meter
+	    @Instantiated let middle: Middle
+	    @Instantiated let leaf: Leaf
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable {
+	    public init(thing: Instantiator<Thing>) {
+	        self.thing = thing
+	    }
+	    @Received let thing: Instantiator<Thing>
+	}
+
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(leaf: Leaf, upper: Upper) {
+	        self.leaf = leaf
+	        self.upper = upper
+	    }
+	    @Instantiated let upper: Upper
+	    @Instantiated let leaf: Leaf
+	}
+
+	@Instantiable
+	public final class Upper: Instantiable {
+	    public init(thing: Thing, lower: Lower) {
+	        self.thing = thing
+	        self.lower = lower
+	    }
+	    @Instantiated let lower: Lower
+	    @Received let thing: Thing
+	}
+
+	@Instantiable
+	public final class Lower: Instantiable {
+	    public init(thing: Instantiator<Thing>?) {
+	        self.thing = thing
+	    }
+	    @Received(onlyIfAvailable: true) let thing: Instantiator<Thing>?
+	}
+
+	@Instantiable
+	public final class Meter: Instantiable {
+	    public init(gauge: any Gauging) {
+	        self.gauge = gauge
+	    }
+	    @Received let gauge: any Gauging
+	}
+
+	@Instantiable
+	public final class Dial: Instantiable {
+	    public init(gauge: Gauge, needle: Needle) {
+	        self.gauge = gauge
+	        self.needle = needle
+	    }
+	    @Instantiated let needle: Needle
+	    @Received let gauge: Gauge
+	}
+
+	@Instantiable
+	public final class Needle: Instantiable {
+	    public init(gauge: (any Gauging)?) {
+	        self.gauge = gauge
+	    }
+	    @Received(onlyIfAvailable: true) let gauge: (any Gauging)?
+	}
+
+	@Instantiable
+	public final class Thing: Instantiable {
+	    public init(name: String = "thing") { self.name = name }
+	    public let name: String
+	}
+
+	public final class Gauge: Gauging {
+	    public init(name: String) { self.name = name }
+	    public let name: String
+	}
+	"""#
+
+	private static let requiredInOtherFormProgram = #"""
+	func describe(_ name: String, _ root: Root) {
+	    let upper = root.middle.upper
+	    print("\(name): leaf=\(root.leaf.thing.instantiate().name) middle leaf=\(root.middle.leaf.thing.instantiate().name) upper=\(upper.thing.name) lower=\(upper.lower.thing.map { $0.instantiate().name } ?? "nil") meter=\(root.meter.gauge.name) dial=\(root.dial.gauge.name) needle=\(root.dial.needle.gauge?.name ?? "nil")")
+	}
+	let a = Gauge(name: "A")
+	let g = Gauge(name: "G")
+	describe("Root.mock", Root.mock(gauge_Gauge: g, gauge_Gauging: a))
+	describe("Root.mock, thing T", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(thing_Thing: .init(name: "T"))))
+	describe("Root.mock, builder B", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(thing_Instantiator__Thing: .init(name: "B"))))
+	describe("Root.mock, lower custom", Root.mock(gauge_Gauge: g, gauge_Gauging: a, safeDIOverrides: .init(middle: .init(upper: .init(lower: { thing in Lower(thing: thing ?? Instantiator<Thing> { Thing(name: "custom got nil") }) })))))
+	"""#
+
+	private static let mockedTypeRequiresOtherFormFixture = #"""
+	public protocol Account: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable
+	public final class User: Instantiable, Account {
+	    public init(name: String = "user") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(user: User, menu: Menu, badge: Badge) {
+	        self.user = user
+	        self.menu = menu
+	        self.badge = badge
+	    }
+	    @Received let user: User
+	    @Received let menu: Menu
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+	    public init(badge: Badge, panel: Panel) {
+	        self.badge = badge
+	        self.panel = panel
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(badge: Badge, user: User) {
+	        self.badge = badge
+	        self.user = user
+	    }
+	    @Instantiated let badge: Badge
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(user: (any Account)?) {
+	        self.user = user
+	    }
+	    @Received(onlyIfAvailable: true) let user: (any Account)?
+	}
+	"""#
+
+	private static let mockedTypeRequiresOtherFormReversedFixture = #"""
+	public protocol Account: AnyObject {
+	    var name: String { get }
+	}
+
+	@Instantiable
+	public final class User: Instantiable, Account {
+	    public init(name: String = "user") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(user: User, menu: Menu, badge: Badge) {
+	        self.user = user
+	        self.menu = menu
+	        self.badge = badge
+	    }
+	    @Instantiated let badge: Badge
+	    @Received let menu: Menu
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+	    public init(badge: Badge, panel: Panel) {
+	        self.badge = badge
+	        self.panel = panel
+	    }
+	    @Instantiated let panel: Panel
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(badge: Badge, user: User) {
+	        self.badge = badge
+	        self.user = user
+	    }
+	    @Received let user: User
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(user: (any Account)?) {
+	        self.user = user
+	    }
+	    @Received(onlyIfAvailable: true) let user: (any Account)?
+	}
+	"""#
+
+	private static let mockedTypeRequiresOtherFormProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    func text(_ badge: Badge) -> String { badge.user?.name ?? "nil" }
+	    print("\(name): user=\(screen.user.name) badge=\(text(screen.badge)) menu badge=\(text(screen.menu.badge)) panel user=\(screen.menu.panel.user.name) badge=\(text(screen.menu.panel.badge))")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, account A", Screen.mock(safeDIOverrides: .init(user_Account: User(name: "A"))))
+	describe("Screen.mock, user U, account A", Screen.mock(safeDIOverrides: .init(user: .init(name: "U"), user_Account: User(name: "A"))))
 	"""#
 
 	private static let declaredAgainFixture = #"""

@@ -118,6 +118,8 @@ struct TypeBody: Sendable {
 	/// do, and the names it binds a value or an item under where that is not its label. A production root binds none.
 	struct RootBindings: Sendable {
 		var values = [Property]()
+		/// Those of `values` that are overrides of what every reader beneath a mock receives only if available.
+		var overridesOfOnlyIfAvailable = Set<Property>()
 		var namesApart = [Property: String]()
 	}
 
@@ -143,6 +145,7 @@ struct TypeBody: Sendable {
 		self.isRoot = isRoot
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
+		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
@@ -157,6 +160,8 @@ struct TypeBody: Sendable {
 	let forwarded: [Property]
 	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
+	/// The values a mock root takes as overrides of what is received only if available (`RootBindings`).
+	let overridesOfOnlyIfAvailable: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	var items = [Item]()
