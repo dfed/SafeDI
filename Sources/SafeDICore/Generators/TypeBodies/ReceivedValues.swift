@@ -33,21 +33,17 @@ struct ReceivedValues {
 		unfulfilledReceivesByBody = module.bodies.map { body in
 			unfulfilledReceiveLocations.isEmpty ? [] : body.scope.instantiable.dependencies.filter { $0.declarationLocation.map(unfulfilledReceiveLocations.contains) == true }
 		}
-		for (body, receives) in zip(module.bodies, unfulfilledReceivesByBody) {
-			for receive in receives where receive.source.isReceived {
-				unfulfilledPropertyBySupplier[ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: receive.property.label)] = receive.property
-			}
-		}
 		findValuesOfRows()
 	}
 
 	private let module: TypeBodies
 	/// The receives and aliases of each body's type that nothing provides somewhere.
 	private let unfulfilledReceivesByBody: [[Dependency]]
-	/// The property each of those receives has, by the supplier that names it. A type's bodies declare the same.
-	private var unfulfilledPropertyBySupplier = [ReceivedValueSupply.Supplier: Property]()
-	/// What each row of each body is handed, each value once.
+	/// What each row of each body is handed, each value once, where neither the declaration that gives it nor a receive between
+	/// the two has exactly the property a required receive of the row asks for: there, `generate` reports such a receive.
 	private var valuesByRow = [[[ReceivedValueSupply.Value]]]()
+	/// What each row of each body is handed, each value once, where that declaration or a receive between has that property.
+	private var valuesGivenExactlyByRow = [[[ReceivedValueSupply.Value]]]()
 	/// Whether a call hands each row of each body nothing, as no declaration above it provides the row's value.
 	private var isUnprovidedByRow = [[Bool]]()
 	private var work = 0
@@ -69,23 +65,21 @@ struct ReceivedValues {
 				}
 				var values = valuesByRow[index][Int(row)]
 				if isUnprovidedByRow[index][Int(row)] {
-					// An alias reads what the body itself receives, unless it hides that under its own name or is reported itself.
-					let receiveBesideAlias = isAlias && unfulfilledReceive == nil && label != module.values[Int(read.value)].property.label ? receive(standingFor: Int(row), of: index) : nil
-					values.append(receiveBesideAlias.map { .unfulfilled($0) } ?? .passedNil(.noProvidingDeclaration))
+					// An alias reads what the body itself receives, unless it is reported itself.
+					let receiveBesideAlias = isAlias && unfulfilledReceive == nil ? receive(standingFor: Int(row), of: index) : nil
+					values.append(receiveBesideAlias.map { .unfulfilled(supplier(of: $0, in: body)) } ?? .passedNil(.noProvidingDeclaration))
 				}
 				for value in values {
-					let handed: ReceivedValueSupply.Value
-					switch value {
-					case .declaration, .passedNil(.providerNotYetBuilt):
-						handed = value
-					case .passedNil(.noProvidingDeclaration):
-						handed = unfulfilledReceive == nil ? value : .unfulfilled(nil)
-					case let .unfulfilled(supplier):
-						// A receive that is reported needs exactly its property above it, never one that merely gives its value.
-						let required = unfulfilledReceive.map { $0.source.fulfillingProperty ?? $0.property }
-						handed = required == nil || supplier.flatMap { unfulfilledPropertyBySupplier[$0] } == required ? value : .unfulfilled(nil)
+					let handed: ReceivedValueSupply.Value = switch value {
+					case .passedNil(.providerNotYetBuilt):
+						value
+					case .declaration, .passedNil(.noProvidingDeclaration), .unfulfilled:
+						unfulfilledReceive == nil ? value : .unfulfilled(nil)
 					}
 					supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: handed))
+				}
+				for value in valuesGivenExactlyByRow[index][Int(row)] {
+					supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: value))
 				}
 			}
 		}
@@ -95,42 +89,59 @@ struct ReceivedValues {
 
 	/// Finds what each row is handed, over the graph of the rows, each with an arrow to every row a call passes it on to:
 	/// rows that pass values round to one another are handed the same ones, and a row handed only what one other holds shares
-	/// its list, so a chain of types that pass a label on copies nothing.
+	/// its list, so a chain of types that pass a label on copies nothing. A row is in the graph twice, the second time for what
+	/// it is given exactly as a required receive asks for it (`valuesGivenExactlyByRow`): an arrow from the first leads to the
+	/// second where the row's body receives the value itself.
 	private mutating func findValuesOfRows() {
 		let firstRows = module.bodies.reduce(into: [0]) { $0.append(($0.last ?? 0) + $1.rows.count) }
-		var arrows = [Set<Int>](repeating: [], count: firstRows.last ?? 0)
+		let rowCount = firstRows.last ?? 0
+		var arrows = [Set<Int>](repeating: [], count: rowCount * 2)
 		var handedByCalls = [[ReceivedValueSupply.Value]](repeating: [], count: arrows.count)
 		// Rows nothing above a root provides, which each caller that receives the label itself answers from there on.
 		var pending = [Int]()
-		var bodies = [Int](repeating: 0, count: arrows.count)
+		var bodies = [Int](repeating: 0, count: rowCount)
 		for (index, body) in module.bodies.enumerated() {
+			// The rows the body's own receives read, each of exactly the property of its receive. An alias declares another.
+			let receivedRows = Set(body.reads.compactMap { read in
+				if Int(read.spot) >= body.items.count, case let .row(row) = read.answer {
+					Int(row)
+				} else {
+					nil
+				}
+			})
 			for row in body.rows.indices {
 				bodies[firstRows[index] + row] = index
 				if body.isRoot {
 					pending.append(firstRows[index] + row)
 				}
 				for use in body.uses(ofRow: row) {
-					arrows[firstRows[index] + row].insert(firstRows[Int(body.calls[Int(use.call)].body)] + Int(use.row))
+					let used = firstRows[Int(body.calls[Int(use.call)].body)] + Int(use.row)
+					arrows[firstRows[index] + row].insert(receivedRows.contains(row) ? rowCount + used : used)
+					arrows[rowCount + firstRows[index] + row].insert(rowCount + used)
 				}
 			}
 			for call in body.calls {
 				for (row, answer) in call.answers.enumerated() {
 					work += 1
 					guard let value = value(of: answer, in: body) else { continue }
-					handedByCalls[firstRows[Int(call.body)] + row].append(value)
+					let handedTo = firstRows[Int(call.body)] + row
+					let readValue = module.values[Int(module.bodies[Int(call.body)].rows[row].value)]
+					handedByCalls[isExact(answer, in: body, for: readValue) ? rowCount + handedTo : handedTo].append(value)
 				}
 			}
 		}
-		var isUnprovided = [Bool](repeating: false, count: arrows.count)
+		var isUnprovided = [Bool](repeating: false, count: rowCount)
 		while let row = pending.popLast() {
 			guard !isUnprovided[row] else { continue }
 			isUnprovided[row] = true
+			work += arrows[row].count
 			if let receive = receive(standingFor: row - firstRows[bodies[row]], of: bodies[row]) {
 				for use in arrows[row].sorted() {
-					handedByCalls[use].append(.unfulfilled(receive))
+					handedByCalls[use].append(.unfulfilled(supplier(of: receive, in: module.bodies[bodies[row]])))
 				}
 			} else {
-				pending += arrows[row].sorted()
+				// Nothing is handed on, exactly or not, so each row stays the first of its two.
+				pending += arrows[row].sorted().map { $0 % rowCount }
 			}
 		}
 
@@ -160,6 +171,9 @@ struct ReceivedValues {
 		valuesByRow = module.bodies.enumerated().map { index, body in
 			body.rows.indices.map { valuesByComponent[componentByRow[firstRows[index] + $0]] }
 		}
+		valuesGivenExactlyByRow = module.bodies.enumerated().map { index, body in
+			body.rows.indices.map { valuesByComponent[componentByRow[rowCount + firstRows[index] + $0]] }
+		}
 		isUnprovidedByRow = module.bodies.enumerated().map { index, body in
 			body.rows.indices.map { isUnprovided[firstRows[index] + $0] }
 		}
@@ -167,11 +181,27 @@ struct ReceivedValues {
 
 	/// The receive of `body` that stands for `row` in the bodies beneath it where nothing above provides the row's value, or
 	/// `nil` where the body makes no such receive, or one that something provides everywhere.
-	private func receive(standingFor row: Int, of body: Int) -> ReceivedValueSupply.Supplier? {
+	private func receive(standingFor row: Int, of body: Int) -> Dependency? {
 		let read = module.values[Int(module.bodies[body].rows[row].value)]
-		guard unfulfilledReceivesByBody[body].contains(where: { $0.source.isReceived && $0.property.label == read.property.label && TypeBodies.form(of: read, givenBy: $0.property) != nil })
-		else { return nil }
-		return ReceivedValueSupply.Supplier(declaringType: module.bodies[body].scope.instantiable.concreteInstantiable, label: read.property.label)
+		return unfulfilledReceivesByBody[body].first { $0.source.isReceived && $0.property.label == read.property.label && TypeBodies.form(of: read, givenBy: $0.property) != nil }
+	}
+
+	/// The supplier that names `receive`, which `body` makes.
+	private func supplier(of receive: Dependency, in body: TypeBody) -> ReceivedValueSupply.Supplier {
+		ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: receive.property.label)
+	}
+
+	/// Whether `answer` is a declaration of exactly the property a required receive of `value` asks for, or of a lazy wrapper
+	/// it takes the instance of: a receive of an optional takes only a declaration of the optional.
+	private func isExact(_ answer: TypeBody.Answer, in body: TypeBody, for value: TypeBody.ReadValue) -> Bool {
+		switch answer {
+		case let .item(item), let .made(item):
+			!value.acceptsOptional || body.items[Int(item)].property.typeDescription.isOptional
+		case let .forwarded(position):
+			!value.acceptsOptional || body.forwarded[Int(position)].typeDescription.isOptional
+		case .nothing, .row:
+			false
+		}
 	}
 
 	/// The value `answer` hands a read in `body`, or `nil` where it is what `body` itself is handed.
