@@ -328,6 +328,15 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 		Hop = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
 		Sendable Zed
 		"""),
+		// `Middle`, which is in no loop, hands the root’s wrapper to the loop.
+		ReadsFromAboveShape("LoopEnteredThroughAnotherType", """
+		Root = + zed: LazilyInstantiated<Zed>; + middle: Middle
+		Middle = + pageBuilder: Instantiator<Page>
+		Page = + leftBuilder: SendableInstantiator<Left>
+		Left = - zed: Zed; + hopBuilder: Instantiator<Hop>
+		Hop = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		"""),
 		// `Step` is built above `Hop`’s own `zed` and beneath it.
 		ReadsFromAboveShape("LoopMemberBuiltTwice", """
 		Root = + zed: LazilyInstantiated<Zed>; + amber: LazilyInstantiated<Amber>; + pageBuilder: Instantiator<Page>
@@ -419,6 +428,20 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 		Page = + reader: Reader; + readerBuilder: SendableInstantiator<Reader>
 		Reader = - amber: Amber; + pageBuilder: Instantiator<Page>
 		Sendable Amber
+		"""),
+		// A loop without a `Sendable` builder: only `Side`, which is not in it, is built by one.
+		ReadsFromAboveShape("SendableBuilderOutOfTheLoop", """
+		Root = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Page = + sideBuilder: SendableInstantiator<Side>; + hopBuilder: Instantiator<Hop>
+		Side = - zed: Zed
+		Hop = + pageBuilder: Instantiator<Page>
+		Sendable Zed
+		"""),
+		// A loop of one type, which builds itself again.
+		ReadsFromAboveShape("LoopOfOneType", """
+		Root = + zed: LazilyInstantiated<Zed>; + pageBuilder: Instantiator<Page>
+		Page = - zed: Zed; + pageBuilder: SendableInstantiator<Page>
+		Sendable Zed
 		"""),
 		// A loop whose member reads two values only if available.
 		ReadsFromAboveShape("LoopOnlyIfAvailable", """
