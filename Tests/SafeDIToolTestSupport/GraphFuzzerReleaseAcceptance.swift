@@ -102,13 +102,15 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// How many calls above a wrapper tell its meetings apart when the corpus's values are compared
 	/// (`DifferentialValueLimits`), or `nil` where every meeting is traversed. The loop matrix's types meet one another
 	/// through every kind of builder in one loop, so its paths multiply at each lap. Five calls find every value known to
-	/// differ that traversing each meeting finds; three miss some.
+	/// differ that traversing each meeting finds; three miss some. A landings app’s loop of six types needs six.
 	var traversalContextLength: Int? {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock:
 			5
+		case .crossModuleLandings:
+			6
 		}
 	}
 

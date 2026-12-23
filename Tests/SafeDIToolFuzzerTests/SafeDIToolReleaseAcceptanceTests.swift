@@ -525,9 +525,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				185, 202, 914, 946,
 			]),
-			openDefects(.crossModuleLandings, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				696, 856,
-			]),
 			openDefects(.crossModuleLandings, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				186, 187, 885, 892, 936,
 			]),
@@ -535,7 +532,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				57, 280, 331, 404,
 			]),
 			openDefects(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
-				180, 908, 924, 929, 950,
+				108, 175, 180, 195, 696, 709, 854, 856, 908, 924, 929, 950,
 			]),
 			exemptions(.crossModuleLandings, .valuesDiffer, reason: lastReleaseBuildsATestFakeReason, seeds: [
 				213, 214, 215, 216, 219, 220, 951, 952, 953, 954, 955, 956, 957, 958, 961, 962, 963, 964, 965, 966, 969,

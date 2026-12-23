@@ -192,10 +192,22 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
+	/// Whether a builder a probe hands over for a place names its sample after the place, where the built class records
+	/// nothing itself (`GraphFuzzerLoopMatrixSource.namesSampleAfterItsPlace`). The earlier sets can’t see a mock call
+	/// another place’s builder of such a class.
+	var namesSampleAfterItsPlace: Bool {
+		switch self {
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .received, .formMock:
+			false
+		case .landings:
+			true
+		}
+	}
+
 	/// The source of the app of `seed`.
 	func source(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
 		let tables = tables
-		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, readsDeclarationTexts: readsDeclarationTexts, readsStructuresAndErasingClasses: readsStructuresAndErasingClasses) else {
+		guard tables.apps.indices.contains(Int(clamping: seed)), let app = GraphFuzzerCrossModuleListedApp(line: tables.apps[Int(clamping: seed)], tables: tables, readsDeclarationTexts: readsDeclarationTexts, readsStructuresAndErasingClasses: readsStructuresAndErasingClasses, namesSampleAfterItsPlace: namesSampleAfterItsPlace) else {
 			throw GraphFuzzerInfrastructureError(description: "The cross-module matrix lists no \(rawValue) app \(seed) that can be read.")
 		}
 		return app
@@ -302,12 +314,16 @@ struct GraphFuzzerCrossModuleListedApp {
 	/// Whether the probes know the texts' structures and erasing classes
 	/// (`GraphFuzzerCrossModuleListedSet.readsStructuresAndErasingClasses`).
 	let readsStructuresAndErasingClasses: Bool
+	/// Whether a builder handed over for a place names its sample after it
+	/// (`GraphFuzzerCrossModuleListedSet.namesSampleAfterItsPlace`).
+	let namesSampleAfterItsPlace: Bool
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
 	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
-	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, readsDeclarationTexts: Bool = false, readsStructuresAndErasingClasses: Bool = false) {
+	init?(line: String, tables: GraphFuzzerCrossModuleListedTables, readsDeclarationTexts: Bool = false, readsStructuresAndErasingClasses: Bool = false, namesSampleAfterItsPlace: Bool = false) {
 		self.readsDeclarationTexts = readsDeclarationTexts
 		self.readsStructuresAndErasingClasses = readsStructuresAndErasingClasses
+		self.namesSampleAfterItsPlace = namesSampleAfterItsPlace
 		var read = [(matrixName: String, packageName: String, imports: [String], sees: [String], declarations: [Declaration])]()
 		for word in line.split(separator: " ") {
 			guard let index = Int(word), tables.declarations.indices.contains(index) else { return nil }
@@ -557,6 +573,7 @@ struct GraphFuzzerCrossModuleListedApp {
 			source.callsBuildersOfSeveralForwardedProperties = true
 			source.passesNilWhereAnOptionalHasNoSample = true
 		}
+		source.namesSampleAfterItsPlace = namesSampleAfterItsPlace
 		if readsStructuresAndErasingClasses {
 			source.genericTypeAliases = typeAliases.filter { $0.key.hasSuffix(">") }
 			source.structureNames = Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^public struct (\w+)"#, in: text) })

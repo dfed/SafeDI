@@ -549,6 +549,9 @@ struct GraphFuzzerLoopMatrixSource {
 	var callsBuildersOfSeveralForwardedProperties = false
 	/// Whether an entry that requires an optional no sample stands for is called with `nil`, rather than skipped.
 	var passesNilWhereAnOptionalHasNoSample = false
+	/// Whether a builder handed over for a place names the sample it returns after the place, where the built type records
+	/// nothing itself, so that a mock that calls another place's builder builds another value.
+	var namesSampleAfterItsPlace = false
 }
 
 /// Builds a graph's source from its properties, or finds that they contradict each other.
@@ -1583,6 +1586,7 @@ extension GraphFuzzerLoopMatrixSource {
 			structureNames = source.structureNames
 			routeTypeNames = source.routeTypeNames
 			passesNilWhereAnOptionalHasNoSample = source.passesNilWhereAnOptionalHasNoSample
+			namesSampleAfterItsPlace = source.namesSampleAfterItsPlace
 		}
 
 		/// What the initializer of a class that records where its builder was called says, which a listed app's class of the
@@ -1604,13 +1608,15 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// A builder of a type `GraphFuzzerLoopMatrixSource.builtTypeNames` names, whose value tells `place` and the
 		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
-		/// its sample, which tells neither; or `nil` where it has no sample. A class made on a route tells `place` alone.
+		/// its sample, which tells neither, or `place` alone where `namesSampleAfterItsPlace`; or `nil` where it has no sample.
+		/// A class made on a route tells `place` alone.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
 			if routeTypeNames.contains(bareName(of: prefixedName)) {
 				return Self.closure(takingUnused: parameterCount, returning: "\(prefixedName)(route: \(place))")
 			}
 			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
-				return expression(of: type(prefixedName), named: "built").map { Self.closure(takingUnused: parameterCount, returning: $0) }
+				let sampleName = namesSampleAfterItsPlace ? place : "\"built\""
+				return expression(of: type(prefixedName), naming: { "differentialValueSample(\($0), named: \(sampleName))" }, visiting: []).map { Self.closure(takingUnused: parameterCount, returning: $0) }
 			}
 			let handed = (0..<parameterCount).map { "$\($0)" }
 			return "{ \(prefixedName)(place: \(place), handed: [\(handed.joined(separator: ", "))]) }"
@@ -1631,6 +1637,7 @@ extension GraphFuzzerLoopMatrixSource {
 		private let structureNames: Set<String>
 		private let routeTypeNames: Set<String>
 		private let passesNilWhereAnOptionalHasNoSample: Bool
+		private let namesSampleAfterItsPlace: Bool
 
 		/// - Parameters:
 		///   - naming: Marks an object the sample holds, or `nil` for what another sample holds, which the describer never
