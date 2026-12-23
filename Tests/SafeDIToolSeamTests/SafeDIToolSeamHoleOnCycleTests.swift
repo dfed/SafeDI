@@ -1458,27 +1458,7 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// `LiveSession` that receives `v1` where available. One function builds `N3` for `Hub`'s `n3` and for each lap of the
 		// cycle, so the lap's call of `N0` again hands on the maker of `N3`'s payload its own caller has: `Hub`'s `n3` the
 		// payload it was given, and a lap the one made from `n1Builder`'s payload, which each lap calls with its own `v1`.
-		let modules = [
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
-				"public protocol Api {}",
-				"public protocol Session {}",
-				seamFixtureType(named: "V1", isFinalClass: true, declarations: []),
-				seamFixtureType(named: "N3", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let n0Builder: Instantiator<N0>"]),
-				seamFixtureType(named: "N1", declarations: ["@Instantiated public let n0Builder: Instantiator<N0>"]),
-				seamFixtureType(named: "N0", declarations: ["@Instantiated public let v1: V1", "@Instantiated public let n3: N3"]),
-				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let n1Builder: Instantiator<N1>", "@Instantiated public let n3: N3"]),
-			]),
-			ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: [
-				"import Feature\n\n" + seamFixtureType(named: "RemoteApi", declarations: ["@Instantiated public let session: any Session"], conformances: ", Api")
-					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
-				"import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated public let hub: Hub"]),
-			], dependencies: ["Feature"]),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "LiveSession", declarations: ["@Received(onlyIfAvailable: true) public let v1: V1?"], conformances: ", Session")
-					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Session.self])\n"),
-				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"]),
-			], dependencies: ["Feature", "Mid"]),
-		]
+		let modules = Self.memberOfBuilderCycleBuiltOutsideItToo(isReversed: false)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
 		extension Hub {
@@ -1560,6 +1540,56 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		}
 		""")
 		guard compileVerificationIsEnabled else { return }
+		try await expectEachN3HoldsTheV1OfItsN0(in: output, of: modules)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_eachLapMakesItsOwnPayload_whenMemberBuiltOutsideItsBuilderCycleTooIsDeclaredBeforeTheCycle() async throws {
+		// The graph above with each type's properties declared the other way round. `N3`'s level reads the `v1` that the level of
+		// the `N0` around it is handed, and hands it to the call of `App` that builds the session: a call left without it
+		// passes `nil`, and nothing but the values shows that.
+		guard compileVerificationIsEnabled else { return }
+		let modules = Self.memberOfBuilderCycleBuiltOutsideItToo(isReversed: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectEachN3HoldsTheV1OfItsN0(in: output, of: modules)
+	}
+
+	// MARK: Fixtures
+
+	/// `Hub`, which builds `N3` itself and beneath the `N0` of the cycle `N0`, `N3`, `N0`, `Shell`, which builds `Hub` in another
+	/// module and fills `N3`'s hole, and `App`, whose fill reads the `v1` of the `N0` around the `N3` it is built in: each type
+	/// declares its properties the other way round where `isReversed`.
+	private static func memberOfBuilderCycleBuiltOutsideItToo(isReversed: Bool) -> [ModuleFixture] {
+		func ordered(_ declarations: [String]) -> [String] {
+			isReversed ? declarations.reversed() : declarations
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Session {}",
+				seamFixtureType(named: "V1", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "N3", declarations: ordered(["@Instantiated public let api: any Api", "@Instantiated public let n0Builder: Instantiator<N0>"])),
+				seamFixtureType(named: "N1", declarations: ["@Instantiated public let n0Builder: Instantiator<N0>"]),
+				seamFixtureType(named: "N0", declarations: ordered(["@Instantiated public let v1: V1", "@Instantiated public let n3: N3"])),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ordered(["@Instantiated public let n1Builder: Instantiator<N1>", "@Instantiated public let n3: N3"])),
+			]),
+			ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "RemoteApi", declarations: ["@Instantiated public let session: any Session"], conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+				"import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated public let hub: Hub"]),
+			], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "LiveSession", declarations: ["@Received(onlyIfAvailable: true) public let v1: V1?"], conformances: ", Session")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Session.self])\n"),
+				"import Feature\nimport Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let shell: Shell"]),
+			], dependencies: ["Feature", "Mid"]),
+		]
+	}
+
+	/// Expects the session of each `N3` a cycle's `N0` builds to hold that `N0`'s `v1`, and of each `N3` outside it none.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectEachN3HoldsTheV1OfItsN0(in output: MultiModuleTestOutput, of modules: [ModuleFixture]) async throws {
 		let probe = DifferentialValueProbe(
 			name: "whether each N3's session holds the v1 its N0 holds",
 			expression: """
@@ -1584,8 +1614,6 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 		""")
 	}
-
-	// MARK: Fixtures
 
 	/// `Feature`'s types with `depth` cycles nested on the way down: `X` forwards `count` and builds `B1`, `B1` builds `B2`,
 	/// and so on, each `B` past the first builds the one before it again, `B1` builds `A` again, and `D` forwards `count`

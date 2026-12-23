@@ -860,41 +860,56 @@ struct TypeBodies: Sendable {
 	/// of the case's values, that binds what is handed. An instance comes before its wrapper, and a value some read requires
 	/// before one read only if available. No label decides it, and neither does what calls the level.
 	private mutating func orderRowsOfPlaceBuilders() {
-		var bindings = [(level: Int32, member: Int32, field: Int32, form: Int, placeBuilder: Int, row: Int32)]()
+		var bindings = [(level: Int32, member: Int32, field: Int32, form: Int, body: Int, row: Int32)]()
+		var usesOfRows = [Int: [[(body: Int, row: Int32)]]]()
 		for index in bodies.indices where bodies[index].placeBuilder >= 0 {
-			let placeBuilder = bodies[index].placeBuilder
-			for call in bodies[index].calls where call.body == placeBuilder {
+			var uses = [[(body: Int, row: Int32)]](repeating: [], count: bodies[index].rows.count)
+			// A level hands a value to its closure itself, or to a level that reads it from above and hands it to its own.
+			for call in bodies[index].calls where handsPlaces(call.body) {
 				for (row, answer) in call.answers.enumerated() {
 					if case let .field(member, field) = answer {
-						let value = values[Int(bodies[Int(placeBuilder)].rows[row].value)]
+						let value = values[Int(bodies[Int(call.body)].rows[row].value)]
 						let form = (value.property.propertyType.isLazilyInstantiated ? 4 : 0) + (value.acceptsOptional ? 2 : 0) + (value.isBesideInstance ? 1 : 0) + (value.passesWrappers ? 8 : 0)
-						bindings.append((bodies[index].levelPosition, member, field, form, Int(placeBuilder), Int32(row)))
+						bindings.append((bodies[index].levelPosition, member, field, form, Int(call.body), Int32(row)))
+					} else if case let .row(above) = answer {
+						uses[Int(above)].append((Int(call.body), Int32(row)))
 					}
 				}
 			}
+			usesOfRows[index] = uses
 		}
 		bindings.sort { ($0.level, $0.member, $0.field, $0.form) < ($1.level, $1.member, $1.field, $1.form) }
 		var ordered = Set<[Int]>()
 		var steps = 0
 		for binding in bindings {
 			// The closures of the levels around the one that binds the value are handed it by theirs.
-			var toOrder = [(placeBuilder: binding.placeBuilder, row: binding.row)]
-			while let (placeBuilder, row) = toOrder.popLast() {
+			var toOrder = [(body: binding.body, row: binding.row)]
+			while let (body, row) = toOrder.popLast() {
 				steps += 1
-				guard ordered.insert([placeBuilder, Int(row)]).inserted else { continue }
-				bodies[placeBuilder].rowsInParameterOrder.append(row)
-				for use in bodies[placeBuilder].handedUses[Int(row)] {
-					let called = Int(bodies[Int(use.body)].calls[Int(use.call)].body)
-					switch bodies[called].kind {
-					case .placeBuilder:
-						toOrder.append((called, use.row))
-					case .type, .libraryCall, .level:
-						break
+				guard ordered.insert([body, Int(row)]).inserted else { continue }
+				if let uses = usesOfRows[body] {
+					// The level's own rows are ordered with every other function's (`orderRows()`).
+					toOrder += uses[Int(row)]
+				} else {
+					bodies[body].rowsInParameterOrder.append(row)
+					for use in bodies[body].handedUses[Int(row)] {
+						let called = bodies[Int(use.body)].calls[Int(use.call)].body
+						if handsPlaces(called) {
+							toOrder.append((Int(called), use.row))
+						}
 					}
 				}
 			}
 		}
 		GenerationWork.record(steps, by: .orderingRowsOfTypeBodies)
+	}
+
+	/// Whether the body `index` is the closure a level's function takes for what its places hold, or a level that takes one.
+	private func handsPlaces(_ index: Int32) -> Bool {
+		switch bodies[Int(index)].kind {
+		case .placeBuilder: true
+		case .type, .libraryCall, .level: bodies[Int(index)].placeBuilder >= 0
+		}
 	}
 
 	/// Whether the type of `body` builds itself again, directly or through others. A loop with a `Sendable` builder calls back
