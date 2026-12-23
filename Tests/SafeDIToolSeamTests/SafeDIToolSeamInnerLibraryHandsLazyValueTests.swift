@@ -110,9 +110,11 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_throwsCaptureError_whenAppsLoopBesideLibraryCallReadsLazyValueInSendableFunction() async {
+	mutating func generate_capturesTheOpenersPlainWrapper_whenAppsLoopBesideLibraryCallReadsLazyValueInSendableFunction() async throws {
 		// The app builds a library type and, beside it, a loop: `Hub` builds `Reader`, `Reader` builds `Opener`, and `Opener`
 		// declares `value` and builds `Hub` again. `Reader` reads `value` from the second round on.
+		// The loop is entered outside every `@Sendable` function, so SafeDI hands the wrapper on as it is, and the compiler
+		// reports the capture: a warning in the Swift 5 language mode, an error in Swift 6's, so nothing compiles the code here.
 		let modules = [
 			Self.module("Feature", [
 				Self.placeProtocol("Service"),
@@ -127,14 +129,51 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 				Self.type("Opener", ["@Instantiated let hub: Hub", "@Instantiated let value: LazilyInstantiated<Value>"]),
 			], importing: ["Feature"]),
 		]
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Reader.swift"]):11:5: error: @Received property `value: Value?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Hub` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `Opener`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `Opener` as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`.
-			\(fixtures["App"]!["Opener.swift"]):11:5: note: `value: LazilyInstantiated<Value>` is declared here
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { DefaultService() })
+		        }
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_8783409CB40861FC.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "", declaringModule: "Feature"))
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: LazilyInstantiated<Value?>) -> Reader {
+		            let openerBuilder = SendableInstantiator<Opener>(__safeDI_openerBuilder)
+		            return Reader(openerBuilder: openerBuilder, value: value.instance)
+		        }
+		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
+		            let value = LazilyInstantiated<Value>(__safeDI_value)
+		            let hub: Hub = __safeDI_hub_(value: value)
+		            return Opener(hub: hub, value: value)
+		        }
+		        @Sendable nonisolated func __safeDI_hub_(value: LazilyInstantiated<Value>) -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(value: LazilyInstantiated<Value?> { value.instance })
+		            }
+		            return Hub(readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_value() -> Value {
+		            Value()
+		        }
+		        func __safeDI_hub() -> Hub {
+		            let readerBuilder = SendableInstantiator<Reader> {
+		                __safeDI_readerBuilder(value: LazilyInstantiated<Value?> { nil })
+		            }
+		            return Hub(readerBuilder: readerBuilder)
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        self.init(outer: outer, hub: hub)
+		    }
 		}
+		"""])
 	}
 
 	@Test(arguments: [false, true])
