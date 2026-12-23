@@ -195,6 +195,33 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_namesRouteThroughFirstDeclaredProperty_whenPlacesReachDeclarationClosedOnThroughTwoParents() async {
+		// `A` and `B` each build `Panel` through a `panelBuilder` of their own, and `LiveApi` builds `panelBuilder` again, which
+		// closes a cycle on either's: the two places close on the same declaration, so `LiveApi`'s tree is read once for both.
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+				seamFixtureType(named: "A", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let a: A", "@Instantiated let b: B"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+			],
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `LiveApi`, which fills it, instantiates `panelBuilder: Instantiator<Panel>`, which `Home`’s tree is building where it builds `api` (Home -> a -> A -> panelBuilder -> Panel -> api -> LiveApi -> panelBuilder). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `LiveApi` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `panelBuilder` on `LiveApi` another label, so the cycle closes at `api` itself.
+			\(fixtures["Feature"]!["A.swift"]):7:5: note: `A` instantiates `panelBuilder: Instantiator<Panel>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesDeclarationClosedOnAtItsPlace_whenOnlyItsPathHoldsDeclarationItsFillClosesCycleOn() async {
 		// `Panel`'s `api` is three places of one case, beneath `A`, `B` and `Shell`, and only the third has `shellBuilder`

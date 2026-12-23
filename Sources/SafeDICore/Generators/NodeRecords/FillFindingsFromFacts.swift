@@ -687,13 +687,13 @@ enum FillFindingsFromFacts {
 			let closedOnByIdentity: [ScopeGenerator.BuiltDeclaration: ScopeGenerator.BuiltDeclaration]
 		}
 
-		private struct OpenTree {
+		private struct Tree {
 			let reads: FillReads
 			/// What each scope beneath the fill builds, as cycle validation sees it.
 			let builtIdentities: Set<ScopeGenerator.BuiltDeclaration>
 		}
 
-		private var openTreeByFill = [DeclarationID: OpenTree]()
+		private var openTreeByFill = [DeclarationID: Tree]()
 		private var readsByClosingTree = [ClosingTree: FillReads]()
 
 		/// What the judge reads of the tree of the fill whose node is `fill` at `hole`'s place, whose scopes that build a
@@ -706,16 +706,11 @@ enum FillFindingsFromFacts {
 			in world: some FillJudgeWorld,
 			work: inout Int,
 		) -> FillReads {
-			let openTree: OpenTree
+			let openTree: Tree
 			if let made = openTreeByFill[fill] {
 				openTree = made
 			} else {
-				openTree = switch treeReads(beneath: fill, closedOnByIdentity: [:], reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) {
-				case let .reads(made):
-					OpenTree(reads: .reads(numbered(made, beneath: fill, reenteringKeys: reenteringKeys, in: world)), builtIdentities: made.builtIdentities)
-				case let .declined(decline):
-					OpenTree(reads: .declined(decline), builtIdentities: [])
-				}
+				openTree = tree(beneath: fill, closedOnByIdentity: [:], reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work)
 				openTreeByFill[fill] = openTree
 			}
 			// The declarations of the path the tree builds again, as cycle validation sees them, each with the type it is built for.
@@ -731,24 +726,32 @@ enum FillFindingsFromFacts {
 			if let made = readsByClosingTree[closingTree] {
 				return made
 			} else {
-				let reads: FillReads = switch treeReads(beneath: fill, closedOnByIdentity: closedOnByIdentity, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) {
-				case let .reads(made):
-					.reads(numbered(made, beneath: fill, reenteringKeys: reenteringKeys, in: world))
-				case let .declined(decline):
-					.declined(decline)
-				}
+				let reads = tree(beneath: fill, closedOnByIdentity: closedOnByIdentity, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work).reads
 				readsByClosingTree[closingTree] = reads
 				return reads
 			}
 		}
 
-		/// `made`, the next tree of the call's fills.
-		private func numbered(_ made: TreeReads, beneath fill: DeclarationID, reenteringKeys: Set<String>, in world: some FillJudgeWorld) -> DependencyTreeGenerator.FillTreeReads {
-			// Only a `SendableLazilyInstantiated` read beside a plain memo names the first reader of an instance
-			// (`sendableWrapperReadBesidePlainMemo`), found only where that finding is reported.
-			DependencyTreeGenerator.FillTreeReads(reads: made.reads, number: openTreeByFill.count + readsByClosingTree.count, findsFirstReader: { instance in
-				firstReader(of: instance, beneath: fill, reenteringKeys: reenteringKeys, in: world)
-			})
+		/// The next tree of the call's fills, read of the world.
+		private func tree(
+			beneath fill: DeclarationID,
+			closedOnByIdentity: [ScopeGenerator.BuiltDeclaration: ScopeGenerator.BuiltDeclaration],
+			reenteringKeys: Set<String>,
+			declaredByFills: inout DeclaredByFillsMemo,
+			in world: some FillJudgeWorld,
+			work: inout Int,
+		) -> Tree {
+			switch treeReads(beneath: fill, closedOnByIdentity: closedOnByIdentity, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) {
+			case let .reads(made):
+				// Only a `SendableLazilyInstantiated` read beside a plain memo names the first reader of an instance
+				// (`sendableWrapperReadBesidePlainMemo`), found only where that finding is reported.
+				let reads = DependencyTreeGenerator.FillTreeReads(reads: made.reads, number: openTreeByFill.count + readsByClosingTree.count, findsFirstReader: { instance in
+					firstReader(of: instance, beneath: fill, reenteringKeys: reenteringKeys, in: world)
+				})
+				return Tree(reads: .reads(reads), builtIdentities: made.builtIdentities)
+			case let .declined(decline):
+				return Tree(reads: .declined(decline), builtIdentities: [])
+			}
 		}
 	}
 
