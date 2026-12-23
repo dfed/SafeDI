@@ -153,12 +153,11 @@ struct MockTypeBodies: Sendable {
 		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
 		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
 		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
-		let uncovered = Set(signature.uncoveredParameters.map(\.property.asUnwrappedProperty))
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
-			// Beside a value of the same label and type that the mock takes for a type that instantiates it, which reads get which
-			// depends on where they stand.
-			guard !uncovered.contains(property.asUnwrappedProperty), bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
+			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
+			// and those it builds read it, and every other type reads the override (`TypeBodies.nearestFirst`).
+			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
 			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
 		let labelsOfWrappersTaken = Set(signature.instancesReadThroughWrapperParameters.map(\.label))
