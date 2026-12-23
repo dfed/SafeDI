@@ -1,16 +1,17 @@
-Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T20:32:10Z.
-Parts 4/60; apps 400. The known seeds are counted apart, below.
-mocks | VALUES DIFFER: 1
-mocks | both fail: 41
-mocks | equal: 115
-mocks | head fails where 2.4.6 works: 42
+Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T20:33:17Z.
+Parts 5/60; apps 500. The known seeds are counted apart, below.
+mocks | VALUES DIFFER: 2
+mocks | both fail: 53
+mocks | equal: 145
+mocks | head fails where 2.4.6 works: 49
 mocks | head works where 2.4.6 fails: 1
-production | both fail: 24
-production | equal: 170
+production | both fail: 30
+production | equal: 214
 production | head fails where 2.4.6 works: 6
 -- VALUES DIFFER, silent nil: 0; the head says what 399 does not say in 0
--- VALUES DIFFER: 1; the head says what 399 does not say in 0
--- head fails where 2.4.6 works: 48; the head says what 399 does not say in 1
+-- VALUES DIFFER: 2; the head says what 399 does not say in 0
+-- head fails where 2.4.6 works: 55; the head says what 399 does not say in 2
   100057 mocks
--- reasons for the head's failures: refused (notLaidOut): 10; refused: 5; refused (sendable): 5; no-compile: 5; refused (publicMockForm): 4; refused (builderLoop): 4; refused (builderLoop, notLaidOut): 2; refused (publicMockCallFills): 2; refused (builderLoop, sendable): 2; CRASHES or says nothing: 2; refused (notLaidOut, sendable): 2; refused (builderLoop, publicMockForm): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor): 1; refused (mockActor, sendable): 1; refused (cycle, onlyIfAvailable): 1
+  100217 mocks
+-- reasons for the head's failures: refused (notLaidOut): 13; refused (builderLoop): 6; no-compile: 6; refused: 5; refused (sendable): 5; refused (publicMockForm): 4; CRASHES or says nothing: 3; refused (builderLoop, notLaidOut): 2; refused (publicMockCallFills): 2; refused (builderLoop, sendable): 2; refused (notLaidOut, sendable): 2; refused (builderLoop, publicMockForm): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor): 1; refused (mockActor, sendable): 1; refused (cycle, onlyIfAvailable): 1
 -- known seeds:
