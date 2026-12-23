@@ -1,0 +1,5 @@
+kind matrix
+set inner-prod
+texts 105
+limit 5400
+asked 2026-12-23T00:22:45Z
