@@ -233,7 +233,7 @@ struct RootCode {
 				}
 			}
 			let called = reads.function(ofBody: built)
-			let arguments = arguments(of: call, calling: called, in: function) + form.arguments(of: place)
+			let arguments = arguments(of: call, at: place, calling: called, in: function).map(\.spelled)
 			if property.propertyType.isConstant {
 				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			} else if property.propertyType.isAnyInstantiator {
@@ -268,8 +268,9 @@ struct RootCode {
 		return form.spelled(construction, ofBody: built, inPlaceAt: call)
 	}
 
-	/// What `call` of the function `called` hands each parameter that is a row of its body.
-	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [String] {
+	/// What `call`, made at `place`, of the function `called` hands each parameter that is a row of its body, then what the
+	/// form adds.
+	private func arguments(of call: TypeBody.Call, at place: TypeCodeCall, calling called: Int, in function: Int) -> [TypeConstruction.Argument] {
 		let body = module.bodies[Int(call.body)]
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
@@ -279,8 +280,8 @@ struct RootCode {
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
-			return "\(rowNames[index].spelledAsArgumentLabel): \(value)"
-		}
+			return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: value)
+		} + form.arguments(of: place)
 	}
 
 	/// The parameter the row is, or `nil` where no call has a value for it or the function captures the value.

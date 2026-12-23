@@ -23,8 +23,8 @@
 protocol TypeCodeForm {
 	/// What the function of the body of the index `body` takes after what it reads from above.
 	func parameters(ofBody body: Int) -> [Property]
-	/// What `call` hands those parameters, each with its label.
-	func arguments(of call: TypeCodeCall) -> [String]
+	/// What `call` hands those parameters.
+	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument]
 	/// How `construction`, of the type of the body of the index `body`, is spelled: in place at `call`, or in the body's own
 	/// function where that is `nil`.
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall?) -> String
@@ -36,12 +36,16 @@ struct TypeCodeCall: Hashable {
 	let call: Int32
 }
 
-/// The construction of a type, its arguments in the order its function takes them.
+/// The construction of a type: the function that is called and its arguments in the order its function takes them.
 struct TypeConstruction {
 	struct Argument {
 		/// The label, spelled as a call spells it.
 		let label: String
 		let value: String
+
+		var spelled: String {
+			"\(label): \(value)"
+		}
 	}
 
 	let target: ConstructionTarget
@@ -50,7 +54,7 @@ struct TypeConstruction {
 	let erasedType: TypeDescription?
 
 	var expression: Expression {
-		let construction = Expression.construction(target, arguments: arguments.map { "\($0.label): \($0.value)" }.joined(separator: ", "))
+		let construction = Expression.construction(target, arguments: arguments.map(\.spelled).joined(separator: ", "))
 		return erasedType.map { .erasure(construction, as: $0) } ?? construction
 	}
 }
@@ -61,7 +65,7 @@ struct ProductionTypeCodeForm: TypeCodeForm {
 		[]
 	}
 
-	func arguments(of _: TypeCodeCall) -> [String] {
+	func arguments(of _: TypeCodeCall) -> [TypeConstruction.Argument] {
 		[]
 	}
 
