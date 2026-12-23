@@ -47,18 +47,22 @@ struct MockTypeBodies: Sendable {
 		guard module.bodies.allSatisfy({ body in
 			body.isRoot || valuesOfMocks.isEmpty || !(body.items.map(\.property) + body.forwarded).contains(where: valuesOfMocks.contains)
 		}) else { return nil }
-		places = MockTypePlaces(of: module, cycleEdges: cycleEdges)
+		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
+		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty)
+		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false)
 		guard places.canBeHanded(in: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else { return nil }
-		enteredPlacesUse = places.use(in: module)
 		homes = MockTypeHomes(of: module, roots: roots.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
 	let module: TypeBodies
-	let places: MockTypePlaces
-	/// What the functions the module's mocks declare for the places are asked.
-	let enteredPlacesUse: MockEnteredPlacesUse
+	/// The places the module's mocks enter, where one of them builds a type of its loops as two types those of such a mock.
+	/// Every function that takes other places takes these too.
+	private(set) var places: MockTypePlaces
+	/// The places of the module's other mocks, where some mock may build a type of its loops as two types.
+	private let placesOfMocksBuildingEachTypeAsOne: MockTypePlaces?
+	private let typesBuiltAsTwo: TypesBuiltAsTwo
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let unprovidedValues: MockUnprovidedValues
@@ -71,6 +75,20 @@ struct MockTypeBodies: Sendable {
 	/// The position of the root of `instantiable`'s mock.
 	func root(of instantiable: Instantiable) -> Int? {
 		rootByMockedType[instantiable.concreteInstantiable]
+	}
+
+	/// The module's bodies as the mock that writes the functions of `reads` enters the places: whether it builds a type of
+	/// its loops as two types decides which override a type built again takes (`TypesBuiltAsTwo`).
+	///
+	/// Asked only where some mock of the module may build one so. The work grows with the functions the mock itself writes.
+	func enteringPlaces(ofMockWriting reads: RootReads) -> Self {
+		guard let placesOfMocksBuildingEachTypeAsOne else { return self }
+		let loops = Set(reads.functions.lazy.map { module.bodies[$0.body] }.filter(\.isInLoopOfCalls).map(\.loopOfCalls))
+		GenerationWork.record(reads.functions.count, by: .findingLoopsOfMock)
+		guard !typesBuiltAsTwo.areBuilt(inLoops: loops) else { return self }
+		var types = self
+		types.places = placesOfMocksBuildingEachTypeAsOne
+		return types
 	}
 
 	// MARK: What the bodies build

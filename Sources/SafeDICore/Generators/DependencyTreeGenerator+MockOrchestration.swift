@@ -1057,6 +1057,7 @@ extension DependencyTreeGenerator {
 				entersNearest: uses.contains(where: \.entersNearest),
 				passes: uses.contains(where: \.passes),
 				leavesOut: uses.contains(where: \.leavesOut),
+				leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
 				readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
 				sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
 				tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),

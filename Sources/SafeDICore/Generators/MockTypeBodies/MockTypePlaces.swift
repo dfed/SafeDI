@@ -18,6 +18,62 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+/// The types that a module's loops build under two property types, such as a type's own and a protocol it fulfills.
+///
+/// Whether one mock's loops do so for any type decides, for every type of the mock's loops and not only for the type built
+/// as two, which override a type built again takes: beneath a place that no override reaches, it takes none in a mock whose
+/// loops do, and its property's own in one whose loops don't. 2.4.6 decides it so, per mock, and tests that override a type
+/// of a loop depend on it. Decided per type or per module instead, a mock would read other overrides than it does there.
+struct TypesBuiltAsTwo: Sendable {
+	/// Cost: one pass over the calls of the module's loops, once per module, and one over the types it finds.
+	init(in module: TypeBodies) {
+		var firstPropertyType = [TypeDescription: TypeDescription]()
+		var builtAsTwo = Set<TypeDescription>()
+		var builds = [(loop: Int32, build: Build)]()
+		for body in module.bodies where body.isInLoopOfCalls {
+			for call in body.calls where module.bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
+				let build = Build(
+					concreteType: module.bodies[Int(call.body)].scope.instantiable.concreteInstantiable,
+					propertyType: body.items[Int(call.spot)].property.typeDescription.asInstantiatedType,
+				)
+				builds.append((body.loopOfCalls, build))
+				if firstPropertyType[build.concreteType, default: build.propertyType] != build.propertyType {
+					builtAsTwo.insert(build.concreteType)
+				}
+				firstPropertyType[build.concreteType] = build.propertyType
+			}
+		}
+		for (loop, build) in builds where builtAsTwo.contains(build.concreteType) {
+			buildsByLoop[loop, default: []].insert(build)
+		}
+	}
+
+	/// Whether no mock of the module builds a type of its loops as two types.
+	var isEmpty: Bool {
+		buildsByLoop.isEmpty
+	}
+
+	/// Whether the loops of `loops`, those one mock's functions are in, build some type as two types.
+	///
+	/// The work grows with those loops and what they build of the types the module's loops build as two.
+	func areBuilt(inLoops loops: Set<Int32>) -> Bool {
+		var propertyTypeByConcreteType = [TypeDescription: TypeDescription]()
+		for build in loops.lazy.flatMap({ buildsByLoop[$0, default: []] }) {
+			guard propertyTypeByConcreteType[build.concreteType, default: build.propertyType] == build.propertyType else { return true }
+			propertyTypeByConcreteType[build.concreteType] = build.propertyType
+		}
+		return false
+	}
+
+	private struct Build: Hashable {
+		let concreteType: TypeDescription
+		let propertyType: TypeDescription
+	}
+
+	/// By loop (`TypeBody.loopOfCalls`), what it builds of the types built as two.
+	private var buildsByLoop = [Int32: Set<Build>]()
+}
+
 /// The places a module's mocks enter in the loops of its types (`MockEnteredSlot`), by the calls and bodies of the
 /// module: a call that a path can close on returns to the place entered there, and so to its configuration.
 ///
@@ -25,7 +81,10 @@
 ///
 /// Cost: three passes over the calls, and five walks that each follow a call once.
 struct MockTypePlaces: Sendable {
-	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>) {
+	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
+	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
+	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool) {
+		self.readsFieldBeforeNearest = readsFieldBeforeNearest
 		let bodies = module.bodies
 		takesPlaces = [Bool](repeating: false, count: bodies.count)
 		mayBeLeftOut = [Bool](repeating: false, count: bodies.count)
@@ -68,7 +127,7 @@ struct MockTypePlaces: Sendable {
 			}
 		}
 		slotCount = bodiesBySlot.count
-		findSlotsSharingKey(of: slotByIdentity, in: module)
+		findSlotsSharingKey(of: slotByIdentity)
 		findSlotsBuiltAlike(bodiesBySlot: bodiesBySlot, in: module)
 		// A configuration built under several identities, one of them a slot's, is looked up by its type too.
 		let configurationsOfSlots = Set(bodiesBySlot.flatMap { $0.map { Configuration(of: bodies[$0]) } })
@@ -103,6 +162,7 @@ struct MockTypePlaces: Sendable {
 			pending += bodies[body].calls.map { Int($0.body) }
 		}
 		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot)
+		leavesRepeatsOut = readsFieldBeforeNearest && mayBeLeftOut.contains(true)
 		for (index, body) in bodies.enumerated() where !body.isRoot {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
@@ -129,6 +189,9 @@ struct MockTypePlaces: Sendable {
 	/// By body: whether a call may build the type beneath one its configurations leave out, where a construction reads a
 	/// default of its own.
 	private(set) var mayBeLeftOut: [Bool]
+	/// Whether, where calls read their own field first, one may repeat a place above it that no override reaches: that call
+	/// then reads none either, also where its caller’s configuration has a member for it.
+	private(set) var leavesRepeatsOut = false
 	/// By body: whether the places its function takes are the `Sendable` ones, which a `@Sendable` function may capture.
 	private(set) var takesSendablePlaces: [Bool]
 	/// By body: whether the type's configuration describes the type's other construction, with its initializer or with its
@@ -136,10 +199,9 @@ struct MockTypePlaces: Sendable {
 	/// out, or `configurationsBuiltTwoWays` refuses the module, so nothing overrides it: it is built with defaults.
 	private(set) var readsNoConfiguration: [Bool]
 	private(set) var slotCount = 0
-	/// Whether a loop builds one type under two property types, such as its own and a protocol it fulfills. A call then
-	/// reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`), which may be
-	/// of the other property type.
-	private(set) var readsFieldBeforeNearest = false
+	/// Whether the mocks that enter these places build a type of their loops as two types (`TypesBuiltAsTwo.areBuilt(inLoops:)`). A
+	/// call then reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+	let readsFieldBeforeNearest: Bool
 	/// By slot, where calls read their own field first: the other slots, in order, that build the same type under the same
 	/// property type and another label (`MockEnteredSlots.slotsSharingWalkKeyBySlot`). Empty otherwise.
 	private(set) var slotsSharingKey = [[Int]]()
@@ -188,21 +250,13 @@ struct MockTypePlaces: Sendable {
 		}
 	}
 
-	/// Finds whether a loop builds a type under two property types, and then the slots of one key.
-	private mutating func findSlotsSharingKey(of slotByIdentity: [Identity: Int32], in module: TypeBodies) {
-		var propertyTypeByConcreteType = [TypeDescription: TypeDescription]()
-		for body in module.bodies where body.isInLoopOfCalls {
-			for call in body.calls where module.bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
-				let identity = Identity(of: call, in: body, module: module)
-				readsFieldBeforeNearest = readsFieldBeforeNearest || propertyTypeByConcreteType[identity.concreteType, default: identity.instantiatedType] != identity.instantiatedType
-				propertyTypeByConcreteType[identity.concreteType] = identity.instantiatedType
-			}
-		}
+	/// Finds the slots of one key.
+	private mutating func findSlotsSharingKey(of slotByIdentity: [Identity: Int32]) {
 		guard readsFieldBeforeNearest else { return }
-		let slotsByKey = Dictionary(grouping: slotByIdentity, by: { [$0.key.instantiatedType, $0.key.concreteType] }).mapValues { $0.map { Int($0.value) }.sorted() }
+		let slotsByKey = Dictionary(grouping: slotByIdentity, by: { WalkKey(of: $0.key) }).mapValues { $0.map { Int($0.value) }.sorted() }
 		slotsSharingKey = [[Int]](repeating: [], count: slotCount)
 		for (identity, slot) in slotByIdentity {
-			slotsSharingKey[Int(slot)] = slotsByKey[[identity.instantiatedType, identity.concreteType], default: []].filter { $0 != Int(slot) }
+			slotsSharingKey[Int(slot)] = slotsByKey[WalkKey(of: identity), default: []].filter { $0 != Int(slot) }
 		}
 	}
 
@@ -273,6 +327,7 @@ struct MockTypePlaces: Sendable {
 				}
 			},
 			leavesOut: mayBeLeftOut.contains(true),
+			leavesRepeatsOut: leavesRepeatsOut,
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			sharesWalkKeys: slotsSharingKey.contains { !$0.isEmpty },
 			tellsConstructionsApart: slotsBuiltAlike.contains { !$0.isEmpty },
@@ -295,12 +350,28 @@ struct MockTypePlaces: Sendable {
 		init(of call: TypeBody.Call, in body: TypeBody, module: TypeBodies) {
 			property = body.items[Int(call.spot)].property.asValidatedForDependencyCycles
 			instantiatedType = body.items[Int(call.spot)].property.typeDescription.asInstantiatedType
+			spelledType = instantiatedType.asSource
 			concreteType = module.bodies[Int(call.body)].scope.instantiable.concreteInstantiable
 		}
 
 		let property: Property
-		/// The type of the property, without what wraps it: a slot answers for one.
+		/// The type of the property, without what wraps it.
 		let instantiatedType: TypeDescription
+		/// The type of the property as its source spells it, without what wraps it: a slot answers for one. An erased builder
+		/// keeps the `any` that a constant’s type is read without, so the two build a type under two property types
+		/// (`MockLowering.cycleNodeKey(of:builtAs:)`).
+		let spelledType: String
+		let concreteType: TypeDescription
+	}
+
+	/// What a call repeats one above it by: the spelled property type and the concrete type.
+	private struct WalkKey: Hashable {
+		init(of identity: Identity) {
+			spelledType = identity.spelledType
+			concreteType = identity.concreteType
+		}
+
+		let spelledType: String
 		let concreteType: TypeDescription
 	}
 

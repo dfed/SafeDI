@@ -57,7 +57,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let held = types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
-			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
+			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
 			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
 		} else if entered.entersNearestOfType {
@@ -66,6 +66,14 @@ struct MockTypeCodeForm: TypeCodeForm {
 			"\(places).\(ReservedName.mockPassingFunctionName)(\(override))"
 		}
 		return [TypeConstruction.Argument(label: ReservedName.mockEnteredPlacesParameterName, value: value)]
+	}
+
+	/// The configuration with no overrides that a call hands beside its own, where it may repeat one above it that no override
+	/// reaches.
+	private func withoutOverrides(at call: TypeCodeCall) -> String {
+		let entered = types.places.calls[call.caller][Int(call.call)]
+		guard types.places.leavesRepeatsOut, !entered.isCut, !types.places.slotsSharingKey[Int(entered.slot)].isEmpty else { return "" }
+		return ", \(ReservedName.mockEnteringWithoutOverridesArgumentLabel): \(noOverrides(at: call))"
 	}
 
 	private static func argument(_ label: String, _ slots: [Int]) -> String {
@@ -121,11 +129,15 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
 	private func override(at call: TypeCodeCall) -> String {
 		if types.places.calls[call.caller][Int(call.call)].isCut {
-			let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
-			return called.mockConstruction.hasConfiguration ? "\(NodeRecords.mockConfigurationType(of: called.scope.instantiable).asSource)()" : "nil"
+			return noOverrides(at: call)
 		} else {
 			return readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call)
 		}
+	}
+
+	private func noOverrides(at call: TypeCodeCall) -> String {
+		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
+		return called.mockConstruction.hasConfiguration ? "\(NodeRecords.mockConfigurationType(of: called.scope.instantiable).asSource)()" : "nil"
 	}
 
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor. Neither can capture `mock()`'s

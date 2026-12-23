@@ -263,6 +263,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
 	/// node around it, which reads the nearest configuration of its type.
 	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	/// The label under which that function is handed a configuration with no overrides, for a call that repeats one above it
+	/// and finds no nearest configuration of its type.
+	static let mockEnteringWithoutOverridesArgumentLabel = "withoutOverrides"
 	/// The label under which that function is handed the slots that build the type the way the call does, with its initializer
 	/// or with its hand-written mock method, where loops build it both ways: only a place of one of them is a nearest place
 	/// of the type.
