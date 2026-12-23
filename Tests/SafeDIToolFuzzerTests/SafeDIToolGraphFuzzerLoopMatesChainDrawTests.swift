@@ -118,7 +118,6 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	@Test
 	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
 		#expect(Self.knownIssues.keys.allSatisfy(Self.floorSeeds.contains), "Every known issue is among the seeds judged")
-		#expect(Self.knownIssuesAtTwoLaps.keys.allSatisfy(Self.floorSeeds.contains), "Every known issue at two laps is among the seeds judged")
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
@@ -236,7 +235,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	func outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds() async throws {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.floorSeeds.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 2) })
 		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
-			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssuesAtTwoLaps[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -280,20 +279,14 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 
 	/// The seeds whose graphs fail today at one lap, each with its outcome and its board cause. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
+	///
+	/// At two laps the same seeds fail. A root where a chain declares every mate's label (16, 18, 21 and 159), a seam where it
+	/// does (54), and 3, the same inside a fill, read 2.4.5's values at two laps since `Screen`'s `_received` function hands on
+	/// the `otherPanelBuilder` `Screen` receives (loopmates-chain-all-declared); with that reverted, 3 is refused, 16, 54 and
+	/// 159, where `Row` also declares the top's `badge` again, give the `Panel` beneath `Row`'s `Child` the top's `Badge` at
+	/// one lap, and the `Panel` that `otherPanelBuilder` builds two laps round the loop in 18 and 21 reads another `Badge` than
+	/// the top's.
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
-
-	/// The seeds whose graphs fail today at two laps: those of `knownIssues`, and 35, the fix's shape with `Row` building
-	/// its own `badge`, where the `Panel` that `Row`'s `Child` builds two laps round the loop reads the top's `Badge`
-	/// where 2.4.5 reads `Row`'s, on line 371, on line 372 and with the loop-mates fix alike (board cause
-	/// loopmates-chain-row-badge-two-laps; production, wrong value). A root where a chain declares every mate's
-	/// label (16, 18, 21 and 159), a seam where it does (54), and 3, the same inside a fill, read 2.4.5's values at two
-	/// laps since `Screen`'s `_received` function hands on the `otherPanelBuilder` `Screen` receives
-	/// (loopmates-chain-all-declared); with that reverted, 3 is refused, 16, 54 and 159, where `Row` also declares the
-	/// top's `badge` again, give the `Panel` beneath `Row`'s `Child` the top's `Badge` at one lap, and the `Panel` that
-	/// `otherPanelBuilder` builds two laps round the loop in 18 and 21 reads another `Badge` than the top's.
-	static let knownIssuesAtTwoLaps: [UInt64: GraphFuzzerTemplateOracle.Outcome] = knownIssues.merging([
-		35: .readsOtherValues(causeLine: "C35_Root rowBuilder childBuilder panelBuilder screenBuilder panelBuilder childBuilder panelBuilder badge: reads String \"node0.badge\" where the draw reads node1.badge"),
-	]) { known, _ in known }
 
 	/// The first 23 seeds, and seeds they do not draw: the fix's shape with `Screen` receiving the top's `badge`, which
 	/// the fix's absence refuses, a root top in the app module (26) and in the feature module (95), and with `Screen`
