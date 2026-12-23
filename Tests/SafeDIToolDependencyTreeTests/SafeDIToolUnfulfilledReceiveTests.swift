@@ -149,7 +149,8 @@ struct SafeDIToolUnfulfilledReceiveTests: ~Copyable {
 	mutating func generate_accepts_whenTypeOfLoopRenamesValueUnderItsOwnLabel(order: DeclarationOrder) async throws {
 		// `Card` receives `token` and hands it on under the same label as an optional. The card a card opens is built by the
 		// same property, so by the same function, and reads what the first card read, never the first card’s own `token`,
-		// which would not answer it.
+		// which would not answer it. Written out without the loop (`Card1`, `Card2`, …) release 2.4.6 refuses the app as
+		// hidden, so this expectation follows the loop and not the written-out tree.
 		let refusal = try await refusal(of: [
 			type("Root", ["@Instantiated let token: Token", "@Instantiated let cardBuilder: Instantiator<Card>"], isRoot: true, order),
 			type("Card", ["@Received(fulfilledByDependencyNamed: \"token\", ofType: Token.self) let token: Token?", "@Instantiated let cardBuilder: Instantiator<Card>"], order),
@@ -206,6 +207,9 @@ struct SafeDIToolUnfulfilledReceiveTests: ~Copyable {
 	mutating func generate_refusesHiddenReceive_whenAnotherPropertyBuildsTypeThatRenamesValueUnderItsOwnLabel(order: DeclarationOrder) async throws {
 		// Beside `generate_accepts_whenTypeOfLoopRenamesValueUnderItsOwnLabel`: `Root` builds its card by another property, so
 		// the card that card opens is no turn of a loop yet, and the nearest `token` above it is the first card’s optional.
+		// Written out without the loop release 2.4.6 refuses the app too. The two tests differ in the name of `Root`’s
+		// property alone, so a check that lets one rename of a value read past another accepts this app, and this test then
+		// expects no refusal.
 		let refusal = try await refusal(of: [
 			type("Root", ["@Instantiated let token: Token", "@Instantiated let firstCardBuilder: Instantiator<Card>"], isRoot: true, order),
 			type("Card", ["@Received(fulfilledByDependencyNamed: \"token\", ofType: Token.self) let token: Token?", "@Instantiated let cardBuilder: Instantiator<Card>"], order),

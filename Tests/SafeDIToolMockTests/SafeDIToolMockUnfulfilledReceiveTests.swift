@@ -115,6 +115,8 @@ struct SafeDIToolMockUnfulfilledReceiveTests: ~Copyable {
 		// `Root` holds its session lazily, and `Panel`, which a session opens, builds the next one as a plain value of the same
 		// label. That next session is a turn of the loop, so its reader gets what the first session’s reader got: `nil`,
 		// since the session it would read is still being built. The plain form `Panel` declares hides nothing from it.
+		// Written out without the loop release 2.4.6 refuses the app as hidden, so this expectation follows the loop and not
+		// the written-out tree.
 		let refusal = try await refusal(of: [
 			type("Root", ["@Instantiated let session: LazilyInstantiated<Session>"], order, mocked: true),
 			type("Session", ["@Instantiated let panelBuilder: Instantiator<Panel>", "@Instantiated let readerBuilder: Instantiator<Reader>"], order),
