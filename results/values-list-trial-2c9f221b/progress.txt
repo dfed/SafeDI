@@ -1,0 +1,2 @@
+2026-12-23T19:15:18Z started: candidate 2c9f221b538e, 20 apps
+2026-12-23T19:15:19Z valuing

@@ -1,0 +1,4 @@
+as of 2026-12-23T19:16:20Z; running
+stamped: 20 rows; VALUES DIFFER 3, equal 17
+unstamped: 20 rows; VALUES DIFFER 2, equal 18
+unequal: ra-base-large-3643 (stamped: VALUES DIFFER), ra-base-large-407 (stamped: VALUES DIFFER), ra-base-large-4865 (stamped: VALUES DIFFER), ra-base-large-3643 (unstamped: VALUES DIFFER), ra-base-large-4865 (unstamped: VALUES DIFFER)
