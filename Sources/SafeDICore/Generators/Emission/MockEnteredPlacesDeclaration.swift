@@ -59,9 +59,9 @@ extension MockEnteredSlot {
 	///
 	/// The text follows the five arguments and nothing else, so it is one text on every run.
 	/// - Parameter form: Whether the places take their `Sendable` form, where a function that is handed them is `@Sendable`
-	///   or builds a value an actor is sent: the three types are then `Sendable`, a place holds `any Sendable`, and all are
-	///   `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations default to the
-	///   main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
+	///   or builds a value an actor is sent: the three types are then `Sendable`, and a place holds `any Sendable`. In either
+	///   form they are `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations
+	///   default to the main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).

@@ -248,7 +248,7 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
-			offeredUnread: unwrappedRows[0, default: []].subtracting(read),
+			offeredUnread: unwrappedRows[0, default: []].subtracting(read).sorted(),
 		)
 	}
 }
