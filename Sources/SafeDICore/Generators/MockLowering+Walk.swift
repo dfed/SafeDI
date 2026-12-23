@@ -359,6 +359,9 @@ extension MockLowering {}
 /// module that reaches it through `@Instantiated` dependencies spells them, and no `Sendable` wrapper, public mock or seam
 /// reaches it. Reaching is read from the module's declarations, which reach at least what any tree builds: a type some
 /// declaration reaches but no tree builds can lose its attributes, never gain wrong ones.
+/// A mock that builds a type only because it receives it and nothing provides it does not count: its own type may be
+/// isolated by a declaration SafeDI does not read, and taking the attributes off would break every mock's callers in the
+/// module. Where that type is not isolated, the compiler rejects the mock's call of the builder.
 ///
 /// Only an attribute a closure type takes is spelled: none with arguments, such as `@available(…)`, and none of the
 /// declaration attributes `declarationOnlyAttributes` lists.

@@ -791,6 +791,96 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: ["5", "6"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_typesBuilderWithMockAttributes_whenMainActorTypeWithoutMockAttributesReceivesType(swiftLanguageMode: String) async throws {
+		// `Host` is isolated to the main actor by its declaration, which SafeDI does not read, and spells no
+		// `mockAttributes`. Its mock builds the `Leaf` it receives, which nothing provides, so it calls the main-actor
+		// builder in that isolation, and the preview's closure compiles only where the builder is isolated.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@MainActor
+				@Instantiable(mockAttributes: "@MainActor", generateMock: true)
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@MainActor
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Received let leaf: Leaf
+				}
+				""",
+				"""
+				#if DEBUG
+				@MainActor
+				func hostPreview() -> Host {
+				    Host.mock(safeDIOverrides: .init(leaf: { .mock() }))
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
+		)
+		#expect(output.generatedFiles == [
+			"Host+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Host {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            leaf: (@MainActor () -> Leaf)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                leaf: leaf
+			            )
+			        }
+
+			        var leaf: (@MainActor () -> Leaf)? { __safeDI_storage.leaf }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                leaf: (@MainActor () -> Leaf)?
+			            ) {
+			                self.leaf = leaf
+			            }
+
+			            let leaf: (@MainActor () -> Leaf)?
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Host {
+			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+			        return Host(leaf: leaf)
+			    }
+			}
+			#endif
+			""",
+			"Leaf+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Leaf {
+			    @MainActor static func mock() -> Leaf {
+			        Leaf()
+			    }
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader,
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
