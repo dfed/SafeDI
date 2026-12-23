@@ -172,6 +172,19 @@ struct GraphFuzzerBuilderStructReaderTests {
 		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.fillPassingConvertedStruct]) == [.fill, .fillPassedToItsSeam])
 	}
 
+	@Test
+	func holeOutputFeatures_readsFillOfPassedUpBuilderPassedToItsSeam_whenFillsFunctionCallsTheBuildersSeam() {
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": Self.passedUpBuildersFillCallingItsSeam]) == [.fillOfPassedUpBuilderPassedToItsSeam])
+	}
+
+	@Test
+	func holeOutputFeatures_isEmpty_whenPassedUpBuildersFillCallsOnlyTheSeamPassingItUp() {
+		let fillCallingPassingSeam = Self.passedUpBuildersFillCallingItsSeam.replacingOccurrences(of: "return HoleSeam(", with: "return HoleRelay(")
+
+		#expect(fillCallingPassingSeam != Self.passedUpBuildersFillCallingItsSeam)
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: ["FuzzApp/Root+SafeDI.swift": fillCallingPassingSeam]) == [])
+	}
+
 	// MARK: GraphFuzzerScopeDeclarations
 
 	@Test
@@ -634,6 +647,33 @@ struct GraphFuzzerBuilderStructReaderTests {
 	    }
 	}
 
+	"""
+
+	/// `Root` calls `HoleRelay`, which passes up the place of the `HoleSeam` it calls; what fills the place builds
+	/// `HoleSeam` again, passing the same fill.
+	private static let passedUpBuildersFillCallingItsSeam = """
+	extension Root {
+	    public init() {
+	        func __safeDI_gadgetBuilder() -> HoleRelay.__safeDI_GadgetCarrier<any Gadget> {
+	            .init(holeSeam_gadgetBuilder: __safeDI_holeSeam_gadgetBuilder())
+	        }
+	        func __safeDI_holeSeam_gadgetBuilder() -> HoleSeam.__safeDI_GadgetCarrier<any Gadget> {
+	            .init(gadget: { __safeDI_gadget() })
+	        }
+	        func __safeDI_gadget() -> GadgetImpl {
+	            let holeSeam: HoleSeam = __safeDI_holeSeam()
+	            return GadgetImpl(holeSeam: holeSeam)
+	        }
+	        func __safeDI_holeSeam() -> HoleSeam {
+	            return HoleSeam(__safeDI_gadgetBuilder: __safeDI_holeSeam_gadgetBuilder())
+	        }
+	        func __safeDI_holeRelay() -> HoleRelay {
+	            return HoleRelay(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
+	        }
+	        let holeRelay: HoleRelay = __safeDI_holeRelay()
+	        self.init(holeRelay: holeRelay)
+	    }
+	}
 	"""
 
 	/// `Root`'s call of `FillCallShell`, whose place of `FillCallUserService` is inside `FillCallInner`'s fill,

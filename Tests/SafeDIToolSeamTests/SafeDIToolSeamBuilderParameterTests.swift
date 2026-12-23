@@ -2474,7 +2474,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_loggerBuilder() -> Shell.SafeDIScope_Logger.__safeDI_Builder<any Logger> {
-			            .init(service_userServiceBuilder: { values in __safeDI_level_Service_87F8DDF0F60D2A8B(__safeDI_placeBuilder: { analytics in __safeDI_service_userServiceBuilder(analytics: analytics, theme: values.theme) }) })
+			            .init(service_userServiceBuilder: { values in __safeDI_level_Service_87F8DDF0F60D2A8B(__safeDI_placeBuilder: { [values_theme = values.theme] analytics in __safeDI_service_userServiceBuilder(analytics: analytics, theme: values_theme) }) })
 			        }
 			        func __safeDI_service_userServiceBuilder(analytics: Analytics, theme: Theme) -> Shell.SafeDIScope_Logger.DefaultUserService_Scope.__safeDI_Builder<any Logger> {
 			            .init(logger: { _ in DefaultLogger(analytics: analytics, theme: theme) })

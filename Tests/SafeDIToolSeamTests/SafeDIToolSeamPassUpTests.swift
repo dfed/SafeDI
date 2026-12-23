@@ -776,7 +776,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            .init(inner: __safeDI_inner())
 				        }
 				        func __safeDI_inner() -> Inner.SafeDIScope_Api.__safeDI_Builder<any Api> {
-				            .init(nest_serviceBuilder: { values in __safeDI_level_Nest_3144553F76683BB1(__safeDI_placeBuilder: { __safeDI_nest_serviceBuilder(logger: values.__safeDI_logger) }) })
+				            .init(nest_serviceBuilder: { values in __safeDI_level_Nest_3144553F76683BB1(__safeDI_placeBuilder: { [values___safeDI_logger = values.__safeDI_logger] in __safeDI_nest_serviceBuilder(logger: values___safeDI_logger) }) })
 				        }
 				        func __safeDI_nest_serviceBuilder(logger: LazilyInstantiated<Logger>) -> Inner.SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api> {
 				            .init(api: { _ in LiveApi(logger: logger.instance) })
@@ -1738,7 +1738,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(tag: values.tag) }) })
+				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_serviceBuilder(tag: values_tag) }) })
 				        }
 				        func __safeDI_inner_serviceBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 				            .init(gadget: { values in LiveGadget(tag: tag, logger: values.logger) })
@@ -2031,7 +2031,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { logger in __safeDI_inner_serviceBuilder(tag: values.tag, logger: logger) }) })
+				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_tag = values.tag] logger in __safeDI_inner_serviceBuilder(tag: values_tag, logger: logger) }) })
 				        }
 				        func __safeDI_inner_serviceBuilder(tag: Tag, logger: Logger) -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 				            .init(gadget: { _ in LiveGadget(tag: tag, logger: logger) })
@@ -2207,13 +2207,13 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(tag: values.tag) }) })
+				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_serviceBuilder(tag: values_tag) }) })
 				        }
 				        func __safeDI_inner_serviceBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 				            .init(gadget: { values in LiveGadget(tag: tag, logger: values.logger) })
 				        }
 				        func __safeDI_widgetBuilder() -> Outer.SafeDIScope_Widget.__safeDI_Builder<any Widget> {
-				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder_(tag: values.tag) }) })
+				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_serviceBuilder_(tag: values_tag) }) })
 				        }
 				        func __safeDI_inner_serviceBuilder_(tag: Tag) -> Outer.SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget> {
 				            .init(widget: { values in LiveWidget(tag: tag, logger: values.logger) })
@@ -2950,7 +2950,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				extension Root {
 				    public init() {
 				        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(tag: values.tag) }) })
+				            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_serviceBuilder(tag: values_tag) }) })
 				        }
 				        func __safeDI_inner_serviceBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 				            .init(gadget: { _ in LiveGadget(tag: tag) })

@@ -442,11 +442,11 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_gadgetBuilder() -> Host.__safeDI_GadgetCarrier<any Gadget> {
-			            .init(gadget: { values_service in DefaultGadget() })
-			        }
 			        func __safeDI_serviceBuilder() -> Host.__safeDI_ServiceCarrier<any Service> {
 			            .init(service: { DefaultService() })
+			        }
+			        func __safeDI_gadgetBuilder() -> Host.__safeDI_GadgetCarrier<any Gadget> {
+			            .init(gadget: { values_service in DefaultGadget() })
 			        }
 			        func __safeDI_host() -> Host {
 			            _ = Host.__safeDI_Host_34C6967D52BE233C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

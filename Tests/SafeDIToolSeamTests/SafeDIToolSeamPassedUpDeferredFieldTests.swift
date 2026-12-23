@@ -844,7 +844,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(seam: __safeDI_seam())
 		        }
 		        func __safeDI_seam() -> Seam.SafeDIScope_HoleService.__safeDI_Builder<any HoleService> {
-		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_level_Nest_33CF036BD8EBD9B1(__safeDI_placeBuilder: { __safeDI_nestBuilder_nestServiceBuilder(chainToken: values.__safeDI_chainToken.instance) }) })
+		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_level_Nest_33CF036BD8EBD9B1(__safeDI_placeBuilder: { [values___safeDI_chainToken = values.__safeDI_chainToken] in __safeDI_nestBuilder_nestServiceBuilder(chainToken: values___safeDI_chainToken.instance) }) })
 		        }
 		        func __safeDI_nestBuilder_nestServiceBuilder(chainToken: ChainToken?) -> Seam.SafeDIScope_HoleService.NestImpl_Scope.__safeDI_Builder<any HoleService> {
 		            .init(holeService: { _ in __safeDI_holeService(chainToken: chainToken) })
@@ -4642,7 +4642,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Outer_3F8072F042891CAA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Built> {
-		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values.token) }) }) })
+		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_token) }) }) })
 		}
 
 		nonisolated func __safeDI_level_Outer_B9E106EAEB679A14<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<__safeDI_Built> {
