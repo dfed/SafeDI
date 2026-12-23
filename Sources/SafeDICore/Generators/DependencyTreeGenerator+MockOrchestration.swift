@@ -586,10 +586,13 @@ extension DependencyTreeGenerator {
 			guard let isOwnFile else { return true }
 			return instantiable.sourceFilePath.map(isOwnFile) ?? false
 		}
-		// The bodies of the types the module's mocks build, made once for all of them; where the module holds something they
+		// The bodies of the types the module's mocks build, made once for all of them, in type order, which numbers the places
+		// their loops enter whatever order the roots were promoted in; where the module holds something they
 		// do not build, its roots are laid out from their node records.
 		let typeBodies = publicMockContext == nil && NodeRecordsObservation.writesMocksFromTypeBodies ? try MockTypeBodies(
-			of: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
+			of: unbuiltMockRoots
+				.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
+				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable },
 			cycleEdges: cycleEdges,
 			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,

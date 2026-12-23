@@ -666,43 +666,20 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
-		// Graphs the layout does not lay out, refused before the fix as well, which release 2.4.5 generates (each run through
-		// both tools per module): a finding of its own in `Tests/GraphFuzzerFindings.md`.
-		6: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S6_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		10: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S10_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		12: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S12_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		22: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S22_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		30: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S30_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		35: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S35_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		45: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S45_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		49: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S49_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		// A fill the layout does not lay out, refused before the fix as well, which release 2.4.5 generates: a finding of its
+		// own in `Tests/GraphFuzzerFindings.md`.
 		50: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S50_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
-		52: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S52_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		53: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S53_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		61: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S61_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		64: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S64_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		68: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S68_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		72: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S72_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		79: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S79_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		80: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S80_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		82: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S82_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		94: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S94_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		99: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S99_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		// A `Sendable` instantiator in a graph whose types are not `Sendable`, between `Opener`'s plain `LazilyInstantiated` and
 		// `Reader`: the tool's validation refuses the receive inside the `@Sendable` function, as release 2.4.5 does for each
 		// of these (each run through both tools in one module).
 		11: .rejected(causeLine: "Feature.swift:16:1: error: @Received property `leaf: S11_Leaf?` cannot be received inside a `@Sendable` function in chain: S11_Hub -> S11_Reader -> S11_Opener -> S11_Hub. `S11_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S11_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S11_Leaf>` on `S11_Opener`, because `LazilyInstantiated<S11_Leaf>` is not `Sendable`. Declare `leaf` on `S11_Opener` as `SendableLazilyInstantiated<S11_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S11_Leaf`, to be `Sendable`."),
 		27: .rejected(causeLine: "Feature.swift:18:1: error: @Received property `leaf: S27_Leaf?` cannot be received inside a `@Sendable` function in chain: S27_Root -> S27_Hub -> S27_Opener -> S27_Hub. `S27_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S27_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S27_Leaf>` on `S27_Opener`, because `LazilyInstantiated<S27_Leaf>` is not `Sendable`. Declare `leaf` on `S27_Opener` as `SendableLazilyInstantiated<S27_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S27_Leaf`, to be `Sendable`."),
 		38: .rejected(causeLine: "Feature.swift:16:1: error: @Received property `leaf: S38_Leaf?` cannot be received inside a `@Sendable` function in chain: S38_Hub -> S38_Reader -> S38_Opener -> S38_Hub. `S38_Hub`’s generated initializer takes `leaf` as a `@Sendable` closure, because a `@Sendable` function inside `S38_Hub`’s tree reads it, and that closure cannot capture `leaf: LazilyInstantiated<S38_Leaf>` on `S38_Opener`, because `LazilyInstantiated<S38_Leaf>` is not `Sendable`. Declare `leaf` on `S38_Opener` as `SendableLazilyInstantiated<S38_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S38_Leaf`, to be `Sendable`."),
-		// A mock whose `@Sendable` call holds `Opener`'s plain `LazilyInstantiated`, refused at the end of the loop's parameter
-		// typing. Release 2.4.5 generates and compiles it.
-		59: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S59_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
 		// A `Sendable` instantiator between the plain `LazilyInstantiated` and `Reader` in production code of a module without
 		// library types, which captures the wrapper for the compiler to report. Release 2.4.5 creates seed 31's instance early
-		// there, and refuses seed 87.
+		// there and in seed 59, and refuses seed 87.
 		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:34:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S31_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:36:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		87: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:27:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S87_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 	]
 
@@ -723,20 +700,10 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		61: .rejected(causeLine: "App.swift:28:1: error: SafeDI cannot yet generate code for `S61_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		62: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S62_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
 		66: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S66_Station`: seam own root tree (not laid out). Please file an issue with this graph."),
-		// Mocks of a root or a seam that the layout does not lay out, which release 2.4.5 generates: the next finding there, and
-		// for 27 and 59, which generate where every lazy wrapper is the `Sendable` one, the one above.
-		0: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S0_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		12: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S12_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		26: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S26_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		27: .rejected(causeLine: "Feature.swift:16:1: error: SafeDI cannot yet generate code for `S27_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		30: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S30_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		32: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S32_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		45: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S45_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		46: .rejected(causeLine: "App.swift:15:1: error: SafeDI cannot yet generate code for `S46_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		58: .rejected(causeLine: "App.swift:15:1: error: SafeDI cannot yet generate code for `S58_Station`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		59: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S59_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		64: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S64_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		68: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S68_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
+		// A mock whose `@Sendable` function captures the plain wrapper, for the compiler to report. Release 2.4.5 generates
+		// both.
+		27: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:134:72: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S27_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDIMock.swift:91:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		// A receive inside a `@Sendable` function, which release 2.4.5 refuses too.
 		11: .rejected(causeLine: "Feature.swift:46:5: error: @Received property `leaf: S11_Leaf` cannot be received inside a `@Sendable` function in chain: S11_Station -> S11_Hub -> S11_Reader -> S11_Opener -> S11_Hub -> S11_Reader. SafeDI builds `readerBuilder: SendableErasedInstantiator<(), S11_Reader>` on `S11_Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<S11_Leaf>` on `S11_Opener`, because `LazilyInstantiated<S11_Leaf>` is not `Sendable`. Declare `leaf` on `S11_Opener` as `SendableLazilyInstantiated<S11_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S11_Leaf`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `S11_Hub` as `ErasedInstantiator<(), S11_Reader>`."),
 		31: .rejected(causeLine: "App.swift:45:5: error: @Received property `leaf: S31_Leaf` cannot be received inside a `@Sendable` function in chain: S31_Station -> S31_Hub -> S31_Reader -> S31_Opener -> S31_Hub -> S31_Reader. SafeDI builds `readerBuilder: SendableErasedInstantiator<(), S31_Reader>` on `S31_Hub` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<S31_Leaf>` on `S31_Opener`, because `LazilyInstantiated<S31_Leaf>` is not `Sendable`. Declare `leaf` on `S31_Opener` as `SendableLazilyInstantiated<S31_Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `S31_Leaf`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `S31_Hub` as `ErasedInstantiator<(), S31_Reader>`."),
