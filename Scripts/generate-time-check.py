@@ -1819,11 +1819,12 @@ GROWTH_ROWS = {
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
     # PD: P over a deeper library, each screen opening two of the next layer, so that 1,023 and 4,095 paths lead to the 60
     # and 72 places of the hole. A library's `.safedi` file publishes a place once for each path to it, so its bytes grow
-    # 4.93 times where the code grows 1.29 times, and the limits are what one piece of work per path gives: listed debt,
-    # which publishing a place once per type removes. Release builds, four-core Linux: 0.957 s and 3.448 s (3.60),
-    # 76.1 MB and 198.2 MB (2.61). Where the judge of the app's fills met a call's one fill once per place, with the keys
-    # of every place, it took 1.103 s and 9.333 s (8.47), which P's six and eight layers don't show.
-    "PD-seam-hole-at-every-screen-of-deep-library": (lambda layers: shape_p(layers, opened=2), (10, 12), {"time": 4.9, "memory": 3.0, "size": 5.2}),
+    # 4.93 times where the code grows 1.29 times. The row holds that growth at what it measured, with room for noise, until
+    # a place is published once per type, which removes it. Release builds, four-core Linux: 0.957 s and 3.448 s (3.60; 4.6
+    # beside other work), 76.1 MB and 198.2 MB (2.61), 3,998,127,717 and 16,912,578,735 instructions (4.23). Where the
+    # judge of the app's fills met a call's one fill once per place, with the keys of every place, it took 1.103 s and
+    # 9.333 s (8.47) and 9.18 times the instructions, which P's six and eight layers don't show.
+    "PD-seam-hole-at-every-screen-of-deep-library": (lambda layers: shape_p(layers, opened=2), (10, 12), {"time": 4.9, "memory": 2.9, "size": 5.0, "instructions": 4.4}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
     "M-public-mock-layers": (lambda layers: shape_public_mock_layers(layers, hole=False), 6, {"time": 5.0, "code": 9.0}),
