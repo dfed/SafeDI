@@ -110,6 +110,42 @@ struct SafeDIToolSeamFillCapturesOnlyWhatItReadsTests: ~Copyable {
 		])
 	}
 
+	@Test
+	mutating func generate_capturesOnlyTheValueTheFillReads_whenStructHoldsItInTheStructOfAnEarlierPlace() async throws {
+		// `Later` receives what `place` builds, so the place of `panelBuilder` hands one value more than that of `place`: a
+		// struct of its own, which holds the other's.
+		let modules = [
+			Self.feature([
+				"open class Panel: Instantiable {\n    public init() {}\n}",
+				seamFixtureType(named: "Later", declarations: ["@Received public let place: any Place"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: Self.values(store: "Store") + ["@Instantiated public let place: any Place", "@Instantiated public let later: Later", "@Instantiated public let panelBuilder: Instantiator<Panel>"]),
+			]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Panel.self], conformsElsewhere: true)
+				public final class LivePanel: Panel {
+				    public init(store: Store, later: Later) {
+				        self.store = store
+				        self.later = later
+				        super.init()
+				    }
+
+				    @Received let store: Store
+				    @Received let later: Later
+				}
+				""",
+				"import Feature\n" + Self.fulfilling("Place", seamFixtureType(named: "Live", declarations: ["@Received public let store: Store"], conformances: ", Place")),
+				"import Feature\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let screen: Screen"]),
+			], dependencies: ["Feature"]),
+		]
+		#expect(try await levelMembers(in: modules) == [
+			".init(place: { values in Live(store: values.store) })",
+			".init(panelBuilder: { values in { [values1_store = values.previous.store, values_later = values.later] _ in __safeDI_panelBuilder_(store: values1_store, later: values_later) } })",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

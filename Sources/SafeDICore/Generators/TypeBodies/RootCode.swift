@@ -477,17 +477,23 @@ struct RootCode {
 	}
 
 	/// What reads the field `field` of the member `member` of a level's function from the values its closure takes: the
-	/// wrapper a library hands for a value it defers where `readsWrapper`, else its instance.
-	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> String {
+	/// wrapper a library hands for a value it defers where `readsWrapper`, else its instance. Where that reads a struct of
+	/// values, also the name a closure captures what is read under: each read of the struct has a name of its own, which
+	/// tells apart a field of a run before the struct's own and a deferred value's instance, whatever the labels.
+	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> (expression: String, nameInsideClosure: String?) {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)" }
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
-			return "\(Self.valuesName).\(readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference)"
+			let member = readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
+			return ("\(Self.valuesName).\(member)", "\(Self.valuesName)_\(member)".spelledAsJoinedIdentifier)
 		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
-			return use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
+			let nameInsideClosure = use.hops(toFieldAt: Int(field)).map { hops in
+				"\(Self.valuesName)\(hops > 0 ? String(hops) : "")\(fields[Int(field)].isDeferredParameter && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
+			}
+			return (use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper), nameInsideClosure)
 		} else {
-			return SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper)
+			return (SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper), nil)
 		}
 	}
 
@@ -729,9 +735,8 @@ struct RootCode {
 	}
 
 	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
-		let expression = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
-		let isInStruct = expression.hasPrefix("\(Self.valuesName).")
-		return Source(expression: expression, form: form, nameInsideClosure: isInStruct ? "\(Self.valuesName)_\(expression.dropFirst(Self.valuesName.count + 1))".spelledAsJoinedIdentifier : nil)
+		let read = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
+		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure)
 	}
 
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
