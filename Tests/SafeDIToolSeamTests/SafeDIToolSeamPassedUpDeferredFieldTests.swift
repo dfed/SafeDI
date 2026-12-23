@@ -4637,12 +4637,12 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_0756B06746186E85<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
-		}
-
 		nonisolated func __safeDI_level_Outer_3F8072F042891CAA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Built> {
 		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_token) }) }) })
+		}
+
+		nonisolated func __safeDI_level_Inner_0756B06746186E85<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
 		}
 
 		nonisolated func __safeDI_level_Outer_B9E106EAEB679A14<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<__safeDI_Built> {

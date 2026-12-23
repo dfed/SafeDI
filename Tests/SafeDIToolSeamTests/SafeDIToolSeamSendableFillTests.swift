@@ -656,12 +656,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				import Middle
 				#endif
 
-				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-				    .init(widget: { values_analytics in __safeDI_placeBuilder(values_analytics) })
-				}
-
 				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+				}
+
+				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+				    .init(widget: { values_analytics in __safeDI_placeBuilder(values_analytics) })
 				}
 
 				extension Root {
@@ -748,16 +748,16 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				import Middle
 				#endif
 
+				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
+				    .init(innerBuilder_Sendable: __safeDI_level_Inner_794F41CEDB5FC1DA(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }))
+				}
+
 				nonisolated func __safeDI_level_Inner_794F41CEDB5FC1DA<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 				    .init(panelBuilder: { __safeDI_level_Inner_9EB3D1ECD68F96D2(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
 				}
 
 				nonisolated func __safeDI_level_Inner_9EB3D1ECD68F96D2<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier_Panel<__safeDI_Built> {
 				    .init(widget: { values_analytics, values_clock in __safeDI_placeBuilder(values_analytics) })
-				}
-
-				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
-				    .init(innerBuilder_Sendable: __safeDI_level_Inner_794F41CEDB5FC1DA(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }))
 				}
 
 				extension Root {
@@ -1271,12 +1271,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				import Middle
 				#endif
 
-				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-				    .init(widget: { values_analytics in __safeDI_placeBuilder() })
-				}
-
 				nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 				    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+				}
+
+				nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+				    .init(widget: { values_analytics in __safeDI_placeBuilder() })
 				}
 
 				extension Root {
@@ -1608,12 +1608,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
@@ -1771,12 +1771,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
@@ -3188,12 +3188,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-			    .init(widget: { values_analytics in __safeDI_placeBuilder(values_analytics) })
-			}
-
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Analytics) -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { analytics in __safeDI_placeBuilder(analytics) }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+			    .init(widget: { values_analytics in __safeDI_placeBuilder(values_analytics) })
 			}
 
 			extension Root {
@@ -4235,12 +4235,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
-			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Shell_787FF8E3BBFC4CC0<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Shell.__safeDI_WidgetSendableCarrier<__safeDI_Built> {
 			    .init(innerBuilder: { __safeDI_level_Inner_A9A43C0E591F546B(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_A9A43C0E591F546B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
+			    .init(widget: { values_analytics in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
