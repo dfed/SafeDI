@@ -130,6 +130,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("three-builders-into-one-loop", root: "Shop"),
 		app("lazy-row-builds-panel-and-screen-again", openUntil: pieceThreeHeadThree),
 		app("loop-value-declared-under-second-name", openAsWrittenUntil: pieceThreeHeadThree, root: "Shop"),
+		app("fill-in-sendable-loop-reads-library-value", openUntil: pieceThreeHeadThree),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own

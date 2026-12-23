@@ -3412,6 +3412,78 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let host: Host
 	}
 	"""#,
+	/// `Library`, a library type of the app, reads `leaf` only for `Parser`, which fills a place inside a loop of the types beneath it:
+	/// the loop builds `Parser` again inside a `@Sendable` function, so `Library` has to take `leaf` in the `Sendable` form.
+	"fill-in-sendable-loop-reads-library-value": #"""
+	// module: Feature package: Feature
+	public protocol Parsing {}
+	public protocol Screening {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Carrier: Instantiable {
+	    public init(screenBuilder: ErasedInstantiator<(), any Screening>) {
+	        self.screenBuilder = screenBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Screen") let screenBuilder: ErasedInstantiator<(), any Screening>
+	}
+
+	@Instantiable
+	public final class Presenter: Instantiable {
+	    public init(parserBuilder: SendableErasedInstantiator<(), any Parsing>) {
+	        self.parserBuilder = parserBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Parser") let parserBuilder: SendableErasedInstantiator<(), any Parsing>
+	}
+	// module: App package: App
+	import Feature
+
+	@Instantiable
+	public final class Leaf: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Library: Instantiable {
+	    public init(carrierBuilder: Instantiator<Carrier>) {
+	        self.carrierBuilder = carrierBuilder
+	    }
+
+	    @Instantiated let carrierBuilder: Instantiator<Carrier>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Parsing.self])
+	public final class Parser: Instantiable, Parsing {
+	    public init(presenterBuilder: Instantiator<Presenter>, leaf: Leaf) {
+	        self.presenterBuilder = presenterBuilder
+	        self.leaf = leaf
+	    }
+
+	    @Instantiated let presenterBuilder: Instantiator<Presenter>
+	    @Received let leaf: Leaf
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(leaf: Leaf, library: Library) {
+	        self.leaf = leaf
+	        self.library = library
+	    }
+
+	    @Instantiated let leaf: Leaf
+	    @Instantiated let library: Library
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Screening.self])
+	public final class Screen: Instantiable, Screening {
+	    public init(parser: Parser) {
+	        self.parser = parser
+	    }
+
+	    @Instantiated let parser: Parser
+	}
+	"""#,
 	"loop-value-declared-under-second-name": #"""
 	// module: App package: shop
 	@Instantiable
