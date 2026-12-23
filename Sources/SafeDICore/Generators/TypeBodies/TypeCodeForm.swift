@@ -32,6 +32,12 @@ protocol TypeCodeForm {
 	/// How `construction`, of the type of the body of the index `body`, is spelled: in place at `call`, or in the body's own
 	/// function where that is `nil`.
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall?) -> String
+	/// How `value`, which `call` builds, is spelled where it is bound.
+	func bound(_ value: String, at call: TypeCodeCall) -> String
+}
+
+extension TypeCodeForm {
+	func bound(_ value: String, at _: TypeCodeCall) -> String { value }
 }
 
 /// A call one body makes of another, by the caller's index among the module's bodies and the call's among the caller's.

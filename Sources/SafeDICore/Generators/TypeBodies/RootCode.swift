@@ -638,6 +638,13 @@ struct RootCode {
 
 	/// The value of the item at `spot`.
 	private func value(at spot: Int, in function: Int) -> String {
+		let caller = reads.functions[function].body
+		guard case let .built(_, call, _) = module.bodies[caller].items[spot].kind else { return builtValue(at: spot, in: function) }
+		return form.bound(builtValue(at: spot, in: function), at: TypeCodeCall(caller: caller, call: call))
+	}
+
+	/// The value of the item at `spot`, before the form spells it where it is bound.
+	private func builtValue(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
