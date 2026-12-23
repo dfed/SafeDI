@@ -87,6 +87,34 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		}
 	}
 
+	@Test
+	mutating func generate_throwsCaptureError_whenAppsLoopBesideLibraryCallReadsLazyValueInSendableFunction() async {
+		// The app builds a library type and, beside it, a loop: `Hub` builds `Reader`, `Reader` builds `Opener`, and `Opener`
+		// declares `value` and builds `Hub` again. `Reader` reads `value` from the second round on.
+		let modules = [
+			Self.module("Feature", [
+				Self.placeProtocol("Service"),
+				Self.type("Value"),
+				Self.type("Outer", isSeam: true, ["@Instantiated public let service: any Service"]),
+			]),
+			Self.module("App", [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let hub: Hub"]),
+				Self.fill("DefaultService", of: "Service", []),
+				Self.type("Hub", ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"]),
+				Self.type("Reader", ["@Instantiated let openerBuilder: SendableInstantiator<Opener>", "@Received(onlyIfAvailable: true) let value: Value?"]),
+				Self.type("Opener", ["@Instantiated let hub: Hub", "@Instantiated let value: LazilyInstantiated<Value>"]),
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Reader.swift"]):11:5: error: @Received property `value: Value?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `Hub` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `Opener`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `Opener` as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`.
+			\(fixtures["App"]!["Opener.swift"]):11:5: note: `value: LazilyInstantiated<Value>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	mutating func generate_throwsSameCaptureError_whateverTheOrder_whenOneOfTwoWaysToTheInnerLibraryDeclaresTheLazyValue(callsInnerFirst: Bool) async {
 		// `Hall` calls `Outer`, which hands `Inner` its own lazy value, and `Inner` itself, which it hands the root's. One
