@@ -35,8 +35,10 @@ struct MockTypeBodies: Sendable {
 		)
 		for (instantiable, unbuilt) in roots {
 			// A type's function evaluates such a value in every mock, so each mock that takes it takes its closure.
-			guard !unbuilt.signature.uncoveredRootParameters.contains(where: { !$0.isSendableAutoclosure && closuresOfTakenValues[$0.property] != nil }) else { return nil }
-			guard Self.supports(unbuilt), let bound = Self.bindings(of: unbuilt, of: instantiable) else { return nil }
+			guard !unbuilt.signature.uncoveredRootParameters.contains(where: { !$0.isSendableAutoclosure && closuresOfTakenValues[$0.property] != nil }),
+			      Self.supports(unbuilt),
+			      let bound = Self.bindings(of: unbuilt, of: instantiable)
+			else { return nil }
 			boundByRoots.append(bound)
 		}
 		var typeFacts = TypeFactsModuleSet()
