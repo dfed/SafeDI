@@ -210,6 +210,39 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
 		),
+		Shape(
+			title: "type that one call beneath the builder builds, with a function of its own",
+			types: """
+			Root!: row:SI<Row> q
+			Row: feed:Feed
+			Feed: leaf:Leaf q
+			Leaf+:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "type written in place beneath a builder that another type builds",
+			types: """
+			Root!: top:Top q
+			Top: row:SI<Row>
+			Row: leaf:Leaf q
+			Leaf:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "type that two calls build beneath a builder that another type builds",
+			types: """
+			Root!: top:Top q
+			Top: row:SI<Row> feed:Feed
+			Row: feed:Feed
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
 	]
 
 	private static let shapesThatGiveNil = [
@@ -332,6 +365,39 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			""",
 			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		),
+		Shape(
+			title: "type that declares the value and one call builds beneath a builder that another type builds",
+			types: """
+			Root!: top:Top
+			Top: row:SI<Row> q
+			Row: feed:Feed
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+		),
+		Shape(
+			title: "type in a wrapper that one call builds beneath a builder that another type builds",
+			types: """
+			Root!: top:Top q
+			Top: row:SI<Row>
+			Row: leaf:I<Leaf> q
+			Leaf:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+		),
+		Shape(
+			title: "type that one call builds beneath a type that two calls build",
+			types: """
+			Root!: q row:SI<Row> feed:Feed
+			Row: feed:Feed q
+			Feed: leaf:Leaf
+			Leaf+:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 	]
 }

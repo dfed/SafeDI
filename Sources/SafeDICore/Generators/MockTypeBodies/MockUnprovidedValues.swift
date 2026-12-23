@@ -30,9 +30,11 @@
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
 /// - each type built in a `@Sendable` function of its own is built by one call, and no type it builds is built in another;
 /// - each type further beneath such a function is built by one call, and declares no value of the kind;
-/// - no actor beneath such a function is sent a wrapper; and
-/// - a type that such a function builds itself and that declares one is built as one property, or has a mock and is
-///   built by one call.
+/// - no actor beneath such a function is sent a wrapper;
+/// - a type that one call beneath such a function builds is written in place, or the mocked type builds the function’s own
+///   type and each type between the two is built by one call as well; and
+/// - a type that such a function builds itself and that declares one is built as one property, or has a mock, is built by
+///   one call, and isn’t built both lazily and plainly under one label.
 ///
 /// Made once per module. The work grows with the module’s bodies and their calls, in a module that has such a value.
 struct MockUnprovidedValues: Sendable {
@@ -71,7 +73,7 @@ struct MockUnprovidedValues: Sendable {
 		}
 		let rootRecord = ObjectIdentifier(module.bodies[root].scope.identity)
 		var visitedRecords: Set = [rootRecord]
-		var propertyCountByRecord = [rootRecord: 1]
+		var propertiesByRecord = [ObjectIdentifier: [Property]]()
 		var callersByBuilt = [Built: [ObjectIdentifier]]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var pending = [root]
@@ -80,7 +82,7 @@ struct MockUnprovidedValues: Sendable {
 			for call in module.bodies[body].calls {
 				let built = built(by: call, of: body)
 				if callersByBuilt[built] == nil {
-					propertyCountByRecord[built.record, default: 0] += 1
+					propertiesByRecord[built.record, default: []].append(built.property)
 					if built.property.propertyType.isSendable {
 						builtInSendableFunctions.append((built, Int(call.body)))
 					}
@@ -92,8 +94,20 @@ struct MockUnprovidedValues: Sendable {
 			}
 		}
 		GenerationWork.record(visitedRecords.count + callersByBuilt.count, by: .settlingReadsOfRoot)
-		func hasOneCall(_ built: Built) -> Bool {
-			callersByBuilt[built, default: []].reduce(0) { $0 + propertyCountByRecord[$1, default: 0] } == 1
+		/// How many properties the type is built as, the mock itself being one.
+		func propertyCount(_ record: ObjectIdentifier) -> Int {
+			propertiesByRecord[record, default: []].count + (record == rootRecord ? 1 : 0)
+		}
+		/// The type that builds `built`, where one call does.
+		func onlyCaller(of built: Built) -> ObjectIdentifier? {
+			let callers = callersByBuilt[built, default: []]
+			guard callers.count == 1, propertyCount(callers[0]) == 1 else { return nil }
+			return callers[0]
+		}
+		/// Whether the type is built lazily and plainly as properties of `property`’s label.
+		func isBuiltInTwoForms(_ record: ObjectIdentifier, as property: Property) -> Bool {
+			let sameLabel = propertiesByRecord[record, default: []].filter { $0.label == property.label }
+			return sameLabel.contains(where: \.propertyType.isLazilyInstantiated) && sameLabel.contains(where: \.propertyType.isConstant)
 		}
 		let namesOverridesApart = overrides.contains { module.bodies[root].name(of: $0) != $0.label }
 		let mockedType = module.bodies[root].scope.instantiable.concreteInstantiable
@@ -103,25 +117,35 @@ struct MockUnprovidedValues: Sendable {
 			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !calls.contains(where: { buildsInFunction($0.body, in: module) }) else { return false }
 			// The mocked type’s own record is on a loop of calls, which its records lay out.
 			guard sendable.record != rootRecord else { continue }
-			guard hasOneCall(sendable) else { return false }
+			guard let builder = onlyCaller(of: sendable) else { return false }
 			for call in calls {
 				let child = built(by: call, of: body)
 				guard !isBuiltInAnother(child, by: body) else { return false }
-				if module.bodies[Int(call.body)].declaresUnprovidedValue {
+				let hasOneCall = onlyCaller(of: child) != nil
+				let isBuiltFromMockedType = builder == rootRecord
+				guard !hasOneCall || isBuiltFromMockedType || isWrittenInPlace(call.body, as: child.property, in: module) else { return false }
+				if module.bodies[Int(call.body)].declaresUnprovidedValue, propertyCount(child.record) > 1 {
 					let hasMock = !namesOverridesApart && module.bodies[Int(call.body)].scope.instantiable.generateMock != .none
-					guard propertyCountByRecord[child.record] == 1 || hasMock && hasOneCall(child) else { return false }
+					guard hasOneCall, hasMock, !isBuiltInTwoForms(child.record, as: child.property) else { return false }
 				}
 				var beneath = walkedRecords.insert(child.record).inserted ? [Int(call.body)] : []
 				while let parent = beneath.popLast() {
 					for call in module.bodies[parent].calls {
 						let descendant = built(by: call, of: parent)
-						guard hasOneCall(descendant), !isBuiltInAnother(descendant, by: parent), !module.bodies[Int(call.body)].declaresUnprovidedValue else { return false }
+						guard onlyCaller(of: descendant) != nil, !isBuiltInAnother(descendant, by: parent), !module.bodies[Int(call.body)].declaresUnprovidedValue else { return false }
+						guard hasOneCall && isBuiltFromMockedType || isWrittenInPlace(call.body, as: descendant.property, in: module) else { return false }
 						beneath.append(Int(call.body))
 					}
 				}
 			}
 		}
 		return true
+	}
+
+	/// Whether a call of the body at the index `body` is the type’s initializer alone, without a function around it.
+	private func isWrittenInPlace(_ body: Int32, as property: Property, in module: TypeBodies) -> Bool {
+		let body = module.bodies[Int(body)]
+		return property.propertyType.isConstant && body.calls.isEmpty && !body.declaresUnprovidedValue && !body.mockConstruction.hasConfiguration
 	}
 
 	/// Whether the type of the body at the index `body` builds one in a function: a type with a configuration, or in a wrapper.
