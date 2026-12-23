@@ -290,8 +290,10 @@ struct RootCode {
 				spelled
 			}
 		}
-		// Each builder is an item of the call's body, in the library's builder order (`TypeBodies.bindLibraryCall`).
-		for (spot, builder) in zip(body.items.indices, body.scope.seamCall?.calledBuilders.builders ?? []) {
+		// Each builder is an item of the call's body (`TypeBodies.bindLibraryCall`), whose order is not the initializer's.
+		let spotByLabel = Dictionary(body.items.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		for builder in body.scope.seamCall?.calledBuilders.builders ?? [] {
+			guard let spot = spotByLabel[builder.label] else { continue }
 			arguments.append("\(builder.generatedOnlyArgumentLabel): \(levelCall(at: spot, in: index))")
 		}
 		let construction = Expression.construction(.initializer(instantiable.concreteInstantiable), arguments: arguments.joined(separator: ", ")).spelled
@@ -312,13 +314,17 @@ struct RootCode {
 		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
 		var members = [String]()
 		for (spot, enumCase) in (carrier?.cases ?? []).enumerated() where spot < body.items.count {
-			var value = try memberValue(at: spot, in: index)
+			let value: String
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
 			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
 				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
-				value = formsLevelFirst ? "{ [level = \(value)] _ in level }" : "{ _ in \(value) }"
+				value = formsLevelFirst
+					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
+					: "{ \(Self.closureParameters(["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
+			} else {
+				value = try memberValue(at: spot, in: index)
 			}
 			// Only a carrier holds a child level as a `let`; a builder struct's member is a closure handed the case's values.
 			let isLet = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: key.isSendable)
@@ -378,11 +384,11 @@ struct RootCode {
 			if property.propertyType.isAnyInstantiator {
 				// A place held in an instantiator takes the builder the instantiator calls, handed what the place forwards.
 				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, in: function).map(\.spelled)
+				let arguments = forwarded + arguments(of: body.calls[Int(call)], calling: called, isInsideClosure: true, in: function).map(\.spelled)
 				let call = Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", "))
 				// An erased place's instantiator builds the place's own type around the fill.
 				let built = isErased ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType) : call
-				return "{ \(forwarded.isEmpty ? "_ in " : "")\(built.spelled) }"
+				return "{ \(Self.closureParameters(forwarded.isEmpty ? ["_"] : [], capturing: capturedFields(at: spot, in: function)))\(built.spelled) }"
 			} else {
 				// A lazy place takes the instance: the library wraps it itself.
 				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
@@ -393,7 +399,9 @@ struct RootCode {
 
 	/// The call of the level function the item at `spot` is built by, and in the closure it takes for what the level's places
 	/// hold, where it takes one, the member's next call.
-	private func levelCall(at spot: Int, in function: Int) -> String {
+	/// - Parameter isInsideClosure: Whether the call stands in a closure of the member's, which captures the fields the
+	///   call reads (`capturedFields(at:in:)`).
+	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
@@ -401,19 +409,43 @@ struct RootCode {
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
 			let call = body.calls[index]
 			let called = reads.function(ofBody: call.body)
-			let arguments = arguments(of: call, calling: called, in: function)
+			let arguments = arguments(of: call, calling: called, isInsideClosure: isInsideClosure || !call.within.isEmpty, in: function)
 			switch module.bodies[Int(call.body)].kind {
 			case .placeBuilder:
 				// A closure's arguments have no labels.
 				spelled = Expression.call(function: functionNames[called], arguments: arguments.map(\.value).joined(separator: ", ")).spelled
 			case .type, .libraryCall, .level:
 				let closure = module.bodies[Int(call.body)].placeBuilder >= 0
-					? ["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function)))\(spelled) }"]
+					? ["\(ReservedName.levelPlaceBuilderParameterName): { \(Self.closureParameters(closureParameterNames(ofCallAt: Int32(index), in: function), capturing: isInsideClosure || !call.within.isEmpty ? [] : capturedFields(at: spot, onlyWithinCalls: true, in: function)))\(spelled) }"]
 					: []
 				spelled = Expression.call(function: functionNames[called], arguments: (arguments.map(\.spelled) + closure).joined(separator: ", ")).spelled
 			}
 		}
 		return spelled
+	}
+
+	/// What a closure inside the member at `spot` of a level's function captures of the struct the member takes its values in:
+	/// each field that the member's calls read there, under a name of its own, never the struct, which would keep every other
+	/// value of the level alive as long as what the closure builds.
+	/// - Parameter onlyWithinCalls: Whether the closure is one that the member's first call hands on, so that call's own
+	///   arguments stand outside it.
+	private func capturedFields(at spot: Int, onlyWithinCalls: Bool = false, in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(_, first, _) = body.items[spot].kind else { return [] }
+		var seen = Set<String>()
+		var captures = [String]()
+		for call in body.calls[Int(first)...].prefix(while: { $0.spot == Int32(spot) }) where !onlyWithinCalls || !call.within.isEmpty {
+			let called = reads.function(ofBody: call.body)
+			for row in module.bodies[Int(call.body)].rowsInParameterOrder {
+				let taken = reads.rows[reads.index(ofRow: row, in: called)]
+				guard taken.exists, taken.capturedItem == nil else { continue }
+				let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+				if let name = source.nameInsideClosure, seen.insert(name).inserted {
+					captures.append("\(name) = \(source.expression)")
+				}
+			}
+		}
+		return captures
 	}
 
 	/// The names the closure handed at the call of index `call` takes its values under, in the order the level's function
@@ -476,9 +508,10 @@ struct RootCode {
 		enumCase.memberValuesTypeName != nil && !scopeEnum.takesValuesPositionally && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
 	}
 
-	/// What opens a closure that takes `names`: nothing where it takes none.
-	private static func closureParameters(_ names: [String]) -> String {
-		names.isEmpty ? "" : "\(names.joined(separator: ", ")) in "
+	/// What opens a closure that takes `names` and captures `captures`: nothing where it does neither.
+	private static func closureParameters(_ names: [String], capturing captures: [String] = []) -> String {
+		let opening = (captures.isEmpty ? [] : ["[\(captures.joined(separator: ", "))]"]) + (names.isEmpty ? [] : [names.joined(separator: ", ")])
+		return opening.isEmpty ? "" : "\(opening.joined(separator: " ")) in "
 	}
 
 	/// The name a member's closure takes its case's values under.
@@ -598,13 +631,16 @@ struct RootCode {
 	}
 
 	/// What `call` of the function `called` hands each parameter that is a row of its body.
-	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [Argument] {
+	/// - Parameter isInsideClosure: Whether the call stands in a closure of a level's member, which captures the fields the
+	///   call reads (`capturedFields(at:in:)`).
+	private func arguments(of call: TypeBody.Call, calling called: Int, isInsideClosure: Bool = false, in function: Int) -> [Argument] {
 		let body = module.bodies[Int(call.body)]
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedItem == nil else { return nil }
-			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
@@ -656,7 +692,9 @@ struct RootCode {
 			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here.
 			ScopeGenerator.wrapperClosure(
 				of: Self.wrapper(of: type, as: taken).asSource,
-				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && Self.isSendable(taken) ? "[handed = \(source.value)] in handed" : source.value,
+				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && Self.isSendable(taken)
+					? "[handed = \(source.value)] in handed"
+					: "\(Self.closureParameters([], capturing: source.nameInsideClosure.map { ["\($0) = \(source.expression)"] } ?? []))\(source.insideClosure.value)",
 				onOneLine: true,
 			)
 		}
@@ -666,9 +704,17 @@ struct RootCode {
 	private struct Source {
 		var expression = "nil"
 		var form = ReadForm()
+		/// The name a closure captures the value under where `expression` reads it out of a struct of a level's values, which the
+		/// closure would capture whole.
+		var nameInsideClosure: String?
 
 		var exists: Bool {
 			form.contains(.exists)
+		}
+
+		/// What a closure that captures the value reads.
+		var insideClosure: Source {
+			Source(expression: nameInsideClosure ?? expression, form: form)
 		}
 
 		/// The value, read out of the wrapper that holds it.
@@ -680,6 +726,12 @@ struct RootCode {
 	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
 	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function)) : Source()
+	}
+
+	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
+		let expression = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
+		let isInStruct = expression.hasPrefix("\(Self.valuesName).")
+		return Source(expression: expression, form: form, nameInsideClosure: isInStruct ? "\(Self.valuesName)_\(expression.dropFirst(Self.valuesName.count + 1))".spelledAsJoinedIdentifier : nil)
 	}
 
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
@@ -701,12 +753,12 @@ struct RootCode {
 			// A library's field, which a level's function reads out of the values its member is handed.
 			if !form.contains(.isLazy), body.members[Int(member)].fields[Int(field)].propertyType.isLazilyInstantiated {
 				// The wrapper itself is read.
-				Source(expression: fieldRead(field, ofMember: member, readsWrapper: true, in: function), form: form)
+				source(ofField: field, ofMember: member, readsWrapper: true, given: form, in: function)
 			} else if let isSendable = handedWrapper(ofField: field, ofMember: member, in: function) {
 				// A value the library defers is handed in its wrapper, which a read takes as it is or reads the instance of.
-				Source(expression: fieldRead(field, ofMember: member, readsWrapper: true, in: function), form: form.subtracting(.isNotSendableWrapper).union(isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isNotSendableWrapper]))
+				source(ofField: field, ofMember: member, readsWrapper: true, given: form.subtracting(.isNotSendableWrapper).union(isSendable ? [.exists, .isLazy] : [.exists, .isLazy, .isNotSendableWrapper]), in: function)
 			} else {
-				Source(expression: fieldRead(field, ofMember: member, readsWrapper: form.contains(.isLazy), in: function), form: form)
+				source(ofField: field, ofMember: member, readsWrapper: form.contains(.isLazy), given: form, in: function)
 			}
 		}
 	}
