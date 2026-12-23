@@ -245,10 +245,43 @@ struct RootReads {
 		}
 	}
 
+	/// The values that a mock takes for types that receive them, where a type it builds declares one that nothing provides.
+	/// What the mocked type instantiates itself is an override that every type beneath it reads.
+	///
+	/// The work grows with the rows of the functions and what the root's calls hand.
+	private func valuesReceivedFromRoot() -> Set<Property> {
+		guard let root = functions.first.map({ bodies[$0.body] }), root.isRoot,
+		      functions.contains(where: { bodies[$0.body].rows.contains { $0.readers.contains(.declaring) } })
+		else { return [] }
+		var received = Set<Property>()
+		for call in root.calls {
+			received.formUnion(bodies[Int(call.body)].rows.lazy.filter { $0.readers.contains(.receiving) }.map { values[Int($0.value)].property })
+		}
+		for dependency in root.scope.instantiable.dependencies {
+			switch dependency.source {
+			case .received, .forwarded:
+				received.insert(dependency.property.asUnwrappedProperty)
+			case let .aliased(fulfillingProperty, _, _):
+				received.insert(fulfillingProperty.asUnwrappedProperty)
+			case .instantiated:
+				break
+			}
+		}
+		for dependency in root.scope.instantiable.dependencies where dependency.isInstantiated {
+			received.remove(dependency.property.asUnwrappedProperty)
+		}
+		return received
+	}
+
 	/// Joins, for each row, the forms its calls' values are in.
 	private mutating func answerRows(handsUnprovidedValues: Bool) {
+		let valuesReceivedFromRoot = valuesReceivedFromRoot()
 		settle { reads, caller, call, row, called in
-			guard handsUnprovidedValues || !reads.values[Int(reads.bodies[Int(call.body)].rows[row].value)].isUnprovidedInSendableFunction else { return false }
+			let held = reads.bodies[Int(call.body)].rows[row]
+			let value = reads.values[Int(held.value)]
+			guard handsUnprovidedValues || !value.isUnprovidedInSendableFunction else { return false }
+			// An app gives a type `nil` for what it declares and nothing provides, whoever around it holds a value of the label.
+			guard held.readers.contains(.receiving) || !valuesReceivedFromRoot.contains(value.property) else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
