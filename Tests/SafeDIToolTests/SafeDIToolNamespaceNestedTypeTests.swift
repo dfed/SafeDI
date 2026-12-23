@@ -297,11 +297,11 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_childBuilder(fallback: Feature.Mode?, mode: Feature.Mode) -> Feature.Child {
+			        func __safeDI_childBuilder(mode: Feature.Mode, fallback: Feature.Mode?) -> Feature.Child {
 			            Feature.Child(mode: mode, fallback: fallback)
 			        }
 			        let childBuilder = Instantiator<Feature.Child> {
-			            __safeDI_childBuilder(fallback: $0.fallback, mode: $0.mode)
+			            __safeDI_childBuilder(mode: $0.mode, fallback: $0.fallback)
 			        }
 			        self.init(childBuilder: childBuilder)
 			    }
