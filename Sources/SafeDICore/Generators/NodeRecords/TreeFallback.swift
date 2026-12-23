@@ -104,10 +104,8 @@ enum TreeFallback: Hashable, Sendable {
 	}
 }
 
-/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass, or for its code
-/// where node records do not lay its initializers out. An `Error` only so that a layout's outcome is a `Result`
-/// (`DependencyTreeGenerator.ownSeamRootLayout`): nothing throws it.
-enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
+/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass.
+enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it: the tree holds what its facts do not read
 	/// (`DependencyTreeGenerator.treeReadFromFacts(of:declaredTypeNames:)`), a test reads every signature from its tree, or
 	/// a test observes the places of a seam whose own sites the facts read.
@@ -118,12 +116,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
-	/// Built for its code where something reads every tree.
-	case readersOfEveryTree([TreeForcer])
-	/// Built for its code where its node records refuse its world.
-	case recordsRefused(NodeRecordRefusal)
-	/// Built for its code where its node records accept its world but leave a statement of its body out.
-	case notLaidOut
 
 	var description: String {
 		switch self {
@@ -133,12 +125,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
-		case let .readersOfEveryTree(forcers):
-			forcers.map(\.description).joined(separator: ", ")
-		case let .recordsRefused(refusal):
-			refusal.rawValue
-		case .notLaidOut:
-			"not laid out"
 		}
 	}
 }

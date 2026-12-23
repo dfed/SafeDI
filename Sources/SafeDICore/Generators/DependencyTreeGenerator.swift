@@ -367,16 +367,13 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		// The report of what forced each tree names what node records refuse of each root, whose records a forced root
-		// then makes too (`seamWorldRootLayout`).
+		// The report of what forced each tree names what node records refuse of each root.
 		let trees = try await buildsDependencyTrees
 			? RootScopeInfo.$keepsRootScopes.withValue(request.namesNodeRecordRefusals) {
 				try await dependencyTrees(
 					unreadTypeComment: seamsUnreadTypeComment,
 					ownAccessProof: ownAccessProof,
-					plansCyclesPerType: request.generatesDependencyTrees,
 					drawsTrees: request.generatesDOTTree,
-					readersOfEveryTree: [],
 				)
 			}
 			: nil
@@ -656,60 +653,6 @@ public actor DependencyTreeGenerator {
 			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
 		}
 
-		/// What node records read of a seam's own tree beside its world. A class, immutable, because node records hand it
-		/// to each of their passes, where a copy of its fields would cost more than the reads.
-		final class SeamTree: Sendable {
-			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
-			/// their wrappers (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
-			let rootLazilyInstantiatedInstanceProperties: Set<Property>
-			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
-			let parameters: [Property]
-			/// What the seam's root is handed, as its generated initializer declares it in the root's body, in signature
-			/// order: each parameter as it is taken, but a deferred one as the memo bound under its label, a
-			/// `LazilyInstantiated` or `SendableLazilyInstantiated` of its unwrapped value, whose instance the tree reads
-			/// wherever it reads the label (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`). A deferred
-			/// parameter the seam's own rename of its label reads from the autoclosure binds no memo, and is the parameter.
-			/// The seam's world answers its root's reads with them (`TypeFactsGraph.init(root:forMockGeneration:mockRootNames:rootDeclarations:)`).
-			let rootDeclarations: [Property]
-			/// The labels of the deferred parameters the seam's own rename of the label reads from the autoclosure
-			/// (`ScopeGenerator.SeamRoot.autoclosureCallByLabel(of:)`).
-			let autoclosureLabels: Set<String>
-			/// The seam's signature, whose call routes say how its tree passes its builders' structs up to the seams it calls.
-			let signature: SeamSignature
-			/// The seam's root, from which a test makes the seam's holes (`SeamHoles(of:seamType:)`), and the seam's type.
-			let seamRoot: ScopeGenerator.SeamRoot
-			let seamType: TypeDescription
-			/// The names the seam's generated initializer binds for its builders, sorted, which every call in its tree reserves
-			/// (`SeamHoles.namesBoundForBuilders`).
-			let namesBoundForBuilders: [String]
-
-			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
-				rootLazilyInstantiatedInstanceProperties = DependencyTreeGenerator.seamRootWrappers(of: seam, seamRoot: seamRoot)
-				parameters = seamRoot.signature.parameters.map(\.property)
-				let autoclosureLabels = Set(seamRoot.autoclosureCallByLabel(of: seam).keys)
-				self.autoclosureLabels = autoclosureLabels
-				rootDeclarations = seamRoot.signature.parameters.map { parameter in
-					guard case let .deferred(isSendable) = parameter.deferral, !autoclosureLabels.contains(parameter.property.label) else { return parameter.property }
-					let instance = parameter.property.asUnwrappedProperty
-					return Property(label: instance.label, typeDescription: .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [instance.typeDescription]))
-				}
-				signature = seamRoot.signature
-				self.seamRoot = seamRoot
-				seamType = seam.concreteInstantiable
-				self.namesBoundForBuilders = namesBoundForBuilders
-			}
-
-			/// How the seam's tree hands each inner seam's enum up from a call (`ScopeGenerator.SeamRoot.callRoutes`).
-			var callRoutes: [SeamSignature.CallRoute] {
-				seamRoot.callRoutes
-			}
-
-			/// The seam's holes, by path (`SeamHoles(of:seamType:)`).
-			func makeSeamHoles() -> SeamHoles {
-				SeamHoles(of: seamRoot, seamType: seamType)
-			}
-		}
-
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = []
 		/// The root's DOT graph where the caller draws the trees, drawn from its world's facts, or from the module's
@@ -815,8 +758,8 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
-		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing
-		/// (`seamWorldRootLayout`), in the order of `roots`.
+		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing,
+		/// in the order of `roots`.
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		/// What the trees of the module's roots hand each receive, where a query reads that alone, which lays no root out: then
 		/// `roots` is empty.
@@ -851,16 +794,11 @@ public actor DependencyTreeGenerator {
 	///     (`PublicMockContext.unreadTypeComment`).
 	///   - ownAccessProof: The proof of every type's access over the module's declarations, which the signatures of the
 	///     seams this module generates read (`ownAccessProof()`).
-	///   - plansCyclesPerType: Whether a root whose tree per path passes `scopeGeneratorLimitOfTodaysTree` may be laid
-	///     out from its plan by type (`RootScopeInfo.Built.perType`). `false` where the caller generates no code from
-	///     the trees: to draw the DOT graph alone, or to list what each receive is handed.
 	///   - drawsTrees: Whether the caller draws the trees, so a root laid out from its plan also keeps a tree per path
 	///     (`RootScopeInfo.drawnTree`). It decides nothing about any root's code.
-	///   - readersOfEveryTree: What this run reads of every root's tree beside its code, which no root's node records stand
-	///     in for (`TreeForcer`).
 	///   - readsSuppliesOnly: Whether the caller reads what each receive is handed and no code
 	///     (`DependencyTrees.receivedValueSupplies`). The generator holds no seam.
-	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, plansCyclesPerType _: Bool, drawsTrees: Bool = false, readersOfEveryTree _: [TreeForcer], readsSuppliesOnly: Bool = false) async throws -> DependencyTrees {
+	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, drawsTrees: Bool = false, readsSuppliesOnly: Bool = false) async throws -> DependencyTrees {
 		// The labels no one parameter can pass in the foreign seams with holes, built inline with the fills this module
 		// generates.
 		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
@@ -1027,7 +965,6 @@ public actor DependencyTreeGenerator {
 							unavailableProperties: [],
 							// What the library hands its caller is spelled as any type of its tree declares it.
 							typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
-							loopLevelsTypesInTree: [:],
 						))
 					}
 				} else {

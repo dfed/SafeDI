@@ -1129,14 +1129,11 @@ struct FillFacts: Sendable {
 /// above a call are the one thing two routes to it can differ in.
 struct FillCallerSources {
 	/// The sources of `world`'s fills' caller reads, which look each variant's caller up in a map made once.
-	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed (`SeamTree.rootDeclarations`), which answers
-	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
-	///   other root.
 	/// - Parameter makesFactsAhead: Whether the facts of each call whose fills hold a call of a seam or a public mock are made
 	///   now, for the climbs from such calls that making records reads. Sources that making a call's facts itself makes,
 	///   through the fill findings beneath the call (`FillFindingsFromFacts.Routes`), make none ahead, or they would make
 	///   that call's facts again.
-	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, makesFactsAhead: Bool = true) {
+	init(world: TypeFactsGraph, makesFactsAhead: Bool = true) {
 		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
@@ -1151,7 +1148,7 @@ struct FillCallerSources {
 		self.callerByVariant = callerByVariant
 		self.variantsByDeclaration = variantsByDeclaration
 		ownDeclarations = OwnDeclarations(world: world)
-		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
+		rootDeclarations = world.mockRootNames.outerDeclarations
 		// Found once for the world, up from each place it holds, rather than down from each fill's node: read for each fill,
 		// every node beneath a fill nested k deep was read again at each of the k fills around it.
 		var holdsPlace = [Bool](repeating: false, count: world.declarationCount)
@@ -1188,13 +1185,7 @@ struct FillCallerSources {
 			}
 		}
 		self.factsMadeAhead = factsMadeAhead
-		// One walk per route of the seam's calls, made once for the world, rather than one per fill.
-		callRoutesThroughFills = seamTree.map { SeamCallRoutes.callRoutesThroughFills(in: world, seamTree: $0) } ?? [:]
 	}
-
-	/// The routes of the seam's calls whose paths pass through each fill's node (`SeamCallRoutes.callRoutesThroughFills(in:seamTree:)`);
-	/// empty in a world whose root is no seam.
-	let callRoutesThroughFills: [DeclarationID: [SeamCallRoutes.RouteThroughFill]]
 
 	/// Whether the tree of `node`, a fill's node, holds a site of the calling tree's holes, or a call that passes a place
 	/// up, the node's own included (`ScopeGenerator`'s `containsBuildSite || passesUpBuilder` of a fill), which the code
@@ -1391,8 +1382,8 @@ struct FillCallerSources {
 	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers: a filled
 	/// call that passes a place up is refused when it is reached on more than one route.
 	let variantsByDeclaration: [DeclarationID: [VariantID]]
-	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
-	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
+	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`),
+	/// empty for any other root: the nearest declaration of a label no scope of the world
 	/// declares.
 	private let rootDeclarations: [Property]
 	/// Whether the tree beneath each declaration of `world` holds a place, by declaration (`holdsPlace(beneath:)`).
@@ -1786,9 +1777,7 @@ extension NodeRecords {
 			// Each route the call is reached on is spelled from its own records, but one beneath a fill a call around it
 			// passes by name, which is never spelled.
 			filledCalls.variants(of: declaration, in: world).filter { !filledCalls.isReachedOnlyThroughReenteredFill($0, in: world) }.flatMap { variant -> [NodeRecordRefusal] in
-				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
-				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
-				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
+				refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
 			}
 		} else {
 			[.fill]

@@ -226,8 +226,7 @@ struct TypeFactsGraph: Sendable {
 	///   - mockRootNames: What a mock root's lowering names that the node records of its world read; empty for a
 	///     production root's world, and read by no fact of the graph.
 	///   - rootDeclarations: What the root is handed, which answers the reads of its labels that its tree makes from above
-	///     it: a seam's parameters, each deferred one as the memo its generated initializer binds under its label
-	///     (`DependencyTreeGenerator.RootScopeInfo.SeamTree.rootDeclarations`); empty for every other root.
+	///     it: what a mock root's body is declared inside; empty for a production root.
 	init(root: ConstructionScope, forMockGeneration: Bool, mockRootNames: MockRootNames = MockRootNames(), rootDeclarations: [Property] = []) {
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		self.init(root: root, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
@@ -590,9 +589,7 @@ struct TypeFactsGraph: Sendable {
 			frontierTreeNames = frontiers.contains { $0 != nil } ? frontiers.map { $0?.treeNames } : []
 			frontierRequiredSetsBeneath = frontiers.contains { $0 != nil } ? frontiers.map { $0?.requiredSetsBeneath ?? [] } : []
 			self.cycleIDs = cycleIDs
-			// The root's declarations, which only the answers read, are interned last, with the facts of any property they add,
-			// so that a world built with none and answered with them (`TypeFactsGraph.answering(rootDeclarations:inputs:)`)
-			// gives every value the ID this build gives it.
+			// The root's declarations, which only the answers read, are interned last, with the facts of any property they add.
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
 			let answeredPropertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: comparesForms) : propertyFacts
 			self.propertyFacts = answeredPropertyFacts
@@ -1352,7 +1349,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// What a world publishes of its IDs once it has given every property it reads one: its properties, the types and
 	/// labels it gave IDs, and the lookup of a label's text, which the cycle parameters' order asks. A build reads it once
-	/// it has interned its root's declarations, and so does `answering(rootDeclarations:inputs:)`.
+	/// it has interned its root's declarations.
 	private struct PublishedIDs {
 		init(_ ids: inout TypeFactsWorldIDs) {
 			propertyTable = ids.publishedProperties()
@@ -1366,125 +1363,6 @@ struct TypeFactsGraph: Sendable {
 		let typeIDs: [Int32]
 		let labelIDs: [Int32]
 		let labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
-	}
-
-	/// The world answered with `rootDeclarations`, the declarations a seam's own root is handed, over `inputs`, what this
-	/// world's build with no root declaration handed out (`init(walk:…seedInputs:)`): the answer phase run again, the
-	/// one phase that reads a root's declarations. It interns them into the world's own IDs, as the build does just
-	/// before its answers, with the facts of any property they add, and replaces the answers, the variants, the facts
-	/// joined over them and the outcomes. So the world equals the one built with `rootDeclarations`, column for column,
-	/// which a test compares (`SeamRootAnswersObservation`).
-	///
-	/// Only a production world with a root is answered so: a mock root's world answers with its pins, which `inputs` do not
-	/// hold, and every caller is a seam's own root.
-	func answering(rootDeclarations: [Property], inputs: SeedInputs) -> TypeFactsGraph {
-		var ids = inputs.ids
-		let fields = storage.fields
-		let valuesHashedBefore = ids.valuesHashed
-		let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
-		let propertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: inputs.comparesForms) : fields.propertyFacts
-		let published = PublishedIDs(&ids)
-		let inputs = inputs.replacing(ids: ids)
-		GenerationWork.record(ids.valuesHashed - valuesHashedBefore, by: .hashingWorldValues)
-		let seedAnswers = Self.seedAnswers(
-			of: fields.graph,
-			seeds: nil,
-			inputs: inputs,
-			reads: fields.reads,
-			readTable: fields.readTable,
-			nodeProperties: fields.nodeProperties,
-			bindings: fields.bindings,
-			bindingOffsets: fields.bindingOffsets,
-			propertyFacts: propertyFacts,
-			forMockGeneration: fields.forMockGeneration,
-			holesArePlaces: fields.holesArePlaces,
-			casesBeneath: fields.casesBeneath,
-			edgeFacts: Array(edgeFacts),
-			madeAgain: fields.madeAgain,
-			fills: fields.fills,
-			fillFields: fields.fillFields,
-			rootDeclarations: rootDeclarationIDs,
-			twins: fields.twins,
-			cycleIDs: fields.cycleIDs,
-			readRows: ReadAndLabelColumns(readColumn: fields.readColumn, readOffsets: fields.readOffsets, labelColumn: fields.labelColumn, labelOffsets: fields.labelOffsets),
-			mockRootPins: nil,
-		)
-		// The labels and types the declarations added, published as the build publishes its own, from the world's tables.
-		var tables = ids.returningTables()
-		let labelTexts = tables.publishedLabelTexts()
-		let typeTable = tables.publishedTypes()
-		var world = self
-		world.changeFields { fields in
-			fields.propertyFacts = propertyFacts
-			fields.propertyTable = published.propertyTable
-			fields.typeIDs = published.typeIDs
-			fields.labelIDs = published.labelIDs
-			fields.labelIDsByText = published.labelIDsByText
-			fields.labelTexts = labelTexts
-			fields.typeTable = typeTable
-			fields.answerIsBeingBuilt = seedAnswers.isBeingBuilt
-			fields.answerIsMadeAgain = seedAnswers.isMadeAgain
-			fields.answerTexts = seedAnswers.texts
-			fields.answerKeys = seedAnswers.keys
-			fields.answerProperties = seedAnswers.properties
-			fields.answerKindPositions = seedAnswers.kindPositions
-			fields.answerIsInReadForm = seedAnswers.isInReadForm
-			fields.variants = seedAnswers.variants
-			fields.oneFunctionGroups = seedAnswers.joined.oneFunctionGroups
-			fields.variantBuildsInSendableFunction = seedAnswers.joined.variantBuildsInSendableFunction
-			fields.variantIsMadeSendableByClosingCall = seedAnswers.joined.variantIsMadeSendableByClosingCall
-			fields.dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
-			fields.madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
-			fields.loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
-			fields.outcomes = seedAnswers.outcomes
-			fields.formsAnswered = seedAnswers.formsAnswered
-		}
-		return world
-	}
-
-	/// How the columns `answering(rootDeclarations:inputs:)` sets differ between this world and `other`, one line per
-	/// column that differs: for a test's comparison (`SeamRootAnswersObservation`).
-	func answerColumnDifferences(from other: TypeFactsGraph) -> [String] {
-		let mine = storage.fields
-		let theirs = other.storage.fields
-		var differences = [String]()
-		// A published table is compared by its values: a world answered after its build published its tables twice, so
-		// holds their values in two runs where the build holds one.
-		func compare(_ name: String, _ left: some Any, _ right: some Any) {
-			var leftText = ""
-			var rightText = ""
-			dump(left, to: &leftText)
-			dump(right, to: &rightText)
-			differences += leftText == rightText ? [] : ["\(name): \(leftText.count) characters against \(rightText.count)"]
-		}
-		compare("propertyFacts", mine.propertyFacts, theirs.propertyFacts)
-		compare("propertyTable", Array(mine.propertyTable), Array(theirs.propertyTable))
-		compare("typeIDs", mine.typeIDs, theirs.typeIDs)
-		compare("labelIDs", mine.labelIDs, theirs.labelIDs)
-		// A lookup's dictionary dumps in its hash order, which two equal dictionaries need not share: each label's text is
-		// looked up in both.
-		let myLabelIDsByText = GenerationWork.taking(mine.labelIDsByText, by: nil)
-		let theirLabelIDsByText = GenerationWork.taking(theirs.labelIDsByText, by: nil)
-		compare("labelIDsByText", mine.labelIDs.map { myLabelIDsByText.existingID(of: mine.labelTexts[Int($0)]) }, mine.labelIDs.map { theirLabelIDsByText.existingID(of: mine.labelTexts[Int($0)]) })
-		compare("labelTexts", Array(mine.labelTexts), Array(theirs.labelTexts))
-		compare("typeTable", Array(mine.typeTable), Array(theirs.typeTable))
-		compare("answerIsBeingBuilt", mine.answerIsBeingBuilt, theirs.answerIsBeingBuilt)
-		compare("answerIsMadeAgain", mine.answerIsMadeAgain, theirs.answerIsMadeAgain)
-		compare("answerTexts", mine.answerTexts, theirs.answerTexts)
-		compare("answerKeys", mine.answerKeys, theirs.answerKeys)
-		compare("answerProperties", mine.answerProperties, theirs.answerProperties)
-		compare("answerKindPositions", mine.answerKindPositions, theirs.answerKindPositions)
-		compare("answerIsInReadForm", mine.answerIsInReadForm, theirs.answerIsInReadForm)
-		compare("variants", mine.variants, theirs.variants)
-		compare("oneFunctionGroups", mine.oneFunctionGroups, theirs.oneFunctionGroups)
-		compare("variantBuildsInSendableFunction", mine.variantBuildsInSendableFunction, theirs.variantBuildsInSendableFunction)
-		compare("variantIsMadeSendableByClosingCall", mine.variantIsMadeSendableByClosingCall, theirs.variantIsMadeSendableByClosingCall)
-		compare("dropsClosingOfVariantMetAgain", mine.dropsClosingOfVariantMetAgain, theirs.dropsClosingOfVariantMetAgain)
-		compare("madeAgainSetByNode", mine.madeAgainSetByNode, theirs.madeAgainSetByNode)
-		compare("loopMembersSharedApart", mine.loopMembersSharedApart, theirs.loopMembersSharedApart)
-		compare("outcomes", mine.outcomes, theirs.outcomes)
-		compare("formsAnswered", mine.formsAnswered, theirs.formsAnswered)
-		return differences
 	}
 
 	/// The facts joined over every call into a variant, which only the final set of seeds decides.

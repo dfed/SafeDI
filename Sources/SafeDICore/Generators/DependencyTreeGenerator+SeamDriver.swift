@@ -1756,29 +1756,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The instances of `LazilyInstantiated` properties among what a seam's root is handed, a deferred parameter's memo
-	/// included, which the seam's node records read.
-	static func seamRootWrappers(
-		of seam: Instantiable,
-		seamRoot: ScopeGenerator.SeamRoot,
-	) -> Set<Property> {
-		var lazilyInstantiatedInstanceProperties = Set<Property>()
-		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: seam)
-		for parameter in seamRoot.signature.parameters {
-			let property = parameter.property
-			if let instanceProperty = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
-				lazilyInstantiatedInstanceProperties.insert(instanceProperty)
-			}
-			// A deferred parameter is held in a `LazilyInstantiated` under its label, whose instance the tree reads wherever
-			// it reads the label, as it reads a received wrapper's instance – except one the seam's own alias of its label
-			// reads from the autoclosure (`SeamRoot.autoclosureCallByLabel`). The memo provides only the by-value forms.
-			if parameter.isDeferred, autoclosureCallByLabel[property.label] == nil {
-				lazilyInstantiatedInstanceProperties.insert(property.asUnwrappedProperty)
-			}
-		}
-		return lazilyInstantiatedInstanceProperties
-	}
-
 	/// The reads of a seam's parameters its tree makes, by label: what `receivers(in:of:instantiables:)` finds beside the
 	/// receivers.
 	struct ParameterReads {

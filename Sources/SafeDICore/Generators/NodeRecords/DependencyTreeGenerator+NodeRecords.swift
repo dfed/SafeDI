@@ -88,7 +88,7 @@ extension DependencyTreeGenerator {
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
 	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).
-	/// The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
+	/// The records of the same world read them (`NodeRecords.init(world:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
 	/// rather than solve them again.
 	static func solvedCycleFunctionParameters(of world: TypeFactsGraph) -> TypeFactsCycleFunctionParameters? {
 		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, world.receivesSomeLabelInFormsOneParameterMayNotPass else { return nil }
@@ -96,8 +96,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The walk of the world a seam's own root builds, rooted at `constructionScope`, its records' facts made in `recordFacts`:
-	/// the one site that walks a seam's own root, which the seam's layout reads here and its signature pass reads from the
-	/// world it holds for the layout (`HeldSeamRootWorld`), so a seam's root is walked once per pass, not once per reader.
+	/// the one site that walks a seam's own root, which its signature pass reads, so a seam's root is walked once per pass.
 	static func seamOwnRootWalk(rootedAt constructionScope: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsWalk {
 		TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
 	}

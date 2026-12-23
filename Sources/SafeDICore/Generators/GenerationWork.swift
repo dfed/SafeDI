@@ -55,7 +55,7 @@ public struct GenerationWork: Sendable {
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
 		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
-		/// (`FillCallerSources.init(world:seamTree:)`) and for the calls whose fills enclose a filled call on its route
+		/// (`FillCallerSources.init(world:)`) and for the calls whose fills enclose a filled call on its route
 		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
 		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
@@ -79,7 +79,7 @@ public struct GenerationWork: Sendable {
 		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.
 		case listingVariantsOfFilledCalls
 		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
-		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
+		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:)`):
 		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
 		/// calls, so the step grows with the world, never with the world times the calls.
 		case indexingOwnDeclarationsByLabel
@@ -871,7 +871,7 @@ public struct GenerationWork: Sendable {
 		/// grew 2.8 times with each level of cycles.
 		case layingOutMockRootSendableNamesPerPath
 		/// Folding what each call of a world's variants sees of the labels its reads only if available follow into what the
-		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
+		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
 	}
@@ -963,9 +963,8 @@ struct NamesConsultedInTurn: Sendable {
 /// Whether a test binds the observers a run reads on its production path. Each such observer's task-local holds its
 /// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
 /// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
-/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
-/// `NodeRecordsOracleObservation.report(_:)` and
-/// `SeamRootAnswersObservation.compare(_:builtFrom:rootDeclarations:ofSeam:)`. A test that binds one of
+/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver` and
+/// `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
 /// them binds this too, which the test support does around every run it makes.
 public enum TestObservation {
 	@TaskLocal public static var bindsObservers = false
