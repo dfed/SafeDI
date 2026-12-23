@@ -1,20 +1,20 @@
-Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T21:06:57Z.
-Parts 39/60; apps 3900. The known seeds are counted apart, below.
-mocks | VALUES DIFFER: 41
+Mock step 1 values: cf6e03ab70da vs published 2.4.6, 443a4a67 (399) for what is not equal. running, as of 2026-12-23T21:07:43Z.
+Parts 40/60; apps 4000. The known seeds are counted apart, below.
+mocks | VALUES DIFFER: 42
 mocks | VALUES DIFFER, silent nil: 5
-mocks | both fail: 462
-mocks | equal: 1058
-mocks | head fails where 2.4.6 works: 360
+mocks | both fail: 482
+mocks | equal: 1078
+mocks | head fails where 2.4.6 works: 369
 mocks | head works where 2.4.6 fails: 20
-production | VALUES DIFFER: 17
-production | both fail: 255
-production | equal: 1613
-production | head fails where 2.4.6 works: 48
-production | head works where 2.4.6 fails: 13
+production | VALUES DIFFER: 19
+production | both fail: 263
+production | equal: 1650
+production | head fails where 2.4.6 works: 49
+production | head works where 2.4.6 fails: 15
 -- VALUES DIFFER, silent nil: 5; the head says what 399 does not say in 2
   100645 mocks
   200445 mocks
--- VALUES DIFFER: 58; the head says what 399 does not say in 37
+-- VALUES DIFFER: 61; the head says what 399 does not say in 40
   100561 mocks
   100621 mocks
   100648 mocks
@@ -52,14 +52,17 @@ production | head works where 2.4.6 fails: 13
   200570 mocks
   200570 production
   200578 production
--- head fails where 2.4.6 works: 408; the head says what 399 does not say in 6
+  200662 mocks
+  200662 production
+  200665 production
+-- head fails where 2.4.6 works: 418; the head says what 399 does not say in 6
   100057 mocks
   100217 mocks
   100965 mocks
   101084 mocks
   101165 mocks
   200228 mocks
--- reasons for the head's failures: refused (notLaidOut): 102; refused: 64; refused (sendable): 53; refused (publicMockForm): 34; refused (builderLoop): 28; CRASHES or says nothing: 21; refused (publicMockCallFills): 21; no-compile: 21; refused (notLaidOut, sendable): 13; refused (notLaidOut, publicMockForm): 11; refused (builderLoop, notLaidOut): 10; refused (builderLoop, sendable): 5; refused (publicMockForm, sendable): 3; refused (notLaidOut, publicMockForm, sendable): 3; refused (mockActor): 2; refused (publicMockCallFills, sendable): 2; refused (builderLoop, publicMockForm): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor, sendable): 1; refused (cycle, onlyIfAvailable): 1; refused (fillHoldsCall, notLaidOut, publicMockForm): 1; refused (builderLoop, notLaidOut, onlyIfAvailableAnsweredApart): 1; refused (notLaidOut, publicMockCallFills): 1; refused (builderLoop, notLaidOut, publicMockForm): 1; refused (cycleMemberBuiltTwoWays, sendable): 1; refused (builderLoop, notLaidOut, sendable): 1; refused (fillHoldsCall, notLaidOut): 1; refused (notLaidOut, publicMockCallFills, publicMockForm): 1; refused (cycleMemberBuiltTwoWays, notLaidOut): 1; refused (cycle): 1; refused (unavailableOrInlineSeam): 1
+-- reasons for the head's failures: refused (notLaidOut): 104; refused: 66; refused (sendable): 54; refused (publicMockForm): 34; refused (builderLoop): 28; CRASHES or says nothing: 22; refused (publicMockCallFills): 21; no-compile: 21; refused (notLaidOut, sendable): 13; refused (builderLoop, notLaidOut): 11; refused (notLaidOut, publicMockForm): 11; refused (builderLoop, sendable): 6; refused (publicMockForm, sendable): 3; refused (notLaidOut, publicMockForm, sendable): 3; refused (mockActor): 2; refused (publicMockCallFills, sendable): 2; refused (builderLoop, publicMockForm): 1; refused (builderLoop, onlyIfAvailable): 1; refused (mockActor, sendable): 1; refused (cycle, onlyIfAvailable): 1; refused (fillHoldsCall, notLaidOut, publicMockForm): 1; refused (builderLoop, notLaidOut, onlyIfAvailableAnsweredApart): 1; refused (notLaidOut, publicMockCallFills): 1; refused (builderLoop, notLaidOut, publicMockForm): 1; refused (cycleMemberBuiltTwoWays, sendable): 1; refused (builderLoop, notLaidOut, sendable): 1; refused (fillHoldsCall, notLaidOut): 1; refused (notLaidOut, publicMockCallFills, publicMockForm): 1; refused (cycleMemberBuiltTwoWays, notLaidOut): 1; refused (cycle): 1; refused (unavailableOrInlineSeam): 1; refused (publicMockCallFills, publicMockForm): 1; refused (builderLoop, publicMockCallFills): 1
 -- known seeds:
   100425 mocks (known silent nil): 2.4.6 ok; head CRASHES or says nothing; 399 CRASHES or says nothing
   100425 production (known silent nil): 2.4.6 ok; head ok; 399 ok
