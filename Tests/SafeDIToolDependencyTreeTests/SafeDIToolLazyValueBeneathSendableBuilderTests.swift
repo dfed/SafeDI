@@ -298,7 +298,7 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 			let wrapper = "LazilyInstantiated<\(instance)>"
 			let owner = read.wrapperOwners[0]
 			return """
-			\(location(of: "\(read.label): \(read.type)", on: read.reader)): error: @Received property `\(read.label): \(read.type)` cannot be received inside a `@Sendable` function in chain: \(read.chain). SafeDI builds `\(read.builder)` on `\(read.builderOwner)` in a `@Sendable` function, which cannot capture `\(read.label): \(wrapper)` on `\(owner)`, because `\(wrapper)` is not `Sendable`. Declare `\(read.label)` on \(read.wrapperOwners.map { "`\($0)`" }.joined(separator: " and ")) as `Sendable\(wrapper)` to fix. A `SendableLazilyInstantiated` requires its instance type, `\(instance)`, to be `Sendable`. Or, where it need not be `Sendable`, declare `\(read.builder.prefix { $0 != ":" })` on `\(read.builderOwner)` as `\(read.builder.dropFirst(read.builder.prefix { $0 != ":" }.count + ": Sendable".count))`.
+			\(location(of: "\(read.label): \(read.type)", on: read.reader)): error: @Received property `\(read.label): \(read.type)` cannot be received inside a `@Sendable` function in chain: \(read.chain). SafeDI builds `\(read.builder)` on `\(read.builderOwner)` in a `@Sendable` function, which cannot capture `\(read.label): \(wrapper)` on `\(owner)`, because `\(wrapper)` is not `Sendable`. Declare `\(read.label)` on \(read.wrapperOwners.map { "`\($0)`" }.joined(separator: " and ")) as `Sendable\(wrapper)` to fix. A `SendableLazilyInstantiated` requires its instance type, `\(instance)`, to be `Sendable`.
 			\(location(of: "\(read.label): \(wrapper)", on: owner[...])): note: `\(read.label): \(wrapper)` is declared here
 			"""
 		}.joined(separator: "\n")

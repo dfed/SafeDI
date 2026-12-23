@@ -1086,7 +1086,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["A.swift"]):7:5: error: @Received property `bBuilder: Instantiator<B>` cannot be received inside a `@Sendable` function in chain: Root -> A. SafeDI builds `aBuilder: SendableInstantiator<A>` on `Root` in a `@Sendable` function, which cannot capture `bBuilder: Instantiator<B>` on `Root`, because `Instantiator<B>` is not `Sendable`. Declare `bBuilder` on `Root`, and this property, as `SendableInstantiator<B>` to fix. `SendableInstantiator<B>` builds `B` in a `@Sendable` function, so what the tree of `B` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `aBuilder` on `Root` as `Instantiator<A>`.
+				\(fixtures["A.swift"]):7:5: error: @Received property `bBuilder: Instantiator<B>` cannot be received inside a `@Sendable` function in chain: Root -> A. SafeDI builds `aBuilder: SendableInstantiator<A>` on `Root` in a `@Sendable` function, which cannot capture `bBuilder: Instantiator<B>` on `Root`, because `Instantiator<B>` is not `Sendable`. Declare `bBuilder` on `Root`, and this property, as `SendableInstantiator<B>` to fix. `SendableInstantiator<B>` builds `B` in a `@Sendable` function, so what the tree of `B` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):9:5: note: `bBuilder: Instantiator<B>` is declared here
 				"""
 			},
@@ -1105,7 +1105,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["B.swift"]):7:5: error: @Received property `aBuilder: Instantiator<A>` cannot be received inside a `@Sendable` function in chain: Root -> B. SafeDI builds `bBuilder: SendableInstantiator<B>` on `Root` in a `@Sendable` function, which cannot capture `aBuilder: Instantiator<A>` on `Root`, because `Instantiator<A>` is not `Sendable`. Declare `aBuilder` on `Root`, and this property, as `SendableInstantiator<A>` to fix. `SendableInstantiator<A>` builds `A` in a `@Sendable` function, so what the tree of `A` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `bBuilder` on `Root` as `Instantiator<B>`.
+				\(fixtures["B.swift"]):7:5: error: @Received property `aBuilder: Instantiator<A>` cannot be received inside a `@Sendable` function in chain: Root -> B. SafeDI builds `bBuilder: SendableInstantiator<B>` on `Root` in a `@Sendable` function, which cannot capture `aBuilder: Instantiator<A>` on `Root`, because `Instantiator<A>` is not `Sendable`. Declare `aBuilder` on `Root`, and this property, as `SendableInstantiator<A>` to fix. `SendableInstantiator<A>` builds `A` in a `@Sendable` function, so what the tree of `A` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `aBuilder: Instantiator<A>` is declared here
 				"""
 			},
@@ -1570,7 +1570,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["A.swift"]):7:5: error: @Received property `bBuilder: Instantiator<B>?` cannot be received inside a `@Sendable` function in chain: Root -> A. SafeDI builds `aBuilder: SendableInstantiator<A>` on `Root` in a `@Sendable` function, which cannot capture `bBuilder: Instantiator<B>` on `Root`, because `Instantiator<B>` is not `Sendable`. Declare `bBuilder` on `Root`, and this property, as `SendableInstantiator<B>` to fix. `SendableInstantiator<B>` builds `B` in a `@Sendable` function, so what the tree of `B` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `aBuilder` on `Root` as `Instantiator<A>`.
+				\(fixtures["A.swift"]):7:5: error: @Received property `bBuilder: Instantiator<B>?` cannot be received inside a `@Sendable` function in chain: Root -> A. SafeDI builds `aBuilder: SendableInstantiator<A>` on `Root` in a `@Sendable` function, which cannot capture `bBuilder: Instantiator<B>` on `Root`, because `Instantiator<B>` is not `Sendable`. Declare `bBuilder` on `Root`, and this property, as `SendableInstantiator<B>` to fix. `SendableInstantiator<B>` builds `B` in a `@Sendable` function, so what the tree of `B` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):9:5: note: `bBuilder: Instantiator<B>` is declared here
 				"""
 			},
@@ -2387,7 +2387,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Inner.swift"]):7:5: error: @Received property `t4Builder: Instantiator<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> T4 -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `T4` in a `@Sendable` function, which cannot capture `t4Builder: Instantiator<T4>` on `Root`, because `Instantiator<T4>` is not `Sendable`. Declare `t4Builder` on `Root`, and this property, as `SendableInstantiator<T4>` to fix. `SendableInstantiator<T4>` builds `T4` in a `@Sendable` function, so what the tree of `T4` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `innerBuilder` on `T4` as `Instantiator<Inner>`.
+				\(fixtures["Inner.swift"]):7:5: error: @Received property `t4Builder: Instantiator<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> T4 -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `T4` in a `@Sendable` function, which cannot capture `t4Builder: Instantiator<T4>` on `Root`, because `Instantiator<T4>` is not `Sendable`. Declare `t4Builder` on `Root`, and this property, as `SendableInstantiator<T4>` to fix. `SendableInstantiator<T4>` builds `T4` in a `@Sendable` function, so what the tree of `T4` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):10:5: note: `t4Builder: Instantiator<T4>` is declared here
 				"""
 			},
@@ -2410,7 +2410,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Inner.swift"]):7:5: error: @Received property `t4Builder: Instantiator<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> T4 -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `T4` in a `@Sendable` function, which cannot capture `t4Builder: Instantiator<T4>` on `Root`, because `Instantiator<T4>` is not `Sendable`. Declare `t4Builder` on `Root`, and this property, as `SendableInstantiator<T4>` to fix. `SendableInstantiator<T4>` builds `T4` in a `@Sendable` function, so what the tree of `T4` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `innerBuilder` on `T4` as `Instantiator<Inner>`.
+				\(fixtures["Inner.swift"]):7:5: error: @Received property `t4Builder: Instantiator<T4>?` cannot be received inside a `@Sendable` function in chain: Root -> T4 -> Inner. SafeDI builds `innerBuilder: SendableInstantiator<Inner>` on `T4` in a `@Sendable` function, which cannot capture `t4Builder: Instantiator<T4>` on `Root`, because `Instantiator<T4>` is not `Sendable`. Declare `t4Builder` on `Root`, and this property, as `SendableInstantiator<T4>` to fix. `SendableInstantiator<T4>` builds `T4` in a `@Sendable` function, so what the tree of `T4` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):7:5: note: `t4Builder: Instantiator<T4>` is declared here
 				"""
 			},
