@@ -703,7 +703,7 @@ struct TypeBodies: Sendable {
 	// MARK: What a body reads from above
 
 	/// Answers each read and each row, and finds each body's rows: what it reads itself or
-	/// hands a body it calls, and binds nowhere. A row is added once, turns required and unprovided once each and
+	/// hands a body it calls, and binds nowhere. A row is added once, turns required and gains each kind of reader once, and
 	/// takes a more explicit spelling as often as its value has one, and each time asks every call of its body once.
 	private mutating func settleReads() {
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
@@ -738,11 +738,11 @@ struct TypeBodies: Sendable {
 				changedRows.append((index, row))
 			}
 		}
-		func addRow(of value: Int32, isRequired: Bool, isUnprovided: Bool, spelledAs spelling: Int32, in index: Int) -> Int32 {
+		func addRow(of value: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int) -> Int32 {
 			guard let row = unsettled[index].rowByValue[value] else {
 				let row = Int32(bodies[index].rows.count)
 				unsettled[index].rowByValue[value] = row
-				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired, isUnprovided: isUnprovided))
+				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired, readers: readers))
 				noteChange(ofRow: row, in: index)
 				return row
 			}
@@ -751,8 +751,8 @@ struct TypeBodies: Sendable {
 				bodies[index].rows[Int(row)].isRequired = true
 				changes = true
 			}
-			if isUnprovided, !bodies[index].rows[Int(row)].isUnprovided {
-				bodies[index].rows[Int(row)].isUnprovided = true
+			if !bodies[index].rows[Int(row)].readers.isSuperset(of: readers) {
+				bodies[index].rows[Int(row)].readers.formUnion(readers)
 				changes = true
 			}
 			let held = bodies[index].rows[Int(row)].spelling
@@ -765,13 +765,23 @@ struct TypeBodies: Sendable {
 			}
 			return row
 		}
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, isUnprovided: Bool, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
+		/// Whether the type itself instantiates `value`, which nothing in the module provides, though it binds it later.
+		func declaresUnprovided(_ value: TypeBody.ReadValue, in index: Int) -> Bool {
+			bodies[index].declaresUnprovidedValue && unsettled[index].bindingsByLabel[value.property.label, default: []].contains { binding in
+				if case let .item(item) = binding, case .alias(_, _, _, reference: nil) = bodies[index].items[Int(item)].kind {
+					Self.form(of: value, givenBy: bodies[index].items[Int(item)].property) != nil
+				} else {
+					false
+				}
+			}
+		}
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
 				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
 				}
-				return (.row(addRow(of: value, isRequired: isRequired, isUnprovided: isUnprovided, spelledAs: spelling, in: index)), [])
+				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 			}
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
@@ -788,9 +798,10 @@ struct TypeBodies: Sendable {
 				return (answer, form)
 			} else if let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
-				return (.row(addRow(of: taken.value, isRequired: true, isUnprovided: false, spelledAs: taken.spelling, in: index)), form)
+				return (.row(addRow(of: taken.value, isRequired: true, readers: .receiving, spelledAs: taken.spelling, in: index)), form)
 			} else {
-				return (.row(addRow(of: value, isRequired: isRequired, isUnprovided: isUnprovided, spelledAs: spelling, in: index)), [])
+				let readers = declaresUnprovided(values[Int(value)], in: index) ? readers.subtracting(.receiving) : readers
+				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 			}
 		}
 		// The levels whose functions take a closure for what their places hold: the members that hand each label, and the levels
@@ -865,14 +876,14 @@ struct TypeBodies: Sendable {
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
 			let made = bodies[index].reads[read]
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, isUnprovided: made.isUnprovided, spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided ? .declaring : .receiving, spelledAs: made.spelling, in: index)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
 		/// Answers the use `use` of a level by the body `index`.
 		func answer(levelUse use: Int, in index: Int) {
 			let level = bodies[index].levelUses[use].level
-			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, isUnprovided: false, spelledAs: spelling(ofLevel: level), in: index).0
+			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
@@ -930,7 +941,7 @@ struct TypeBodies: Sendable {
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
 			} else {
 				let value = bodies[body].rows[Int(row)].value
-				let (answer, form) = answer(value, at: made.spot, isRequired: true, isUnprovided: false, spelledAs: spelling(ofLevel: value), in: index)
+				let (answer, form) = answer(value, at: made.spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: value), in: index)
 				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
 		}
@@ -954,9 +965,9 @@ struct TypeBodies: Sendable {
 			// level's function reads the value from above itself.
 			let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
 			let (answer, form) = if let handing {
-				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, isUnprovided: called.isUnprovided, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
+				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
 			} else {
-				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, isUnprovided: called.isUnprovided, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
 			}
 			set(answer, form, atRow: row, ofCall: call, of: index)
 		}
@@ -995,7 +1006,7 @@ struct TypeBodies: Sendable {
 		let optionalRowsByBody = bodies.map { body in
 			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter(\.isRequired).map { values[Int($0.value)] }, by: \.property.label)
 			steps += body.rows.count
-			return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].isUnprovided }.map { row in
+			return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 				(row: row, isHidden: isHidden(values[Int(body.rows[row].value)], by: needed))
 			}
 		}
