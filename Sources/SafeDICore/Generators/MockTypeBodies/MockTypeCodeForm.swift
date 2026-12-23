@@ -57,7 +57,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let held = types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
-			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(slotsSharingKey(ofSlot: entered.slot)))"
+			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
 			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
 		} else if entered.entersNearestOfType {
@@ -68,9 +68,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return [TypeConstruction.Argument(label: ReservedName.mockEnteredPlacesParameterName, value: value)]
 	}
 
-	private func slotsSharingKey(ofSlot slot: Int32) -> String {
-		let slots = types.places.slotsSharingKey[Int(slot)]
-		return slots.isEmpty ? "" : ", \(ReservedName.mockEnteringSharingWalkKeyArgumentLabel): \(slots.map(String.init).joined(separator: ", "))"
+	private static func argument(_ label: String, _ slots: [Int]) -> String {
+		slots.isEmpty ? "" : ", \(label): \(slots.map(String.init).joined(separator: ", "))"
 	}
 
 	func lines(before call: TypeCodeCall) -> [String] {

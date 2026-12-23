@@ -67,6 +67,7 @@ struct MockTypePlaces: Sendable {
 		}
 		slotCount = bodiesBySlot.count
 		findSlotsSharingKey(of: slotByIdentity, in: module)
+		findSlotsBuiltAlike(bodiesBySlot: bodiesBySlot, in: module)
 		// A configuration built under several identities, one of them a slot's, is looked up by its type too.
 		let configurationsOfSlots = Set(bodiesBySlot.flatMap { $0.map { Configuration(of: bodies[$0]) } })
 		func isLookedUpByType(_ body: Int) -> Bool {
@@ -136,6 +137,20 @@ struct MockTypePlaces: Sendable {
 	/// By slot, where calls read their own field first: the other slots, in order, that build the same type under the same
 	/// property type and another label (`MockEnteredSlots.slotsSharingWalkKeyBySlot`). Empty otherwise.
 	private(set) var slotsSharingKey = [[Int]]()
+
+	/// By slot, where calls read their own field first and loops build the slot's type both with its initializer and with its
+	/// hand-written mock method: the slots, in order, that build it the slot's way. Empty otherwise.
+	private(set) var slotsBuiltAlike = [[Int]]()
+
+	/// Finds the slots of each configuration, where its type has another.
+	private mutating func findSlotsBuiltAlike(bodiesBySlot: [[Int]], in module: TypeBodies) {
+		guard readsFieldBeforeNearest else { return }
+		let configurations = bodiesBySlot.map { Configuration(of: module.bodies[$0[0]]) }
+		let slotsByConfiguration = Dictionary(grouping: configurations.indices, by: { configurations[$0] })
+		slotsBuiltAlike = configurations.map { configuration in
+			slotsByConfiguration[configuration.builtTheOtherWay] == nil ? [] : slotsByConfiguration[configuration, default: []]
+		}
+	}
 
 	/// Finds whether a loop builds a type under two property types, and then the slots of one key.
 	private mutating func findSlotsSharingKey(of slotByIdentity: [Identity: Int32], in module: TypeBodies) {
@@ -224,6 +239,7 @@ struct MockTypePlaces: Sendable {
 			leavesOut: mayBeLeftOut.contains(true),
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			sharesWalkKeys: slotsSharingKey.contains { !$0.isEmpty },
+			tellsConstructionsApart: slotsBuiltAlike.contains { !$0.isEmpty },
 			slotCount: slotCount,
 		)
 	}
@@ -260,7 +276,13 @@ struct MockTypePlaces: Sendable {
 		}
 
 		let type: TypeDescription
-		let usesHandWrittenMock: Bool
+		private(set) var usesHandWrittenMock: Bool
+
+		var builtTheOtherWay: Self {
+			var other = self
+			other.usesHandWrittenMock.toggle()
+			return other
+		}
 	}
 }
 

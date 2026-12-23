@@ -1056,6 +1056,7 @@ extension DependencyTreeGenerator {
 				leavesOut: uses.contains(where: \.leavesOut),
 				readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
 				sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
+				tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
 				slotCount: uses.map(\.slotCount).max() ?? 0,
 			).dropLast().joined(separator: "\n")
 		}

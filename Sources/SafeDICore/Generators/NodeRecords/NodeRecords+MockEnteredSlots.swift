@@ -671,6 +671,8 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let readsFieldBeforeNearest: Bool
 	/// Whether some call hands the other slots of its walk key (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 	let sharesWalkKeys: Bool
+	/// Whether some call names the slots that build its type as it does (`MockTypePlaces.slotsBuiltAlike`).
+	var tellsConstructionsApart = false
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
 	/// The forms the module declares the functions in.
