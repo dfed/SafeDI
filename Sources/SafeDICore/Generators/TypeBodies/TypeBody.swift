@@ -64,10 +64,9 @@ struct TypeBody: Sendable {
 		case forwarded(Int32)
 		/// What the body itself reads from above, by the row's index.
 		case row(Int32)
-		/// `nil`: the nearest declaration is bound after the read, and the read needs no value.
+		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
+		/// needs one is an error before any body is made (`validateChildrenDoNotRequireEachOther`).
 		case nothing
-		/// The nearest declaration is bound after a read that needs a value, which no accepted graph does.
-		case notBoundYet
 	}
 
 	/// A read, with what answers it.
@@ -151,11 +150,11 @@ struct TypeBody: Sendable {
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
 	var rowReads = [Int32]()
 	var rowReadStarts = [Int32]()
-	/// Whether a read of the body needs a value the body binds only after the read, which no accepted graph does.
-	var readsBeforeBound = false
-	/// Whether the body builds a type through an erased instantiator that does not forward what the type is forwarded, which
-	/// no root that reaches the body may (`ErasedInstantiatorForwardedPropertiesMismatchError`).
-	var buildsThroughMismatchedErasedInstantiator = false
+	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
+	/// no root that reaches the body may.
+	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
+	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
+	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// The loop members made inside a `@Sendable` function, by item: empty in a body without a loop.
 	var isMadeInSendableFunction = [Bool]()
 

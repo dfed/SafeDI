@@ -88,10 +88,10 @@ struct UnrolledProductionTree {
 			"\(label): \(readType)"
 		}
 
-		/// Whether `receive`, of the same `dependency`, reads this declaration: not where one is a plain wrapper and the
-		/// other a `Sendable` one.
+		/// Whether `receive`, of the same `dependency`, reads this declaration: an instance is read from a declaration of the
+		/// instance or of a wrapper, and a wrapper only from one of the same wrapper.
 		func isRead(by receive: Property) -> Bool {
-			form != .lazy || receive.form != .lazy || spelledType == receive.spelledType
+			receive.form == .value || spelledType == receive.spelledType
 		}
 
 		/// The type of the wrapper an `isWrapper` property holds.

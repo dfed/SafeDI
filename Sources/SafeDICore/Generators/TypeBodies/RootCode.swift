@@ -336,7 +336,7 @@ struct RootCode {
 			} else {
 				Source()
 			}
-		case .nothing, .notBoundYet:
+		case .nothing:
 			Source()
 		}
 	}

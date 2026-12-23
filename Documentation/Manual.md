@@ -545,7 +545,7 @@ SafeDI generates a `ForwardedProperties` typealias for every `@Instantiable` typ
 
 An `Instantiator` also lets types create one another, which forms a dependency cycle. For example, a `ProfileView` can instantiate an `Instantiator<FollowersView>`, and a `FollowersView` an `Instantiator<ProfileView>`. SafeDI accepts a cycle when at least one `@Instantiated` property along it is an `Instantiator`, an `ErasedInstantiator`, or a `Sendable` twin of either. Each time that property builds its type, the other types along the cycle are built again, as new instances.
 
-Inside a cycle, a `@Received` property still takes the nearest declaration above it. Say `Screen` receives `session` and instantiates an `Instantiator<Step>`, and `Step` instantiates its own `session` and an `Instantiator<Screen>`. A `Screen` that `Step` builds receives `Step`’s `session`.
+Inside a cycle, a `@Received` property still takes the nearest declaration above it. Say `Screen` receives `session` and instantiates an `Instantiator<Step>`, and `Step` instantiates its own `session` and an `Instantiator<Screen>`. A `Screen` that `Step` builds receives `Step`’s `session`. The types inside the cycle may receive `session` in different forms, such as `Session` in one and `LazilyInstantiated<Session>?` in another. In a generated mock, and in a module that declares or uses a [type with `generateDependencyTree: true`](#generating-a-dependency-tree-per-module), SafeDI reports an error for forms that one value cannot provide together.
 
 A type can also receive an instantiator declared above it, of any of the four kinds, even when that instantiator builds the receiver or a type above it. So two screens can open each other without either instantiating the other: their parent declares `@Instantiated let profileBuilder: Instantiator<ProfileView>` and `@Instantiated let followersBuilder: Instantiator<FollowersView>`, and each view receives the other’s builder. A screen can receive the builder of a router that builds it, too. Each `instantiate()` builds in the scope that declares the instantiator, with that scope’s values. Each `instantiate()` builds the same thing, whichever receiver calls it. A `Sendable` twin can receive another `Sendable` twin this way, but not an instantiator that is not `Sendable`, as [`Sendable` wrappers](#sendable-wrappers) describes.
 
@@ -789,6 +789,8 @@ A rename with `onlyIfAvailable: true` has an optional type. It is `nil` wherever
 A rename cannot start from another rename on the same type. Start it from the property the first rename starts from.
 
 A rename may keep the original label, to change only the type. A type below `LoggedInView` can declare `@Received(fulfilledByDependencyNamed: "userManager", ofType: UserManager.self) private let userManager: UserVendor`. Types below that type then receive `userManager` only as a `UserVendor`.
+
+In a [dependency cycle](#dependency-cycles), a rename that keeps its label is the nearest declaration of that label for the type built again. So a rename received only if available that keeps its label and type and wraps the value, as `erasedToConcreteExistential: true` does, wraps the wrapper of the round before: one wrapper deeper each time around the cycle. To wrap only once, give the rename a new label.
 
 ### Sharing one instance across properties of disparate types
 
@@ -2027,7 +2029,7 @@ A hand-written call of a seam’s initializer creates every argument at the call
 
 A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads.
 
-A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
+A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A property that leads back into a dependency cycle through the type that declares it is built before a place of a hole beside it, though its tree holds that place again further around the cycle. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
 
 ### Generated imports
 

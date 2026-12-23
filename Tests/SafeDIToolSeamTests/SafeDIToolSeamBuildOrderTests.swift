@@ -133,7 +133,7 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		]
 		var files = [URL]()
 		defer { filesToDelete.append(contentsOf: files) }
-		return try await TypeFactsModuleOrdersObservation.orders {
+		return try await TypeFactsBuildOrderObservation.orders {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
 		}
 	}
