@@ -791,21 +791,23 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(arguments: ["5", "6"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsBuilderWithoutMockAttributes_whenMockOfTypeWithoutAttributesBuildsTypeItReceives() async throws {
-		// `Leaf` spells `mockAttributes: "@MainActor"`, and its initializer spells no isolation. `Host`'s mock spells no
-		// attributes and builds the `Leaf` it receives, which nothing provides, from its own nonisolated `mock()`: a
-		// builder isolated to the main actor could not be called there, so it takes none of the attributes.
+	mutating func mock_typesBuilderWithMockAttributes_whenMainActorTypeWithoutMockAttributesReceivesType(swiftLanguageMode: String) async throws {
+		// `Host` is isolated to the main actor by its declaration, which SafeDI does not read, and spells no
+		// `mockAttributes`. Its mock builds the `Leaf` it receives, which nothing provides, so it calls the main-actor
+		// builder in that isolation, and the preview's closure compiles only where the builder is isolated.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
+				@MainActor
 				@Instantiable(mockAttributes: "@MainActor", generateMock: true)
 				public final class Leaf: Instantiable {
 				    public init() {}
 				}
 				""",
 				"""
+				@MainActor
 				@Instantiable(generateMock: true)
 				public final class Host: Instantiable {
 				    public init(leaf: Leaf) {
@@ -815,9 +817,18 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 				    @Received let leaf: Leaf
 				}
 				""",
+				"""
+				#if DEBUG
+				@MainActor
+				func hostPreview() -> Host {
+				    Host.mock(safeDIOverrides: .init(leaf: { .mock() }))
+				}
+				#endif
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 		)
 		#expect(output.generatedFiles == [
 			"Host+SafeDIMock.swift": generatedFileHeader + """
@@ -826,25 +837,25 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 			    /// Overrides for the mock dependency tree.
 			    struct SafeDIOverrides {
 			        init(
-			            leaf: (() -> Leaf)? = nil
+			            leaf: (@MainActor () -> Leaf)? = nil
 			        ) {
 			            __safeDI_storage = __safeDI_Storage(
 			                leaf: leaf
 			            )
 			        }
 
-			        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+			        var leaf: (@MainActor () -> Leaf)? { __safeDI_storage.leaf }
 
 			        private let __safeDI_storage: __safeDI_Storage
 
 			        private final class __safeDI_Storage {
 			            init(
-			                leaf: (() -> Leaf)?
+			                leaf: (@MainActor () -> Leaf)?
 			            ) {
 			                self.leaf = leaf
 			            }
 
-			            let leaf: (() -> Leaf)?
+			            let leaf: (@MainActor () -> Leaf)?
 			        }
 			    }
 
@@ -853,85 +864,6 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 			    ) -> Host {
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 			        return Host(leaf: leaf)
-			    }
-			}
-			#endif
-			""",
-			"Leaf+SafeDIMock.swift": generatedFileHeader + """
-			#if DEBUG
-			extension Leaf {
-			    @MainActor static func mock() -> Leaf {
-			        Leaf()
-			    }
-			}
-			#endif
-			""",
-			"SafeDIMockConfiguration.swift": generatedFileHeader,
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsBuilderWithoutMockAttributes_whenMockOfTypeWithoutAttributesBuildsTypeItReceivesUnderAnotherName() async throws {
-		// `Host` receives `Leaf` under another name, which its mock builds as `leaf` where nothing provides it, as it does an
-		// unrenamed receive: the builder takes none of `Leaf`'s attributes.
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(mockAttributes: "@MainActor", generateMock: true)
-				public final class Leaf: Instantiable {
-				    public init() {}
-				}
-				""",
-				"""
-				@Instantiable(generateMock: true)
-				public final class Host: Instantiable {
-				    public init(renamed: Leaf) {
-				        self.renamed = renamed
-				    }
-
-				    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let renamed: Leaf
-				}
-				""",
-			],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-		)
-		#expect(output.generatedFiles == [
-			"Host+SafeDIMock.swift": generatedFileHeader + """
-			#if DEBUG
-			extension Host {
-			    /// Overrides for the mock dependency tree.
-			    struct SafeDIOverrides {
-			        init(
-			            leaf: (() -> Leaf)? = nil
-			        ) {
-			            __safeDI_storage = __safeDI_Storage(
-			                leaf: leaf
-			            )
-			        }
-
-			        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
-
-			        private let __safeDI_storage: __safeDI_Storage
-
-			        private final class __safeDI_Storage {
-			            init(
-			                leaf: (() -> Leaf)?
-			            ) {
-			                self.leaf = leaf
-			            }
-
-			            let leaf: (() -> Leaf)?
-			        }
-			    }
-
-			    static func mock(
-			        safeDIOverrides: SafeDIOverrides = .init()
-			    ) -> Host {
-			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-			        let renamed: Leaf = leaf // Declared as Host.renamed
-			        return Host(renamed: renamed)
 			    }
 			}
 			#endif
