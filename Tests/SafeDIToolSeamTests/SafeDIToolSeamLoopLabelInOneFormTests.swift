@@ -95,6 +95,31 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnpassableCycleLabel_whenFillBeneathMiddleLibrarysFillReadsWrapperAndTypeBeneathItReadsInstance(isReversed: Bool) async {
+		// `Other` fills `api` with `MiddleApi`, which holds the place `service`, and the app's `LiveService` fills that.
+		let modules = [
+			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>", isReversed: isReversed),
+			Self.module("Other", [
+				"public protocol Service: AnyObject, Sendable {}",
+				LibraryAppType("MiddleApi", .fulfilling("Api"), ["@Instantiated public let service: any Service"]).source(reversed: false, isInOneModule: false, isSendable: true),
+				Self.type("Middle", isSeam: true, ["@Instantiated public let hub: Hub"]),
+			], importing: ["Feature"]),
+			Self.module("App", [
+				LibraryAppType("LiveService", .fulfilling("Service"), [App.Read.wrapper.declaration, "@Instantiated let reader: Reader"]).source(reversed: isReversed, isInOneModule: false, isSendable: true),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let middle: Middle"], conformances: ", @unchecked Sendable"),
+			], importing: ["Feature", "Other"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveService.swift"]):\(isReversed ? 12 : 11):5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: A -> MiddleApi -> LiveService. A dependency cycle builds `A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["B.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtNoTypeOutsideTheLoop_whenLibraryHoldsTypesTheLoopDoesNotBuild() async {
