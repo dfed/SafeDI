@@ -77,6 +77,18 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(addedByPlaces[0] == addedByPlaces[1])
 	}
 
+	/// The keys of the fills around a declaration are met once for each fill of a call, not once for each of its places, so
+	/// twice the ways to one place, or twice the places whose fills build one type, are twice the work.
+	@Test(arguments: PlacesOfOneCall.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsFillsInProportionToTheirPlaces_whenOneCallHasManyPlaces(shape: PlacesOfOneCall) async throws {
+		var work = [Int]()
+		for places in [50, 100, 200] {
+			try await work.append(countedWork(of: shape.modules(places: places))[.readingFillTrees, default: 0])
+		}
+		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_growsNoFasterThanTheLevels_whenOnlyLevelsAreAdded() async throws {
@@ -257,6 +269,30 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	// MARK: Shapes
+
+	/// One call of a library with many places.
+	enum PlacesOfOneCall: CaseIterable {
+		/// One place, which every type of the library leads to, so the call has one fill.
+		case waysToOnePlace
+		/// Places of a protocol each, whose fills all build one type of the app.
+		case placesWhoseFillsBuildOneType
+
+		func modules(places: Int) -> [ModuleFixture] {
+			switch self {
+			case .waysToOnePlace:
+				SafeDIToolSeamCallGrowthTests.screenWhoseTypesShareAPlace(places: places, typesInFill: 1)
+			case .placesWhoseFillsBuildOneType:
+				[
+					module("Lib", (0..<places).map { placeProtocol("Place\($0)") } + [
+						seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let place\($0): any Place\($0)" }),
+					]),
+					module("App", [finalClass("Part"), finalClass("Shared", ["@Instantiated let part: Part"])]
+						+ (0..<places).map { fill("Fill\($0)", of: "Place\($0)", ["@Instantiated let shared: Shared"]) }
+						+ [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"]),
+				]
+			}
+		}
+	}
 
 	/// Levels of places whose ways multiply while the declarations do not.
 	enum LibraryLevels: CaseIterable {
