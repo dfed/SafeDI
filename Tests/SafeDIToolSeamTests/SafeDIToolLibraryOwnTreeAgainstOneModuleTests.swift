@@ -68,13 +68,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		// Not claimed by the rewrite: where it is not built, it keeps 2.4.6's error.
 		let modules = Self.nearerBuilder.modules(reversed: reversed)
 		let error = try #require(await messages(ofRunning: modules))
-		if let reason = Self.nearerBuilder.openUntil(reversed: reversed) {
-			withKnownIssue(Comment(rawValue: reason)) {
-				#expect(error.first == Self.nearerBuilderRejection)
-			}
-		} else {
-			#expect(error.first == Self.nearerBuilderRejection)
-		}
+		#expect(error.first == Self.nearerBuilderRejection)
 	}
 
 	@Test(arguments: librariesThatBuildLibraries, [false, true])
@@ -192,15 +186,15 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	/// A library forwards or declares a value and builds a second library of its module, whose place the app fills with a
 	/// type that reads the value, with libraries of other modules between.
-	/// Where the outer library declares nothing the fill reads of its own (`-none-`), the app's generated code doesn't compile
-	/// today ("cannot find 'user' in scope"); where it forwards a value (`-forwarded-`), it works today and guards the rewrite.
+	/// Where nothing between the forwarded value and the fill that requires it declares it too (`-required-none-`), the app’s
+	/// generated code doesn’t compile today ("cannot find 'user' in scope"). The others work today and guard the rewrite.
 	private static let innerPlaces = libraryOwnTreeAppSources.keys.filter { $0.hasPrefix("inner-place-") }.sorted().map { name in
-		app(name, openUntil: name.contains("-none-") ? pieceThreeHeadThree : nil)
+		app(name, openUntil: name.contains("-required-none-") ? pieceThreeHeadThree : nil)
 	}
 
 	/// A fill of a library reached through a library of another module reads a builder the library is building where it calls
-	/// the fill's builder. 2.4.6 refuses it in both orders; today the app's root is refused before that check is reached.
-	private static let nearerBuilder = app("nearer-builder-erased_panelpass_othertype_decl_mid", openUntil: "The app’s root is refused as a tree SafeDI cannot yet generate until piece 2’s head 3 of the generator’s rewrite reads its library calls from the module’s bodies.")
+	/// the fill's builder. 2.4.6 refuses it in both orders.
+	private static let nearerBuilder = app("nearer-builder-erased_panelpass_othertype_decl_mid")
 
 	/// 2.4.6's first message for `nearerBuilder`, in both orders.
 	private static let nearerBuilderRejection = "error: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `DefaultWidget` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies."
@@ -231,10 +225,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	]
 
 	/// Shapes 2.4.6 refuses when split and builds in one module: a loop reopened beneath the place's type (`loop`), a fill that
-	/// builds a type being built above it (`closes`), a fill that builds the library again (`again`), a value declared outside
-	/// a `Sendable` builder's function (`sendable`).
+	/// builds a type being built above it (`closes`), a fill that builds the library again (`again`, which works today), a value
+	/// declared outside a `Sendable` builder's function (`sendable`).
 	private static let shapesRefusedWhenSplit = ["loop", "closes", "again", "sendable"].map { name in
-		app(name, openUntil: pieceThreeHeadThree)
+		app(name, openUntil: name == "again" ? nil : pieceThreeHeadThree)
 	}
 
 	/// The eager forms of `loop`, `closes` and `again`, which the ordinary cycle check refuses.
@@ -251,11 +245,9 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	private static let loopsAbovePlace = [
 		app("loop-innerReader"),
 		app("loop-innerReader-twoEntries"),
-		app("loop-fillReadsTag", openAsWrittenUntil: fillReadsLoopParameterIsDropped),
-		app("loop-fillReadsTag-twoEntries", openAsWrittenUntil: fillReadsLoopParameterIsDropped),
+		app("loop-fillReadsTag"),
+		app("loop-fillReadsTag-twoEntries"),
 	]
-
-	private static let fillReadsLoopParameterIsDropped = "A fill that reads a loop function’s parameter gets `nil` where the parameter is built before the place, until piece 2’s head 3 of the generator’s rewrite hands it the parameter."
 
 	/// The loop of `loopsAbovePlace` with no library type that reads `tag`: the fill reads a label the loop declares again,
 	/// which today's documented error refuses.
@@ -277,11 +269,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		"error: `Hidden`’s initializer is `internal`, so module `App`, in another package, cannot call it in the code SafeDI generates. Make the initializer `public` to fix, or declare `Box` with `generateDependencyTree: true`, so that module `Lib` generates its tree and this module calls the initializer it generates.",
 	]
 
-	private static func app(_ name: String, openUntil: String? = nil, openAsWrittenUntil: String? = nil, rejection: String? = nil, reversedRejection: String? = nil) -> LibraryOwnTreeApp {
+	private static func app(_ name: String, openUntil: String? = nil, rejection: String? = nil, reversedRejection: String? = nil) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(
 			name: name,
 			text: libraryOwnTreeAppSources[name]!,
-			openAsWrittenUntil: openAsWrittenUntil ?? openUntil,
+			openAsWrittenUntil: openUntil,
 			openReversedUntil: openUntil,
 			rejection: rejection,
 			reversedRejection: reversedRejection,
@@ -309,11 +301,12 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool, filesToDelete: inout [URL]) async throws {
-		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "Root()", filesToDelete: &filesToDelete)
+		try await compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
+	/// Expects `probe` to build the same values in `modules` as in `oneModule`, and to keep no more of them alive.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, filesToDelete: inout [URL]) async throws {
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles and runs it.")
 		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -357,6 +350,20 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	let rejection: String?
 	/// The first message with every type's properties in reverse, where it differs from `rejection`.
 	let reversedRejection: String?
+	/// The type the app starts from: the type `isRoot: true` marks or, in an app without one, the library type that one
+	/// module makes its root.
+	var root = "Root"
+	/// Where the app’s classes are stamped as they are created, so that a lazy value made early is seen
+	/// (`DifferentialValueCreationStamp`).
+	var stampsCreation = false
+	/// What the app builds, compared with what one module builds, or `nil` for the root alone. An app whose builders
+	/// forward values opens them here, each time with values of its own.
+	var openedValues: String?
+
+	/// The expression both sides evaluate.
+	var probe: String {
+		openedValues ?? "\(root)()"
+	}
 
 	var testDescription: String {
 		name
@@ -393,6 +400,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				!(line.hasPrefix("import ") && moduleNames.contains(String(line.dropFirst("import ".count))))
 			}
 			.joined(separator: "\n")
+			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\npublic final class \(root):", with: "@Instantiable(isRoot: true)\npublic final class \(root):")
 			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable")
 			.replacingOccurrences(of: ", generateDependencyTree: true", with: "")
 			.replacingOccurrences(of: "generateDependencyTree: true, ", with: "")
@@ -413,7 +421,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 		var lines = [String]()
 		func close() {
 			if let name {
-				sections.append(Section(name: name, packageName: packageName, source: (reversed ? Self.reversingProperties(of: lines) : lines).joined(separator: "\n")))
+				sections.append(Section(name: name, packageName: packageName, source: source(of: reversed ? Self.reversingProperties(of: lines) : lines, declaresCounter: sections.isEmpty)))
 			}
 		}
 		for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
@@ -429,6 +437,16 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 		}
 		close()
 		return sections
+	}
+
+	/// `lines` as one file, each class with a creation stamp where the app’s classes are stamped.
+	private func source(of lines: [String], declaresCounter: Bool) -> String {
+		guard stampsCreation else { return lines.joined(separator: "\n") }
+		let counterName = "CreationCounter"
+		let stampedLines = lines.flatMap { line in
+			line.hasPrefix("public final class ") ? [line, DifferentialValueCreationStamp.property(counterNamed: counterName)] : [line]
+		}
+		return (stampedLines + (declaresCounter ? [DifferentialValueCreationStamp.counterDeclaration(named: counterName)] : [])).joined(separator: "\n")
 	}
 
 	/// `lines` with the property declarations of each run of declarations and empty lines in reverse.
@@ -470,9 +488,9 @@ struct FrozenAppModule {
 /// A frozen app of the closing run (`libraryOwnTreeFrozenApps`), each module generated as SwiftPM's plugin generates it,
 /// with `DEBUG` active, and judged against its SafeDI types in one module.
 struct FrozenApp {
-	init(seed: String) {
+	init(seed: String, from apps: [String: [FrozenAppModule]] = libraryOwnTreeFrozenApps) {
 		self.seed = seed
-		frozenModules = libraryOwnTreeFrozenApps[seed]!
+		frozenModules = apps[seed]!
 	}
 
 	let seed: String

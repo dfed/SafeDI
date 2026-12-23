@@ -1,0 +1,263 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Apps that the last release builds right, or that it gets silently wrong, and whose fault sits in a library type’s own
+/// tree: each has to build what the same types build in one module, with its properties as written and with every type’s
+/// properties in reverse. An app of this suite is judged as those of `SafeDIToolLibraryOwnTreeAgainstOneModuleTests` are.
+struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: loops, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypesTreeHoldsLoop(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsThatPassUpBuilders, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersBuilder_whenLibraryTypeOfLoopPassesPlaceUp(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsWithOpenValue, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheOpenValue_whenFillInModulesLoopReadsIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: laterRounds, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValuesOfItsRound_whenFillBuildsTheForwardingLibraryAgain(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: twoScreens, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheUserOfItsScreen_whenTwoScreensAreOpenedBeneathAnotherUser(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: lazyValues, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypesTreeReadsLazyValue(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: lazyValuesMadeEarly, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLazyValueNoEarlierThanOneModule_whenOpenerInLibraryTypesTreeHoldsIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: placesInsideFills, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenFillHoldsPlaceOfAnotherLibrary(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {
+		// Judged by its code compiling: each type of the loop holds the others’ builders, so a walk of the values never ends.
+		let modules = app == "200605"
+			? FrozenApp(seed: app, from: libraryOwnTreeFrozenBlockers).modules(reversed: reversed)
+			: Self.app(app).modules(reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await Self.expectingKnownIssue(Self.pieceThreeHeadThree) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+	}
+
+	// MARK: Apps
+
+	private static let pieceThreeHeadThree = "A library type’s own tree is written from the module’s bodies in piece 3’s head 3 of the generator’s rewrite."
+
+	/// A frozen app of the closing run and its smallest form.
+	private static let loopsWhoseTypesHoldEachOthersBuilder = ["200605", "loop-mates-hold-each-others-builder"]
+
+	/// Loops of builders inside a library type’s own tree, or in the module that calls it.
+	private static let loops = [
+		app("ring-of-received-builders-through-library-type", openUntil: pieceThreeHeadThree),
+		app("two-builders-of-one-loop", openUntil: pieceThreeHeadThree, root: "Shop"),
+		app("library-builds-type-in-ordinary-tree", openUntil: pieceThreeHeadThree, root: "T0"),
+		app("filler-loop-below-library", root: "RavenRoot"),
+		app("sendable-builder-closes-loop-through-library", openAsWrittenUntil: pieceThreeHeadThree),
+		app("loop-reads-its-own-builder-renamed", openUntil: pieceThreeHeadThree),
+		app("module-loop-around-library-loop", root: "PebbleApp"),
+		app("one-type-fills-two-places-in-loop"),
+		app("open-values-by-name-in-module-loop", openUntil: pieceThreeHeadThree, root: "Shop"),
+		app("library-receives-its-own-builder-renamed", openUntil: pieceThreeHeadThree, root: "Root2", opening: "Root2().t1Builder.instantiate(T3())"),
+	]
+
+	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own
+	/// caller for it. `TopApp` hands two builders, the plain one and the `Sendable` one.
+	private static let loopsThatPassUpBuilders = [
+		"library-loop-drops-builder-silently",
+		"library-loop-leaves-out-builder-argument",
+		"library-loop-loses-plain-builder",
+		"library-with-loop-of-its-own-passes-up-builder",
+		"library-with-loop-of-its-own-filled-by-library-above",
+	].map { app($0, openUntil: pieceThreeHeadThree, root: "TopApp") }
+
+	/// A value the module’s caller declares, which a fill in the module’s own loop reads in every round.
+	private static let loopsWithOpenValue = [
+		app("value-lost-after-first-round", openUntil: pieceThreeHeadThree),
+		app("value-lost-after-first-round-sendable", openUntil: pieceThreeHeadThree),
+		app("value-lost-after-first-round-two-entries", openUntil: pieceThreeHeadThree),
+	]
+
+	/// A library forwards values and builds a second library whose fill reads them and builds the first one again, with values
+	/// of its own: the fill of the second round reads the second round’s.
+	private static let laterRounds = [
+		app("second-round-through-library-builder", opening: secondRound(from: "($0.planner.instantiate().editorBuilder.instantiate() as! LiveEditor)")),
+		app("second-round-through-lazy-library", opening: secondRound(from: "($0.planner.instance.ledgerBuilder.instantiate().editorBuilder.instantiate() as! LiveEditor)")),
+		app("second-round-through-stored-library", opening: secondRound(from: "($0.planner.editorBuilder.instantiate() as! LiveEditor)")),
+		app("sendable-place-keeps-first-value", opening: """
+		{
+			let first = Root().storeBuilder.instantiate().vault.ledgerBuilder.instantiate(User(id: 1))
+			let second = (first.apiBuilder.instantiate() as! Store).vault.ledgerBuilder.instantiate(User(id: 2))
+			return [first, second]
+		}()
+		"""),
+	]
+
+	/// The engine of the first round and the one its editor builds, where `editor` reaches the editor of the engine `$0`.
+	private static func secondRound(from editor: String) -> String {
+		"""
+		{
+			let editor: (Engine) -> LiveEditor = { \(editor) }
+			let first = Root().engineBuilder.instantiate((count: 1, identifier: "first"))
+			let second = editor(first).engineBuilder.instantiate((count: 2, identifier: "second"))
+			return [editor(first), editor(second)]
+		}()
+		"""
+	}
+
+	/// The `inner-place-*` apps with two screens open at once, each for a user of its own, beneath a shell whose user, where it
+	/// has one, is a third.
+	private static let twoScreens = {
+		let written = libraryOwnTreeAppSources.keys.filter { $0.hasPrefix("inner-place-") && $0.contains("-forwarded-") }
+		let filledByTheRootsModule = libraryOwnTreeBlockerSources.keys.filter { $0.hasPrefix("inner-place-") }
+		return (written + filledByTheRootsModule).sorted().map { name in
+			let screens = name.contains("-t1-") ? 1 : name.contains("-t2-") ? 2 : 3
+			let shellUser = name.contains("-forwarded-") ? "User(name: \"Shell\")" : ""
+			// A fill read through a builder that forwards the user works today and guards the rewrite.
+			return app(name, openUntil: name.hasSuffix("-plain") ? pieceThreeHeadThree : nil, opening: """
+			{
+				let screenBuilder = Root().shellBuilder.instantiate(\(shellUser)).outer\(String(repeating: ".opened", count: screens))
+				return [screenBuilder.instantiate(User(name: "A")), screenBuilder.instantiate(User(name: "B"))]
+			}()
+			""")
+		}
+	}()
+
+	/// Lazy values a library type’s tree declares, hands on or reads under another name.
+	private static let lazyValues = [
+		app("wrapper-read-only-if-available", openUntil: pieceThreeHeadThree),
+		app("erased-rename-of-lazy-value", openUntil: pieceThreeHeadThree),
+		app("wrapping-rename-of-lazy-value", openUntil: pieceThreeHeadThree),
+		app("renamed-only-if-available-value", openUntil: pieceThreeHeadThree),
+		app("fill-built-before-lazy-loop-mate", openAsWrittenUntil: pieceThreeHeadThree),
+		app("lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
+		app("sendable-lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
+	]
+
+	/// `XOpener` declares `leaf: SendableLazilyInstantiated<XLeaf>`, which nothing reads before the panel does.
+	private static let lazyValuesMadeEarly = [
+		app("lazy-made-early-inner-741", openAsWrittenUntil: pieceThreeHeadThree, root: "TopApp", stampsCreation: true),
+		app("lazy-made-early-inner-1025", openAsWrittenUntil: pieceThreeHeadThree, root: "TopApp", stampsCreation: true),
+		app("lazy-made-early-triples-7944", root: "TopApp", stampsCreation: true),
+	]
+
+	/// A fill with a place that a module further out fills, or a library’s `Sendable` builder beneath values that aren’t
+	/// `Sendable`.
+	private static let placesInsideFills = [
+		app("place-inside-fill-of-both-roots", openUntil: pieceThreeHeadThree, opening: "Root().outer.inner.screenBuilder.instantiate(1)"),
+		app("place-inside-fill-reads-outer-value", openUntil: pieceThreeHeadThree, opening: """
+		{
+			let screenBuilder = Root().shellBuilder.instantiate(User(name: "Shell")).outer.screenBuilder
+			return [screenBuilder.instantiate(User(name: "A")), screenBuilder.instantiate(User(name: "B"))]
+		}()
+		"""),
+		app("loop-type-forwards-its-own-value", openUntil: pieceThreeHeadThree, opening: "Root().panelBuilder.instantiate({})"),
+		app("sendable-builder-above-value-not-sendable", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
+		app("sendable-builder-above-ten-values", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
+	]
+
+	/// - Parameters:
+	///   - openUntil: Why the app fails today in both orders, and what makes it work.
+	///   - openAsWrittenUntil: The same for an app that fails only with its properties as written.
+	///   - root: The type the app starts from.
+	///   - opening: What to build instead of the root alone.
+	private static func app(_ name: String, openUntil: String? = nil, openAsWrittenUntil: String? = nil, root: String = "Root", stampsCreation: Bool = false, opening openedValues: String? = nil) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: name,
+			text: libraryOwnTreeBlockerSources[name] ?? libraryOwnTreeAppSources[name]!,
+			openAsWrittenUntil: openAsWrittenUntil ?? openUntil,
+			openReversedUntil: openUntil,
+			rejection: nil,
+			reversedRejection: nil,
+			root: root,
+			stampsCreation: stampsCreation,
+			openedValues: openedValues,
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects `app` to build the same values split as in one module, or to fail where it is known to.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await Self.expectingKnownIssue(app.openUntil(reversed: reversed)) {
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+		}
+	}
+
+	private static func expectingKnownIssue(_ reason: String?, _ body: () async throws -> Void) async throws {
+		if let reason {
+			await withKnownIssue(Comment(rawValue: reason)) { try await body() }
+		} else {
+			try await body()
+		}
+	}
+}
