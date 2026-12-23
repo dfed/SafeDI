@@ -25,9 +25,11 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A library that another library calls makes a lazy wrapper of its own around a value it is handed, and hands a fill that
-/// wrapper. The value is still the one the nearest type above declares, the app's or a library's between, so a fill that reads
-/// it inside a `@Sendable` function is refused where that declaration is a `LazilyInstantiated`, as with no type a seam: the
-/// value is never made early for the function's sake.
+/// wrapper. A fill that reads the value inside a `@Sendable` function takes it from that wrapper as the fill is built, so it
+/// gets the instance the nearest type above declares even where that declaration is a `LazilyInstantiated`, which the
+/// function could not capture. Where the place is inside a fill that the called library makes of the inner library's place,
+/// the read finds the declaration itself: the app gets the error with no library type gets, and a
+/// `SendableLazilyInstantiated` makes its value at the first read.
 struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,32 +46,15 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	mutating func generate_throwsCaptureError_whenFillOfPlaceOuterLibraryPassesUpReadsRootsLazyValueInSendableFunction() async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheRootsInstance_whenFillOfPlaceOuterLibraryPassesUpReadsRootsLazyValueInSendableFunction() async throws {
 		let modules = Self.modules(outer: ["@Instantiated public let inner: Inner"], root: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let outer: Outer"])
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			Self.captureError(chain: "Root -> Outer -> DefaultService -> Reader", declaredOn: "Root", readerPosition: "\(fixtures["App"]!["Reader.swift"]):9:5", declarationPosition: "\(fixtures["App"]!["Root.swift"]):10:5")
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		try await expectValuesOfSendableWrapper(modules, probe: "readerValue(of: root.outer.inner) === root.value.instance")
 	}
 
 	@Test
 	mutating func generate_throwsCaptureError_whenFillInsideMiddleLibrarysFillReadsRootsLazyValueInSendableFunction() async {
-		// `Middle` fills `Inner`’s `helper` with `HelperWithPlace`, which holds a place of its own that the app fills.
-		let modules = [
-			Self.module("Feature", [
-				Self.placeProtocol("Helper"),
-				Self.type("Value"),
-				Self.type("Leaf", ["@Received public let value: Value"]),
-				Self.type("Inner", isSeam: true, ["@Instantiated public let leafBuilder: Instantiator<Leaf>", "@Instantiated public let helper: any Helper"]),
-			]),
-			Self.module("Middle", [
-				Self.placeProtocol("Service"),
-				Self.fill("HelperWithPlace", of: "Helper", ["@Instantiated let service: any Service"]),
-				Self.type("Outer", isSeam: true, ["@Instantiated public let inner: Inner"]),
-			], importing: ["Feature"]),
-			Self.module("App", Self.appTypes(root: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let outer: Outer"]), importing: ["Feature", "Middle"]),
-		]
+		let modules = Self.modulesWithPlaceInsideMiddlesFill(outer: ["@Instantiated public let inner: Inner"], root: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let outer: Outer"])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.captureError(chain: "Root -> Outer -> DefaultService -> Reader", declaredOn: "Root", readerPosition: "\(fixtures["App"]!["Reader.swift"]):10:5", declarationPosition: "\(fixtures["App"]!["Root.swift"]):11:5")
 		}) {
@@ -78,13 +63,50 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_throwsCaptureErrorNamingOuterLibrary_whenOuterLibraryDeclaresTheLazyValue() async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheOuterLibrarysInstance_whenOuterLibraryDeclaresTheLazyValue() async throws {
 		let modules = Self.modules(outer: ["@Instantiated public let value: LazilyInstantiated<Value>", "@Instantiated public let inner: Inner"], root: ["@Instantiated let value: Value", "@Instantiated let outer: Outer"])
+		try await expectValuesOfSendableWrapper(modules, probe: "readerValue(of: root.outer.inner) === root.outer.value.instance")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillOneInstance_whenFillReadsRootsLazyWrapperAndItsValueInSendableFunction() async throws {
+		let modules = Self.modules(outer: ["@Instantiated public let inner: Inner"], fill: ["@Received let value: LazilyInstantiated<Value>"], root: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let outer: Outer"])
+		try await expectValuesOfSendableWrapper(modules, probe: "[readerValue(of: root.outer.inner) === root.value.instance, (root.outer.inner.service as! DefaultService).value.instance === root.value.instance]")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillInsideMiddleLibrarysFillReadsValueOfLibraryBetween() async throws {
+		// `Between` declares the value `Inner` is handed, which hides the root’s.
+		let modules = Self.modulesWithPlaceInsideMiddlesFill(
+			innerLibraryTypes: [Self.type("Between", isSeam: true, ["@Instantiated public let value: Value", "@Instantiated public let inner: Inner"])],
+			outer: ["@Instantiated public let between: Between"],
+			root: ["@Instantiated let value: Value", "@Instantiated let outer: Outer"],
+		)
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+	}
+
+	@Test
+	mutating func generate_throwsCaptureErrorNamingMiddleLibrary_whenAnotherLibraryCallsItAndItDeclaresTheLazyValueAboveItsFill() async {
+		let modules = Self.modulesWithPlaceInsideMiddlesFill(
+			outer: ["@Instantiated public let value: LazilyInstantiated<Value>", "@Instantiated public let inner: Inner"],
+			libraryTypes: [Self.type("Hall", isSeam: true, ["@Instantiated public let outer: Outer"])],
+			root: ["@Instantiated let value: Value", "@Instantiated let hall: Hall"],
+		)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			Self.captureError(chain: "Root -> Outer -> DefaultService -> Reader", declaredOn: "Outer", readerPosition: "\(fixtures["App"]!["Reader.swift"]):9:5", declarationPosition: "\(fixtures["Feature"]!["Outer.swift"]):8:5")
+			Self.captureError(chain: "Root -> Hall -> DefaultService -> Reader", declaredOn: "Outer", readerPosition: "\(fixtures["App"]!["Reader.swift"]):10:5", declarationPosition: "\(fixtures["Middle"]!["Outer.swift"]):10:5")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesValueAtItsFirstRead_whenFillInsideMiddleLibrarysFillReadsSendableLazyValue() async throws {
+		let modules = Self.modulesWithPlaceInsideMiddlesFill(outer: ["@Instantiated public let inner: Inner"], root: ["@Instantiated let value: SendableLazilyInstantiated<Value>", "@Instantiated let outer: Outer"])
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("{ let root = Root(); let valuesMadeWithRoot = valuesMade; return (valuesMadeWithRoot, root) }()"))
 	}
 
 	@Test
@@ -116,7 +138,8 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func generate_throwsSameCaptureError_whateverTheOrder_whenOneOfTwoWaysToTheInnerLibraryDeclaresTheLazyValue(callsInnerFirst: Bool) async {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEachWaysInstance_whenOneOfTwoWaysToTheInnerLibraryDeclaresTheLazyValue(callsInnerFirst: Bool) async throws {
 		// `Hall` calls `Outer`, which hands `Inner` its own lazy value, and `Inner` itself, which it hands the root's. One
 		// function fills the place on both ways.
 		let calls = ["@Instantiated public let outer: Outer", "@Instantiated public let inner: Inner"]
@@ -125,11 +148,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 			libraryTypes: [Self.type("Hall", isSeam: true, callsInnerFirst ? calls.reversed() : calls)],
 			root: ["@Instantiated let value: Value", "@Instantiated let hall: Hall"],
 		)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			Self.captureError(chain: "Root -> Hall -> DefaultService -> Reader", declaredOn: "Outer", readerPosition: "\(fixtures["App"]!["Reader.swift"]):9:5", declarationPosition: "\(fixtures["Feature"]!["Outer.swift"]):8:5")
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		try await expectValuesOfSendableWrapper(modules, probe: "[readerValue(of: root.hall.outer.inner) === root.hall.outer.value.instance, readerValue(of: root.hall.inner) === root.value]")
 	}
 
 	@Test(arguments: ["Value", "SendableLazilyInstantiated<Value>"])
@@ -145,7 +164,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 	/// `Inner`, whose `Leaf` receives `value` in a builder, so that `Inner` holds the value in a wrapper of its own, and whose
 	/// place `service` the app fills with `DefaultService`, which builds a `Reader` of `value` in a `@Sendable` function; and
 	/// `Outer`, which declares `outer`.
-	private static func modules(outer: [String], libraryTypes: [String] = [], root: [String]) -> [ModuleFixture] {
+	private static func modules(outer: [String], libraryTypes: [String] = [], fill: [String] = [], root: [String]) -> [ModuleFixture] {
 		[
 			module("Feature", [
 				placeProtocol("Service"),
@@ -154,14 +173,41 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 				type("Inner", isSeam: true, ["@Instantiated public let leafBuilder: Instantiator<Leaf>", "@Instantiated public let service: any Service"]),
 				type("Outer", isSeam: true, outer),
 			] + libraryTypes),
-			module("App", appTypes(root: root), importing: ["Feature"]),
+			module("App", appTypes(fill: fill, root: root), importing: ["Feature"]),
 		]
 	}
 
-	private static func appTypes(root: [String]) -> [String] {
+	/// `Middle`, whose `Outer` declares `outer` and fills `Inner`’s place `helper` with `HelperWithPlace`, which holds a place
+	/// of its own, `service`, that the app fills as in `modules(outer:libraryTypes:fill:root:)`.
+	private static func modulesWithPlaceInsideMiddlesFill(innerLibraryTypes: [String] = [], outer: [String], libraryTypes: [String] = [], root: [String]) -> [ModuleFixture] {
+		[
+			module("Feature", [
+				placeProtocol("Helper"),
+				"nonisolated(unsafe) public var valuesMade = 0",
+				"""
+				@Instantiable
+				public final class Value: Instantiable, Sendable {
+				    public init() {
+				        valuesMade += 1
+				    }
+				}
+				""",
+				type("Leaf", ["@Received public let value: Value"]),
+				type("Inner", isSeam: true, ["@Instantiated public let leafBuilder: Instantiator<Leaf>", "@Instantiated public let helper: any Helper"]),
+			] + innerLibraryTypes),
+			module("Middle", [
+				placeProtocol("Service"),
+				fill("HelperWithPlace", of: "Helper", ["@Instantiated let service: any Service"]),
+				type("Outer", isSeam: true, outer),
+			] + libraryTypes, importing: ["Feature"]),
+			module("App", appTypes(root: root), importing: ["Feature", "Middle"]),
+		]
+	}
+
+	private static func appTypes(fill declarations: [String] = [], root: [String]) -> [String] {
 		[
 			type("Reader", ["@Received public let value: Value"]),
-			fill("DefaultService", of: "Service", ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"]),
+			fill("DefaultService", of: "Service", declarations + ["@Instantiated let readerBuilder: SendableInstantiator<Reader>"]),
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: root),
 		]
 	}
@@ -194,12 +240,27 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// Expects `probe`, which reads `root`, a `Root()`, and the value `readerValue(of:)` finds in a library's fill, to give what
+	/// it gives where every tree of `modules` is built inline and each `LazilyInstantiated` is a `SendableLazilyInstantiated`,
+	/// which a `@Sendable` function may capture.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectValuesOfSendableWrapper(_ modules: [ModuleFixture], probe: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		try await expectSeamBuildsInlineValues(
+			modules,
+			inline: modules.map { module in
+				ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: ": LazilyInstantiated<", with: ": SendableLazilyInstantiated<") }, dependencies: module.dependencies)
+			},
+			probe: DifferentialValueProbe("{ let root = Root(); func readerValue(of inner: Inner) -> Value { (inner.service as! DefaultService).readerBuilder.instantiate().value }; return \(probe) }()"),
+			sourceLocation: sourceLocation,
+		)
+	}
+
 	/// Expects `modules` to generate and compile in every module, and their seam build to construct the values that `probe`
-	/// describes as the same modules do with no type a seam, which their root builds inline.
-	private mutating func expectSeamBuildsInlineValues(_ modules: [ModuleFixture], probe: DifferentialValueProbe, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	/// describes as `inline`, or the same modules, do with no type a seam, which their root builds inline.
+	private mutating func expectSeamBuildsInlineValues(_ modules: [ModuleFixture], inline: [ModuleFixture]? = nil, probe: DifferentialValueProbe, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		guard compileVerificationIsEnabled else { return }
-		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
+		let inlineModules = (inline ?? modules).map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
 		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),

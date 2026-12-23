@@ -50,26 +50,6 @@ struct TypeBodies: Sendable {
 
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
-
-	/// A label in the tree of a library.
-	private struct HandedLabel: Hashable {
-		let library: TypeDescription
-		let label: String
-	}
-
-	/// What a type of a library's tree is handed under a label.
-	private struct HandedValue: Equatable {
-		/// Whether a type of the tree declares it on some way.
-		var isDeclared = false
-		/// The declarations among those that are a `LazilyInstantiated`.
-		var lazyDeclarations = Set<TypeBody.FieldDeclaration>()
-
-		func joined(with other: HandedValue) -> HandedValue {
-			HandedValue(isDeclared: isDeclared || other.isDeclared, lazyDeclarations: lazyDeclarations.union(other.lazyDeclarations))
-		}
-	}
-
-	private var handedValuesByLabel = [HandedLabel: [TypeDescription: HandedValue]]()
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
 	private(set) var bodies = [TypeBody]()
@@ -316,7 +296,6 @@ struct TypeBodies: Sendable {
 		let builtType = takesPlaceBuilder ? .simple(name: ReservedName.levelBuiltTypeName, generics: []) : places.builtTypeByHoleType[level.holeType] ?? level.holeType.builtType
 		body.carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: builtType)
 		let calledType = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
-		let callerModuleName = body.scope.seamCall?.callerModuleName
 		for enumCase in scopeEnum.cases {
 			let spot = Int32(body.items.count)
 			let handed = enumCase.values?.fields ?? []
@@ -354,8 +333,15 @@ struct TypeBodies: Sendable {
 			var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 			var seen = Set<TypeBody.FieldDeclaration>()
 			var loopParameters = [TypeBody.LoopParameter]()
+			var labelsPassingWrappers = Set<String>()
+			var labelsTakingWrappers = Set<String>()
 			for other in places.everyPlaceByCase[Self.caseKey(of: enumCase, in: scopeEnum)] ?? [place].compactMap(\.self) {
 				for field in other.fields {
+					if Self.passesWrappers(field, ofPlaceIn: level, inCallOf: calledType) {
+						labelsPassingWrappers.insert(field.property.label)
+					} else {
+						labelsTakingWrappers.insert(field.property.label)
+					}
 					if let parameter = field.loopParameter, !loopParameters.contains(parameter) {
 						loopParameters.append(parameter)
 					}
@@ -365,17 +351,13 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			let lazyWrappers = handed.map { field in
-				field.memoType == nil ? nil : field.seamParameterOrigin.flatMap { wrapper(ofLabel: field.property.label, madeBy: $0.seamType, inCallOf: calledType, from: callerModuleName) }
-			}
-			let declarationsOfFields = zip(handed, lazyWrappers).map { field, wrapper in
-				if let wrapper, !wrapper.lazyDeclarations.isEmpty {
-					return wrapper.lazyDeclarations
-				}
+			let declarationsOfFields = handed.map { field in
 				let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 				return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
 			}
-			body.members.append(TypeBody.Member(fields: fields, handedWrappers: lazyWrappers.map { $0?.value }, declarationsOfFields: declarationsOfFields, loopParameters: loopParameters, place: place))
+			body.members.append(TypeBody.Member(fields: fields, handedWrappers: handed.map { field in
+				field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
+			}, declarationsOfFields: declarationsOfFields, labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers), loopParameters: loopParameters, place: place))
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level)
 			if let first = called.first {
 				let firstCall = Int32(body.calls.count)
@@ -396,60 +378,6 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(1 + body.items.count, by: .bindingTypeBodies)
 		bodies[index] = body
-	}
-
-	/// Whose value the lazy wrapper that `library` makes around what it is handed as `label` holds, in a call of `calledType`
-	/// the module `callerModuleName` makes, and each `LazilyInstantiated` it may be, in source order. Where the ways to the
-	/// library differ, such a declaration counts first, since a `@Sendable` function captures it on its way whatever the
-	/// others hand, and then any other declaration, since a read from the caller would miss it.
-	private mutating func wrapper(ofLabel label: String, madeBy library: TypeDescription, inCallOf calledType: TypeDescription, from callerModuleName: String?) -> (value: TypeBody.HandedWrapper, lazyDeclarations: [TypeBody.FieldDeclaration]) {
-		guard library != calledType else { return (.ofCallersValue, []) }
-		// A library the called library's tree is not seen to build may be handed what the module can't see.
-		let handed = handedValues(ofLabel: label, inTreeOf: calledType, calledFrom: callerModuleName)[library] ?? HandedValue(isDeclared: true)
-		if handed.lazyDeclarations.isEmpty {
-			return (handed.isDeclared ? .ofLibrarysValue : .ofCallersValue, [])
-		} else {
-			return (.ofLibrarysLazyValue, handed.lazyDeclarations.sorted {
-				Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation)
-			})
-		}
-	}
-
-	/// What each type of the tree of `library` is handed as `label`: the value of the nearest type above it, on each way to
-	/// it, that declares the label, or the caller's. Made once for each label, in one walk of the tree that takes a type
-	/// again only where another way hands it something else. A type of the module that calls the library fills a place, so it
-	/// is none of the tree's.
-	private mutating func handedValues(ofLabel label: String, inTreeOf library: TypeDescription, calledFrom callerModuleName: String?) -> [TypeDescription: HandedValue] {
-		let key = HandedLabel(library: library, label: label)
-		if let values = handedValuesByLabel[key] {
-			return values
-		} else {
-			var values = [library: HandedValue()]
-			var toVisit = [library]
-			var steps = 0
-			while let type = toVisit.popLast() {
-				guard let builder = instantiables[type], var handing = values[type] else { continue }
-				if let declaration = builder.dependencies.first(where: { $0.property.label == label && !$0.source.isReceived }) {
-					handing = HandedValue(isDeclared: true)
-					if declaration.property.propertyType.isLazilyInstantiated, declaration.property.propertyType.isNonSendableWrapper {
-						handing.lazyDeclarations.insert(TypeBody.FieldDeclaration(declaringType: type, declarationLocation: declaration.declarationLocation))
-					}
-				}
-				for dependency in builder.dependencies where dependency.source.isInstantiated {
-					steps += 1
-					guard let built = instantiables[dependency.asInstantiatedType], built.moduleName == nil || built.moduleName != callerModuleName else { continue }
-					let handed = values[built.concreteInstantiable]
-					let joined = handed?.joined(with: handing) ?? handing
-					if joined != handed {
-						values[built.concreteInstantiable] = joined
-						toVisit.append(built.concreteInstantiable)
-					}
-				}
-			}
-			GenerationWork.record(steps, by: .bindingTypeBodies)
-			handedValuesByLabel[key] = values
-			return values
-		}
 	}
 
 	/// What the levels of `call`, made at `declaration`, read of it: its enums, and the fill of each case it fills.
@@ -679,7 +607,12 @@ struct TypeBodies: Sendable {
 		/// The value `value` where it leaves the levels of a library's call: what the caller declares gives it as any read's.
 		func besideNoInstance(_ value: Int32) -> Int32 {
 			let read = values[Int(value)]
-			return read.isBesideInstance ? index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
+			return read.isBesideInstance || read.passesWrappers ? index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
+		}
+		/// The value `value` where a fill's body hands it a level at a place whose field of its label passes wrappers.
+		func pastWrappers(_ value: Int32) -> Int32 {
+			let read = values[Int(value)]
+			return index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional, passesWrappers: true))
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
@@ -688,6 +621,8 @@ struct TypeBodies: Sendable {
 				besideNoInstance(called.value)
 			} else if isHeldLevel {
 				called.value
+			} else if Self.readPassesWrappers(of: values[Int(called.value)].property.label, at: bodies[index].calls[call].spot, inLevel: bodies[index]) {
+				pastWrappers(called.value)
 			} else {
 				besideInstance(called.value, ofBody: body)
 			}
@@ -767,10 +702,10 @@ struct TypeBodies: Sendable {
 			case .ofCallersValue:
 				// The read finds the declaration the call took the value from.
 				nil as ReadForm?
+			case .ofLibrarysValue where value.passesWrappers:
+				nil as ReadForm?
 			case .ofLibrarysValue:
 				Self.form(of: value, givenByInstanceOf: member.fields[field]) ?? (value.isBesideInstance ? Self.form(of: value, givenBy: member.fields[field]) : nil)
-			case .ofLibrarysLazyValue:
-				Self.form(of: value, givenByInstanceOf: member.fields[field])?.union(.isDeclaredLazy) ?? (value.isBesideInstance ? Self.form(of: value, givenBy: member.fields[field]) : nil)
 			case nil:
 				Self.form(of: value, givenBy: member.fields[field])
 			}
@@ -779,6 +714,24 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return (nil, [])
+	}
+
+	/// Whether a fill that reads the label of `field`, which a place in `level` holds, reads the declaration itself, not the
+	/// wrapper another library makes around its value further out: where the place is the called library's own and holds
+	/// what that library's caller hands it, and where a library declares the value as a `LazilyInstantiated`, so that a
+	/// `@Sendable` function which would capture that declaration is refused.
+	private static func passesWrappers(_ field: SeamSignature.Hole.Field, ofPlaceIn level: SeamSignature.ScopeEnum.Key, inCallOf calledType: TypeDescription) -> Bool {
+		if let origin = field.seamParameterOrigin {
+			level.seamType == calledType && origin.seamType == calledType
+		} else {
+			field.property.propertyType.isLazilyInstantiated && field.property.propertyType.isNonSendableWrapper
+		}
+	}
+
+	/// Whether a fill's read of `label` passes the wrappers of the levels around `spot`, a member of a level's body
+	/// (`TypeBody.ReadValue.passesWrappers`).
+	private static func readPassesWrappers(of label: String, at spot: Int32, inLevel body: TypeBody) -> Bool {
+		body.members.indices.contains(Int(spot)) && body.members[Int(spot)].labelsPassingWrappers.contains(label)
 	}
 
 	/// The declaration of `value`'s label that the library binds on the path to the place of the member `spot` of a level's
@@ -914,7 +867,7 @@ struct TypeBodies: Sendable {
 				for (row, answer) in call.answers.enumerated() {
 					if case let .field(member, field) = answer {
 						let value = values[Int(bodies[Int(placeBuilder)].rows[row].value)]
-						let form = (value.property.propertyType.isLazilyInstantiated ? 4 : 0) + (value.acceptsOptional ? 2 : 0) + (value.isBesideInstance ? 1 : 0)
+						let form = (value.property.propertyType.isLazilyInstantiated ? 4 : 0) + (value.acceptsOptional ? 2 : 0) + (value.isBesideInstance ? 1 : 0) + (value.passesWrappers ? 8 : 0)
 						bindings.append((bodies[index].levelPosition, member, field, form, Int(placeBuilder), Int32(row)))
 					}
 				}

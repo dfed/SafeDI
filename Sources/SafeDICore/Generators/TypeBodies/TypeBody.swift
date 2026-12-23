@@ -34,6 +34,10 @@ struct TypeBody: Sendable {
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
+		/// Whether the read goes on past each wrapper that a library made around a value it was handed, to the declaration the
+		/// value was taken from. A fill reads so at a place that holds that declaration's value itself, where the wrapper is one
+		/// another library makes further out, for the fill that holds the place (`Member.labelsPassingWrappers`).
+		var passesWrappers = false
 	}
 
 	/// One property the body binds.
@@ -176,15 +180,13 @@ struct TypeBody: Sendable {
 		let isInAnotherForm: Bool
 	}
 
-	/// The value a library's own lazy wrapper is made around, by who declares it.
+	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
 	enum HandedWrapper: Sendable {
-		/// The callers of the call whose level this is declare it: the called library is handed it, and hands it on.
+		/// The call whose level this is hands it, so the call's own callers declare it.
 		case ofCallersValue
-		/// A type between the called library and the library that makes the wrapper declares it, which no read of the caller's
-		/// finds.
+		/// A library beneath the one the call calls is handed it, by the call another library makes, so no declaration
+		/// the call's own callers bind need be it.
 		case ofLibrarysValue
-		/// The same, declared as a `LazilyInstantiated`, which no `@Sendable` function captures.
-		case ofLibrarysLazyValue
 	}
 
 	/// One member of a level's function: what the library hands its case, which the case's fill or held level reads first.
@@ -198,6 +200,8 @@ struct TypeBody: Sendable {
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
 		let declarationsOfFields: [[FieldDeclaration]]
+		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
+		let labelsPassingWrappers: Set<String>
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case.
 		let loopParameters: [LoopParameter]
