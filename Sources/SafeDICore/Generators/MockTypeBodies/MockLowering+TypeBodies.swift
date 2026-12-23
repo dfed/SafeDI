@@ -41,6 +41,11 @@ extension MockLowering {
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())
 		}
+		if let observer = NodeRecordsObservation.observer {
+			var report = NodeRecordsReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: reads.functions.count, treeForcers: [])
+			report.isMockRoot = true
+			observer(report)
+		}
 		return (
 			(
 				statements: lines.joined(separator: "\n"),

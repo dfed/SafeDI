@@ -136,6 +136,95 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesReceivedDependencyToOptionalArgument_whenMockOnlyMockTakesNothingButDependencysLabel() async throws {
+		// Nothing of the type's configuration is a field here, so a call that left the argument out would build `Leaf` with a
+		// `Shared` of its own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init(shared: Shared) {
+				        self.shared = shared
+				    }
+
+				    @Received let shared: Shared
+				}
+
+				@Instantiable(mockOnly: true)
+				extension Leaf {
+				    public static func mock(shared: Shared? = nil) -> Leaf {
+				        Leaf(shared: shared ?? Shared())
+				    }
+				}
+
+				@Instantiable
+				public final class Shared: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shared: (() -> Shared)? = nil,
+		            leaf: ((Shared?) -> Leaf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shared: shared,
+		                leaf: leaf
+		            )
+		        }
+
+		        var shared: (() -> Shared)? { __safeDI_storage.shared }
+		        var leaf: ((Shared?) -> Leaf)? { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shared: (() -> Shared)?,
+		                leaf: ((Shared?) -> Leaf)?
+		            ) {
+		                self.shared = shared
+		                self.leaf = leaf
+		            }
+
+		            let shared: (() -> Shared)?
+		            let leaf: ((Shared?) -> Leaf)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(shared) } else { Leaf.mock(shared: shared) }
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRootPassingArgumentItsOwnName_whenBuildLeavesMockConditionInactive() async throws {
 		// Only `#if DEBUG`, which a release build leaves inactive, declares `analytics`, which `DefaultUserService`'s
 		// hand-written mock, outside the `#if`, takes with no default. The records pass it the value of its own name, as a

@@ -208,7 +208,16 @@ struct TypeBodies: Sendable {
 			}
 		}
 		if !body.isRoot, let initializer = body.constructionFunction {
-			for (argument, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
+			let arguments: [(argument: CallArgument, dependency: Dependency?)] = if declarations.forMockGeneration {
+				initializer.createMockArguments(given: instantiable.dependencies)
+			} else {
+				try initializer.createInitializerArguments(given: instantiable.dependencies).map { (argument: $0.argument, dependency: $0.dependency) }
+			}
+			for (argument, dependency) in arguments {
+				guard let dependency else {
+					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
+					continue
+				}
 				// What a mock's types instantiate and nothing in the module can build, the mock takes.
 				let onlyIfAvailable: Bool? = switch dependency.source {
 				case let .received(onlyIfAvailable):
