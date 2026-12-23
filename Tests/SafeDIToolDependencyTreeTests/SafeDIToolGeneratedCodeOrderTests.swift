@@ -49,6 +49,7 @@ struct SafeDIToolGeneratedCodeOrderTests: ~Copyable {
 		let original = Dictionary(uniqueKeysWithValues: renamed.map { ($0.value, $0.key) })
 		var renamedShape = ReadsFromAboveShape(shape.name, shape.lines.replacing(label) { "\($0.output.1) \(renamed[String($0.output.2)] ?? ""):" })
 		renamedShape.reversesProperties = shape.reversesProperties
+		renamedShape.swiftLanguageMode = shape.swiftLanguageMode
 		let expected = try await generatedFiles(of: shape)
 		let generated = try await generatedFiles(of: renamedShape)
 		#expect(generated.mapValues { code in

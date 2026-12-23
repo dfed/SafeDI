@@ -346,6 +346,12 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Whether the type of `body` builds itself again, directly or through others. A loop with a `Sendable` builder calls back
+	/// only `@Sendable` functions, so the type’s `@Sendable` body is in it and its plain one is not.
+	func isInLoop(typeOf body: TypeBody) -> Bool {
+		body.isInLoopOfCalls || indexByKey[Key(record: ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false)].map { bodies[Int($0)].isInLoopOfCalls } ?? false
+	}
+
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself
 	/// receives, in the order it declares it, then what each type it builds takes, in that type's order, then what only a
 	/// call that stays in the body's own loop of calls reads (`orderRows(ofLoop:)`). Only declarations decide it: the order
@@ -366,6 +372,10 @@ struct TypeBodies: Sendable {
 		// A loop's number is lower than that of every other that calls into it.
 		var steps = 0
 		for members in membersByLoop where !members.isEmpty {
+			let isLoop = members.count > 1 || bodies[members[0]].calls.contains { Int($0.body) == members[0] }
+			for index in members {
+				bodies[index].isInLoopOfCalls = isLoop
+			}
 			steps += orderRows(ofLoop: members)
 		}
 		GenerationWork.record(steps, by: .orderingRowsOfTypeBodies)

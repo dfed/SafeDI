@@ -54,6 +54,12 @@ struct RootReads {
 			form.contains(.exists)
 		}
 
+		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it. Where some call has the
+		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
+		var isCapturedAsSendable: Bool {
+			isCaptured && !form.contains(.isDeclaredLazy)
+		}
+
 		/// The root's item the function captures in place of taking a parameter.
 		var capturedItem: Int?
 	}
@@ -122,7 +128,7 @@ struct RootReads {
 		let above = rows[index(ofRow: row, in: function)]
 		guard above.exists else { return [] }
 		var form = above.form
-		if above.isCaptured {
+		if above.isCapturedAsSendable {
 			form.remove(.isNotSendableWrapper)
 		}
 		return form
