@@ -36,7 +36,7 @@ struct MockTypeBodies: Sendable {
 		var typeFacts = TypeFactsModuleSet()
 		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
 		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames)
+		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: [:])
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
 			rootByMockedType[instantiable.concreteInstantiable] = position

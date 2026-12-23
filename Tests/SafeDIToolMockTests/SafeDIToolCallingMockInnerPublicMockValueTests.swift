@@ -953,26 +953,16 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Inner() -> Inner.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { scope_db in
-		                let db = scope_db
-		                let api: any Api = Live(db: db)
-		                return api
-		            })
-		        }
 		        let db = Db()
+		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_db in Live(db: values_db) })
+		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_B6D9BD662693F0E4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
-		                .init(
-		                    api: { scope_db, scope_k, scope_inner in
-		                        let api: any Api = Live(db: db)
-		                        return api
-		                    },
-		                    inner: __safeDI_apiBuilder_Inner()
-		                )
-		            }
-		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(db: db, f: f)
@@ -1064,26 +1054,16 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Inner() -> Inner.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { scope_db in
-		                let db = scope_db
-		                let api: any Api = Live(db: db)
-		                return api
-		            })
-		        }
 		        let db = Db()
+		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_db in Live(db: values_db) })
+		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_B6D9BD662693F0E4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
-		                .init(
-		                    api: { scope_db, scope_k, scope_inner in
-		                        let api: any Api = Live(db: db)
-		                        return api
-		                    },
-		                    inner: __safeDI_apiBuilder_Inner()
-		                )
-		            }
-		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		            return F(__safeDI_db: db, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(db: db, f: f)

@@ -427,7 +427,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
 		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
 		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
-		// from its facts: the facts its records are made of add the same work per seam, 3, and 1 is made once per run, so
+		// from its facts: the facts its records are made of add the same work per seam, 3, and the root reads none, so
 		// that work grows with the seams and no faster.
 		var work = [Int]()
 		for count in [8, 16, 32] {
@@ -454,7 +454,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			work.append(total)
 		}
-		#expect(work == [25, 49, 97])
+		#expect(work == [24, 48, 96])
 	}
 
 	@Test(arguments: [true, false])
@@ -567,7 +567,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		var work = [Int]()
 		for depth in [8, 16, 32] {
 			var feature = [String]()
-			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]), unrelatedLibraryType]
 			for index in 0..<depth {
 				feature.append("public protocol Held\(index) {}")
 				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
@@ -604,7 +604,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		var work = [Int]()
 		for depth in [32, 64, 128] {
 			var feature = [String]()
-			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]), unrelatedLibraryType]
 			for index in 0..<depth {
 				feature.append("public protocol Held\(index) {}")
 				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
@@ -855,7 +855,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				    @Instantiated let model: Model
 				}
 				""",
-			] + roots, dependencies: ["Feature"]),
+			] + roots + [unrelatedLibraryType], dependencies: ["Feature"]),
 		]
 	}
 

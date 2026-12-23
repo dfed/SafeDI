@@ -75,7 +75,6 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		for receivesBuildersOnlyIfAvailable in [false, true] {
 			#expect(draws.contains { $0.isTheFixShape && $0.receivesBuildersOnlyIfAvailable == receivesBuildersOnlyIfAvailable }, "builders received only if available \(receivesBuildersOnlyIfAvailable)")
 		}
-		// The fix's shape inside a fill is drawn, and refused today (`knownIssues`).
 		for top in GraphFuzzerLoopMatesDraw.Top.allCases {
 			#expect(draws.contains { $0.isTheFixShape && $0.top == top }, "top \(top)")
 		}
@@ -280,18 +279,8 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today at one lap, each with its outcome and its board cause. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Release 2.4.5 and 2.4.6 generate
-	/// every one of these graphs, compile them without a warning and agree on every value (`GraphFuzzerFindings.md`, the
-	/// loop mates chain draw's rows). With the fix and without it unless said:
-	/// - 67, inside a fill where a chain declares every mate's label: the line refuses the fill's tree
-	///   (loopmates-chain-fill; 3, of that shape too, is generated since a function calling a `_received` function is
-	///   declared in the body that declares it).
-	/// - 43, where `Screen` builds its own `childBuilder` inside a fill: the generated code warns that `childBuilder` is never
-	///   used (unused-childBuilder-warning; without the hand-on of a mate the body does not declare, the line refuses it).
-	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		43: .generatedCodeDrawsWarning(causeLine: "App: App+SafeDI.swift:39:21: warning: initialization of immutable value \'childBuilder\' was never used; consider replacing with assignment to \'_\' or removing it"),
-		67: .rejected(causeLine: "App.swift:21:1: error: SafeDI cannot yet generate code for `C67_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
-	]
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
+	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 
 	/// The seeds whose graphs fail today at two laps: those of `knownIssues`, and 35, the fix's shape with `Row` building
 	/// its own `badge`, where the `Panel` that `Row`'s `Child` builds two laps round the loop reads the top's `Badge`
@@ -317,15 +306,14 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	/// graphs where `Row` builds its own `badge` (4, 13, 15, 16, 34, 35, 54, 95, 146, 155 and 159).
 	private static let floorSeeds: [UInt64] = Array(0..<23) + [26, 29, 34, 35, 37, 38, 43, 54, 63, 67, 95, 110, 117, 146, 155, 159]
 
-	/// Every seed of the floor but the two refused known issues (7, 67).
-	private static let acceptedSeedFloor = 37
+	/// Every seed of the floor.
+	private static let acceptedSeedFloor = 39
 
-	/// Every seed of the floor but the five known issues (6, 7, 38, 43, 67) is judged.
-	private static let judgedSeedFloor = 34
+	/// Every seed of the floor is judged.
+	private static let judgedSeedFloor = 39
 
-	/// The floor's 12 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 35, 37, 38, 43, 95 and 110) but the two known
-	/// issues among them (38, 43).
-	private static let judgedFixShapeSeedFloor = 10
+	/// The floor's 12 graphs of the fix's shape (2, 17, 20, 22, 26, 29, 35, 37, 38, 43, 95 and 110).
+	private static let judgedFixShapeSeedFloor = 12
 
 	/// The floor's graphs where `Row` builds its own `badge` (`rowBuildsOwnBadge`), none of them a known issue, but one
 	/// to spare.

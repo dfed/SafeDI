@@ -182,9 +182,11 @@ struct ReceivedValues {
 			label = body.items[Int(item)].property.label
 		case let .forwarded(position):
 			label = body.forwarded[Int(position)].label
-		case .nothing:
+		case .nothing, .notBoundYet:
 			return .passedNil(.providerNotYetBuilt)
-		case .row:
+		case .row, .field, .handed:
+			// A query builds each library type in place (`DependencyTreeGenerator.receivedValueSupplies()`), so no body it reads
+			// is a level of a library, which alone holds a field or is handed values.
 			return nil
 		}
 		return .declaration(ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: label))

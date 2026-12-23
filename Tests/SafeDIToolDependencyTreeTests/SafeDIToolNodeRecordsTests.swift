@@ -1337,7 +1337,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// as the tree writes it.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
-				modules: [
+				modules: addingLibraryType(to: [
 					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
 						"""
 						@Instantiable
@@ -1382,7 +1382,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 						}
 						""",
 					], dependencies: ["Feature"]),
-				],
+				]),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -2651,7 +2651,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// whether the hole's property is still being built inside its fill, so no fact of the fill is owed.
 		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
-				modules: [
+				modules: addingLibraryType(to: [
 					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
 						"""
 						public protocol Api {}
@@ -2685,7 +2685,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 						}
 						""",
 					], dependencies: ["Feature"]),
-				],
+				]),
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
@@ -2726,7 +2726,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
 				try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 					try await executeSafeDIToolMultiModuleTest(
-						modules: [
+						modules: addingLibraryType(to: [
 							ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
 								"""
 								public protocol Api {}
@@ -2760,7 +2760,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 								}
 								""",
 							], dependencies: ["Feature"]),
-						],
+						]),
 						integration: .moduleInfo,
 						filesToDelete: &filesToDelete,
 					)
@@ -3297,7 +3297,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// forwarding it a token, and reads both parents' `x1`: the holder's function, declared once in the root's body,
 		// takes `x1` from each caller and captures only the root's `x0` (stated difference entry 22).
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: Self.holderOfForwardingSeamCallModules(isReversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.holderOfForwardingSeamCallModules(isReversed: false)), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Base)
@@ -3501,11 +3501,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				// Under the plugin, which runs no second pass over module info files that store their positions apart: that pass
 				// runs unobserved, and a root that fills a place is laid out from node records only where a test observes them.
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
 		// The dispatchers are declared first in the root's body, and every function the root's records lay out is beside them.
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3537,7 +3537,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outer: outer)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -3579,10 +3579,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3633,7 +3633,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outer: outer, token: token, box: box, holder: holder)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -3666,10 +3666,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3710,7 +3710,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outer: outer, aBuilder: aBuilder)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -3749,10 +3749,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3782,7 +3782,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outer: outer, logger: logger)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -3839,10 +3839,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3877,7 +3877,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outer: outer)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -3907,10 +3907,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		], dependencies: ["Feature"])]
 		let (output, _) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3934,7 +3934,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screenBuilder: screenBuilder)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	@Test(arguments: ["", "@MainActor\n"])
@@ -3958,10 +3958,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		], dependencies: ["Feature"])]
 		let (output, _) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: modules), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -3993,7 +3993,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(outerBuilder: outerBuilder)
 		    }
 		}
-		"""])
+		""")
 	}
 
 	@Test
@@ -4003,10 +4003,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// a function of what it is handed alone, which the root declares once for every call, as the tree does.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen"], seams: ["Screen"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen"], seams: ["Screen"])), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4035,7 +4035,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4051,10 +4051,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// more, named by its text in the path key's layout: the records spell each fill's call of it by the tree's own rule.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screenA: ScreenA", "@Instantiated let screenB: ScreenB"], seams: ["ScreenA", "ScreenB"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screenA: ScreenA", "@Instantiated let screenB: ScreenB"], seams: ["ScreenA", "ScreenB"])), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4097,7 +4097,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screenA: screenA, screenB: screenB)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4111,7 +4111,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// `Screen`'s only hole, `tracker`, is optional and nothing fills it, so the root's call fills no place and, having no
 		// builder to pass up, hands the levels built from a builder that returns `nil`, which the records spell as the tree does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: [
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Tracker {}",
 					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]),
@@ -4119,9 +4119,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
 				], dependencies: ["Feature"]),
-			], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4141,7 +4141,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(rootReports.map(\.refusal) == [nil])
@@ -4154,7 +4154,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// `screen`, whose cycle today's tree writes once per family: the records lay the root out, one `@Sendable` function of
 		// `Step` serving both builders, and its call of `Screen` hands the levels built from a builder that returns `nil`.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: [
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: [
 				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 					"public protocol Tracker {}",
 					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]),
@@ -4162,9 +4162,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"]),
 				] + Self.typesOpeningOneCycleInBothFamilies, dependencies: ["Feature"]),
-			], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4198,7 +4198,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen, mid: mid)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(rootReports.map(\.refusal) == [nil])
@@ -4212,9 +4212,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// function of `Step` serving both builders, and hand the builder of `tracker` the levels built from a builder that
 		// returns `nil`.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"], appTypes: Self.typesOpeningOneCycleInBothFamilies), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"], appTypes: Self.typesOpeningOneCycleInBothFamilies)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4262,7 +4262,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen, mid: mid)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(rootReports.map(\.refusal) == [nil])
@@ -4275,10 +4275,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// builder that returns `nil`, which the records spell as the tree does (`LevelsWithoutScope.passingNil`).
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"])), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4312,7 +4312,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(rootReports.map(\.refusal) == [nil])
@@ -4325,10 +4325,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// the tree writes it.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: []), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithASeam(seamDeclarations: [])), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4357,7 +4357,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4374,10 +4374,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// caller's, so records declare both calls' functions at the root's top as the tree does.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false, trackerProbeReadsTracker: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false, trackerProbeReadsTracker: true)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4418,7 +4418,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
 		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.filter { $0.root == "Root" }.map(\.differences) == [[]])
@@ -4431,10 +4431,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// `Panel` inside the fill reaches no level of `Screen`, so records lay out both calls as the tree writes them.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4470,7 +4470,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4487,10 +4487,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// name, as the tree does, and builds the fill no second time.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4529,7 +4529,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4547,10 +4547,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// its body too.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4599,7 +4599,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(token: token, screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4613,10 +4613,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// dispatcher that leads to them is declared where the call is.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true, apiReadsToken: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true, apiReadsToken: true)), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4665,7 +4665,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(token: token, screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
@@ -4712,10 +4712,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// out from its records, as the tree writes it.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: ["@Instantiated public let tracker: any Tracker"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesFillingWithASeam(seamDeclarations: ["@Instantiated public let tracker: any Tracker"])), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif
@@ -4750,7 +4750,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
-		"""])
+		""")
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(rootReports.map(\.refusal) == [nil])
@@ -4764,7 +4764,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// where its call is, as the tree does, and the root is laid out from them.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWithDispatchersOfTwoSeamsSharingAName, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: addingLibraryType(to: Self.modulesWithDispatchersOfTwoSeamsSharingAName), integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
