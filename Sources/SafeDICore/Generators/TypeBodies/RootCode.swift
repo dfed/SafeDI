@@ -160,7 +160,9 @@ struct RootCode {
 	/// Whether what `read` finds can be read just before `item` with nothing made for it: a value the function has bound, or
 	/// one of a lazy wrapper that what the function binds before has made already (`firstItemsReading`).
 	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
-		if case .made = read.answer { return false }
+		if case .made = read.answer {
+			return false
+		}
 		let source = source(of: read.answer, given: read.form, in: function)
 		return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 	}
@@ -214,7 +216,11 @@ struct RootCode {
 				let start = previous?.end ?? 0
 				let made = use.fields[start..<end].map { body.reads[Int($0)] }
 				guard made.allSatisfy({ read in
-					if isReadInPlace, case .made = read.answer { false } else { isReadInPlace || isBoundOrMade(read, before: item, firstItemsReading: firstItemsReading, in: function) }
+					if isReadInPlace, case .made = read.answer {
+						false
+					} else {
+						isReadInPlace || isBoundOrMade(read, before: item, firstItemsReading: firstItemsReading, in: function)
+					}
 				}) else { break }
 				let values = zip(member.scopeEnum.cases[member.position].values?.fields[start..<end] ?? [], made).map { field, read in
 					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
