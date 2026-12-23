@@ -88,6 +88,11 @@ struct RootReads {
 			let body = bodies[next.body]
 			functions.append(Function(body: next.body, label: next.label, firstRootItem: next.firstRootItem, firstRow: rowCount))
 			rowCount += body.rows.count
+			if body.loopValue >= 0, functionByBody[Int(body.loopValue)] == nil {
+				functionByBody[Int(body.loopValue)] = functions.count
+				functions.append(Function(body: Int(body.loopValue), label: next.label, firstRootItem: next.firstRootItem, firstRow: rowCount))
+				rowCount += bodies[Int(body.loopValue)].rows.count
+			}
 			for call in body.calls.reversed() where !call.isInPlace {
 				let item = body.items[Int(call.spot)]
 				let firstRootItem = body.isRoot ? Int(item.loop >= 0 ? item.loop : call.spot) : next.firstRootItem
@@ -119,10 +124,33 @@ struct RootReads {
 		functions[function].firstRow + Int(row)
 	}
 
+	/// Where the root's answer to the row that `answer`, given in the function `function`, names is.
+	func index(ofRowAnswering answer: TypeBody.Answer, in function: Int) -> Int? {
+		switch answer {
+		case let .row(row):
+			index(ofRow: row, in: function)
+		case let .loop(row):
+			index(ofRow: row, in: self.function(ofBody: bodies[functions[function].body].loopValue))
+		case .item, .made, .forwarded, .nothing:
+			nil
+		}
+	}
+
+	/// The function of the value of the loop that `call` of the function `caller` enters.
+	func loopEntered(by call: TypeBody.Call, of caller: Int) -> Int? {
+		let loop = bodies[Int(call.body)].loopValue
+		return loop >= 0 && loop != bodies[functions[caller].body].loopValue ? function(ofBody: loop) : nil
+	}
+
+	/// Whether the root's calls hand the function a loop's value: one that holds something.
+	func holdsSomething(_ function: Int) -> Bool {
+		rows[functions[function].firstRow..<(functions[function].firstRow + bodies[functions[function].body].rows.count)].contains(where: \.exists)
+	}
+
 	/// The form a read answered by `answer` finds its value in, where `form` is the form the body itself gives it in.
 	func form(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> ReadForm {
-		guard case let .row(row) = answer else { return form }
-		let above = rows[index(ofRow: row, in: function)]
+		guard let index = index(ofRowAnswering: answer, in: function) else { return form }
+		let above = rows[index]
 		guard above.exists else { return [] }
 		var form = above.form
 		if above.isCapturedAsSendable {
@@ -134,27 +162,36 @@ struct RootReads {
 	/// Visits every row of a function that the calls of its callers answer from a row of theirs, as the callers' rows
 	/// change, from what the calls answer themselves. `answer` merges one call's answer into the called row and says whether
 	/// that changed it.
-	private mutating func settle(_ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
+	private mutating func settle(_ merge: (_ reads: inout RootReads, _ caller: Int, _ answer: TypeBody.Answer, _ form: ReadForm, _ called: Int) -> Bool) {
 		var changed = [(function: Int, row: Int)]()
 		for (caller, function) in functions.enumerated() {
 			for call in bodies[function.body].calls where !call.isInPlace {
 				let called = self.function(ofBody: call.body)
 				for row in call.answers.indices {
 					rowSteps += 1
-					if merge(&self, caller, call, row, functions[called].firstRow + row) {
+					if merge(&self, caller, call.answers[row], call.forms[row], functions[called].firstRow + row) {
 						changed.append((called, row))
+					}
+				}
+				guard let loop = loopEntered(by: call, of: caller) else { continue }
+				for row in call.loopAnswers.indices {
+					rowSteps += 1
+					if merge(&self, caller, call.loopAnswers[row], call.loopForms[row], functions[loop].firstRow + row) {
+						changed.append((loop, row))
 					}
 				}
 			}
 		}
-		while let (caller, row) = changed.popLast() {
-			let body = bodies[functions[caller].body]
-			for use in body.uses(ofRow: row) {
+		while let (holder, row) = changed.popLast() {
+			for use in bodies[functions[holder].body].uses(ofRow: row) {
 				rowSteps += 1
-				let call = body.calls[Int(use.call)]
+				let call = bodies[Int(use.body)].calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
-				let called = function(ofBody: call.body)
-				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
+				let caller = function(ofBody: use.body)
+				let called = function(ofBody: use.target)
+				let isOfLoop = bodies[Int(use.target)].isLoopValue
+				let answer = isOfLoop ? call.loopAnswers[Int(use.row)] : call.answers[Int(use.row)]
+				if merge(&self, caller, answer, isOfLoop ? call.loopForms[Int(use.row)] : call.forms[Int(use.row)], functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
 			}
@@ -163,9 +200,9 @@ struct RootReads {
 
 	/// Joins, for each row, the forms its calls' values are in.
 	private mutating func answerRows() {
-		settle { reads, caller, call, row, called in
+		settle { reads, caller, answer, form, called in
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
+			let form = reads.form(of: answer, given: form, in: caller).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
 			reads.rows[called].form.formUnion(form)
 			return true
@@ -177,17 +214,17 @@ struct RootReads {
 			}
 		}
 		guard rows.contains(where: { $0.form.contains(.isLazy) }) else { return }
-		settle { reads, caller, call, row, called in
+		settle { reads, caller, answer, form, called in
 			guard reads.rows[called].exists, !reads.rows[called].form.contains(.mayBeNil) else { return false }
 			// A call without the value hands `nil`.
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller)
+			let form = reads.form(of: answer, given: form, in: caller)
 			guard form.contains(.mayBeNil) || !form.contains(.exists) else { return false }
 			reads.rows[called].form.insert(.mayBeNil)
 			return true
 		}
-		settle { reads, caller, call, row, called in
+		settle { reads, caller, answer, form, called in
 			guard reads.rows[called].form.contains(.isLazy), !reads.rows[called].form.contains(.isNotSendableWrapper) else { return false }
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller)
+			let form = reads.form(of: answer, given: form, in: caller)
 			guard form.contains(.exists), !form.contains(.isLazy) || form.contains(.isNotSendableWrapper) else { return false }
 			reads.rows[called].form.insert(.isNotSendableWrapper)
 			return true
@@ -207,6 +244,18 @@ struct RootReads {
 			}
 			for call in body.calls {
 				let firstRow = call.isInPlace ? nil : functions[self.function(ofBody: call.body)].firstRow
+				let loop = loopEntered(by: call, of: caller)
+				for (row, answer) in call.loopAnswers.enumerated() {
+					guard let loop else { continue }
+					let taken = rows[functions[loop].firstRow + row]
+					let form = form(of: answer, given: call.loopForms[row], in: caller)
+					let isWrapper = values[Int(bodies[functions[loop].body].rows[row].value)].property.propertyType.isNonSendableWrapper
+					if call.isInSendableFunction, isWrapper, form.contains(.exists) {
+						return true
+					} else if form.contains(.isDeclaredLazy), call.isInSendableFunction || (taken.isCaptured && taken.form.contains(.isLazy)) {
+						return true
+					}
+				}
 				for (row, answer) in call.answers.enumerated() {
 					let isCapturedBeneath = firstRow.map { rows[$0 + row].isCaptured && rows[$0 + row].form.contains(.isLazy) } ?? false
 					let isWrapper = values[Int(bodies[Int(call.body)].rows[row].value)].property.propertyType.isNonSendableWrapper
@@ -225,14 +274,14 @@ struct RootReads {
 	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
 	/// taking: the function is declared after the item, and no name of its own hides the item's.
 	private mutating func findRootItems() {
-		settle { reads, caller, call, row, called in
+		settle { reads, caller, answer, form, called in
 			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
 			let item: Int32
-			switch call.answers[row] {
+			switch answer {
 			case let .item(index):
 				item = caller == 0 ? index : Row.severalItems
-			case let .row(above):
-				let above = reads.rows[reads.index(ofRow: above, in: caller)]
+			case .row, .loop:
+				let above = reads.index(ofRowAnswering: answer, in: caller).map { reads.rows[$0] } ?? Row()
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
 			case .made, .forwarded, .nothing:
@@ -245,7 +294,7 @@ struct RootReads {
 		let rootItems = bodies[functions[0].body].items
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
-			guard !body.rows.isEmpty else { continue }
+			guard !body.rows.isEmpty, !body.isLoopValue else { continue }
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property

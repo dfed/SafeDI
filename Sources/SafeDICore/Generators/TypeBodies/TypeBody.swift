@@ -64,6 +64,8 @@ struct TypeBody: Sendable {
 		case forwarded(Int32)
 		/// What the body itself reads from above, by the row's index.
 		case row(Int32)
+		/// What the loop of calls the body is in reads from above, by the row of the loop's value (`TypeBody.loopValue`).
+		case loop(Int32)
 		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
 		/// needs one is an error before any body is made (`validateChildrenDoNotRequireEachOther`).
 		case nothing
@@ -90,6 +92,10 @@ struct TypeBody: Sendable {
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
+		/// What answers each row of the value of the loop the call enters, and in which form: empty for a call that stays in its
+		/// loop, which hands the value on whole, and for one of a body in no loop.
+		var loopAnswers = [Answer]()
+		var loopForms = [ReadForm]()
 		/// Whether the call is written inside a `@Sendable` function or closure of the caller, which captures what it hands.
 		var isInSendableFunction = false
 		/// Whether the type is constructed where the item is bound, with no function: a constant of a type that binds nothing
@@ -107,16 +113,38 @@ struct TypeBody: Sendable {
 		var isCaptured = false
 	}
 
-	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
+	/// A row's use by one call: the body that makes the call, the call's index there, and the row it answers, of the called
+	/// body or of the value of the loop that is in.
 	struct RowUse: Sendable {
+		let body: Int32
 		let call: Int32
+		let target: Int32
 		let row: Int32
+	}
+
+	/// A row's use by a read: the body that reads, and the read's index there.
+	struct RowRead: Sendable {
+		let body: Int32
+		let read: Int32
+	}
+
+	/// The value the bodies of one loop of calls hand each other: it binds nothing, and its rows are what they read from
+	/// above and none of them declares.
+	init(ofLoopOf member: TypeBody) {
+		scope = member.scope
+		isSendable = member.isSendable
+		isRoot = false
+		isLoopValue = true
+		forwarded = []
+		forwardedDependencies = []
+		isInLoopOfCalls = true
 	}
 
 	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
+		isLoopValue = false
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 		forwarded = forwardedDependencies.map { dependencies[Int($0)].property }
@@ -125,6 +153,11 @@ struct TypeBody: Sendable {
 	let scope: ConstructionScope
 	let isSendable: Bool
 	let isRoot: Bool
+	let isLoopValue: Bool
+	/// The value of the loop of calls the body is in, by its index among the bodies, or -1.
+	var loopValue: Int32 = -1
+	/// In a loop's value: whether a call that stays in the loop is made in a `@Sendable` function, which captures the value.
+	var isCapturedInLoop = false
 	/// What the type is forwarded, in the order it declares it.
 	let forwarded: [Property]
 	/// The dependency each of `forwarded` is, by its position in the type's declaration.
@@ -148,7 +181,7 @@ struct TypeBody: Sendable {
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
-	var rowReads = [Int32]()
+	var rowReads = [RowRead]()
 	var rowReadStarts = [Int32]()
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
@@ -175,7 +208,7 @@ struct TypeBody: Sendable {
 		rowUses[Int(rowUseStarts[row])..<Int(rowUseStarts[row + 1])]
 	}
 
-	func reads(ofRow row: Int) -> ArraySlice<Int32> {
+	func reads(ofRow row: Int) -> ArraySlice<RowRead> {
 		rowReads[Int(rowReadStarts[row])..<Int(rowReadStarts[row + 1])]
 	}
 }

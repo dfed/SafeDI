@@ -31,7 +31,7 @@ struct ReceivedValues {
 	init(in module: TypeBodies, around unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>) {
 		self.module = module
 		unfulfilledReceivesByBody = module.bodies.map { body in
-			unfulfilledReceiveLocations.isEmpty ? [] : body.scope.instantiable.dependencies.filter { $0.declarationLocation.map(unfulfilledReceiveLocations.contains) == true }
+			unfulfilledReceiveLocations.isEmpty || body.isLoopValue ? [] : body.scope.instantiable.dependencies.filter { $0.declarationLocation.map(unfulfilledReceiveLocations.contains) == true }
 		}
 		for (body, receives) in zip(module.bodies, unfulfilledReceivesByBody) {
 			for receive in receives where receive.source.isReceived {
@@ -61,16 +61,23 @@ struct ReceivedValues {
 				let isAlias = Int(read.spot) < body.items.count
 				let label = isAlias ? body.items[Int(read.spot)].property.label : module.values[Int(read.value)].property.label
 				let unfulfilledReceive = unfulfilledReceivesByBody[index].first { $0.property.label == label }
-				guard case let .row(row) = read.answer else {
+				let row: Int32
+				let holder: Int
+				switch read.answer {
+				case let .row(own):
+					(row, holder) = (own, index)
+				case let .loop(shared):
+					(row, holder) = (shared, Int(body.loopValue))
+				case .item, .made, .forwarded, .nothing:
 					if let value = value(of: read.answer, in: body) {
 						supplies.append(ReceivedValueSupply(receivingType: receivingType, label: label, value: value))
 					}
 					continue
 				}
-				var values = valuesByRow[index][Int(row)]
-				if isUnprovidedByRow[index][Int(row)] {
+				var values = valuesByRow[holder][Int(row)]
+				if isUnprovidedByRow[holder][Int(row)] {
 					// An alias reads what the body itself receives, unless it hides that under its own name or is reported itself.
-					let receiveBesideAlias = isAlias && unfulfilledReceive == nil && label != module.values[Int(read.value)].property.label ? receive(standingFor: Int(row), of: index) : nil
+					let receiveBesideAlias = isAlias && unfulfilledReceive == nil && label != module.values[Int(read.value)].property.label ? receive(standingFor: Int(row), of: holder) : nil
 					values.append(receiveBesideAlias.map { .unfulfilled($0) } ?? .passedNil(.noProvidingDeclaration))
 				}
 				for value in values {
@@ -110,7 +117,7 @@ struct ReceivedValues {
 					pending.append(firstRows[index] + row)
 				}
 				for use in body.uses(ofRow: row) {
-					arrows[firstRows[index] + row].insert(firstRows[Int(body.calls[Int(use.call)].body)] + Int(use.row))
+					arrows[firstRows[index] + row].insert(firstRows[Int(use.target)] + Int(use.row))
 				}
 			}
 			for call in body.calls {
@@ -118,6 +125,11 @@ struct ReceivedValues {
 					work += 1
 					guard let value = value(of: answer, in: body) else { continue }
 					handedByCalls[firstRows[Int(call.body)] + row].append(value)
+				}
+				for (row, answer) in call.loopAnswers.enumerated() {
+					work += 1
+					guard let value = value(of: answer, in: body) else { continue }
+					handedByCalls[firstRows[Int(module.bodies[Int(call.body)].loopValue)] + row].append(value)
 				}
 			}
 		}
@@ -184,7 +196,7 @@ struct ReceivedValues {
 			label = body.forwarded[Int(position)].label
 		case .nothing:
 			return .passedNil(.providerNotYetBuilt)
-		case .row:
+		case .row, .loop:
 			return nil
 		}
 		return .declaration(ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: label))

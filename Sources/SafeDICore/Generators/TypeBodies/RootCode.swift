@@ -30,7 +30,7 @@ struct RootCode {
 		self.module = module
 		var allocator = GeneratedNameAllocator(reserving: [])
 		functionNames = reads.functions.enumerated().map { index, function in
-			index == 0 ? "" : allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+			module.bodies[function.body].isLoopValue ? allocator.claim("__safeDI_Loop_\(function.label)".spelledAsJoinedIdentifier) : index == 0 ? "" : allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
@@ -115,7 +115,7 @@ struct RootCode {
 			}
 		}
 		let positions = reads.functions.enumerated().map { index, function in
-			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
+			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: module.bodies[function.body].isLoopValue ? -1 : index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
 		for function in reads.functions.indices.dropFirst().sorted(by: { positions[$0] < positions[$1] }) {
@@ -133,10 +133,15 @@ struct RootCode {
 	private func functionLines(_ index: Int) throws -> [String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
+		guard !body.isLoopValue else { return loopValueLines(index) }
+		loopReads.names = []
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
 		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
 		// spells is what that type takes and hands on.
-		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		var parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
+		if body.loopValue >= 0, case let loop = reads.function(ofBody: body.loopValue), reads.holdsSomething(loop) {
+			parameters += "\(parameters.isEmpty ? "" : ", ")_ \(Self.loopParameterName): \(functionNames[loop])"
+		}
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			lines += try itemLines(at: spot, in: index)
@@ -144,8 +149,36 @@ struct RootCode {
 		let construction = construction(of: function.body) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
+		// What the function reads itself, so that a closure captures only that and never the loop's whole value.
+		lines = loopReads.names.map { "let \($0) = \(Self.loopParameterName).\($0)" } + lines
 		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
+	}
+
+	private static let loopParameterName = "__safeDI_loop"
+
+	/// The names of the loop's value the function being written reads.
+	private final class LoopReads {
+		var names = [String]()
+	}
+
+	private let loopReads = LoopReads()
+
+	/// The class whose one instance per entry the functions of a loop hand each other.
+	private func loopValueLines(_ index: Int) -> [String] {
+		guard reads.holdsSomething(index) else { return [] }
+		let body = module.bodies[reads.functions[index].body]
+		let properties = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
+		let typesDeclaredEscaping = reads.functions.reduce(into: Set<TypeDescription>()) { types, function in
+			if module.bodies[function.body].loopValue == body.loopValue {
+				types.formUnion(module.bodies[function.body].scope.typesDeclaredEscaping)
+			}
+		}
+		return ["nonisolated final class \(functionNames[index])\(body.isCapturedInLoop ? ": Sendable" : "") {"]
+			+ properties.map { "\(ScopeGenerator.standardIndent)let \($0.asSource)" }
+			+ ["\(ScopeGenerator.standardIndent)init(\(properties.initializerFunctionParametersSource(amongTypesDeclaredEscaping: typesDeclaredEscaping))) {"]
+			+ properties.map { "\(ScopeGenerator.standardIndent)\(ScopeGenerator.standardIndent)self.\($0.label) = \($0.label)" }
+			+ ["\(ScopeGenerator.standardIndent)}", "}"]
 	}
 
 	/// What ends the line that constructs the type of `body`: why a type whose own initializer SafeDI generates is built
@@ -259,12 +292,20 @@ struct RootCode {
 
 	/// What `call` of the function `called` hands each parameter that is a row of its body.
 	private func arguments(of call: TypeBody.Call, calling called: Int, in function: Int) -> [String] {
-		let body = module.bodies[Int(call.body)]
+		let own = arguments(ofRowsOf: Int(call.body), answeredBy: call.answers, in: call.forms, calling: called, in: function)
+		let loop = module.bodies[Int(call.body)].loopValue
+		guard loop >= 0, case let value = reads.function(ofBody: loop), reads.holdsSomething(value) else { return own }
+		guard reads.loopEntered(by: call, of: function) != nil else { return own + [Self.loopParameterName] }
+		return own + ["\(functionNames[value])(\(arguments(ofRowsOf: Int(loop), answeredBy: call.loopAnswers, in: call.loopForms, calling: value, in: function).joined(separator: ", ")))"]
+	}
+
+	private func arguments(ofRowsOf built: Int, answeredBy answers: [TypeBody.Answer], in forms: [ReadForm], calling called: Int, in function: Int) -> [String] {
+		let body = module.bodies[built]
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedItem == nil else { return nil }
-			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let source = source(of: answers[Int(row)], given: forms[Int(row)], in: function)
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
@@ -321,6 +362,13 @@ struct RootCode {
 		}
 	}
 
+	private func name(ofRow index: Int, answering answer: TypeBody.Answer) -> String {
+		if case .loop = answer, !loopReads.names.contains(rowNames[index]) {
+			loopReads.names.append(rowNames[index])
+		}
+		return rowNames[index]
+	}
+
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
@@ -330,9 +378,9 @@ struct RootCode {
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
 			Source(expression: body.forwarded[Int(position)].label, form: form)
-		case let .row(row):
-			if reads.rows[reads.index(ofRow: row, in: function)].exists {
-				Source(expression: rowNames[reads.index(ofRow: row, in: function)], form: reads.form(of: answer, given: form, in: function))
+		case .row, .loop:
+			if let index = reads.index(ofRowAnswering: answer, in: function), reads.rows[index].exists {
+				Source(expression: name(ofRow: index, answering: answer), form: reads.form(of: answer, given: form, in: function))
 			} else {
 				Source()
 			}

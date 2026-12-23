@@ -35,11 +35,10 @@ struct TypeBodies: Sendable {
 		while let next = pending.popLast() {
 			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
+		findLoopsOfCalls()
 		settleReads()
 		orderRows()
-		for index in bodies.indices {
-			listUsesOfRows(ofBody: index)
-		}
+		listUsesOfRows()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 	}
@@ -190,6 +189,7 @@ struct TypeBodies: Sendable {
 	/// hands a body it calls, and binds nowhere. A row is added once, turns required once and takes a more explicit
 	/// spelling as often as its value has one, and each time asks every call of its body once.
 	private mutating func settleReads() {
+		var labelsBoundInLoop = [Int32: Set<String>]()
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
 		for index in bodies.indices {
@@ -200,10 +200,16 @@ struct TypeBodies: Sendable {
 				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
 			bodies[index].ownNames = Set(unsettled[index].bindingsByLabel.keys)
+			if bodies[index].loopValue >= 0 {
+				labelsBoundInLoop[bodies[index].loopValue, default: []].formUnion(bodies[index].ownNames)
+			}
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
 				unsettled[Int(called.body)].callers.append((index, call))
+				if let loop = loopEntered(by: called, of: index) {
+					unsettled[loop].callers.append((index, call))
+				}
 			}
 		}
 		var lookUps = 0
@@ -234,6 +240,10 @@ struct TypeBodies: Sendable {
 			lookUps += 1
 			let (answer, form) = lookUp(values[Int(value)], at: spot, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
 			guard let answer else {
+				let loop = bodies[index].loopValue
+				if loop >= 0, labelsBoundInLoop[loop]?.contains(values[Int(value)].property.label) != true {
+					return (.loop(row(of: value, isRequired: isRequired, spelledAs: spelling, in: Int(loop))), [])
+				}
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 			}
 			return (answer, form)
@@ -241,6 +251,15 @@ struct TypeBodies: Sendable {
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
 			let (answer, form) = answer(called.value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index)
+			if bodies[body].isLoopValue {
+				while bodies[index].calls[call].loopAnswers.count <= Int(row) {
+					bodies[index].calls[call].loopAnswers.append(.nothing)
+					bodies[index].calls[call].loopForms.append([])
+				}
+				bodies[index].calls[call].loopAnswers[Int(row)] = answer
+				bodies[index].calls[call].loopForms[Int(row)] = form
+				return
+			}
 			while bodies[index].calls[call].answers.count <= Int(row) {
 				bodies[index].calls[call].answers.append(.nothing)
 				bodies[index].calls[call].forms.append([])
@@ -305,34 +324,78 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Lists, for each row of the body, the calls that hand it on, in build order, and the reads it answers.
-	private mutating func listUsesOfRows(ofBody index: Int) {
-		let body = bodies[index]
-		var usesByRow = [[TypeBody.RowUse]](repeating: [], count: body.rows.count)
-		for (call, called) in body.calls.enumerated() {
-			for row in bodies[Int(called.body)].rowsInParameterOrder {
-				if case let .row(above) = called.answers[Int(row)] {
-					usesByRow[Int(above)].append(TypeBody.RowUse(call: Int32(call), row: row))
+	/// Finds the loops of calls, and gives each a value its members hand each other.
+	private mutating func findLoopsOfCalls() {
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
+		// A loop's number is lower than that of every other that calls into it.
+		membersByLoop = [[Int]](repeating: [], count: loops.count)
+		for (index, loop) in loops.enumerated() {
+			membersByLoop[loop].append(index)
+			bodies[index].loopOfCalls = Int32(membersByLoop[loop][0])
+		}
+		for members in membersByLoop where !members.isEmpty && (members.count > 1 || bodies[members[0]].calls.contains { Int($0.body) == members[0] }) {
+			var value = TypeBody(ofLoopOf: bodies[members[0]])
+			value.loopOfCalls = Int32(members[0])
+			value.loopValue = Int32(bodies.count)
+			for index in members {
+				bodies[index].isInLoopOfCalls = true
+				bodies[index].loopValue = Int32(bodies.count)
+			}
+			bodies.append(value)
+		}
+		for body in bodies {
+			for call in body.calls where bodies[Int(call.body)].loopValue != body.loopValue {
+				isEnteredFromOutsideItsLoop.insert(Int(call.body))
+			}
+		}
+	}
+
+	private var membersByLoop = [[Int]]()
+	private var isEnteredFromOutsideItsLoop = Set<Int>()
+
+	/// The value of the loop `call` of the body `index` enters, or `nil` where it stays in its loop or enters none.
+	private func loopEntered(by call: TypeBody.Call, of index: Int) -> Int? {
+		let loop = bodies[Int(call.body)].loopValue
+		return loop >= 0 && loop != bodies[index].loopValue ? Int(loop) : nil
+	}
+
+	/// Lists, for each row, the calls that hand it on, in build order, and the reads it answers.
+	private mutating func listUsesOfRows() {
+		var uses = bodies.map { [[TypeBody.RowUse]](repeating: [], count: $0.rows.count) }
+		var reads = bodies.map { [[TypeBody.RowRead]](repeating: [], count: $0.rows.count) }
+		func above(_ answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+			switch answer {
+			case let .row(row): (index, Int(row))
+			case let .loop(row): (Int(bodies[index].loopValue), Int(row))
+			case .item, .made, .forwarded, .nothing: nil
+			}
+		}
+		for (index, body) in bodies.enumerated() {
+			for (call, called) in body.calls.enumerated() {
+				for row in bodies[Int(called.body)].rowsInParameterOrder {
+					if let above = above(called.answers[Int(row)], in: index) {
+						uses[above.body][above.row].append(TypeBody.RowUse(body: Int32(index), call: Int32(call), target: called.body, row: row))
+					}
+				}
+				if let loop = loopEntered(by: called, of: index) {
+					for row in bodies[loop].rowsInParameterOrder {
+						if let above = above(called.loopAnswers[Int(row)], in: index) {
+							uses[above.body][above.row].append(TypeBody.RowUse(body: Int32(index), call: Int32(call), target: Int32(loop), row: row))
+						}
+					}
+				}
+			}
+			for (read, made) in body.reads.enumerated() {
+				if let above = above(made.answer, in: index) {
+					reads[above.body][above.row].append(TypeBody.RowRead(body: Int32(index), read: Int32(read)))
 				}
 			}
 		}
-		var uses = [TypeBody.RowUse]()
-		var starts = [Int32(0)]
-		for rowUses in usesByRow {
-			uses += rowUses
-			starts.append(Int32(uses.count))
-		}
-		bodies[index].rowUses = uses
-		bodies[index].rowUseStarts = starts
-		var readsByRow = [[Int32]](repeating: [], count: body.rows.count)
-		for (read, made) in body.reads.enumerated() {
-			if case let .row(row) = made.answer {
-				readsByRow[Int(row)].append(Int32(read))
-			}
-		}
-		bodies[index].rowReads = readsByRow.flatMap(\.self)
-		bodies[index].rowReadStarts = readsByRow.reduce(into: [Int32(0)]) { starts, reads in
-			starts.append(starts[starts.count - 1] + Int32(reads.count))
+		for index in bodies.indices {
+			bodies[index].rowUses = uses[index].flatMap(\.self)
+			bodies[index].rowUseStarts = uses[index].reduce(into: [Int32(0)]) { $0.append($0[$0.count - 1] + Int32($1.count)) }
+			bodies[index].rowReads = reads[index].flatMap(\.self)
+			bodies[index].rowReadStarts = reads[index].reduce(into: [Int32(0)]) { $0.append($0[$0.count - 1] + Int32($1.count)) }
 		}
 	}
 
@@ -350,20 +413,12 @@ struct TypeBodies: Sendable {
 	///
 	/// The work grows with the reads and calls of the bodies and what each call hands, and sorts them.
 	private mutating func orderRows() {
-		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
-		var membersByLoop = [[Int]](repeating: [], count: loops.count)
-		for (index, loop) in loops.enumerated() {
-			membersByLoop[loop].append(index)
-			bodies[index].loopOfCalls = Int32(membersByLoop[loop][0])
-		}
-		// A loop's number is lower than that of every other that calls into it.
 		var steps = 0
 		for members in membersByLoop where !members.isEmpty {
-			let isLoop = members.count > 1 || bodies[members[0]].calls.contains { Int($0.body) == members[0] }
-			for index in members {
-				bodies[index].isInLoopOfCalls = isLoop
-			}
 			steps += orderRows(ofLoop: members)
+			if bodies[members[0]].loopValue >= 0 {
+				steps += orderRowsOfValue(ofLoop: members)
+			}
 		}
 		GenerationWork.record(steps, by: .orderingRowsOfTypeBodies)
 	}
@@ -430,6 +485,36 @@ struct TypeBodies: Sendable {
 		return steps
 	}
 
+	/// Orders what a loop's value holds as the function of the member it is entered at would take it: nearest reader first,
+	/// equally far ones by the order of calls.
+	private mutating func orderRowsOfValue(ofLoop members: [Int]) -> Int {
+		let loop = Int(bodies[members[0]].loopValue)
+		var steps = 0
+		var isListed = [Bool](repeating: false, count: bodies[loop].rows.count)
+		var rows = [Int32]()
+		var isVisited = Set<Int>()
+		var toVisit = [members.first { isEnteredFromOutsideItsLoop.contains($0) } ?? members[0]]
+		var next = 0
+		while next < toVisit.count, rows.count < isListed.count {
+			let index = toVisit[next]
+			next += 1
+			guard isVisited.insert(index).inserted else { continue }
+			for case let .loop(row) in answersOutsideItsLoop(of: index, steps: &steps) where !isListed[Int(row)] {
+				isListed[Int(row)] = true
+				rows.append(row)
+			}
+			for call in callsAsDeclared(of: index) {
+				let called = Int(bodies[index].calls[call].body)
+				if Int(bodies[called].loopValue) == loop {
+					steps += 1
+					toVisit.append(called)
+				}
+			}
+		}
+		bodies[loop].rowsInParameterOrder = rows
+		return steps
+	}
+
 	/// The calls of the body `index`, in the order its type declares what they build.
 	private func callsAsDeclared(of index: Int) -> [Int] {
 		let body = bodies[index]
@@ -439,28 +524,38 @@ struct TypeBodies: Sendable {
 	/// The rows the body `index` reads itself, in the order its type declares the reads, then those its calls out of its
 	/// loop take, in the order its type declares what they build and each in the order of the type it builds.
 	private func rowsReadOutsideItsLoop(by index: Int, steps: inout Int) -> [Int32] {
-		let body = bodies[index]
-		var isListed = [Bool](repeating: false, count: body.rows.count)
+		var isListed = [Bool](repeating: false, count: bodies[index].rows.count)
 		var rows = [Int32]()
-		func list(_ answer: TypeBody.Answer) {
-			steps += 1
-			if case let .row(row) = answer, !isListed[Int(row)] {
-				isListed[Int(row)] = true
-				rows.append(row)
-			}
+		for case let .row(row) in answersOutsideItsLoop(of: index, steps: &steps) where !isListed[Int(row)] {
+			isListed[Int(row)] = true
+			rows.append(row)
 		}
+		return rows
+	}
+
+	private func answersOutsideItsLoop(of index: Int, steps: inout Int) -> [TypeBody.Answer] {
+		let body = bodies[index]
+		var answers = [TypeBody.Answer]()
 		for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
-			list(read.answer)
+			steps += 1
+			answers.append(read.answer)
 		}
 		for call in callsAsDeclared(of: index) {
 			let called = bodies[Int(body.calls[call].body)]
 			steps += 1
 			guard called.loopOfCalls != body.loopOfCalls else { continue }
 			for row in called.rowsInParameterOrder {
-				list(body.calls[call].answers[Int(row)])
+				steps += 1
+				answers.append(body.calls[call].answers[Int(row)])
+			}
+			if called.loopValue >= 0 {
+				for row in bodies[Int(called.loopValue)].rowsInParameterOrder {
+					steps += 1
+					answers.append(body.calls[call].loopAnswers[Int(row)])
+				}
 			}
 		}
-		return rows
+		return answers
 	}
 
 	// MARK: What `@Sendable` functions capture
@@ -479,7 +574,7 @@ struct TypeBodies: Sendable {
 					}
 				}
 				for call in body.calls {
-					for case let .made(mate) in call.answers {
+					for case let .made(mate) in call.answers + call.loopAnswers {
 						matesByItem[Int(call.spot)].append(Int(mate))
 					}
 				}
@@ -502,15 +597,34 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			guard case let .row(row) = answer, !bodies[index].rows[Int(row)].isCaptured else { return }
-			bodies[index].rows[Int(row)].isCaptured = true
-			toVisit.append((index, Int(row)))
+			let above: (body: Int, row: Int)
+			switch answer {
+			case let .row(row):
+				above = (index, Int(row))
+			case let .loop(row):
+				above = (Int(bodies[index].loopValue), Int(row))
+			case .item, .made, .forwarded, .nothing:
+				return
+			}
+			guard !bodies[above.body].rows[above.row].isCaptured else { return }
+			bodies[above.body].rows[above.row].isCaptured = true
+			toVisit.append(above)
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
 				callers[Int(called.body)].append((index, call))
+				let loop = loopEntered(by: called, of: index)
+				if let loop {
+					callers[loop].append((index, call))
+				}
 				if called.isInSendableFunction {
 					called.answers.forEach { mark($0, in: index) }
+					called.loopAnswers.forEach { mark($0, in: index) }
+					let value = Int(bodies[index].loopValue)
+					if value >= 0, bodies[Int(called.body)].loopValue == bodies[index].loopValue, !bodies[value].isCapturedInLoop {
+						bodies[value].isCapturedInLoop = true
+						bodies[value].rows.indices.forEach { mark(.loop(Int32($0)), in: index) }
+					}
 				}
 			}
 			for read in bodies[index].reads where bodies[index].isMadeInSendableFunction(Int(read.spot)) {
@@ -519,7 +633,8 @@ struct TypeBodies: Sendable {
 		}
 		while let (body, row) = toVisit.popLast() {
 			for (caller, call) in callers[body] {
-				mark(bodies[caller].calls[call].answers[row], in: caller)
+				let called = bodies[caller].calls[call]
+				mark(bodies[body].isLoopValue ? called.loopAnswers[row] : called.answers[row], in: caller)
 			}
 		}
 	}

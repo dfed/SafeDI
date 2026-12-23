@@ -113,6 +113,17 @@ struct RootCaptures {
 					let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaringBody: state.body, dependency: declared.dependency, builder: builder), in: Int(call.body), from: index)
 					states[reached].declarations.append(self.index(ofDeclaration: declared.dependency, in: state.body))
 				}
+				if let loop = reads.loopEntered(by: call, of: reads.function(ofBody: Int32(state.body))) {
+					let value = module.bodies[reads.functions[loop].body]
+					for row in value.rowsInParameterOrder.map(Int.init) {
+						steps += 1
+						guard let declared = body.wrapper(answering: call.loopAnswers[row], of: module.values[Int(value.rows[row].value)], in: call.loopForms[row]) else { continue }
+						let builder = call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : builderInLoop(ofValue: value)
+						guard builder != nil || !isLeftToTheCompiler(row, of: value) else { continue }
+						let reached = reach(Wrapper(row: Int32(row), property: declared.property, declaringBody: state.body, dependency: declared.dependency, builder: builder), in: reads.functions[loop].body, from: index)
+						states[reached].declarations.append(self.index(ofDeclaration: declared.dependency, in: state.body))
+					}
+				}
 				if !call.isInPlace, visitedBodies.insert(Int(call.body)).inserted {
 					states.append(State(body: Int(call.body), caller: index))
 				}
@@ -121,14 +132,16 @@ struct RootCaptures {
 		}
 		for read in body.reads(ofRow: Int(passed.row)) {
 			steps += 1
-			report(body.reads[Int(read)], of: passed, at: index)
+			report(module.bodies[Int(read.body)].reads[Int(read.read)], in: Int(read.body), of: passed, at: index)
 		}
 		for use in body.uses(ofRow: Int(passed.row)) {
 			steps += 1
-			let call = body.calls[Int(use.call)]
-			let builder = passed.builder ?? (call.isInSendableFunction ? (property: body.items[Int(call.spot)].property, body: state.body) : nil)
-			guard builder != nil || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
-			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, dependency: passed.dependency, builder: builder), in: Int(call.body), from: index)
+			let caller = module.bodies[Int(use.body)]
+			let call = caller.calls[Int(use.call)]
+			let target = module.bodies[Int(use.target)]
+			let builder = passed.builder ?? (call.isInSendableFunction ? (property: caller.items[Int(call.spot)].property, body: Int(use.body)) : target.isLoopValue ? builderInLoop(ofValue: target) : nil)
+			guard builder != nil || !isLeftToTheCompiler(Int(use.row), of: target) else { continue }
+			let reached = reach(Wrapper(row: use.row, property: passed.property, declaringBody: passed.declaringBody, dependency: passed.dependency, builder: builder), in: Int(use.target), from: index)
 			states[reached].callers.append(index)
 		}
 	}
@@ -138,6 +151,18 @@ struct RootCaptures {
 	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
 	private func isLeftToTheCompiler(_ row: Int, of body: TypeBody) -> Bool {
 		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
+	}
+
+	/// The builder whose `@Sendable` function captures a loop's value within the loop.
+	private func builderInLoop(ofValue value: TypeBody) -> (property: Property, body: Int)? {
+		guard value.isCapturedInLoop else { return nil }
+		for function in reads.functions where module.bodies[function.body].loopValue == value.loopValue {
+			let body = module.bodies[function.body]
+			for call in body.calls where call.isInSendableFunction && module.bodies[Int(call.body)].loopValue == value.loopValue {
+				return (body.items[Int(call.spot)].property, function.body)
+			}
+		}
+		return nil
 	}
 
 	/// The state in which `wrapper` answers its row of `body`, which the first wrapper to reach the row makes.
@@ -174,8 +199,8 @@ struct RootCaptures {
 
 	/// Reports `read`, which `wrapper` answers at the state of the index `index`, the first time a `@Sendable` function
 	/// captures the wrapper.
-	private mutating func report(_ read: TypeBody.Read, of wrapper: Wrapper, at index: Int) {
-		let bodyIndex = states[index].body
+	private mutating func report(_ read: TypeBody.Read, in bodyIndex: Int, of wrapper: Wrapper, at index: Int) {
+
 		let body = module.bodies[bodyIndex]
 		let dependency = body.scope.instantiable.dependencies[Int(read.dependency)]
 		let received = if Int(read.spot) < body.items.count, case let .alias(fulfilling, _, _, _) = body.items[Int(read.spot)].kind {
@@ -311,7 +336,7 @@ extension TypeBody {
 			return (items[Int(item)].property, items[Int(item)].dependency)
 		case let .forwarded(position):
 			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
-		case .row, .nothing:
+		case .row, .loop, .nothing:
 			return nil
 		}
 	}
