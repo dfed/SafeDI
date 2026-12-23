@@ -323,7 +323,11 @@ struct TypeBody: Sendable {
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
 	var constructsConstantsInPlace: Bool {
-		items.isEmpty && forwarded.isEmpty && !isRoot
+		switch kind {
+		case .type: items.isEmpty && forwarded.isEmpty && !isRoot
+		// The call's function says first which generated code the call needs (`SeamCall.callGuard`).
+		case .libraryCall, .level, .placeBuilder: false
+		}
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
