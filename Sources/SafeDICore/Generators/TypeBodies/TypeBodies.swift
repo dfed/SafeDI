@@ -88,6 +88,8 @@ struct TypeBodies: Sendable {
 	/// What a body being added holds until its reads are settled.
 	private struct Unsettled {
 		var bindingsByLabel = [String: [Binding]]()
+		/// The reads of what the type instantiates and nothing in the module builds, by label. A mock takes these values.
+		var readsOfTakenValues = [String: Int]()
 		var rowByValue = [Int32: Int32]()
 		var callers = [(body: Int, call: Int)]()
 	}
@@ -267,6 +269,10 @@ struct TypeBodies: Sendable {
 				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
 			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(bodies[index].name(of:)))
+			let dependencies = bodies[index].scope.instantiable.dependencies
+			for (position, read) in bodies[index].reads.enumerated() where !bodies[index].isRoot && read.isRequired && dependencies[Int(read.dependency)].isInstantiated {
+				unsettled[index].readsOfTakenValues[dependencies[Int(read.dependency)].property.label] = position
+			}
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
@@ -300,10 +306,14 @@ struct TypeBodies: Sendable {
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			let (answer, form) = lookUp(values[Int(value)], at: spot, in: bodies[index], bindings: unsettled[index].bindingsByLabel)
-			guard let answer else {
+			if let answer {
+				return (answer, form)
+			} else if let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
+				// The type declares the value, which hides every declaration further out, though a mock makes it above.
+				return (.row(row(of: taken.value, isRequired: true, spelledAs: taken.spelling, in: index)), form)
+			} else {
 				return (.row(row(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 			}
-			return (answer, form)
 		}
 		func hand(row: Int32, ofBody body: Int, atCall call: Int, of index: Int) {
 			let called = bodies[body].rows[Int(row)]
@@ -448,8 +458,10 @@ struct TypeBodies: Sendable {
 			switch binding {
 			case let .item(item):
 				property = body.items[Int(item)].property
-				// What a mock root builds for types beneath its own is no dependency of its type.
-				isDeclaredByType = body.scope.instantiable.dependencies.indices.contains(Int(body.items[Int(item)].dependency))
+				// What a mock root builds for types beneath its own may share a label with a dependency of its type.
+				let dependency = Int(body.items[Int(item)].dependency)
+				let declared = body.scope.instantiable.dependencies
+				isDeclaredByType = declared.indices.contains(dependency) && declared[dependency].property.asUnwrappedProperty == property.asUnwrappedProperty
 			case let .forwarded(position):
 				property = body.forwarded[Int(position)]
 				isDeclaredByType = body.valuesDeclaredByType.contains(property)

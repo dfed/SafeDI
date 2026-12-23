@@ -311,6 +311,20 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen`, which the mock of `Window` builds, instantiates `user` lazily, and the mock takes another `User` for `Gauge`,
+	/// which takes `user` in the other kind of lazy wrapper. `Panel`, which `Screen` builds, receives what `Screen` declares.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsChildValueItsBuilderDeclares_whenMockAlsoTakesValueOfItsLabelForAnotherType(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.lazyValueOfChildFixture : Self.lazyValueOfChildReversedFixture,
+			running: Self.lazyValueOfChildProgram,
+			printed: #"""
+			Window.mock: screen=screen’s panel=screen’s gauge=gauge’s
+			"""#,
+		)
+	}
+
 	/// The initializer of `Counter` takes `count` as a `@Sendable @autoclosure`, which `mock()` hands the value its configuration
 	/// holds at each of the two places that build a `Counter`, as in 2.4.6.
 	@Test(arguments: PropertyOrder.allCases)
@@ -754,6 +768,101 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	private static let ownLazyValueProgram = #"""
 	let screen = Screen.mock(user_User: User(name: "gauge’s"), user: LazilyInstantiated { User(name: "screen’s") })
 	print("Screen.mock: screen=\(screen.user.instance.name) panel=\(screen.panel.user.name) gauge=\(screen.gauge.user.instance.name)")
+	"""#
+
+	private static let lazyValueOfChildFixture = #"""
+	public final class User: Sendable {
+	    public init(name: String) {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Window: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(user: LazilyInstantiated<User>, panel: Panel, gauge: Gauge) {
+	        self.user = user
+	        self.panel = panel
+	        self.gauge = gauge
+	    }
+	    @Instantiated let user: LazilyInstantiated<User>
+	    @Instantiated let panel: Panel
+	    @Received let gauge: Gauge
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let lazyValueOfChildReversedFixture = #"""
+	public final class User: Sendable {
+	    public init(name: String) {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Window: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable
+	public final class Screen: Instantiable {
+	    public init(gauge: Gauge, panel: Panel, user: LazilyInstantiated<User>) {
+	        self.gauge = gauge
+	        self.panel = panel
+	        self.user = user
+	    }
+	    @Received let gauge: Gauge
+	    @Instantiated let panel: Panel
+	    @Instantiated let user: LazilyInstantiated<User>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+	    @Received let user: User
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(user: SendableLazilyInstantiated<User>) {
+	        self.user = user
+	    }
+	    @Received let user: SendableLazilyInstantiated<User>
+	}
+	"""#
+
+	private static let lazyValueOfChildProgram = #"""
+	let screen = Window.mock(user_User: User(name: "gauge’s"), user: LazilyInstantiated { User(name: "screen’s") }).screen
+	print("Window.mock: screen=\(screen.user.instance.name) panel=\(screen.panel.user.name) gauge=\(screen.gauge.user.instance.name)")
 	"""#
 
 	private static let sendableAutoclosureFixture = #"""

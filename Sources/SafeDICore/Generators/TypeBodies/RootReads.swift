@@ -156,6 +156,8 @@ struct RootReads {
 		guard case let .row(row) = answer else { return form }
 		let above = rows[index(ofRow: row, in: function)]
 		guard above.exists else { return [] }
+		// The row is a lazy wrapper that the body's type declares, and the read takes its instance.
+		guard !form.contains(.isLazy) else { return form }
 		var form = above.form
 		if above.isCapturedAsSendable {
 			form.remove(.isNotSendableWrapper)
