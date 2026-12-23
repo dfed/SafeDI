@@ -1,28 +1,28 @@
-Mock apps of the 3,000 that published 2.4.6 builds and runs: 2138. As of 2026-12-23T21:38:16Z.
-399 known for 2117 of them; cf6e03ab for 2138.
+Mock apps of the 3,000 that published 2.4.6 builds and runs: 2174. As of 2026-12-23T21:48:15Z.
+399 known for 2147 of them; cf6e03ab for 2174.
 
 result	cf6e03ab	399
-equal	1514	1292
-refused	508	724
+equal	1541	1311
+refused	516	735
 doesn't compile	19	34
 crashes (or ends saying nothing)	31	30
-other values	66	37
+other values	67	37
 
 refused apps by reason (an app with several reasons counts under each)
 reason	cf6e03ab	399
-notLaidOut	213	282
+notLaidOut	216	286
 sendable	130	128
-publicMockForm	97	96
-builderLoop	81	188
+publicMockForm	99	98
+builderLoop	83	192
 publicMockCallFills	33	32
-no reason given	25	65
+no reason given	26	66
 no bracket, kind notLaidOut	11	10
 onlyIfAvailableAnsweredApart	7	11
 mockActor	5	5
 cycle	4	4
-unavailableOrInlineSeam	3	3
 cycleMemberBuiltTwoWays	3	10
-onlyIfAvailable	2	2
+unavailableOrInlineSeam	3	3
 fillHoldsCall	2	2
-no bracket, kind cycleMemberBuiltTwoWays	1	1
+onlyIfAvailable	2	2
 no bracket, kind fillHandedSendableMemo	1	1
+no bracket, kind cycleMemberBuiltTwoWays	1	1
