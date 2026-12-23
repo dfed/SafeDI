@@ -3018,7 +3018,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 		}
 		#expect(messages == [
-			"Inner1.swift:4:5: error: @Received property `leaf: Leaf?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader -> Inner1. SafeDI builds `hub: SendableInstantiator<Hub>` on `Opener` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Opener`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Opener` as `SendableLazilyInstantiated<Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Leaf`, to be `Sendable`. Or, where it need not be `Sendable`, declare `hub` on `Opener` as `Instantiator<Hub>`.",
+			"Inner1.swift:4:5: error: @Received property `leaf: Leaf?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader -> Inner1. SafeDI builds `hub: SendableInstantiator<Hub>` on `Opener` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Opener`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Opener` as `SendableLazilyInstantiated<Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Leaf`, to be `Sendable`.",
 			"Opener.swift:4:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here",
 		])
 	}

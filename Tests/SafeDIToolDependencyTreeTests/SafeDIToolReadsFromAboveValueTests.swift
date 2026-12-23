@@ -464,6 +464,17 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		First = -? second: AnyForm from second: any Form = Second
 		Second = -? first: AnyShape from first: any Shape = First
 		"""),
+		// Each round builds `Session` and its `Service` again, and `Card` renames that service under its own label. `Card` and
+		// `Panel` also read each other’s builders, which is a loop within the round. Release 2.4.6 passed the rename the first
+		// round’s service in every later one.
+		ReadsFromAboveShape("SameLabelBesideLoopOfReceivedBuilders", """
+		Root = + session: Session
+		Circle
+		Session = + cardBuilder: Instantiator<Card>; + panelBuilder: Instantiator<Panel>; + service: Circle
+		Card = - service: any Shape from service: Circle = Circle; - panelBuilder: Instantiator<Panel>; + badge: LazilyInstantiated<Badge>
+		Panel = - cardBuilder: Instantiator<Card>; - panelBuilder: Instantiator<Panel>
+		Badge = + sessionBuilder: Instantiator<Session>
+		"""),
 	]
 
 	private static func kindOfRead(_ name: String, declared: String, read: String, beneath: String) -> ReadsFromAboveShape {

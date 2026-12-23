@@ -1653,12 +1653,12 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_BCF58849142A00AF<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Model<__safeDI_Built> {
-		    .init(service: { __safeDI_placeBuilder() })
-		}
-
 		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
 		    .init(modelBuilder: { values_onRefresh in __safeDI_level_Inner_BCF58849142A00AF(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_onRefresh) }) })
+		}
+
+		nonisolated func __safeDI_level_Inner_BCF58849142A00AF<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Model<__safeDI_Built> {
+		    .init(service: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
@@ -1830,12 +1830,12 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
-		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
-		}
-
 		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(pageBuilder: __safeDI_level_Inner_CDF60459E3E95921(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }))
+		}
+
+		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
+		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
 		}
 
 		extension Root {
@@ -1998,12 +1998,12 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_70E1E13087192662<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
-		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
-		}
-
 		nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		    .init(pageBuilder: { __safeDI_level_Inner_70E1E13087192662(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }) })
+		}
+
+		nonisolated func __safeDI_level_Inner_70E1E13087192662<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
+		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
 		}
 
 		extension Root {

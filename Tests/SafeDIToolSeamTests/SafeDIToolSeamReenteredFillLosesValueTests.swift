@@ -469,12 +469,12 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			import Shared
 			#endif
 
-			nonisolated func __safeDI_level_CartFlow_614FEB32E14C1DCD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> CartFlow.__safeDI_CartItemCarrier_CartScreen<__safeDI_Built> {
-			    .init(item: { values_cart in __safeDI_placeBuilder(values_cart) })
-			}
-
 			nonisolated func __safeDI_level_CartFlow_7AD273665C35D8C4<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> CartFlow.__safeDI_CartItemCarrier<__safeDI_Built> {
 			    .init(screenBuilder: __safeDI_level_CartFlow_614FEB32E14C1DCD(__safeDI_placeBuilder: { cart in __safeDI_placeBuilder(cart) }))
+			}
+
+			nonisolated func __safeDI_level_CartFlow_614FEB32E14C1DCD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> CartFlow.__safeDI_CartItemCarrier_CartScreen<__safeDI_Built> {
+			    .init(item: { values_cart in __safeDI_placeBuilder(values_cart) })
 			}
 
 			extension Root {
