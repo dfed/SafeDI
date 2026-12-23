@@ -127,14 +127,23 @@ struct TypeBody: Sendable {
 		var isInPlace = false
 	}
 
+	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
+	struct Readers: OptionSet, Sendable {
+		let rawValue: UInt8
+
+		/// One instantiates the value only if available, and nothing in the module provides it (`Read.isUnprovided`).
+		static let declaring = Readers(rawValue: 1 << 0)
+		/// One receives the value, and no type that it is built beneath in the body declares it.
+		static let receiving = Readers(rawValue: 1 << 1)
+	}
+
 	/// What the body, or a body it calls, reads and no item of the body answers.
 	struct Row: Sendable {
 		let value: Int32
 		/// The most explicit spelling of the value among the reads beneath the row (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
-		/// Whether a type that the body or one beneath it builds reads the value as one that nothing provides (`Read.isUnprovided`).
-		var isUnprovided: Bool
+		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
 	}
