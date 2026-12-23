@@ -1,5 +1,0 @@
-kind matrix
-set richset-mchg
-texts 12
-limit 5400
-asked 2026-12-23T09:23:01Z
