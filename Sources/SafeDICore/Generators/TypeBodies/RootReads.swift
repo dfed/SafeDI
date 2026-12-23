@@ -144,7 +144,7 @@ struct RootReads {
 			above = rows[index(ofRow: row, in: function)]
 		case let .handed(call, row):
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
-		case .item, .made, .forwarded, .field, .nothing:
+		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
 			return form
 		}
 		guard above.exists else { return [] }
@@ -279,7 +279,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .field, .handed:
+			case .made, .forwarded, .nothing, .notBoundYet, .field, .handed:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }

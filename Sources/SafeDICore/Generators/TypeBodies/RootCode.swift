@@ -682,7 +682,7 @@ struct RootCode {
 			} else {
 				Source()
 			}
-		case .nothing:
+		case .nothing, .notBoundYet:
 			Source()
 		case let .field(member, field):
 			// A library's field, which a level's function reads out of the values its member is handed.

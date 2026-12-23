@@ -73,9 +73,11 @@ struct TypeBody: Sendable {
 		/// What a level's function hands the closure that builds what its places hold (`Kind.placeBuilder`), in which a later
 		/// call of the same member is made: the index of the call of that level's function, and the closure's row.
 		case handed(call: Int32, row: Int32)
-		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available: a read that
-		/// needs one is an error before any body is made (`validateChildrenDoNotRequireEachOther`).
+		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available.
 		case nothing
+		/// The nearest declaration is bound after a read that needs a value, which is an error before any body is made
+		/// (`validateChildrenDoNotRequireEachOther`).
+		case notBoundYet
 	}
 
 	/// A read, with what answers it.
@@ -300,7 +302,7 @@ struct TypeBody: Sendable {
 		case let .handed(handing, _):
 			// The closure of the call that hands the value binds it, and those within it capture it.
 			call.within.contains { $0 > handing && calls[Int($0)].handsSendableClosure }
-		case .item, .made, .forwarded, .field, .row, .nothing:
+		case .item, .made, .forwarded, .field, .row, .nothing, .notBoundYet:
 			call.isInSendableFunction || call.within.contains { calls[Int($0)].handsSendableClosure }
 		}
 	}

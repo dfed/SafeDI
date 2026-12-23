@@ -382,7 +382,7 @@ extension TypeBody {
 		case let .field(member, field):
 			// A field is no dependency of the body's type: its declarations are the field's (`declarationsOfFields`).
 			return (members[Int(member)].fields[Int(field)], -1)
-		case .row, .handed, .nothing:
+		case .row, .handed, .nothing, .notBoundYet:
 			return nil
 		}
 	}
