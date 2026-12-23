@@ -142,17 +142,13 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 		192: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:309:76: error: cannot find '__safeDI_h192_HoleProtocolSendableBuilder_entryBuilder' in scope"),
 		// Two cycles through `Entry` whose places of the hole, held by a member of either cycle, the node records cannot lay
 		// out: SafeDI refuses `Root`'s mock. Open, tracked with the C-75 notLaidOut cause.
-		3: notLaidOut(3),
 		4: notLaidOut(4),
 		5: notLaidOut(5),
 		13: notLaidOut(13),
 		19: notLaidOut(19),
 		25: notLaidOut(25),
-		30: notLaidOut(30),
 		32: notLaidOut(32),
-		33: notLaidOut(33),
 		44: notLaidOut(44),
-		51: notLaidOut(51),
 		55: notLaidOut(55),
 		60: notLaidOut(60),
 		66: notLaidOut(66),
@@ -167,23 +163,17 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 		107: notLaidOut(107),
 		117: notLaidOut(117),
 		121: notLaidOut(121),
-		122: notLaidOut(122),
 		126: notLaidOut(126),
-		140: notLaidOut(140),
 		142: notLaidOut(142),
 		143: notLaidOut(143),
 		145: notLaidOut(145),
 		147: notLaidOut(147),
-		153: notLaidOut(153),
-		154: notLaidOut(154),
-		157: notLaidOut(157),
 		159: notLaidOut(159),
 		165: notLaidOut(165),
 		170: notLaidOut(170),
 		173: notLaidOut(173),
 		178: notLaidOut(178),
 		181: notLaidOut(181),
-		195: notLaidOut(195),
 	]
 
 	/// The refusal of `seed`'s `Root` mock that node records cannot lay out.
@@ -196,12 +186,12 @@ struct SafeDIToolGraphFuzzerHoleOnTwoCyclesDrawTests {
 	private static let floorSeedCount: UInt64 = 200
 	/// The first seed that draws the C-75 fixture `holeBuiltOnTwoCyclesThroughOneType` exactly.
 	private static let holeBuiltOnTwoCyclesThroughOneTypeSeed: UInt64 = 323
-	/// Half of the 158 of the 200 the tool accepts today.
+	/// Half of the 158 of the 200 the tool accepted when the draw was added; it accepts 168 today.
 	private static let acceptedSeedFloor = 79
 	/// The seeds the oracle batch judges: the first 16, the fixture's seed, and a seed of each way a known issue fails –
-	/// 3, refused as not laid out, 6, whose mock reads cycle B's `@Sendable` builder of the hole, and 28, whose mock reads
+	/// 4, refused as not laid out, 6, whose mock reads cycle B's `@Sendable` builder of the hole, and 28, whose mock reads
 	/// `Entry`'s – so that each kind of outcome is judged exactly in every run. The other known issues run in the long run.
-	private static let oracleBatchSeeds = Set(Array(UInt64(0)..<16) + [3, 6, 28, holeBuiltOnTwoCyclesThroughOneTypeSeed]).sorted()
+	private static let oracleBatchSeeds = Set(Array(UInt64(0)..<16) + [4, 6, 28, holeBuiltOnTwoCyclesThroughOneTypeSeed]).sorted()
 
 	/// The outcome `seed` is due in this run: its known issue, or `passed`, as a run without compiles can see it.
 	private static func expectedOutcome(ofSeed seed: UInt64) -> GraphFuzzerHoleOnTwoCyclesOracle.Outcome {
