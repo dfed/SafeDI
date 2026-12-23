@@ -87,10 +87,6 @@ struct ReceivedValues {
 				for use in body.uses(ofRow: row) {
 					arrows[firstRows[index] + row].insert(firstRows[Int(body.calls[Int(use.call)].body)] + Int(use.row))
 				}
-				// What a level's function hands its closure, the calls made in the closure take.
-				for use in row < body.handedUses.count ? body.handedUses[row] : [] {
-					arrows[firstRows[index] + row].insert(firstRows[Int(module.bodies[Int(use.body)].calls[Int(use.call)].body)] + Int(use.row))
-				}
 			}
 			for call in body.calls {
 				for (row, answer) in call.answers.enumerated() {
@@ -163,11 +159,10 @@ struct ReceivedValues {
 			label = body.forwarded[Int(position)].label
 		case .nothing, .notBoundYet:
 			return .passedNil(.providerNotYetBuilt)
-		case .row, .handed:
+		case .row, .field, .handed:
+			// A query builds each library type in place (`DependencyTreeGenerator.receivedValueSupplies()`), so no body it reads
+			// is a level of a library, which alone holds a field or is handed values.
 			return nil
-		case let .field(member, field):
-			// What a library hands at a level's member: the library declares it.
-			label = body.members[Int(member)].fields[Int(field)].label
 		}
 		return .declaration(ReceivedValueSupply.Supplier(declaringType: body.scope.instantiable.concreteInstantiable, label: label))
 	}

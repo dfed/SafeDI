@@ -186,7 +186,15 @@ enum FillFindingsFromFacts {
 		// The visits made, by declaration: a declaration is nearly always visited once, so a visit is compared with the few
 		// of its own declaration rather than hashed, which hashes every key and label it carries.
 		var visitsByDeclaration = [DeclarationID: [JudgeVisit]]()
-		let keysOnEveryWay = world.makesFillsAtEveryCall ? keysEnclosingOnEveryWay(from: start, in: world, work: &work) : [:]
+		let keysOnEveryWay: [DeclarationID: Set<String>]
+		// What the calls inside a fill that pass it on hide from it, which a world whose calls each make their own fills does
+		// not fold (`FillJudgeWorld.reentryHidings`).
+		let copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]
+		if world.makesFillsAtEveryCall {
+			(keysOnEveryWay, copyDeclarationsByKey) = keysEnclosingOnEveryWay(from: start, in: world, work: &work)
+		} else {
+			(keysOnEveryWay, copyDeclarationsByKey) = ([:], [:])
+		}
 		var visits = [JudgeVisit(declaration: start, enclosingKeys: [], inheritedCalledCopyDeclarations: [:])]
 		while let visit = visits.popLast() {
 			guard visit.declaration >= 0, !(visitsByDeclaration[visit.declaration]?.contains(visit) ?? false) else { continue }
@@ -214,7 +222,7 @@ enum FillFindingsFromFacts {
 			let madeRoutes = routes ?? Routes(world: world)
 			routes = madeRoutes
 			let madeFills: JudgedFills.Made
-			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, routes: madeRoutes, declaredByFills: &declaredByFills, in: world, work: &work) {
+			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, copyDeclarationsByKey: copyDeclarationsByKey, routes: madeRoutes, declaredByFills: &declaredByFills, in: world, work: &work) {
 			case let .judgements(made):
 				madeFills = made
 			case let .declined(decline):
@@ -271,7 +279,10 @@ enum FillFindingsFromFacts {
 	/// call's own to judge where some way there lies outside the fills of that key. One set per way would double with each
 	/// member of a loop whose fills each build two libraries. A set only shrinks, and a declaration is read again only when
 	/// its set has, so the answer is the same in whatever order the ways are met.
-	private static func keysEnclosingOnEveryWay(from start: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> [DeclarationID: Set<String>] {
+	///
+	/// A call always inside a fill it passes on is not judged for it, so what its place leaves uncarried is returned with
+	/// the keys, by the fill's key and by label: it hides that from the fill, which the call that makes the fill is judged for.
+	private static func keysEnclosingOnEveryWay(from start: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> ([DeclarationID: Set<String>], copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]) {
 		var keysByDeclaration: [DeclarationID: Set<String>] = [start: []]
 		var waiting: Set = [start]
 		// Read first to last, so that a declaration two calls build is read after both have met it.
@@ -301,7 +312,18 @@ enum FillFindingsFromFacts {
 				meet(fillEdge.target, enclosedBy: keysInsideCall)
 			}
 		}
-		return keysByDeclaration
+		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		var read = Set<DeclarationID>()
+		for declaration in pending where read.insert(declaration).inserted {
+			let keys = keysByDeclaration[declaration] ?? []
+			for fillEdge in world.reentryFillEdges(of: declaration) where keys.contains(fillEdge.key) {
+				for uncarried in fillEdge.hole.uncarriedDeclarations {
+					work += 1
+					copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
+				}
+			}
+		}
+		return (keysByDeclaration, copyDeclarationsByKey)
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
@@ -357,8 +379,9 @@ enum FillFindingsFromFacts {
 	/// calls enclosing it whose keys are `enclosingKeys`, or why the world does not make it: one judgement for each set of
 	/// the call's variants whose caller binds the same of what its places leave uncarried, in the order of their first
 	/// variants. A fill of a public mock call is also hidden `inheritedCalledCopyDeclarations` of the labels its own calls
-	/// hide nothing of, as the tree merges them.
-	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], routes: Routes, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> JudgedFills {
+	/// hide nothing of, as the tree merges them. `copyDeclarationsByKey` holds what the calls that pass a fill on leave
+	/// uncarried of it, by its key and by label, where the world folds none.
+	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], routes: Routes, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> JudgedFills {
 		let scope = world.scope(of: call)
 		let holeArguments = world.holeArguments(of: call)
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return .declined(.fillWithoutNode) }
@@ -442,7 +465,7 @@ enum FillFindingsFromFacts {
 		// which then hide nothing: the fold, which walks every state beneath the fills, finds none.
 		let ownKeys = Set(fillNodeByKey.keys).subtracting(enclosingKeys)
 		let fold: TypeFactsGraph.ReentryHidingsFold = if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
-			world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
+			world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, ownKeys: ownKeys, copyDeclarationsByKey: copyDeclarationsByKey, work: &work)
 		} else {
 			.hidings([:])
 		}

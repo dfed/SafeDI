@@ -108,15 +108,8 @@ extension TypeBodies {
 						steps += 1
 						let read = values[Int(bodies[Int(call.body)].rows[row].value)]
 						guard read.property.label == parameter.property.label, read.property.propertyType.isLazilyInstantiated, Self.form(of: read, givenBy: parameter.property) == nil else { continue }
-						let isReadOutside = switch whereReadGoes(answeredBy: answer, inBodyAt: index) {
-						case .found:
-							false
-						case let .up(above):
-							rowsReadOutside.contains(above)
-						case .outside:
-							true
-						}
-						if isReadOutside {
+						// A level's own body passes each read it doesn't find on up, never outside (`whereReadGoes`).
+						if case let .up(above) = whereReadGoes(answeredBy: answer, inBodyAt: index), rowsReadOutside.contains(above) {
 							passingReads.insert(PassingRead(parameter: parameter, read: read))
 						}
 					}

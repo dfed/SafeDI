@@ -56,7 +56,7 @@ protocol FillJudgeWorld {
 	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
 	var makesFillsAtEveryCall: Bool { get }
 	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`).
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
 }
 
 extension FillJudgeWorld {
@@ -140,7 +140,7 @@ extension TypeFactsGraph: FillJudgeWorld {
 		false
 	}
 
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, work: inout Int) -> ReentryHidingsFold {
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, copyDeclarationsByKey _: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> ReentryHidingsFold {
 		fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, work: &work)
 	}
 }
@@ -324,7 +324,14 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		true
 	}
 
-	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels _: Set<String>, work _: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
-		.hidings([:])
+	/// The bodies answer a read of a fill at each call that makes it, so what lies on the way to a call that passes the fill
+	/// on hides nothing: only what that call's library leaves uncarried does.
+	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels _: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+		var hidings = [String: DependencyTreeGenerator.FillReentryHidings]()
+		for key in ownKeys {
+			work += 1
+			hidings[key] = copyDeclarationsByKey[key].map { .init(calledCopyDeclarations: $0) }
+		}
+		return .hidings(hidings)
 	}
 }

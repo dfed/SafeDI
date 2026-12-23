@@ -545,11 +545,7 @@ extension DependencyTreeGenerator {
 		// Each root's captures where the module checks them, folded from the world the root's records were made of.
 		func sendableCaptures(ofWorld world: TypeFactsGraph?, functionParameters: [[Property]]?) -> [ScopeGenerator.NonSendableWrapperCapture]? {
 			guard foldsCaptures else { return nil }
-			if let functionParameters {
-				return world.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, functionParameters: functionParameters, callPlaces: &callPlaces) } ?? []
-			} else {
-				return world.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) }
-			}
+			return world.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, functionParameters: functionParameters, callPlaces: &callPlaces) } ?? []
 		}
 		// A module whose facts the roots' library calls are made from writes each root from them, as a module without
 		// library calls does (`rootTrees(of:bodies:drawing:)`): no world, walk or record of the root's own is made.
@@ -568,8 +564,7 @@ extension DependencyTreeGenerator {
 			let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
 			var refused = Set<Int>()
 			for (index, (typeDescription, _)) in rootScopes.enumerated() {
-				guard let recorded = judgements[index] ?? moduleBodies.bodies.uncarriedReadFindings(ofRoot: index, callerModule: seams.currentModule)
-				else { continue }
+				guard let recorded = judgements[index] else { continue }
 				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
 				refused.insert(index)
 			}

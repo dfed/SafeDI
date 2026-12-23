@@ -78,7 +78,8 @@ struct RootCaptures {
 		var handed = Wrapper(row: row, property: wrapper.property, declaration: wrapper.declaration, builder: wrapper.builder, isInLibrarysFunction: wrapper.isInLibrarysFunction)
 		guard handed.builder == nil, handed.isInLibrarysFunction || body.captures(answer, for: call) else { return handed }
 		switch body.kind {
-		case .type, .libraryCall:
+		case .type, .libraryCall, .placeBuilder:
+			// What a level's function takes for what its places hold (`placeBuilder`) makes no call.
 			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
 		case let .level(key):
 			if let place = body.members[Int(call.spot)].place {
@@ -87,9 +88,6 @@ struct RootCaptures {
 			} else {
 				handed.isInLibrarysFunction = true
 			}
-		case .placeBuilder:
-			// It makes no call.
-			break
 		}
 		return handed
 	}

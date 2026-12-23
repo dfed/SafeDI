@@ -246,12 +246,12 @@ struct RootCode {
 		switch module.bodies[reads.functions[index].body].kind {
 		case .type:
 			try typeFunctionLines(index)
-		case .libraryCall:
-			try libraryCallFunctionLines(index)
 		case let .level(key):
 			try levelFunctionLines(index, of: key)
-		case .placeBuilder:
-			[]
+		case .libraryCall, .placeBuilder:
+			// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
+			// function is asked for.
+			try libraryCallFunctionLines(index)
 		}
 	}
 
@@ -448,9 +448,7 @@ struct RootCode {
 	/// wrapper a library hands for a value it defers where `readsWrapper`, else its instance.
 	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else {
-			return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)"
-		}
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return "\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)" }
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
 			return "\(Self.valuesName).\(readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference)"
@@ -658,7 +656,7 @@ struct RootCode {
 			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here.
 			ScopeGenerator.wrapperClosure(
 				of: Self.wrapper(of: type, as: taken).asSource,
-				calling: source.form.contains(.isNotSendableWrapper) && Self.isSendable(taken) ? "[handed = \(source.value)] in handed" : source.value,
+				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && Self.isSendable(taken) ? "[handed = \(source.value)] in handed" : source.value,
 				onOneLine: true,
 			)
 		}
@@ -679,6 +677,11 @@ struct RootCode {
 		}
 	}
 
+	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
+	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
+		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function)) : Source()
+	}
+
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
@@ -689,17 +692,9 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: body.forwarded[Int(position)].label, form: form)
 		case let .row(row):
-			if reads.rows[reads.index(ofRow: row, in: function)].exists {
-				Source(expression: rowNames[reads.index(ofRow: row, in: function)], form: reads.form(of: answer, given: form, in: function))
-			} else {
-				Source()
-			}
+			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
-			if reads.rows[reads.index(ofRow: row, handedByCallAt: call, of: function)].exists {
-				Source(expression: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", form: reads.form(of: answer, given: form, in: function))
-			} else {
-				Source()
-			}
+			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
 		case .nothing, .notBoundYet:
 			Source()
 		case let .field(member, field):
