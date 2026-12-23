@@ -253,7 +253,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 
 	private static func captureError(chain: String, declaredOn declaringType: String, readerPosition: String, declarationPosition: String) -> String {
 		"""
-		\(readerPosition): error: @Received property `value: Value` cannot be received inside a `@Sendable` function in chain: \(chain). SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `DefaultService` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `\(declaringType)`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `\(declaringType)` as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `DefaultService` as `Instantiator<Reader>`.
+		\(readerPosition): error: @Received property `value: Value` cannot be received inside a `@Sendable` function in chain: \(chain). SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `DefaultService` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `\(declaringType)`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `\(declaringType)` as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`.
 		\(declarationPosition): note: `value: LazilyInstantiated<Value>` is declared here
 		"""
 	}

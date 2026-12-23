@@ -3156,7 +3156,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3203,7 +3203,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root`, and this property, as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root`, and this property, as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3250,7 +3250,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableErasedInstantiator<(), AnySettings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `ErasedInstantiator<(), AnySettings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableErasedInstantiator<(), AnySettings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3301,7 +3301,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settings: SendableLazilyInstantiated<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settings` on `Root` as `LazilyInstantiated<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settings: SendableLazilyInstantiated<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3348,7 +3348,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Toggle.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings -> Section -> Toggle. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `Instantiator<Settings>`.
+				\(fixtures["Toggle.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings -> Section -> Toggle. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3415,7 +3415,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Screen`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Screen` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Screen`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Screen` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3472,7 +3472,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root`, and this property, as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root`, and this property, as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3519,7 +3519,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Root` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `Root`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `Root` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["Root.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3570,9 +3570,9 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: AlphaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `AlphaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `AlphaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `AlphaRoot` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: AlphaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `AlphaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `AlphaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["AlphaRoot.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: ZetaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ZetaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `ZetaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `ZetaRoot` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: ZetaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ZetaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `ZetaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["ZetaRoot.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -3632,9 +3632,9 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: AlphaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `AlphaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `AlphaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `AlphaRoot` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: AlphaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `AlphaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `AlphaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["AlphaRoot.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: ZetaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ZetaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `ZetaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `ZetaRoot` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: ZetaRoot -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ZetaRoot` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>` on `ZetaRoot`, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` on `AlphaRoot` and `ZetaRoot` as `SendableLazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				\(fixtures["ZetaRoot.swift"]):7:5: note: `analytics: LazilyInstantiated<Analytics>` is declared here
 				"""
 			},
@@ -5037,7 +5037,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				"""
 			},
 		) {
@@ -5078,7 +5078,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>?` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>?`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: LazilyInstantiated<Analytics>?` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>?`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				"""
 			},
 		) {
@@ -5119,7 +5119,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `analytics: Analytics` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `analytics: LazilyInstantiated<Analytics>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Analytics>` is not `Sendable`. Declare `analytics` as `SendableLazilyInstantiated<Analytics>` where it is declared and where it is received as `LazilyInstantiated<Analytics>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Analytics`, to be `Sendable`.
 				"""
 			},
 		) {

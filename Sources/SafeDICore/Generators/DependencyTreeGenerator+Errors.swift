@@ -628,21 +628,12 @@ extension DependencyTreeGenerator {
 			} else {
 				"SafeDI builds `\(capture.sendableBuilder.asSource)` on `\(capture.sendableBuilderDeclaringType.asSource)` in a `@Sendable` function\(sendableBuilderReason), which"
 			}
-			// The other way out: the wrapper that makes the function `@Sendable`, declared as its twin that is not. A seam's tree or
-			// its fill opens the function out of sight of this capture, which then names no such wrapper.
-			let alternative = if capture.capturingSeamType != nil || capture.capturingFillIsPassedOn || capture.capturingFillSeamType != nil {
-				""
-			} else if capture.sendableBuilder.propertyType.isSendable {
-				" Or, where it need not be `Sendable`, declare `\(capture.sendableBuilder.label)` on `\(capture.sendableBuilderDeclaringType.asSource)` as `\(capture.sendableBuilder.typeDescription.asSource.dropFirst("Sendable".count))`."
-			} else {
-				" Or, where it need not be `Sendable`, declare the wrapper in the tree of `\(capture.sendableBuilder.typeDescription.asInstantiatedType.asSource)` that builds `\(capture.sendableBuilder.typeDescription.asInstantiatedType.asSource)` again as the wrapper of the same kind that is not `Sendable`."
-			}
 			let error = SourceDiagnostic(
 				severity: .error,
 				location: capture.declarationLocation,
 				message: "@\(Dependency.Source.receivedRawValue) property `\(capture.receivedProperty.asSource)` cannot be received inside a `@Sendable` function in chain: \(capture.chain.map(\.asSource).joined(separator: " -> ")). "
 					+ "\(capturingFunction) cannot capture \(capturedProperty), because `\(wrapperType.asSource)` is not `Sendable`. "
-					+ "\(fix) \(requirement)\(alternative)",
+					+ "\(fix) \(requirement)",
 			)
 			return if capture.wrapperDeclaringType != nil {
 				[

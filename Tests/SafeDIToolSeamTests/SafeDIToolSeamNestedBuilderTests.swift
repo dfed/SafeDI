@@ -3853,12 +3853,12 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Helper_4BA37932E9A1DF5A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (User) -> __safeDI_Built) -> Helper.__safeDI_GadgetCarrier<__safeDI_Built> {
-			    .init(gadget: { values_user in __safeDI_placeBuilder(values_user) })
-			}
-
 			nonisolated func __safeDI_level_Mid_F747218786E8B4D0<__safeDI_Built>(__safeDI_placeBuilder: @escaping (User) -> __safeDI_Built) -> Mid.__safeDI_GadgetCarrier<__safeDI_Built> {
 			    .init(helper: __safeDI_level_Helper_4BA37932E9A1DF5A(__safeDI_placeBuilder: { user in __safeDI_placeBuilder(user) }))
+			}
+
+			nonisolated func __safeDI_level_Helper_4BA37932E9A1DF5A<__safeDI_Built>(__safeDI_placeBuilder: @escaping (User) -> __safeDI_Built) -> Helper.__safeDI_GadgetCarrier<__safeDI_Built> {
+			    .init(gadget: { values_user in __safeDI_placeBuilder(values_user) })
 			}
 
 			extension Root {

@@ -3607,6 +3607,68 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_namesUnfulfilledReceiveAbove_whenReceiveOfExactlyItsPropertyIsBetweenThem() async throws {
+		let report = try await graph(of: ["App.swift": [
+			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "screen", "Screen"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Screen", properties: [FixtureProperty("@Received", "x", "LazilyInstantiated<X>"), FixtureProperty("@Instantiated", "row", "Row")]),
+			Self.fixtureType(named: "Row", properties: [FixtureProperty("@Received", "x", "X"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Child", properties: [FixtureProperty("@Received", "x", "X")]),
+			Self.fixtureType(named: "X", properties: []),
+		].joined(separator: "\n\n")])
+
+		// `generate` reports `Child.x` directly beneath `Root`. Beneath `Row` it does not, as `Row.x` is exactly the property `Child.x`
+		// requires.
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 3)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Child.x", "App.Row.x", "App.Screen.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.x": "unfulfilled",
+			"App.Row.x": "unfulfilled",
+			"App.Child.x": "unfulfilled, unfulfilled(App.Screen.x)",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_marksReceiveOfOptionalWithoutNamingDeclaration_whenOnlyItsNonOptionalPropertyIsDeclaredAbove() async throws {
+		let report = try await graph(of: ["App.swift": [
+			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "x", "X"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Child", properties: [FixtureProperty("@Received", "x", "X?")]),
+			Self.fixtureType(named: "X", properties: []),
+		].joined(separator: "\n\n")])
+
+		// `generate` reports `Child.x`, as a required receive requires exactly its property above it.
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 1)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Child.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Child.x": "unfulfilled",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_namesDeclarationAbove_whenReceiveOnlyIfAvailableOfTheOptionalIsBetweenThem() async throws {
+		let report = try await graph(of: ["App.swift": [
+			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "x", "X"), FixtureProperty("@Instantiated", "screen", "Screen"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Screen", properties: [FixtureProperty("@Received(onlyIfAvailable: true)", "x", "X?"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Child", properties: [FixtureProperty("@Received", "x", "X?")]),
+			Self.fixtureType(named: "X", properties: []),
+		].joined(separator: "\n\n")])
+
+		// `generate` reports `Child.x` directly beneath `Root`. Beneath `Screen` it does not, as `Screen.x` is exactly the property
+		// `Child.x` requires, and hands on what `Root` declares.
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 1)
+		#expect(Self.unfulfilledDependencies(in: report) == ["App.Child.x"])
+		#expect(Self.supplies(in: report) == [
+			"App.Screen.x": "App.Root.x",
+			"App.Child.x": "App.Root.x, unfulfilled",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func graph_namesUnfulfilledReceiveAsItsOwnValue_whenLoopOfBuildersBuildsItsTypeAgain() async throws {
 		let report = try await graph(of: [
 			"Root.swift": """
@@ -4239,6 +4301,38 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 			visits.append(visitsOfThisSize)
 		}
 		#expect(visits == [30, 62])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func graph_countsEachUnfulfilledReceiveOnce_whenParentsReceivingLabelShareChainThatReceivesIt() async throws {
+		// k parents under the root each receive `theme` as a lazy wrapper, which nothing provides, and build the first of a chain
+		// of n links, whose first and last receive `theme` as its instance. The first link gathers the k values and hands them on
+		// beneath its own receive of exactly that property, each later link shares its list rather than copying it, which would
+		// move n × k, and both readers find k.
+		var visits = [Int]()
+		for (parentCount, linkCount) in [(4, 8), (8, 16)] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				var types = [Self.fixtureType(named: "Theme", properties: [])]
+				types.append(Self.fixtureType(named: "Root", isRoot: true, properties: (0..<parentCount).map { FixtureProperty("@Instantiated", "parent\($0)", "Parent\($0)") }))
+				for parent in 0..<parentCount {
+					types.append(Self.fixtureType(named: "Parent\(parent)", properties: [FixtureProperty("@Received", "theme", "LazilyInstantiated<Theme>"), FixtureProperty("@Instantiated", "link0", "Link0")]))
+				}
+				for link in 0..<linkCount {
+					let builtLinks = link + 1 < linkCount ? [FixtureProperty("@Instantiated", "link\(link + 1)", "Link\(link + 1)")] : []
+					let receives = link == 0 || link + 1 == linkCount ? [FixtureProperty("@Received", "theme", "Theme")] : []
+					types.append(Self.fixtureType(named: "Link\(link)", properties: receives + builtLinks))
+				}
+				_ = try await graph(of: ["Chain.swift": types.joined(separator: "\n\n")])
+			}
+			var visitsOfThisSize = 0
+			for work in workTotals.recorded where work.step == .findingReceivedValueSupplies {
+				visitsOfThisSize += work.elementCount
+			}
+			visits.append(visitsOfThisSize)
+		}
+		#expect(visits == [58, 118])
 	}
 
 	@Test

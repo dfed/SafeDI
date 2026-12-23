@@ -62,7 +62,7 @@ struct SafeDIToolSeamFillReadsLibraryValueTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Reader.swift"]):10:5: error: @Received property `value: LazilyInstantiated<Value>` cannot be received inside a `@Sendable` function in chain: Root -> Middle -> LiveService -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `LiveService` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `Inner`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `Inner`, and this property, as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`. Or, where it need not be `Sendable`, declare `readerBuilder` on `LiveService` as `Instantiator<Reader>`.
+			\(fixtures["App"]!["Reader.swift"]):10:5: error: @Received property `value: LazilyInstantiated<Value>` cannot be received inside a `@Sendable` function in chain: Root -> Middle -> LiveService -> Reader. SafeDI builds `readerBuilder: SendableInstantiator<Reader>` on `LiveService` in a `@Sendable` function, which cannot capture `value: LazilyInstantiated<Value>` on `Inner`, because `LazilyInstantiated<Value>` is not `Sendable`. Declare `value` on `Inner`, and this property, as `SendableLazilyInstantiated<Value>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Value`, to be `Sendable`.
 			\(fixtures["Feature"]!["Inner.swift"]):\(isReversed ? 9 : 8):5: note: `value: LazilyInstantiated<Value>` is declared here
 			"""
 		}) {

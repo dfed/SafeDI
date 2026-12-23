@@ -50,7 +50,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -72,7 +72,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -111,7 +111,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: LazilyInstantiated<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: LazilyInstantiated<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -132,7 +132,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<Gizmo>` on `Screen`, because `Instantiator<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableInstantiator<Gizmo>` to fix. `SendableInstantiator<Gizmo>` builds `Gizmo` in a `@Sendable` function, so what the tree of `Gizmo` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<Gizmo>` on `Screen`, because `Instantiator<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableInstantiator<Gizmo>` to fix. `SendableInstantiator<Gizmo>` builds `Gizmo` in a `@Sendable` function, so what the tree of `Gizmo` receives from outside that function must be `Sendable` too.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: Instantiator<Gizmo>` is declared here
 				"""
 			},
@@ -153,7 +153,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableErasedInstantiator<(), AnySettings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `ErasedInstantiator<(), AnySettings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableErasedInstantiator<(), AnySettings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -197,7 +197,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settings: SendableLazilyInstantiated<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settings` on `Screen` as `LazilyInstantiated<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settings: SendableLazilyInstantiated<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -234,7 +234,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Panel -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Panel` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Panel`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Panel` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Panel` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Panel -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Panel` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Panel`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Panel` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Panel.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -482,7 +482,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too.
 				"""
 			},
 		) {
@@ -527,7 +527,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<Widget>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<Widget>`, which the tree of `Screen` receives from outside it, because `Instantiator<Widget>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<Widget>` where it is declared and where it is received as `Instantiator<Widget>` to fix. `SendableInstantiator<Widget>` builds `Widget` in a `@Sendable` function, so what the tree of `Widget` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<Widget>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<Widget>`, which the tree of `Screen` receives from outside it, because `Instantiator<Widget>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<Widget>` where it is declared and where it is received as `Instantiator<Widget>` to fix. `SendableInstantiator<Widget>` builds `Widget` in a `@Sendable` function, so what the tree of `Widget` receives from outside that function must be `Sendable` too.
 				"""
 			},
 		) {
@@ -648,7 +648,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too.
 				"""
 			},
 		) {
@@ -670,7 +670,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>?` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>?`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Instantiator<\(builtType)>?` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: Instantiator<\(builtType)>?`, which the tree of `Screen` receives from outside it, because `Instantiator<\(builtType)>` is not `Sendable`. Declare `gizmo` as `SendableInstantiator<\(builtType)>` where it is declared and where it is received as `Instantiator<\(builtType)>` to fix. `SendableInstantiator<\(builtType)>` builds `\(builtType)` in a `@Sendable` function, so what the tree of `\(builtType)` receives from outside that function must be `Sendable` too.
 				"""
 			},
 		) {
@@ -1008,7 +1008,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: Gizmo` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen` as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
@@ -1029,7 +1029,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: LazilyInstantiated<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `gizmo: LazilyInstantiated<Gizmo>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `gizmo: LazilyInstantiated<Gizmo>` on `Screen`, because `LazilyInstantiated<Gizmo>` is not `Sendable`. Declare `gizmo` on `Screen`, and this property, as `SendableLazilyInstantiated<Gizmo>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Gizmo`, to be `Sendable`.
 				\(fixtures["Screen.swift"]):8:5: note: `gizmo: LazilyInstantiated<Gizmo>` is declared here
 				"""
 			},
