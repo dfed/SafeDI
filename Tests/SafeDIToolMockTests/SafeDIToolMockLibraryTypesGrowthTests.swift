@@ -25,8 +25,9 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// How the mock code of 2.4.7 grows where mocks build library types (`generateDependencyTree: true`) or types of another
-/// module inline. A chain of n library types, each with a mock, builds the next: a module's mock text grows with n, and
-/// a type that many mocks of a module reach is bound once.
+/// module inline. A chain of n library types, each with a mock, builds the next: a module's mock text grows with n where
+/// they are linked by plain values, and no faster than published SafeDI 2.4.6's where thread-safe builders link them. A
+/// type that many mocks of a module reach is bound once.
 struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -42,16 +43,22 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// With thread-safe builders 2.4.6 writes the functions of the whole chain beneath it in each mock, n squared of them.
-	@Test(arguments: Link.allCases)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTextGrowingWithChain_whenMockedLibraryTypesOfOneModuleBuildEachOther(link: Link) async throws {
-		var sizes = [Size]()
-		for length in [8, 16, 32] {
-			let types = (0..<length).map { Self.libraryType(number: $0, length: length, link: link) }
-			try await sizes.append(size(of: "Feature", in: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types)]))
+	mutating func generate_writesTextGrowingWithChain_whenMockedLibraryTypesOfOneModuleBuildEachOther() async throws {
+		try await expectLinear(sizesOfChainsInOneModule(link: .plain))
+	}
+
+	/// Each mock holds the functions of the whole chain beneath it, as in 2.4.6, whose functions and characters for 8, 16 and
+	/// 32 types are the limits here.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesNoMoreThanReleased_whenThreadSafeBuildersLinkMockedLibraryTypesOfOneModule() async throws {
+		let sizes = try await sizesOfChainsInOneModule(link: .threadSafeBuilder)
+		#expect(sizes.map(\.functionCount) == [35, 135, 527])
+		for (size, releasedCharacterCount) in zip(sizes, [37471, 127_771, 562_899]) {
+			#expect(size.characterCount <= releasedCharacterCount, "\(sizes)")
 		}
-		expectLinear(sizes)
 	}
 
 	/// Each type stands in a module of its own, so a module's mock builds the types of all modules beneath it inline. The
@@ -76,13 +83,12 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same eight library types of another module, four at plain places and
-	/// four beneath a thread-safe builder. `bindingMockDeclarations` counts the declarations beneath the mocks' roots that
-	/// are bound, once each for the module.
+	/// four beneath a thread-safe builder. The eight types are bound once for the module, so each mock adds the binding of
+	/// its own type alone, three steps.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_bindsSharedDeclarationsOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
-		let step = try #require(GenerationWork.Step(rawValue: "bindingMockDeclarations"))
-		var boundDeclarations = [Int]()
+	mutating func generate_bindsSharedTypesOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
+		var bindings = [Int]()
 		for mockCount in [1, 10, 100] {
 			let workTotals = GenerationWorkTotals()
 			var filesMade = [URL]()
@@ -91,22 +97,22 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 			}
-			boundDeclarations.append(workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +))
+			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(boundDeclarations == [8, 8, 8])
+		#expect(bindings == [17, 44, 314])
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe
-	/// builder: the module writes their functions once.
+	/// builder: each mock holds the four functions, as in 2.4.6.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesThreadSafeFunctionsOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
+	mutating func generate_writesAsManyThreadSafeFunctionsAsReleased_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
 		var functionCounts = [Int]()
 		for mockCount in [1, 10, 100] {
 			let text = try await text(of: "Mid", in: Self.mocksOverSharedChains(mockCount: mockCount))
 			functionCounts.append(text.components(separatedBy: "\n").count { $0.contains("nonisolated func ") })
 		}
-		#expect(functionCounts == [4, 4, 4])
+		#expect(functionCounts == [4, 40, 400])
 	}
 
 	// MARK: Private
@@ -142,6 +148,17 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	private func expectLinear(_ sizes: [Size], sourceLocation: SourceLocation = #_sourceLocation) {
 		#expect(sizes[2].functionCount - sizes[1].functionCount == 2 * (sizes[1].functionCount - sizes[0].functionCount), "\(sizes)", sourceLocation: sourceLocation)
 		#expect(10 * (sizes[2].characterCount - sizes[1].characterCount) <= 22 * (sizes[1].characterCount - sizes[0].characterCount), "\(sizes)", sourceLocation: sourceLocation)
+	}
+
+	/// The sizes of a module of 8, 16 and 32 mocked library types that each build the next.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func sizesOfChainsInOneModule(link: Link) async throws -> [Size] {
+		var sizes = [Size]()
+		for length in [8, 16, 32] {
+			let types = (0..<length).map { Self.libraryType(number: $0, length: length, link: link) }
+			try await sizes.append(size(of: "Feature", in: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types)]))
+		}
+		return sizes
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

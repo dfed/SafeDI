@@ -736,6 +736,62 @@ struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A library type’s place that takes a builder nobody provides makes the mock take it as a parameter.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenMockTakesBuilderOfPlaceNobodyFills(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .placeNobodyFills,
+			order: order,
+			printed: #"""
+			Tour.mock: Tour 1
+			  deck: Deck 2
+			    lampBuilder(): Torch 3
+			    panelBuilder(): Panel 4
+			      knob: Knob 5
+			Tour.mock, panel's knob passed: (knob: Knob, mock: Tour) 1
+			  knob: Knob 2
+			  mock: Tour 3
+			    deck: Deck 4
+			      lampBuilder(): Torch 5
+			      panelBuilder(): Panel 6
+			        knob: Knob 2 again
+			Fair.mock, panel's knob passed: (knob: Knob, mock: Fair) 1
+			  knob: Knob 2
+			  mock: Fair 3
+			    panelBuilder(): Panel 4
+			      knob: Knob 2 again
+			"""#,
+		)
+	}
+
+	/// A mock builds another module’s type that has a public mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenMockBuildsOtherModulesTypeWithPublicMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockCall,
+			order: order,
+			printed: #"""
+			Tour.mock: Tour 1
+			  deck: Deck 2
+			    panelBuilder(): Panel 3
+			      knob: Knob 4
+			Tour.mock, panel's knob passed: (knob: Knob, mock: Tour) 1
+			  knob: Knob 2
+			  mock: Tour 3
+			    deck: Deck 4
+			      panelBuilder(): Panel 5
+			        knob: Knob 2 again
+			Fair.mock, panel's knob passed: (knob: Knob, mock: Fair) 1
+			  knob: Knob 2
+			  mock: Fair 3
+			    panelBuilder(): Panel 4
+			      knob: Knob 2 again
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

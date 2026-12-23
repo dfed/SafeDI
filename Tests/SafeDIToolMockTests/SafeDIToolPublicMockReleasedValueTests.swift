@@ -603,6 +603,63 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// An ordinary mock binds a builder under a label that a type beneath it receives only if available as a plain value. The
+	/// overrides offer that value too, and no type is handed it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNothingOverrideOfPlainValue_whenItsLabelIsBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOffersValueBesideBuilderOfItsLabel,
+			order: order,
+			printed: #"""
+			Orchard.mock, leaf Orchard passed: Orchard 1 mark=own
+			  anyBoughBuilder(): AnyBough 2
+			    value: Bough 3 leaf=nil
+			      orchard: Orchard 4 mark=own
+			        anyBoughBuilder(): AnyBough 5
+			          value: Bough 6 leaf=nil
+			            orchard: Orchard 7 mark=own
+			        anyCaneBuilder(): AnyCane 8
+			          value: Cane 9
+			            orchard: Orchard 10 mark=own
+			        pickerBuilder(): Picker 11
+			  anyCaneBuilder(): AnyCane 12
+			    value: Cane 13
+			      orchard: Orchard 14 mark=own
+			        anyBoughBuilder(): AnyBough 15
+			          value: Bough 16 leaf=nil
+			            orchard: Orchard 17 mark=own
+			        anyCaneBuilder(): AnyCane 18
+			          value: Cane 19
+			            orchard: Orchard 20 mark=own
+			        pickerBuilder(): Picker 21
+			  pickerBuilder(): Picker 22
+			    leaf(): Orchard 23 mark=own
+			"""#,
+		)
+	}
+
+	/// The same where the type that receives the value stands beneath thread-safe builders.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNothingOverrideOfLazyValue_whenItsLabelIsThreadSafeBuilderInMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOffersValueBesideThreadSafeBuilderOfItsLabel,
+			order: order,
+			printed: #"""
+			Pot.mock, leaf Fern passed: Pot 1 mark=own
+			  anyTrayBuilder(): AnyTray 2
+			    value: Tray 3
+			      anyCrateBuilder(): AnyCrate 4
+			        value: Crate 5
+			      leaf(): AnyFern 6
+			        value: Fern 7 mark=own
+			      potBuilder(): Pot 8 mark=own
+			      tenderBuilder(): Tender 9 leaf=nil
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

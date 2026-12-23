@@ -2341,7 +2341,11 @@ struct MockLibraryTypesApplication: Sendable {
 			"""#),
 		],
 		program: { _ in #"""
-		print(1)
+		final class Torch: Lamp {}
+		let knob = Knob()
+		describe("Tour.mock", Tour.mock(lampBuilder: ErasedInstantiator { Torch() }), rounds: 2)
+		describe("Tour.mock, panel's knob passed", (knob: knob, mock: Tour.mock(lampBuilder: ErasedInstantiator { Torch() }, safeDIOverrides: .init(deck: .init(panelBuilder: .init(knob: { knob }))))), rounds: 2)
+		describe("Fair.mock, panel's knob passed", (knob: knob, mock: Fair.mock(safeDIOverrides: .init(panelBuilder: .init(knob: { knob })))), rounds: 2)
 		"""# },
 	)
 
@@ -2390,7 +2394,10 @@ struct MockLibraryTypesApplication: Sendable {
 			"""#),
 		],
 		program: { _ in #"""
-		print(1)
+		let knob = Knob()
+		describe("Tour.mock", Tour.mock(), rounds: 2)
+		describe("Tour.mock, panel's knob passed", (knob: knob, mock: Tour.mock(safeDIOverrides: .init(deck: .init(panelBuilder: .init(knob: { knob }))))), rounds: 2)
+		describe("Fair.mock, panel's knob passed", (knob: knob, mock: Fair.mock(safeDIOverrides: .init(panelBuilder: .init(knob: { knob })))), rounds: 2)
 		"""# },
 	)
 

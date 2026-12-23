@@ -902,4 +902,179 @@ extension MockLibraryTypesApplication {
 		describe("Ivy.mock, lazy plant passed", Ivy.mock(plant_Growing: LazilyInstantiated { passed }), rounds: 1)
 		"""# },
 	)
+
+	/// all2-2311 of the lost overrides: a mock whose own value `leaf` is a builder offers the plain value that a type beneath
+	/// it receives only if available, and hands it to nothing.
+	static let mockOffersValueBesideBuilderOfItsLabel = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class AnyBough: Sendable {
+			    public init(_ value: Bough) { self.value = value }
+			    public let value: Bough
+			}
+
+			public final class AnyCane: Sendable {
+			    public init(_ value: Cane) { self.value = value }
+			    public let value: Cane
+			}
+
+			public final class AnyOrchard: Sendable {
+			    public init(_ value: Orchard) { self.value = value }
+			    public let value: Orchard
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Orchard: Instantiable, @unchecked Sendable {
+			    public init(anyBoughBuilder: ErasedInstantiator<(), AnyBough>, anyCaneBuilder: ErasedInstantiator<(), AnyCane>, pickerBuilder: Instantiator<Picker>, mark: String = "own") {
+			        self.anyBoughBuilder = anyBoughBuilder
+			        self.anyCaneBuilder = anyCaneBuilder
+			        self.pickerBuilder = pickerBuilder
+			        self.mark = mark
+			    }
+			    @Instantiated(fulfilledByType: "Bough", erasedToConcreteExistential: true) public let anyBoughBuilder: ErasedInstantiator<(), AnyBough>
+			    @Instantiated(fulfilledByType: "Cane", erasedToConcreteExistential: true) public let anyCaneBuilder: ErasedInstantiator<(), AnyCane>
+			    @Instantiated public let pickerBuilder: Instantiator<Picker>
+			    let mark: String
+			}
+
+			@Instantiable
+			public final class Bough: Instantiable, @unchecked Sendable {
+			    public init(orchard: Orchard, leaf: Orchard?) {
+			        self.orchard = orchard
+			        self.leaf = leaf
+			    }
+			    @Instantiated public let orchard: Orchard
+			    @Received(onlyIfAvailable: true) public let leaf: Orchard?
+			}
+
+			@Instantiable
+			public final class Cane: Instantiable, @unchecked Sendable {
+			    public init(orchard: Orchard) {
+			        self.orchard = orchard
+			    }
+			    @Instantiated public let orchard: Orchard
+			}
+
+			@Instantiable
+			public final class Picker: Instantiable, @unchecked Sendable {
+			    public init(leaf: Instantiator<Orchard>) {
+			        self.leaf = leaf
+			    }
+			    @Received public let leaf: Instantiator<Orchard>
+			}
+
+			@Instantiable
+			public final class Estate: Instantiable, @unchecked Sendable {
+			    public init(fieldBuilder: Instantiator<Field>, leaf: SendableErasedInstantiator<(), AnyOrchard>) {
+			        self.fieldBuilder = fieldBuilder
+			        self.leaf = leaf
+			    }
+			    @Instantiated public let fieldBuilder: Instantiator<Field>
+			    @Instantiated(fulfilledByType: "Orchard", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyOrchard>
+			}
+
+			@Instantiable
+			public final class Field: Instantiable, @unchecked Sendable {
+			    public init(anyOrchardBuilder: ErasedInstantiator<(), AnyOrchard>, leaf: Instantiator<Orchard>) {
+			        self.anyOrchardBuilder = anyOrchardBuilder
+			        self.leaf = leaf
+			    }
+			    @Instantiated(fulfilledByType: "Orchard", erasedToConcreteExistential: true) public let anyOrchardBuilder: ErasedInstantiator<(), AnyOrchard>
+			    @Instantiated public let leaf: Instantiator<Orchard>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let passed = Orchard.mock(mark: "passed")
+		describe("Orchard.mock, leaf Orchard passed", Orchard.mock(safeDIOverrides: .init(leaf_Orchard: passed)), rounds: 2)
+		"""# },
+	)
+
+	/// dflt2-325 of the lost overrides: the type that receives the plain value stands beneath thread-safe builders.
+	static let mockOffersValueBesideThreadSafeBuilderOfItsLabel = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class AnyFern: Sendable {
+			    public init(_ value: Fern) { self.value = value }
+			    public let value: Fern
+			}
+
+			public final class AnyTray: Sendable {
+			    public init(_ value: Tray) { self.value = value }
+			    public let value: Tray
+			}
+
+			public final class AnyCrate: Sendable {
+			    public init(_ value: Crate) { self.value = value }
+			    public let value: Crate
+			}
+
+			@Instantiable
+			public final class Fern: Instantiable, @unchecked Sendable {
+			    public init(potBuilder: Instantiator<Pot>, mark: String = "own") {
+			        self.potBuilder = potBuilder
+			        self.mark = mark
+			    }
+			    @Instantiated public let potBuilder: Instantiator<Pot>
+			    let mark: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Pot: Instantiable, @unchecked Sendable {
+			    public init(anyTrayBuilder: ErasedInstantiator<(), AnyTray>, mark: String = "own") {
+			        self.anyTrayBuilder = anyTrayBuilder
+			        self.mark = mark
+			    }
+			    @Instantiated(fulfilledByType: "Tray", erasedToConcreteExistential: true) public let anyTrayBuilder: ErasedInstantiator<(), AnyTray>
+			    let mark: String
+			}
+
+			@Instantiable
+			public final class Tray: Instantiable, @unchecked Sendable {
+			    public init(anyCrateBuilder: ErasedInstantiator<(), AnyCrate>, potBuilder: SendableInstantiator<Pot>, tenderBuilder: Instantiator<Tender>, leaf: SendableErasedInstantiator<(), AnyFern>) {
+			        self.anyCrateBuilder = anyCrateBuilder
+			        self.potBuilder = potBuilder
+			        self.tenderBuilder = tenderBuilder
+			        self.leaf = leaf
+			    }
+			    @Instantiated(fulfilledByType: "Crate", erasedToConcreteExistential: true) public let anyCrateBuilder: ErasedInstantiator<(), AnyCrate>
+			    @Instantiated public let potBuilder: SendableInstantiator<Pot>
+			    @Instantiated public let tenderBuilder: Instantiator<Tender>
+			    @Received public let leaf: SendableErasedInstantiator<(), AnyFern>
+			}
+
+			@Instantiable
+			public final class Crate: Instantiable, @unchecked Sendable {
+			    public init(potBuilder: SendableInstantiator<Pot>) {
+			        self.potBuilder = potBuilder
+			    }
+			    @Instantiated public let potBuilder: SendableInstantiator<Pot>
+			}
+
+			@Instantiable
+			public final class Tender: Instantiable, @unchecked Sendable {
+			    public init(leaf: LazilyInstantiated<Fern>?) {
+			        self.leaf = leaf
+			    }
+			    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Fern>?
+			}
+
+			@Instantiable
+			public final class Nursery: Instantiable, @unchecked Sendable {
+			    public init(leaf: SendableErasedInstantiator<(), AnyFern>, pot: SendableLazilyInstantiated<Pot>, tray: SendableLazilyInstantiated<Tray>) {
+			        self.leaf = leaf
+			        self.pot = pot
+			        self.tray = tray
+			    }
+			    @Instantiated(fulfilledByType: "Fern", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyFern>
+			    @Instantiated public let pot: SendableLazilyInstantiated<Pot>
+			    @Instantiated public let tray: SendableLazilyInstantiated<Tray>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let passed = Fern(potBuilder: Instantiator { Pot.mock() }, mark: "passed")
+		describe("Pot.mock, leaf Fern passed", Pot.mock(safeDIOverrides: .init(leaf_Fern: passed)), rounds: 2)
+		"""# },
+	)
 }
