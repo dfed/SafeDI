@@ -1,0 +1,5 @@
+kind matrix
+set richset-prod
+texts 30
+limit 5400
+asked 2026-12-23T00:07:53Z
