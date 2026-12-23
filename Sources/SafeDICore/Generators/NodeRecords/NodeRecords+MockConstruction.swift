@@ -467,8 +467,12 @@ extension NodeRecords {
 		among fieldArguments: [(position: Int, argument: Initializer.Argument)],
 		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 	) -> [(position: Int, argument: Initializer.Argument)] {
-		let instantiable = world.scope(of: declaration).instantiable
-		guard world.construction(of: declaration) != .handWrittenMock, let mockInitializer = instantiable.mockInitializer else { return [] }
+		mockFieldArgumentsReadAfresh(of: world.scope(of: declaration).instantiable, usesHandWrittenMock: world.construction(of: declaration) == .handWrittenMock, among: fieldArguments)
+	}
+
+	/// The same of a node of `instantiable`, from no world.
+	static func mockFieldArgumentsReadAfresh(of instantiable: Instantiable, usesHandWrittenMock: Bool, among fieldArguments: [(position: Int, argument: Initializer.Argument)]) -> [(position: Int, argument: Initializer.Argument)] {
+		guard !usesHandWrittenMock, let mockInitializer = instantiable.mockInitializer else { return [] }
 		let handWrittenDefaults = ScopeGenerator.DefaultParameter.defaultParameters(of: mockInitializer, dependencies: instantiable.dependencies)
 		return fieldArguments.filter { _, argument in
 			handWrittenDefaults.contains { $0.isDefault(forParameterLabeled: argument.label, ofType: argument.typeDescription.strippingEscaping) }

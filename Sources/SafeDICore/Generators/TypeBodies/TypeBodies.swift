@@ -62,6 +62,9 @@ struct TypeBodies: Sendable {
 		let isRoot: Bool
 		/// A mock builds a type with its hand-written mock method where the method's type fits the property.
 		let usesHandWrittenMock: Bool
+		/// A mock's function of a type without a configuration returns the type its property asks for.
+		let builtAs: TypeDescription?
+		let isErasedToBuiltAs: Bool
 	}
 
 	private var indexByKey = [Key: Int32]()
@@ -88,18 +91,37 @@ struct TypeBodies: Sendable {
 
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let usesHandWrittenMock = TypeFactsGraph.construction(of: declarations.graph.nodes[declaration], forMockGeneration: declarations.forMockGeneration) == .handWrittenMock
-		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: usesHandWrittenMock)
+		let mockConstruction = declarations.forMockGeneration && !isRoot ? Self.mockConstruction(of: declaration, in: declarations) : TypeBody.MockConstruction()
+		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, builtAs: mockConstruction.builtAs, isErasedToBuiltAs: mockConstruction.isErasedToBuiltAs)
 		if let index = indexByKey[key] {
 			return Int(index)
 		} else {
 			let index = bodies.count
 			indexByKey[key] = Int32(index)
 			// The body holds the scope, so no other record takes the address its key names.
-			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: usesHandWrittenMock, boundByRoot: boundByRoot))
+			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, mockConstruction: mockConstruction, boundByRoot: boundByRoot))
 			pending.append((index, declaration))
 			return index
 		}
+	}
+
+	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
+	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
+	private static func mockConstruction(of declaration: Int, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
+		let node = declarations.graph.nodes[declaration]
+		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
+		var mockConstruction = TypeBody.MockConstruction()
+		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
+		mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
+		mockConstruction.hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
+			let child = declarations.graph.nodes[Int(child)]
+			return child.key.leaf == .none && !child.scope.isUnavailableDependency
+		}
+		if !mockConstruction.hasConfiguration, let type = node.property?.typeDescription.asInstantiatedTypeSpelledAsDeclared, type != node.scope.instantiable.concreteInstantiable {
+			mockConstruction.builtAs = type
+			mockConstruction.isErasedToBuiltAs = node.key.erasedToConcreteExistential
+		}
+		return mockConstruction
 	}
 
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
@@ -134,8 +156,6 @@ struct TypeBodies: Sendable {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
 		var bound = Set<Property>()
-		// What a mock's body builds nothing for, which it reads from the root, whose overrides may hold it.
-		var unavailable = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		for child in declarations.children(of: declaration) {
 			let node = declarations.graph.nodes[child.declaration]
@@ -158,13 +178,19 @@ struct TypeBodies: Sendable {
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
-			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
-				unavailable.insert(property)
+			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && body.isRoot:
+				// The root itself binds it, from its overrides.
+				continue
+			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && !body.isSendable:
+				// The root's overrides may hold what nothing builds. A `@Sendable` function captures no override, so its body
+				// binds `nil`, as production's does.
+				body.items.append(TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1))
+				body.reads.append(read(property, onlyIfAvailable: true, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, pending: &pending)
-				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), dependency: dependency, loop: loop))
+				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called)))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
@@ -182,15 +208,16 @@ struct TypeBodies: Sendable {
 				body.items[last].nextInLoop = Int32(spot)
 			}
 		}
-		if declarations.forMockGeneration {
-			body.hasConfigurationFields = !NodeRecords.mockConfigurationFieldArguments(of: instantiable, builtBy: body.usesHandWrittenMock ? .handWrittenMock : .initializer).isEmpty
-		}
 		if !body.isRoot, let initializer = body.constructionFunction {
 			for (argument, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
-				let onlyIfAvailable: Bool? = if case let .received(onlyIfAvailable) = dependency.source {
+				// What a mock's types instantiate and nothing in the module can build, the mock takes.
+				let onlyIfAvailable: Bool? = switch dependency.source {
+				case let .received(onlyIfAvailable):
 					onlyIfAvailable
-				} else {
-					unavailable.contains(dependency.property) ? true : nil
+				case .instantiated:
+					declarations.forMockGeneration && !bound.contains(dependency.property) ? false : nil
+				case .aliased, .forwarded:
+					nil
 				}
 				guard let onlyIfAvailable, let position = dependencyByLabel[dependency.property.label] else {
 					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
@@ -359,7 +386,7 @@ struct TypeBodies: Sendable {
 	/// Whether the type of `body` builds itself again, directly or through others. A loop with a `Sendable` builder calls back
 	/// only `@Sendable` functions, so the type’s `@Sendable` body is in it and its plain one is not.
 	func isInLoop(typeOf body: TypeBody) -> Bool {
-		body.isInLoopOfCalls || indexByKey[Key(record: ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, usesHandWrittenMock: body.usesHandWrittenMock)].map { bodies[Int($0)].isInLoopOfCalls } ?? false
+		body.isInLoopOfCalls || indexByKey[Key(record: ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, usesHandWrittenMock: body.usesHandWrittenMock, builtAs: body.mockConstruction.builtAs, isErasedToBuiltAs: body.mockConstruction.isErasedToBuiltAs)].map { bodies[Int($0)].isInLoopOfCalls } ?? false
 	}
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself

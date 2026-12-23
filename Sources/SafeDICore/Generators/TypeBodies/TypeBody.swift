@@ -38,8 +38,9 @@ struct TypeBody: Sendable {
 		enum Kind: Sendable {
 			/// Built by the body of the given index, by the call of the given index.
 			case built(body: Int32, call: Int32, isErased: Bool)
-			/// Another property under a new name, by the read of the given index.
-			case alias(of: Property, read: Int32, isErased: Bool, reference: String)
+			/// Another property under a new name, by the read of the given index, or, in a mock, what nothing in the module
+			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
+			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 		}
@@ -120,11 +121,27 @@ struct TypeBody: Sendable {
 		var namesApart = [Property: String]()
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, usesHandWrittenMock: Bool, boundByRoot: RootBindings) {
+	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
+	/// what the configuration of its type holds.
+	struct MockConstruction: Sendable {
+		/// Whether the type is built with its hand-written mock method in place of its initializer.
+		var usesHandWrittenMock = false
+		/// Whether the type's configuration overrides how it is built, rather than a closure alone.
+		var hasConfiguration = false
+		/// The arguments of the construction that are fields of the configuration, each with its position among the arguments.
+		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
+		/// The type the property asks for, where the type has no configuration and is built as another type: the closure that
+		/// overrides it returns that type, so its own function does too.
+		var builtAs: TypeDescription?
+		/// Whether the type is wrapped in the eraser of `builtAs` where it is constructed.
+		var isErasedToBuiltAs = false
+	}
+
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, mockConstruction: MockConstruction, boundByRoot: RootBindings) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
-		self.usesHandWrittenMock = usesHandWrittenMock
+		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
@@ -134,17 +151,14 @@ struct TypeBody: Sendable {
 	let scope: ConstructionScope
 	let isSendable: Bool
 	let isRoot: Bool
-	/// Whether the type is built with its hand-written mock method in place of its initializer.
-	let usesHandWrittenMock: Bool
+	/// What a mock adds to how the type is built; nothing for a production root's types.
+	let mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
 	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
-	/// Whether a constant of the type is built by a function of its own though the type binds nothing: a mock's
-	/// configuration has a field for some argument of its construction.
-	var hasConfigurationFields = false
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -184,7 +198,17 @@ struct TypeBody: Sendable {
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
 	var constructsConstantsInPlace: Bool {
-		items.isEmpty && forwarded.isEmpty && !isRoot && !hasConfigurationFields
+		items.isEmpty && forwarded.isEmpty && !isRoot && mockConstruction.fieldArguments.isEmpty
+	}
+
+	/// Whether the type is built with its hand-written mock method in place of its initializer.
+	var usesHandWrittenMock: Bool {
+		mockConstruction.usesHandWrittenMock
+	}
+
+	/// What the function that builds the type returns.
+	var returnedType: TypeDescription {
+		mockConstruction.builtAs ?? (usesHandWrittenMock ? scope.instantiable.mockCallReturnType : nil) ?? scope.instantiable.concreteInstantiable
 	}
 
 	/// The function that constructs the type: its hand-written mock method or its initializer.

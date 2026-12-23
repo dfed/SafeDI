@@ -31,7 +31,7 @@ struct RootCode {
 		self.module = module
 		var allocator = GeneratedNameAllocator(reserving: [])
 		functionNames = reads.functions.enumerated().map { index, function in
-			index == 0 ? "" : allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+			index == 0 ? "" : function.sharedName ?? allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
@@ -39,6 +39,7 @@ struct RootCode {
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
+		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 	}
 
 	private let form: any TypeCodeForm
@@ -50,6 +51,22 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// Whether anything reads the constant that binds each of the root's items.
+	private let areRootItemsReadByName: [Bool]
+
+	/// Whether the type of `body`, one of its calls or an alias reads the constant of each item. A mock root binds members of
+	/// a loop that only their mates read, which make each again. The work grows with what the body's calls hand over, which
+	/// the root writes.
+	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
+		let dependencyCount = body.scope.instantiable.dependencies.count
+		var areRead = body.items.map { $0.dependency < dependencyCount }
+		for answer in body.calls.flatMap(\.answers) + body.reads.map(\.answer) {
+			if case let .item(item) = answer {
+				areRead[Int(item)] = true
+			}
+		}
+		return areRead
+	}
 
 	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
 	/// reads it in two forms. The names are a function's parameters, so each function has names of its own, and a parameter
@@ -103,13 +120,22 @@ struct RootCode {
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
 	}
 
+	/// The declaration of the function the module calls the root's body by outside every root, each of its lines unindented:
+	/// it holds the functions that only it calls by name, as a root does.
+	func sharedFunctionLines(named name: String, attributes: String) throws -> [String] {
+		guard let function = reads.functions.first else { return [] }
+		let (parameters, lines) = try functionParts(0, declaring: functionsInOrderDeclared())
+		let header = "static func \(name)(\(parameters)) -> \(module.bodies[function.body].returnedType.asSource) {"
+		return [attributes.isEmpty ? header : "\(attributes) \(header)"] + lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) } + ["}"]
+	}
+
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
 	/// in, then its own, and last the one only that item calls.
 	private func functionsInOrderDeclared() -> [[Int]] {
 		var callCount = [Int](repeating: 0, count: reads.functions.count)
 		var isCalledByItemItIsDeclaredBefore = [Bool](repeating: false, count: reads.functions.count)
 		var firstOfLoop = [Int32: Int]()
-		for (caller, function) in reads.functions.enumerated() {
+		for (caller, function) in reads.functions.enumerated() where function.sharedName == nil {
 			let loop = module.bodies[function.body].loopOfCalls
 			firstOfLoop[loop] = firstOfLoop[loop] ?? caller
 			for call in module.bodies[function.body].calls where !call.isInPlace {
@@ -122,7 +148,7 @@ struct RootCode {
 			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
-		for function in reads.functions.indices.dropFirst().sorted(by: { positions[$0] < positions[$1] }) {
+		for function in reads.functions.indices.dropFirst().filter({ reads.functions[$0].sharedName == nil }).sorted(by: { positions[$0] < positions[$1] }) {
 			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
 		}
 		for item in functionsByRootItem.indices {
@@ -135,6 +161,13 @@ struct RootCode {
 
 	/// The function that builds a type, each of its lines unindented.
 	private func functionLines(_ index: Int) throws -> [String] {
+		let body = module.bodies[reads.functions[index].body]
+		let (parameters, lines) = try functionParts(index, declaring: [])
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: lines)
+	}
+
+	/// What a function takes and the lines within it, `functionsByItem` declared before each of its items.
+	private func functionParts(_ index: Int, declaring functionsByItem: [[Int]]) throws -> (parameters: String, lines: [String]) {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
@@ -143,13 +176,16 @@ struct RootCode {
 		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
+			for function in functionsByItem.isEmpty ? [] : functionsByItem[spot] {
+				lines += try functionLines(function)
+			}
 			lines += try itemLines(at: spot, in: index)
 		}
-		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: nil) { read in
+		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
 		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
+		return (parameters, lines)
 	}
 
 	/// What ends the line that constructs the type of `body`: why a type whose own initializer SafeDI generates is built
@@ -168,7 +204,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -176,10 +212,19 @@ struct RootCode {
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		return members.flatMap { member in
+		return members.flatMap { linesOfForm(before: $0, in: function) } + members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
-		} + members.map { member in
+		} + members.filter { function > 0 || areRootItemsReadByName[$0] }.map { member in
 			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
+		}
+	}
+
+	/// What the form writes before the item at `spot`.
+	private func linesOfForm(before spot: Int, in function: Int) -> [String] {
+		let caller = reads.functions[function].body
+		return switch module.bodies[caller].items[spot].kind {
+		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
+		case .alias, .unavailable: []
 		}
 	}
 
@@ -227,7 +272,7 @@ struct RootCode {
 			let call = body.calls[Int(call)]
 			guard !call.isInPlace else {
 				let constructed = module.bodies[Int(built)]
-				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased ? property.typeDescription.unwrapped : nil) { read in
+				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
 					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
 				}

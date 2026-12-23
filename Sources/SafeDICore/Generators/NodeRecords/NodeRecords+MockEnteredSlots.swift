@@ -673,6 +673,8 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let sharesWalkKeys: Bool
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
+	/// The form the module declares the functions in.
+	var form = MockEnteredPlacesDeclarationForm.plain
 }
 
 /// A configuration a new place of a mock's cycle may read (`MockEnteredSlots`): a concrete type, built the one way.

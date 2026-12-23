@@ -36,6 +36,18 @@ struct RootReads {
 		let firstRootItem: Int
 		/// Where the function's rows start among the root's.
 		let firstRow: Int
+		/// The name the function is called by where the module declares it once, outside every root (`SharedFunction`): the
+		/// root neither writes it nor reaches what it calls.
+		let sharedName: String?
+		/// Whether the forms of the function's rows are the module's, which no call of this root changes.
+		let takesRowsAsShared: Bool
+	}
+
+	/// A function the module declares once, outside every root, which each root calls and none writes.
+	struct SharedFunction {
+		let name: String
+		/// The form the function takes each of its body's rows in, whichever root calls it.
+		let rows: [Row]
 	}
 
 	/// One row of a body the root reaches, as this root answers it.
@@ -75,22 +87,42 @@ struct RootReads {
 	private let values: [TypeBody.ReadValue]
 	private let functionByBody: [Int: Int]
 
-	/// - Parameter root: The index of the root's body among the module's.
-	init(root: Int, in module: TypeBodies) {
+	/// - Parameters:
+	///   - root: The index of the root's body among the module's.
+	///   - capturesRootItems: Whether a function captures a value every call takes from one item of the root's, rather than
+	///     taking it. A mock's functions capture nothing.
+	///   - shared: The function the module declares for a body outside every root, where the root may call it.
+	init(root: Int, in module: TypeBodies, capturesRootItems: Bool = true, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
+		self.init(roots: [root], in: module, capturesRootItems: capturesRootItems, shared: shared)
+	}
+
+	/// The reads of every root of `module` together, whose rows are in every form some root's calls hand over.
+	init(everyRootOf module: TypeBodies) {
+		self.init(roots: module.roots, in: module, capturesRootItems: false) { _ in nil }
+	}
+
+	private init(roots: [Int], in module: TypeBodies, capturesRootItems: Bool, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
 		var functionByBody = [Int: Int]()
-		var toVisit = [(body: root, label: "", firstRootItem: 0)]
+		var toVisit = roots.reversed().map { (body: $0, label: "", firstRootItem: 0) }
+		var sharedRows = [(function: Int, rows: [Row])]()
 		var rowCount = 0
 		while let next = toVisit.popLast() {
 			guard functionByBody[next.body] == nil else { continue }
 			functionByBody[next.body] = functions.count
 			let body = bodies[next.body]
-			functions.append(Function(body: next.body, label: next.label, firstRootItem: next.firstRootItem, firstRow: rowCount))
+			let isRoot = functions.isEmpty
+			let shared = shared(next.body)
+			if let shared {
+				sharedRows.append((functions.count, shared.rows))
+			}
+			functions.append(Function(body: next.body, label: next.label, firstRootItem: next.firstRootItem, firstRow: rowCount, sharedName: isRoot ? nil : shared?.name, takesRowsAsShared: shared != nil))
 			rowCount += body.rows.count
+			guard isRoot || shared == nil else { continue }
 			for call in body.calls.reversed() where !call.isInPlace {
 				let item = body.items[Int(call.spot)]
-				let firstRootItem = body.isRoot ? Int(item.loop >= 0 ? item.loop : call.spot) : next.firstRootItem
+				let firstRootItem = isRoot ? Int(item.loop >= 0 ? item.loop : call.spot) : next.firstRootItem
 				toVisit.append((Int(call.body), item.property.label, firstRootItem))
 			}
 		}
@@ -101,9 +133,14 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 			}
 		}
+		for (function, shared) in sharedRows {
+			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
+		}
 		answerRows()
-		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
-		findRootItems()
+		if capturesRootItems {
+			mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
+			findRootItems()
+		}
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
 
@@ -136,9 +173,10 @@ struct RootReads {
 	/// that changed it.
 	private mutating func settle(_ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
 		var changed = [(function: Int, row: Int)]()
-		for (caller, function) in functions.enumerated() {
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
 			for call in bodies[function.body].calls where !call.isInPlace {
 				let called = self.function(ofBody: call.body)
+				guard !functions[called].takesRowsAsShared else { continue }
 				for row in call.answers.indices {
 					rowSteps += 1
 					if merge(&self, caller, call, row, functions[called].firstRow + row) {
@@ -154,6 +192,7 @@ struct RootReads {
 				let call = body.calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
 				let called = function(ofBody: call.body)
+				guard !functions[called].takesRowsAsShared else { continue }
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
@@ -171,7 +210,7 @@ struct RootReads {
 			return true
 		}
 		// A parameter read only if available is declared optional, so what it hands on may be `nil`.
-		for function in functions {
+		for function in functions where !function.takesRowsAsShared {
 			for (row, held) in bodies[function.body].rows.enumerated() where values[Int(held.value)].acceptsOptional && rows[function.firstRow + row].form.intersection([.exists, .isLazy]) == .exists {
 				rows[function.firstRow + row].form.insert(.mayBeNil)
 			}

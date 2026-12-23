@@ -584,6 +584,10 @@ public struct GenerationWork: Sendable {
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.
 		case orderingRowsOfTypeBodies
+		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
+		case findingPlacesOfMockTypes
+		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
+		case recordingConfigurationsOfMockTypes
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
