@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// The bodies of a module's types, each made once for the module and read by every root that reaches its type (`TypeBody`):
 /// what each binds, what it reads from above, and what answers each read, settled for all of them together.
 ///
@@ -39,6 +41,13 @@ struct TypeBodies: Sendable {
 		settleReads()
 		orderRows()
 		listUsesOfRows()
+		if ProcessInfo.processInfo.environment["TRIAL_STATS"] != nil {
+			for body in bodies where body.isLoopValue {
+				let members = bodies.filter { $0.loopValue == body.loopValue && !$0.isLoopValue }
+				let entered = bodies.indices.filter { bodies[$0].loopValue == body.loopValue && isEnteredFromOutsideItsLoop.contains($0) }.count
+				FileHandle.standardError.write(Data("LOOP members \(members.count) entries \(entered) shared \(body.rows.count) own \(members.map(\.rows.count).reduce(0, +))\n".utf8))
+			}
+		}
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 	}

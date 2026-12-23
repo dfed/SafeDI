@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// The code one root's initializer runs before it calls the root's own initializer: a function for each body the root
 /// reaches by name (`RootReads.functions`), declared before the first of the root's items that reaches it, and the root's
 /// items. A type constructed in place writes its construction where it is bound.
@@ -140,7 +142,7 @@ struct RootCode {
 		// spells is what that type takes and hands on.
 		var parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		if body.loopValue >= 0, case let loop = reads.function(ofBody: body.loopValue), reads.holdsSomething(loop) {
-			parameters += "\(parameters.isEmpty ? "" : ", ")_ \(Self.loopParameterName): \(functionNames[loop])"
+			parameters += "\(parameters.isEmpty ? "" : ", ")_ \(Self.loopParameterName): \(Self.writesClass ? functionNames[loop] : "[\(functionNames[loop])]")"
 		}
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
@@ -150,12 +152,15 @@ struct RootCode {
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
 		// What the function reads itself, so that a closure captures only that and never the loop's whole value.
-		lines = loopReads.names.map { "let \($0) = \(Self.loopParameterName).\($0)" } + lines
+		lines = loopReads.names.map { "let \($0) = \(Self.loopAccess).\($0)" } + lines
 		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.scope.instantiable.concreteInstantiable, writing: lines)
 	}
 
 	private static let loopParameterName = "__safeDI_loop"
+	/// Trial only: the class form of the design page in place of an array of one structure.
+	private static let writesClass = ProcessInfo.processInfo.environment["TRIAL_FORM"] == "class"
+	private static let loopAccess = writesClass ? loopParameterName : "\(loopParameterName)[0]"
 
 	/// The names of the loop's value the function being written reads.
 	private final class LoopReads {
@@ -173,6 +178,10 @@ struct RootCode {
 			if module.bodies[function.body].loopValue == body.loopValue {
 				types.formUnion(module.bodies[function.body].scope.typesDeclaredEscaping)
 			}
+		}
+		guard Self.writesClass else {
+			// An array of one holds the values once, however often it is handed on, and is `Sendable` where they all are.
+			return ["nonisolated struct \(functionNames[index]) {"] + properties.map { "\(ScopeGenerator.standardIndent)let \($0.asSource)" } + ["}"]
 		}
 		return ["nonisolated final class \(functionNames[index])\(body.isCapturedInLoop ? ": Sendable" : "") {"]
 			+ properties.map { "\(ScopeGenerator.standardIndent)let \($0.asSource)" }
@@ -296,7 +305,8 @@ struct RootCode {
 		let loop = module.bodies[Int(call.body)].loopValue
 		guard loop >= 0, case let value = reads.function(ofBody: loop), reads.holdsSomething(value) else { return own }
 		guard reads.loopEntered(by: call, of: function) != nil else { return own + [Self.loopParameterName] }
-		return own + ["\(functionNames[value])(\(arguments(ofRowsOf: Int(loop), answeredBy: call.loopAnswers, in: call.loopForms, calling: value, in: function).joined(separator: ", ")))"]
+		let made = "\(functionNames[value])(\(arguments(ofRowsOf: Int(loop), answeredBy: call.loopAnswers, in: call.loopForms, calling: value, in: function).joined(separator: ", ")))"
+		return own + [Self.writesClass ? made : "[\(made)]"]
 	}
 
 	private func arguments(ofRowsOf built: Int, answeredBy answers: [TypeBody.Answer], in forms: [ReadForm], calling called: Int, in function: Int) -> [String] {
