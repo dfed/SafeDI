@@ -1,0 +1,5 @@
+kind matrix
+set trimmed
+texts 27
+limit 5400
+asked 2026-12-23T14:01:06Z
