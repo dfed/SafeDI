@@ -115,8 +115,7 @@ struct MockTypeBodies: Sendable {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
 			// Beside a value of the same label and type that the mock takes for a type that instantiates it, which reads get which
 			// depends on where they stand.
-			guard !uncovered.contains(property.asUnwrappedProperty) else { return nil }
-			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
+			guard !uncovered.contains(property.asUnwrappedProperty), bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
 			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
