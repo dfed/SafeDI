@@ -260,6 +260,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingPromotedTreesHiddenReceives,
 			.foldingPromotionRecordFacts,
 			.foldingReceivedCycleFacts,
+			.foldingReceivesBeneathOwnLabel,
 			.foldingRowsGraphForCandidacy,
 			.foldingSharedDeclarationParents,
 			.foldingTwinsLabelsTakenBetween,

@@ -47,7 +47,7 @@ extension MockTypeCodeForm {
 			if types.places.readsNoConfiguration[index] {
 				defaultValue
 			} else if types.places.mayBeLeftOut[index] {
-				"\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? \(defaultValue) : \(configuration).\(member)"
+				"\(isLeftOut) ? \(defaultValue) : \(configuration).\(member)"
 			} else {
 				"\(configuration).\(member)"
 			}

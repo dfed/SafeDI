@@ -57,7 +57,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 			return [TypeConstruction.Argument(label: bodies[called].mockConstruction.hasConfiguration ? ReservedName.mockOverridesParameterName : ReservedName.configurationBuilderPropertyName, value: override)]
 		}
 		let entered = types.places.calls[call.caller][Int(call.call)]
-		let held = types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
+		let held = if startsSendablePlaces(at: call) {
+			mayBeLeftOut(at: call) ? localNameOfPlaces(at: call) : types.places.form(ofBody: called).noneEnteredName
+		} else {
+			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
+		}
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
 			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
@@ -84,8 +88,37 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	func lines(before call: TypeCodeCall) -> [String] {
-		guard readsOverrideFromLocal(at: call) else { return [] }
-		return ["let \(localName(of: call)) = \(member(at: call))"]
+		var lines = [String]()
+		if startsSendablePlaces(at: call), mayBeLeftOut(at: call) {
+			// Whether the caller is left out is all that its places say of what the call builds, and all that `Sendable`
+			// places can take over.
+			let none = MockEnteredPlacesDeclarationForm.sendableBesidePlain.noneEnteredName
+			lines.append("let \(localNameOfPlaces(at: call)) = \(isLeftOut) ? \(none).\(ReservedName.mockEnteredLeavingOutMemberName) : \(none)")
+		}
+		if readsOverrideFromLocal(at: call) {
+			// Plain places make a configuration where it is first read, and never where the type is left out.
+			let isMadeWhereRead = types.places.mayBeLeftOut[call.caller] && !types.places.takesSendablePlaces[call.caller]
+			lines.append("let \(localName(of: call)) = \(isMadeWhereRead ? "\(isLeftOut) ? \(noOverrides(at: call)) : " : "")\(member(at: call))")
+		}
+		return lines
+	}
+
+	/// Whether the caller's function was entered left out.
+	var isLeftOut: String {
+		"\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName)"
+	}
+
+	private func startsSendablePlaces(at call: TypeCodeCall) -> Bool {
+		types.places.startsSendablePlaces(at: Int(call.call), of: call.caller, in: types.module)
+	}
+
+	/// Whether what `call` builds may be left out because its caller is.
+	private func mayBeLeftOut(at call: TypeCodeCall) -> Bool {
+		types.places.mayBeLeftOut[call.caller] && types.places.mayBeLeftOut[Int(bodies[call.caller].calls[Int(call.call)].body)]
+	}
+
+	private func localNameOfPlaces(at call: TypeCodeCall) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))__places".spelledAsJoinedIdentifier
 	}
 
 	func linesBeforeConstruction(ofBody index: Int) -> [String] {
@@ -117,7 +150,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 			self.field(field, of: "\(configurationType(of: instantiable).asSource)()", readBy: index)
 		}
 		guard !types.places.readsNoConfiguration[index] else { return leftOut.expression.spelled }
-		return "if \(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) { \(leftOut.expression.spelled) } else \(overridden)"
+		return "if \(isLeftOut) { \(leftOut.expression.spelled) } else \(overridden)"
 	}
 
 	// MARK: What overrides a type

@@ -43,6 +43,7 @@ extension MockLowering {
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())
 		}
+		MockRootTreeChecksObservation.observesMockFromTypeBodies?(instantiable.concreteInstantiable.asSource)
 		if let observer = NodeRecordsObservation.observer {
 			var report = NodeRecordsReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: reads.functions.count, treeForcers: [])
 			report.isMockRoot = true

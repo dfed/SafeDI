@@ -86,26 +86,6 @@ struct SafeDIToolMockLibraryTypesReleasedErrorTests: ~Copyable {
 		}
 	}
 
-	/// The same loop in another module than the mock that reaches it. Before, the mock built it, with a lazy value made early.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsReleasedLazyValueError_whenOtherModulesLoopReadsPlainLazyValueBeneathThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedError(from: .errorLoopOtherModule, order: order) { path in
-			switch order {
-			case .declared:
-				"""
-				\(path("Feature")):21:5: error: @Received property `clock: Clock` cannot be received inside a `@Sendable` function in chain: House -> Hall -> Row -> Menu -> Row. SafeDI builds `menuBuilder: Instantiator<Menu>` on `Row` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Menu` builds it again), which cannot capture `clock: LazilyInstantiated<Clock>` on `Hall`, because `LazilyInstantiated<Clock>` is not `Sendable`. Declare `clock` on `Hall` as `SendableLazilyInstantiated<Clock>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Clock`, to be `Sendable`.
-				\(path("Feature")):9:5: note: `clock: LazilyInstantiated<Clock>` is declared here
-				"""
-			case .reversed:
-				"""
-				\(path("Feature")):23:5: error: @Received property `clock: Clock` cannot be received inside a `@Sendable` function in chain: House -> Hall -> Row -> Menu -> Row. SafeDI builds `menuBuilder: Instantiator<Menu>` on `Row` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Menu` builds it again), which cannot capture `clock: LazilyInstantiated<Clock>` on `Hall`, because `LazilyInstantiated<Clock>` is not `Sendable`. Declare `clock` on `Hall` as `SendableLazilyInstantiated<Clock>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Clock`, to be `Sendable`.
-				\(path("Feature")):11:5: note: `clock: LazilyInstantiated<Clock>` is declared here
-				"""
-			}
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]

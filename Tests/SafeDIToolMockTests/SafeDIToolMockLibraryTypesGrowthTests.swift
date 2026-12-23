@@ -115,7 +115,55 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 		#expect(functionCounts == [4, 40, 400])
 	}
 
+	/// A mock offers a value that is read only beneath a builder of its label, above a chain of 8, 16 and 32 types: finding
+	/// it takes the same steps for each type of the chain.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValueReadBeneathBuilderOfItsLabelInStepsGrowingWithTypes() async throws {
+		var steps = [Int]()
+		for length in [8, 16, 32] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			let links = (0..<length).map { Self.libraryType(number: $0, length: length, link: .plain, attributes: "") }
+			let types = Self.typesOfferingValueBeneathBuilderOfItsLabel + "\n" + links.joined(separator: "\n")
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(steps == [0, 0, 0])
+	}
+
 	// MARK: Private
+
+	/// The mock of `Orchard` offers `leaf: Orchard`, which `Bough` reads only if available beneath `Estate`'s and `Field`'s
+	/// builders of that label. `Field` builds the chain.
+	private static let typesOfferingValueBeneathBuilderOfItsLabel = """
+	@Instantiable(generateMock: true)
+	public final class Orchard: Instantiable {
+	    public init(boughBuilder: Instantiator<Bough>, pickerBuilder: Instantiator<Picker>) { self.boughBuilder = boughBuilder; self.pickerBuilder = pickerBuilder }
+	    @Instantiated let boughBuilder: Instantiator<Bough>
+	    @Instantiated let pickerBuilder: Instantiator<Picker>
+	}
+	@Instantiable
+	public final class Bough: Instantiable {
+	    public init(estateBuilder: Instantiator<Estate>, leaf: Orchard?) { self.estateBuilder = estateBuilder; self.leaf = leaf }
+	    @Instantiated let estateBuilder: Instantiator<Estate>
+	    @Received(onlyIfAvailable: true) let leaf: Orchard?
+	}
+	@Instantiable
+	public final class Picker: Instantiable {
+	    public init(leaf: Instantiator<Orchard>) { self.leaf = leaf }
+	    @Received let leaf: Instantiator<Orchard>
+	}
+	@Instantiable
+	public final class Estate: Instantiable {
+	    public init(leaf: Instantiator<Orchard>, shelf: Shelf00) { self.leaf = leaf; self.shelf = shelf }
+	    @Instantiated let leaf: Instantiator<Orchard>
+	    @Instantiated let shelf: Shelf00
+	}
+	"""
 
 	enum Link: CaseIterable, CustomTestStringConvertible {
 		case plain
@@ -180,7 +228,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	private static func libraryType(number: Int, length: Int, link: Link, attributes: String = "generateDependencyTree: true, generateMock: true") -> String {
 		guard number + 1 < length else {
 			return """
-			@Instantiable(\(attributes))
+			@Instantiable\(attributes.isEmpty ? "" : "(\(attributes))")
 			public final class Shelf\(padded(number)): Instantiable, Sendable {
 			    public init(name: String = "shelf") { self.name = name }
 			    let name: String
@@ -189,7 +237,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 		}
 		let (label, type) = link.property(of: "Shelf\(padded(number + 1))")
 		return """
-		@Instantiable(\(attributes))
+		@Instantiable\(attributes.isEmpty ? "" : "(\(attributes))")
 		public final class Shelf\(padded(number)): Instantiable, Sendable {
 		    public init(\(label): \(type), name: String = "shelf") { self.\(label) = \(label); self.name = name }
 		    @Instantiated let \(label): \(type)

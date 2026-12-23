@@ -149,14 +149,20 @@ extension TypeFactsGraph {
 		).rows
 		// What the subtree of a node built as a pinnable label receives of that label from above it, in every form.
 		func beneathOwnLabel(base: BitRows, hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void) -> BitRows {
-			ReadsFromAbove(
+			var receivesByNode = [Int: [Int32]]()
+			for node in nodes.indices.dropFirst() where nodes[node].key.leaf == .none {
+				guard let label = nodes[node].property?.label, pins.isPinnable(label) else { continue }
+				let receives = base.columns(inRow: node).filter { properties[Int($0)].label == label }
+				if !receives.isEmpty {
+					receivesByNode[node] = receives
+				}
+			}
+			let own = BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in receivesByNode[node]?.forEach(insert) }
+			guard !receivesByNode.isEmpty else { return own }
+			GenerationWork.record(nodes.count + receivesByNode.values.reduce(0) { $0 + $1.count }, by: .foldingReceivesBeneathOwnLabel)
+			return ReadsFromAbove(
 				graph: graph,
-				own: BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in
-					guard node != 0, nodes[node].key.leaf == .none, let label = nodes[node].property?.label, pins.isPinnable(label) else { return }
-					for property in base.columns(inRow: node) where properties[Int(property)].label == label {
-						insert(property)
-					}
-				},
+				own: own,
 				hidden: BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in
 					var hiddenProperties = [Int32]()
 					hidden(node) { hiddenProperties.append($0) }
