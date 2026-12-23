@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The sources of `SafeDIToolSeamPlaceReachedOverSeveralWaysTests`’ apps by name, each module after a
 /// `// module: Name package: Package` line, in the order the modules depend on one another. In each, two ways through the
 /// tree of a library type lead to one place the app fills, and one thing differs between them.
