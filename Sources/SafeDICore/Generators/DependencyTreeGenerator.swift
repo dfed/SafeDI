@@ -886,6 +886,7 @@ public actor DependencyTreeGenerator {
 		// The labels no one parameter can pass in the foreign seams with holes, built inline with the fills this module
 		// generates.
 		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
+		var loopLabelsHandedInOneForm = [UnpassableCycleLabel]()
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
@@ -992,13 +993,18 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				rootsNotLaidOut = seamWorldRoots.rootsNotLaidOut
+				// A label the inline world already reports is reported as it reports it.
+				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm.filter { label in
+					!inlineForeignSeamUnpassableCycleLabels.contains { $0.builtType == label.builtType && $0.receiver.property.label == label.receiver.property.label }
+				}
 			}
 		}
 		// Each root's labels are its world's, whatever its code is made from.
 		try Self.validateCycleLabelsArePassable(
 			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
 				+ rootsNotLaidOut.unpassableCycleLabels
-				+ inlineForeignSeamUnpassableCycleLabels,
+				+ inlineForeignSeamUnpassableCycleLabels
+				+ loopLabelsHandedInOneForm,
 		)
 		// A root whose node records do not lay it out is reported once the checks its tree's findings came before have
 		// found nothing: the fills' findings and the `@Sendable` builders' captures, which are checked again before any

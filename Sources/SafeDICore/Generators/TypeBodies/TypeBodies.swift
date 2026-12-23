@@ -49,7 +49,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Each declaration the module sees, by each type it fulfills.
-	private let instantiables: [TypeDescription: Instantiable]
+	let instantiables: [TypeDescription: Instantiable]
 
 	/// A label in the tree of a library.
 	private struct HandedLabel: Hashable {
@@ -353,8 +353,12 @@ struct TypeBodies: Sendable {
 			// Each place of the case is read once, whatever the number of fields.
 			var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 			var seen = Set<TypeBody.FieldDeclaration>()
-			for other in places.everyPlaceByCase[Self.caseKey(of: enumCase, in: scopeEnum)] ?? [] {
+			var loopParameters = [TypeBody.LoopParameter]()
+			for other in places.everyPlaceByCase[Self.caseKey(of: enumCase, in: scopeEnum)] ?? [place].compactMap(\.self) {
 				for field in other.fields {
+					if let parameter = field.loopParameter, !loopParameters.contains(parameter) {
+						loopParameters.append(parameter)
+					}
 					let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 					if seen.insert(declaration).inserted {
 						declarationsByLabel[field.property.label, default: []].append(declaration)
@@ -371,7 +375,7 @@ struct TypeBodies: Sendable {
 				let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 				return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
 			}
-			body.members.append(TypeBody.Member(fields: fields, handedWrappers: lazyWrappers.map { $0?.value }, declarationsOfFields: declarationsOfFields, place: place))
+			body.members.append(TypeBody.Member(fields: fields, handedWrappers: lazyWrappers.map { $0?.value }, declarationsOfFields: declarationsOfFields, loopParameters: loopParameters, place: place))
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level)
 			if let first = called.first {
 				let firstCall = Int32(body.calls.count)
@@ -1169,5 +1173,12 @@ struct TypeBodies: Sendable {
 extension TypeBody {
 	func isMadeInSendableFunction(_ item: Int) -> Bool {
 		isMadeInSendableFunction.indices.contains(item) && isMadeInSendableFunction[item]
+	}
+}
+
+extension SeamSignature.Hole.Field {
+	/// The field as the parameter of a function that a loop of the library's tree closes on, or `nil` where it is none.
+	fileprivate var loopParameter: TypeBody.LoopParameter? {
+		parameterTakingType.map { TypeBody.LoopParameter(property: property, takingType: $0) }
 	}
 }

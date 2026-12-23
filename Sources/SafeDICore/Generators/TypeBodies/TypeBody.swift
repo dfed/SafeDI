@@ -196,8 +196,17 @@ struct TypeBody: Sendable {
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
 		let declarationsOfFields: [[FieldDeclaration]]
+		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
+		/// of the case.
+		let loopParameters: [LoopParameter]
 		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
 		let place: SeamSignature.Hole?
+	}
+
+	/// A label that the function of `takingType`, which a loop of a library's tree closes on, takes as `property`.
+	struct LoopParameter: Hashable, Sendable {
+		let property: Property
+		let takingType: TypeDescription
 	}
 
 	/// A declaration of a field a library hands at a case.
