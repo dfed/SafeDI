@@ -1,0 +1,5 @@
+kind matrix
+set richopen-mbad
+texts 10
+limit 5400
+asked 2026-12-23T08:18:39Z
