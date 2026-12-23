@@ -126,7 +126,11 @@ struct TypeBody: Sendable {
 		case notBoundYet
 
 		var isLevel: Bool {
-			if case .level = self { true } else { false }
+			if case .level = self {
+				true
+			} else {
+				false
+			}
 		}
 	}
 
