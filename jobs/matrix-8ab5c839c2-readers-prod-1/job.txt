@@ -1,5 +1,0 @@
-kind matrix
-set readers-prod
-texts 85
-limit 5400
-asked 2026-12-22T23:06:09Z
