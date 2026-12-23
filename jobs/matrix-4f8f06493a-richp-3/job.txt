@@ -1,0 +1,5 @@
+kind matrix
+set richp
+texts 31
+limit 5400
+asked 2026-12-23T00:35:42Z
