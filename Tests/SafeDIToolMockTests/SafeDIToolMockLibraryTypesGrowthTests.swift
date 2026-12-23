@@ -56,7 +56,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	mutating func generate_writesNoMoreThanReleased_whenThreadSafeBuildersLinkMockedLibraryTypesOfOneModule() async throws {
 		let sizes = try await sizesOfChainsInOneModule(link: .threadSafeBuilder)
 		#expect(sizes.map(\.functionCount) == [35, 135, 527])
-		for (size, releasedCharacterCount) in zip(sizes, [37471, 127_771, 562_899]) {
+		for (size, releasedCharacterCount) in zip(sizes, [37_471, 127_771, 562_899]) {
 			#expect(size.characterCount <= releasedCharacterCount, "\(sizes)")
 		}
 	}
