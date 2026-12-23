@@ -22,10 +22,6 @@
 /// reason, so that a reason with no case does not compile. Counted by `TreeFallbackObservation`, which only a test sets.
 /// The counter, its cases and this type expire when the tree is deleted; a kind whose count reaches 0 gets a fatal mode.
 enum TreeFallback: Hashable, Sendable {
-	/// A production root built and generated from its tree, with what forced it.
-	case productionRootTree(TreeForcer)
-	/// A root of a module with seams, built from its tree in the seam world, with what forced it.
-	case seamWorldRootTree(TreeForcer)
 	/// A seam's own root built as a tree, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
 	/// A cycle variant's body built as a tree inside a root its node records lay out.
@@ -51,10 +47,6 @@ enum TreeFallback: Hashable, Sendable {
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
 		switch self {
-		case .productionRootTree:
-			"production root tree"
-		case .seamWorldRootTree:
-			"seam-world root tree"
 		case .seamOwnRootTree:
 			"seam own root tree"
 		case .cycleVariantTreeView:
@@ -84,8 +76,6 @@ enum TreeFallback: Hashable, Sendable {
 	/// The reason within the kind, which a baseline counts by.
 	var reason: String {
 		switch self {
-		case let .productionRootTree(forcer), let .seamWorldRootTree(forcer):
-			forcer.description
 		case let .seamOwnRootTree(reason):
 			reason.description
 		case .cycleVariantTreeView, .mockCallsNeedTree, .drawnGraphTree:
