@@ -4000,7 +4000,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenChildRequiresInstanceOfWrapperPublicMockTakesThatTreeReadsOnlyOptionally() async throws {
 		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` `Detail`’s required receive of its instance
@@ -4152,7 +4152,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenChildReceivesInstanceOfWrapperPublicMockTakesBesidePromotedValueOfLabel() async throws {
 		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` its tree receives, named apart from the
@@ -20928,7 +20928,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsConfigurationOfEnteredPlaces_whenSendableFunctionStartingExtractionTakesPlaces() async throws {
 		// `Model`’s `@Sendable` function starts an extraction and is the place the cycle `secondBuilder` closes on, so it takes
@@ -24481,7 +24481,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionTakesPlacesItDoesNot() async throws {
 		// `Holder`’s `@Sendable` function starts an extraction off every cycle and enters no place, so its body reads the
@@ -25068,7 +25068,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle() async throws {
 		// `Root`’s public mock builds `First` and `Second` in `@Sendable` functions. `First` builds `Model`, whose
@@ -25384,7 +25384,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeTakingPlacesIsBuiltBeneathNodeBeneathExtractionStart() async throws {
 		// As `mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle`, with
@@ -25751,7 +25751,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPageItsConfigurationLocal_whenNodeReadingExtractionLocalsThatBuildsChildIsAlsoBuiltByParentTakingPlaces() async throws {
 		// `Page` builds `Panel`, so it has a function. `First`’s `@Sendable` function starts an extraction that takes no

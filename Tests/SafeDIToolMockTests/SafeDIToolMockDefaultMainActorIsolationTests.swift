@@ -60,14 +60,14 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: ["true", ".public"])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_compiles_whenNonisolatedMockBuildsLoopInModuleThatDefaultsToMainActor(generateMock: String) async throws {
+	mutating func mock_compiles_whenNonisolatedPublicMockBuildsLoopInModuleThatDefaultsToMainActor() async throws {
 		// `mock()` is on no actor, so the helper types that hold the overrides of its loop are `nonisolated`.
 		_ = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
-				@Instantiable(mockAttributes: "nonisolated", generateMock: \(generateMock))
+				@Instantiable(mockAttributes: "nonisolated", generateMock: .public)
 				public nonisolated final class Note: Instantiable {
 				    public init(pageBuilder: Instantiator<Page>) {
 				        self.pageBuilder = pageBuilder

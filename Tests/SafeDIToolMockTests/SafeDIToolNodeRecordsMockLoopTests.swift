@@ -1805,7 +1805,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// cannot tell whether a cycle closing on `A` from inside `B`'s `@Sendable` function makes `A`'s builder function
 	/// `@Sendable`, and `A` instantiates an `Engine` nothing fulfills. The walk also meets `A` inside `B`'s `@Sendable`
 	/// function, so `mock()` takes `engine` `@Sendable` on every path, as 2.4.5's does, and the world names the root.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesSendableFlatParameter_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionInstantiatesUnfulfilledDependency() async throws {
 		let fixture = [
 			"Engine.swift": """
@@ -2118,7 +2118,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// mock root builds `A` outside every `@Sendable` function, a visit the world cannot place inside or outside one, but
 	/// the walk also visits `A` inside `B`'s `@Sendable` function, so the parameter is `@Sendable` either way and the world
 	/// names the root, as 2.4.5's tree does.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesSendableFlatParameter_whenTypeOnMixedSendableCycleBuiltOutsideSendableFunctionInstantiatesDependencyNothingFulfills() async throws {
 		let fixture = [
 			"Token.swift": """
@@ -8447,7 +8447,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// function binds the autoclosure's value at its top under that name, and binds `token` again from it for the `Menu`
 	/// it builds beneath: after its own binding, which it reads. The records lay the root out, where they refused it, in
 	/// the walk's bytes, and its values equal the walk's.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsReceiveAgainAfterNodesOwnBindingOfAutoclosure_whenSendableCycleReceivesUnbuildableDependencyOnlyIfAvailable() async throws {
 		let fixture = [
 			"Home.swift": """

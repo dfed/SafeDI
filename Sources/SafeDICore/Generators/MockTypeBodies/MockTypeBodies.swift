@@ -106,7 +106,6 @@ struct MockTypeBodies: Sendable {
 		return signature.passedUpBuilders.isEmpty
 			&& signature.seamMockBuilders.isEmpty
 			&& signature.labelsPassedNilByPublicMockCalls.isEmpty
-			&& root.treeNames.names.unavailableDependencyPropertiesUncertainVisitsName.isEmpty
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {

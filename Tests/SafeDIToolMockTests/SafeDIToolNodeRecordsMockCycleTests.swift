@@ -4074,7 +4074,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// builds where it is reads the configuration of the nearest `Crown` around it, and the `Drop` beneath it closes on the
 	/// `Drop` around it. Where that `Drop` was entered left out, beneath `growingBuilder`, the walk built it with no override,
 	/// so the call returns that place’s configuration, not the field of the nearest `Crown` it was handed.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeClosesOnIt() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -4641,7 +4641,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// `Drop` beneath it closes on the `Drop` around it. Where that `Drop` was entered left out, beneath `otherAcornBuilder`,
 	/// the walk built it with no override, so the call returns that place’s configuration, not the field of the nearest
 	/// `Crown` it was handed.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeEntersItsSlotAgain() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -6212,7 +6212,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
 	/// each root, sorted by root.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsSendableChildsConfigurationToLocalBeforeItsFunction_whenTypeThatBuildsItselfBuildsSendableChildWithDefault() async throws {
 		let fixture = [
