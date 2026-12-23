@@ -98,10 +98,7 @@ enum SourceRule: String, CaseIterable {
 	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
 	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
 	/// a declaration's `Property` is left out until the graph answers what it reads: `TypeFactsImports.swift`, which hands
-	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules;
-	/// `TypeFactsReceivedValueSupplies.swift`, which reads a receive's label and an alias's properties, until its three
-	/// bridge rules (the bindings before an edge, whether an edge is in a loop, the call a lazy cycle closes on) move to
-	/// the graph, the last move deleting the tree walk.
+	/// each declaration's type to `FulfillerImports`, until the frozen table holds each declaration's fulfiller modules.
 	case typeFactsFoldModelName
 	/// A scan of a string's characters in a generator: `split`, `replacingOccurrences` or `components(separatedBy:)`
 	/// called on anything, or `contains` given a string literal. A generator's code runs per place or per node, and such
@@ -121,10 +118,9 @@ enum SourceRule: String, CaseIterable {
 	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
 	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
-	/// `TypeFactsReceivedValueSupplies(root:)`, a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
+	/// a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
 	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
-	/// facts are one set the driver builds and freezes once (`TypeFactsModuleSet`), which every reader reads through a
-	/// root's view, so a reader that builds its own world from a root pays for that root's tree again. The files still
+	/// facts are one set the driver builds once (`TypeFactsModuleSet`), so a reader that builds its own world from a root pays for that root's tree again. The files still
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
 	case typeFactsRootedInitializer
@@ -245,7 +241,7 @@ enum SourceRuleCheck {
 				violations.append((
 					line: line,
 					rule: .typeFactsRootedInitializer,
-					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet.Builder.build(rootedAt:forMockGeneration:walk:holds:)`)",
+					message: "a reader builds no facts, records or world from a root: only the module’s driver builds them, once per root, in its set (`TypeFactsModuleSet`)",
 				))
 			}
 		}
@@ -286,12 +282,11 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 7, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 5, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts; a seam-world root its records refuse builds its world once more, to report its erased-instantiator and fill findings before the refusal", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
 		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 8, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 6, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
@@ -303,7 +298,7 @@ enum SourceRuleCheck {
 	private static let rootedSiteSpellings = [
 		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
 		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
-		"TypeFactsReceivedValueSupplies(root:", "(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
 		"freezing(rootScope:", "scopesOfWorld",
 	]
 

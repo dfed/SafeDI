@@ -259,7 +259,7 @@ struct TypeFactsVariantsTests {
 		}
 		return TypeFactsVariants(
 			graph: graph,
-			reads: TypeFactsWorldReads(fold: ReadsFromAbove(graph: graph, own: ownRows, hidden: hidden), served: nil),
+			reads: ReadsFromAbove(graph: graph, own: ownRows, hidden: hidden).rows,
 			rootAnswer: rootAnswer,
 			binding: { edge, read in bindingByEdge[edge]?[read] },
 			family: family,

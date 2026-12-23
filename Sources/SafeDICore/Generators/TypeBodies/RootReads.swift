@@ -70,8 +70,6 @@ struct RootReads {
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
-	/// Whether the root's tree needs a value that nothing gives it.
-	private(set) var lacksValue = false
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
@@ -103,7 +101,6 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 			}
 		}
-		lacksValue = bodies[root].rows.contains(where: \.isRequired) || functions.contains { module.bodies[$0.body].readsBeforeBound }
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findRootItems()
@@ -238,7 +235,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .notBoundYet:
+			case .made, .forwarded, .nothing:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }

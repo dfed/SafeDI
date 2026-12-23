@@ -17,26 +17,29 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-
 import SafeDICore
-import Testing
 
-/// Checks, for every production root, that a root whose world finds a label no one parameter can pass is one the plan's
-/// detector keeps per path: the detector may fire where the world finds nothing, never the other way.
-enum UnpassableCycleLabelChecks {
-	/// Runs `operation` while checking each root, handing each to `enclosingObserver` too, and records an issue for each
-	/// root whose world finds a label the detector missed.
-	static func checking<Result>(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ worldReports: Bool) -> Void>?,
-		_ operation: () async throws -> Result,
-	) async throws -> Result {
-		try await UnpassableCycleLabelObservation.$detectorObserver.withValue(TaskLocalFunction { root, detectorFires, worldReports in
-			if worldReports, !detectorFires {
-				Issue.record(Comment(rawValue: "The world of \(root) finds a label no one parameter can pass, which the plan’s detector does not keep per path."))
-			}
-			enclosingObserver?(root, detectorFires, worldReports)
-		}) {
+extension TypeFactsBuildOrderObservation {
+	/// The distinct orders the production declarations of `operation` build each type's children in, by type.
+	static func orders(in operation: () async throws -> Void) async throws -> [String: Set<[String]>] {
+		var orders = [String: Set<[String]>]()
+		for observation in try await observations(in: operation) {
+			orders[observation.type, default: []].insert(observation.order)
+		}
+		return orders
+	}
+
+	/// Each order `operation` sorts the children of a production declaration in, in no order between threads.
+	static func observations(in operation: () async throws -> Void) async throws -> [Self] {
+		let (stream, continuation) = AsyncStream.makeStream(of: Self.self)
+		try await $observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await operation()
 		}
+		continuation.finish()
+		var observations = [Self]()
+		for await observation in stream {
+			observations.append(observation)
+		}
+		return observations
 	}
 }

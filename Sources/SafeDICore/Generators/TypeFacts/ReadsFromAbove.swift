@@ -420,8 +420,7 @@ struct ReadsFromAbove: Sendable {
 	/// - Parameters:
 	///   - own: The reads each node makes itself, a row per node in position order.
 	///   - hidden: The reads each node hides from the nodes above it, of the same shape: made only where some node reads
-	///     something or a row is served, since a fold of no reads hides nothing, so a world's fold of what nothing in it
-	///     reads makes no mask.
+	///     something, since a fold of no reads hides nothing, so a world's fold of what nothing in it reads makes no mask.
 	///   - followsEdge: Whether a node takes what the target of an edge, by its position among the graph's edges, reads:
 	///     every edge, unless a fold says otherwise. A re-entered fill (`OrderedGraph.isReenteredFill`) is never followed:
 	///     the call passes the enclosing call's fill by name and reads nothing of it there, and the graph's components,
@@ -429,13 +428,10 @@ struct ReadsFromAbove: Sendable {
 	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
-	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
-	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden makeHidden: @autoclosure () -> BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
-		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
-		// row is empty, and the fold reads no word, nor makes its mask: the rows the walk below would leave, with none of its
-		// setup.
-		let hidden = own.wordCount > 0 || served != nil ? makeHidden() : nil
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden makeHidden: @autoclosure () -> BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
+		// Every row is a union of nodes' own reads, so where no node reads anything every row is empty, and the fold reads no
+		// word, nor makes its mask: the rows the walk below would leave, with none of its setup.
+		let hidden = own.wordCount > 0 ? makeHidden() : nil
 		if let observer = BitColumnSpaceObservation.observer, !((hidden.map { [$0] } ?? []) + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
 			observer(.foldOverRowsOfOtherSpaces)
 		}
@@ -472,35 +468,16 @@ struct ReadsFromAbove: Sendable {
 		var memberSlotByNode = [Int32]()
 		var work = 0
 		/// Adds the row of `target`, a node outside the component being folded, without what `exclusion` holds, and
-		/// returns whether that set a bit the accumulator lacked: the row served of it, or the one folded.
+		/// returns whether that set a bit the accumulator lacked.
 		func addFinishedRow(of target: Int, excluding exclusion: RowAccumulator) -> Bool {
-			guard let servedRow = served?.row(ofNode: target) else {
-				work += rows.wordCount(ofRow: target)
-				return rows.add(row: target, to: &accumulator, excluding: exclusion)
-			}
-			var changed = false
-			var lastWord: Int32 = -1
-			// A served row holds read IDs, and the fold's columns are their slots in its space, which holds every read of a
-			// served row a folded node takes (`TypeFactsGraph.readColumns`).
-			for column in servedRow.compactMap({ rows.column(of: $0) }) {
-				let (word, bit) = column.quotientAndRemainder(dividingBy: 64)
-				if word != lastWord {
-					lastWord = word
-					work += 1
-				}
-				if accumulator.add((1 << UInt64(bit)) & ~exclusion.bits(ofWord: word), toWord: word) {
-					changed = true
-				}
-			}
-			return changed
+			work += rows.wordCount(ofRow: target)
+			return rows.add(row: target, to: &accumulator, excluding: exclusion)
 		}
 		// A component's number is lower than that of every component that reaches it, so every target outside the
 		// component is complete when the component starts.
 		for component in 0..<componentCount {
 			let members = nodesByComponent[Int(componentStarts[component])..<Int(componentStarts[component + 1])]
 			if members.count == 1, let index = members.first.map(Int.init), !(madeAgain?.isOnReadCycle[index] ?? graph.isOnCycle(index)) {
-				// A served node's row is the one served: the fold holds none of it, and folds nothing beneath it.
-				guard served?.row(ofNode: index) == nil else { continue }
 				mask.load(row: index, of: hidden)
 				own.add(row: index, to: &accumulator)
 				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
@@ -622,106 +599,4 @@ struct ReadsFromAbove: Sendable {
 	func reads(of index: Int) -> [Int32] {
 		rows.columns(inRow: index)
 	}
-}
-
-/// The rows a fold of reads from above takes rather than folds (`ReadsFromAbove.init(…served:)`): the module's row of each
-/// clean declaration an earlier world handed it (`TypeFactsModuleReads`), by the module's read IDs, which are the world's.
-struct ServedReadRows: Sendable {
-	/// - Parameters:
-	///   - rowByNode: Each node's position in `rows`, or -1 for a node not served.
-	///   - rows: The module's rows of reads, each in increasing read ID, held once for every world that reads them.
-	///   - labelRows: The labels of each row of `rows` asks about, each once, in read order.
-	init(rowByNode: [Int32], rows: TypeFactsSharedValues<[Int32]>, labelRows: TypeFactsSharedValues<[Int32]>) {
-		self.rowByNode = rowByNode
-		self.rows = rows
-		self.labelRows = labelRows
-	}
-
-	/// The reads of node `index`'s subtree from above, in increasing ID, where the node is served.
-	func row(ofNode index: Int) -> [Int32]? {
-		let row = rowByNode[index]
-		return row < 0 ? nil : rows[Int(row)]
-	}
-
-	/// The labels node `index`'s subtree reads from above, each once, in read order, where the node is served.
-	func labelRow(ofNode index: Int) -> [Int32]? {
-		let row = rowByNode[index]
-		return row < 0 ? nil : labelRows[Int(row)]
-	}
-
-	private let rowByNode: [Int32]
-	private let rows: TypeFactsSharedValues<[Int32]>
-	private let labelRows: TypeFactsSharedValues<[Int32]>
-}
-
-/// A world's reads from above, the one place every reader of them asks: a node the module serves
-/// (`TypeFactsModuleReads`) reads the module's row, and any other node the world's own fold, which stops at served nodes
-/// (`ReadsFromAbove`). Each row is in increasing read ID, as the world's fold of every node would give it.
-struct TypeFactsWorldReads: Sendable {
-	init(fold: ReadsFromAbove, served: ServedReadRows?) {
-		self.fold = fold
-		self.served = served
-	}
-
-	/// What the node's subtree reads from above it, in increasing ID order.
-	func columns(inRow index: Int) -> [Int32] {
-		served?.row(ofNode: index) ?? fold.rows.columns(inRow: index)
-	}
-
-	/// What the node's subtree reads from above it, in increasing ID order.
-	func reads(of index: Int) -> [Int32] {
-		columns(inRow: index)
-	}
-
-	/// Hands each read of the node's row to `body` in increasing order, with its rank in the row.
-	func forEachColumn(inRow index: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
-		guard let row = served?.row(ofNode: index) else {
-			fold.rows.forEachColumn(inRow: index, body)
-			return
-		}
-		for (rank, column) in row.enumerated() {
-			body(column, rank)
-		}
-	}
-
-	/// The position of `column` among the node's reads, or `nil` where the node does not read it.
-	func rank(of column: Int32, inRow index: Int) -> Int? {
-		guard let row = served?.row(ofNode: index) else {
-			return fold.rows.rank(of: column, inRow: index)
-		}
-		var low = 0
-		var high = row.count
-		while low < high {
-			let middle = (low + high) / 2
-			if row[middle] < column {
-				low = middle + 1
-			} else {
-				high = middle
-			}
-		}
-		return low < row.count && row[low] == column ? low : nil
-	}
-
-	/// Whether the node reads the module's row rather than one of the world's.
-	func isServed(_ index: Int) -> Bool {
-		served?.row(ofNode: index) != nil
-	}
-
-	/// The module's row of the node's reads, in increasing ID, where the module serves the node.
-	func servedRow(ofNode index: Int) -> [Int32]? {
-		served?.row(ofNode: index)
-	}
-
-	/// The labels of the module's row of the node's reads, each once, in read order, where the module serves the node.
-	func servedLabelRow(ofNode index: Int) -> [Int32]? {
-		served?.labelRow(ofNode: index)
-	}
-
-	/// The words the world holds of its own rows, for a test to count what a world keeps.
-	var wordCount: Int {
-		fold.rows.wordCount
-	}
-
-	private let fold: ReadsFromAbove
-	private let served: ServedReadRows?
 }

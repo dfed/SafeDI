@@ -17,7 +17,7 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 
 | Root | Laid out by | Refused as |
 |---|---|---|
-| A root of a module without seams | `nodeRecordsLayout`, from `rootTrees`: `layoutFromTypeBodies` | `TreeFallback.productionRootTree` |
+| A root of a module without seams | `rootTrees`, from one `TypeBodies` for all the module’s roots | `TreeFallback.productionRootTree` |
 | A root of a module with seams that is none of its seams | `seamWorldRootLayout`, from `seamWorldRootScopeGenerators` | `TreeFallback.seamWorldRootTree` |
 | A seam’s own root | `ownSeamRootLayout` and `laidOutSeamRootCode` | `TreeFallback.seamOwnRootTree` |
 | A root whose seam call passes a fill | as its kind of root above; the call’s records are made (`NodeRecordsObservation.recordsFilledCalls`, which is on) | as its kind of root above |
@@ -31,7 +31,7 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 - **Declarations alone order a function’s parameters** (`TypeBodies.orderRows`): what the type is forwarded and what it receives, as it declares them; then what each type it builds takes, in that type’s order; then what only its own loop of calls reads, the nearest reader’s values first and, of those equally far, by the order of its calls (`orderRows(ofLoop:)`, which meets each row a call hands on once). No label, no root and no place in the source decides any of it. No call reads a lazy wrapper’s instance to hand it on: a function that any call has a wrapper for takes a wrapper (`RootCode.arguments(of:calling:in:)`), so no order of parameters makes a value early.
 - **A plain lazy wrapper that a `@Sendable` function would capture is an error (`RootCaptures`), but not in a loop.** Where a call outside every `@Sendable` function hands the wrapper to a type in a loop of types, and what reads it reads the instance, the function takes and captures the wrapper (`RootReads.Row.isCapturedAsSendable`) and the compiler reports it: a warning in Swift 5, an error in Swift 6. SafeDI never makes the value early there, nor hides the capture. 2.4.6 builds some of those roots, which ones depends on what else the root builds, and SafeDI cannot tell which types are `Sendable`.
 - **A root adds what differs** (`RootReads`): which bodies it reaches, and for each row whether its calls have a value, in which form, and whether every call hands one item of the root’s own, which the function then captures. `RootCode` spells the functions, and `RootCaptures` finds the wrapper a `@Sendable` function would capture, for a root whose answers say there may be one.
-- **A query of what a module needs** (`TypeFactsReceivedValueSupplies.unfulfilledReceives`) still lays its roots out from node records.
+- **`query graph`** lays nothing out: it reads what each receive is handed from the module’s bodies (`ReceivedValues`).
 
 ## What refuses a root
 

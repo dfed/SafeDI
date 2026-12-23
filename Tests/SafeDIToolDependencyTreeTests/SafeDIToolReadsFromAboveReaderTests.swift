@@ -120,7 +120,7 @@ struct SafeDIToolReadsFromAboveReaderTests: ~Copyable {
 	mutating func run_throwsCaptureErrorOfSendableCopy_whenPlainBuilderBuildsTheSameTypeBesideIt() async {
 		await assertThrowsError(
 			diagnostics: { fixtures in """
-			\(fixtures["Copy.swift"]):7:5: error: @Received property `token: LazilyInstantiated<Token>` cannot be received inside a `@Sendable` function in chain: Root -> Middle -> Copy. SafeDI builds `sendableCopyBuilder: SendableInstantiator<Copy>` on `Middle` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Root`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Root`, and this property, as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`.
+			\(fixtures["Copy.swift"]):7:5: error: @Received property `token: LazilyInstantiated<Token>` cannot be received inside a `@Sendable` function in chain: Root -> Middle -> Copy. SafeDI builds `sendableCopyBuilder: SendableInstantiator<Copy>` on `Middle` in a `@Sendable` function, which cannot capture `token: LazilyInstantiated<Token>` on `Root`, because `LazilyInstantiated<Token>` is not `Sendable`. Declare `token` on `Root`, and this property, as `SendableLazilyInstantiated<Token>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Token`, to be `Sendable`. Or, where it need not be `Sendable`, declare `sendableCopyBuilder` on `Middle` as `Instantiator<Copy>`.
 			\(fixtures["Root.swift"]):8:5: note: `token: LazilyInstantiated<Token>` is declared here
 			""" },
 		) {

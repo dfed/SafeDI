@@ -226,10 +226,9 @@ public struct GenerationWork: Sendable {
 		/// argument's label. Asked of every dependency of the type, each ask compared every argument with every dependency,
 		/// so a type that takes many dependencies made every ask of each of its nodes quadratic.
 		case askingConfigurationFieldArgument
-		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
-		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
-		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each
-		/// open screens of the next layer counts its edges, not its paths, which the walk it replaced entered each of.
+		/// Finding the value each receive of the module is handed (`ReceivedValues`), for `query graph`: each row a call
+		/// hands a value, each value a row takes from several callers, and each value a receive finds. A body stands for every place of its type, so a
+		/// tree of n layers of screens that each open screens of the next layer counts its calls, not its paths.
 		case findingReceivedValueSupplies
 		/// Collecting what the scopes of a lazy cycle in a seam's tree declare between the builder function the cycle closes
 		/// on and the scopes that call it again (`DependencyTreeGenerator.declarationsBetween(closedOnScope:closedOnDeclaration:)`):
@@ -575,14 +574,6 @@ public struct GenerationWork: Sendable {
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
 		/// in every world, which grew with the worlds times the module's reads.
 		case sizingWorldFoldColumns
-		/// Holding the rows of what the clean declarations of a module's worlds read from above, once per declaration for the
-		/// module (`TypeFactsModuleReads`): the elements each world's build adds, which a declaration an earlier world handed a
-		/// row adds nothing to.
-		case holdingModuleReadColumns
-		/// Holding the edges each declaration of a module's worlds declares, once per declaration for the module
-		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
-		/// nothing to.
-		case holdingModuleGraphColumns
 		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
 		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
 		case bindingTypeBodies
@@ -604,10 +595,6 @@ public struct GenerationWork: Sendable {
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part
 		/// of the set a report names.
 		case findingCapturesOfRoot
-		/// Holding the order each production declaration builds its children in, once per declaration for the module
-		/// (`TypeFactsModuleOrders`): the elements each world's build adds, which a declaration an earlier world reached adds
-		/// nothing to.
-		case holdingModuleOrders
 		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
 		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
 		/// grows only by what each root itself adds.
