@@ -21,14 +21,15 @@
 extension MockLowering {
 	/// The statements of the mock of `instantiable`, written from the bodies of the module's types, and what its file imports
 	/// for them; `nil` where `types` holds no root of it.
+	/// - Parameter publicMock: What the root of a public mock names; `nil` for an internal mock.
 	/// - Throws: Where a type's function needs a value that `mock()` neither takes nor makes.
-	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
+	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
 		guard let position = types.root(of: instantiable) else { return nil }
 		let module = types.module
 		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
-		let form = MockTypeCodeForm(of: types)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock)
 		var lines = [String]()
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })

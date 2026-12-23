@@ -1491,6 +1491,7 @@ extension MockTreeNamesFromWorld {
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
+			offeredUnread: Set(receives.offeredUnread.map { world.propertyTable[Int($0)] }),
 		)
 		return (inputs, childrenInBuildOrder)
 	}

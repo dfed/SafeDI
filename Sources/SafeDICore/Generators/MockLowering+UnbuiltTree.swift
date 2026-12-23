@@ -651,7 +651,7 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
-		if let fromTypeBodies = try context.typeBodies.flatMap({ try MockLowering.typeBodyStatements(of: instantiable, from: $0, bindings: rootBindings(levelNames)) }) {
+		if let fromTypeBodies = try context.typeBodies.flatMap({ try MockLowering.typeBodyStatements(of: instantiable, from: $0, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names) }) {
 			laidOut = fromTypeBodies.statements
 			fulfillersOfWorldBuiltWhole = fromTypeBodies.fulfillers
 		} else if let names {
@@ -701,7 +701,7 @@ extension ScopeGenerator {
 		bindingLines += MockLowering.passedUpBuilderAdapterLines(of: signature, bodyIndent: bodyIndent)
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
-		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
+		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes.filter(root.inputs.reads) : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
