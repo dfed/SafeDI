@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Testing
 
 /// A production app written as one line per type, the fixture it stands for, and the tree the Manual says its root
 /// builds, written out place by place.
@@ -505,5 +506,78 @@ struct UnrolledProductionTree {
 		let conditions = values.compactMap(\.condition)
 		let list = zip(forwarded, values).map { forwarded.count > 1 ? "\($0.label): \($1.value)" : $1.value }.joined(separator: ", ")
 		return (conditions.isEmpty ? "true" : conditions.joined(separator: ", "), forwarded.count > 1 ? "(\(list))" : list)
+	}
+}
+
+// MARK: Comparing the generated code with the tree
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension UnrolledProductionTree {
+	/// How an app fares against its tree written out.
+	enum Outcome: Equatable {
+		/// Every place holds what it does in the tree written out, made in the same order.
+		case holdsTheSameInstances
+		/// The tool generates no code for the app.
+		case refused(String)
+		/// The generated code does not compile, or a place holds something else.
+		case differs(String)
+	}
+
+	/// Generates each app’s code and compares what it builds with the app’s tree written out, all of them in one batch, or
+	/// returns `nil` where compile verification is off.
+	/// - Parameters:
+	///   - apps: Each app and the `-swift-version` it compiles in.
+	///   - editingGeneratedCode: An edit of each generated file before anything compiles it, by default none, for the tests
+	///     that show the comparison can fail.
+	static func outcomes(
+		of apps: [(tree: UnrolledProductionTree, swiftLanguageMode: String)],
+		editingGeneratedCode: (String) -> String = { $0 },
+	) async throws -> [Outcome]? {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		var refusals = [String: Outcome]()
+		var graphs = [DifferentialValueGraph]()
+		for (tree, swiftLanguageMode) in apps {
+			do {
+				let output = try await executeSafeDIToolTest(
+					swiftFileContent: [tree.fixture],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The comparison below compiles the generated code with the fixture.
+					skipCompileVerification: true,
+				)
+				graphs.append(DifferentialValueGraph(
+					name: tree.name,
+					path: DifferentialValuePath(
+						fixtureFiles: ["\(tree.name)Fixture.swift": tree.fixture, "\(tree.name)HandBuilt.swift": tree.handBuiltTree],
+						generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
+						swiftLanguageMode: swiftLanguageMode,
+					),
+					probePairs: [DifferentialValueProbePair(
+						name: tree.name,
+						featureExpression: tree.walk("\(tree.declarations[0].name)()"),
+						knownRightExpression: tree.walk(tree.expectedRoot),
+					)],
+				))
+			} catch {
+				refusals[tree.name] = .refused("\(error)")
+			}
+		}
+		guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return nil }
+		let comparisonByName = Dictionary(uniqueKeysWithValues: zip(graphs.map(\.name), comparisons))
+		return try apps.map { tree, _ in
+			if let refusal = refusals[tree.name] {
+				refusal
+			} else {
+				switch try #require(comparisonByName[tree.name]).result {
+				case let .success(result): result.differences.isEmpty ? .holdsTheSameInstances : .differs(result.report)
+				case let .failure(error): .differs("\(error)")
+				}
+			}
+		}
 	}
 }
