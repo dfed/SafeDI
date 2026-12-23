@@ -46,8 +46,17 @@ struct TypeBodies: Sendable {
 		let type: String
 	}
 
+	/// The labels the types of each loop of types declare: types that build one another, directly or through others.
+	private var labelsByLoopOfTypes = [LoopLabels]()
+	/// The types whose loop is settled, those in none among them.
+	private var typesWithLoopSettled = Set<ObjectIdentifier>()
+	/// The loop of types each type is in, by its place in `labelsByLoopOfTypes`; no entry for a type in none.
+	private var loopByType = [ObjectIdentifier: Int]()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
 	private var indexBySpelling = [Spelling: Int32]()
+
+	/// The labels the types of one loop of types declare: by label, the type that does, or `nil` where several do.
+	private typealias LoopLabels = [String: ObjectIdentifier?]
 
 	/// Where a body binds a label: its items, in build order, then what it is forwarded.
 	private enum Binding {
@@ -73,6 +82,7 @@ struct TypeBodies: Sendable {
 		}
 		settleReads(from: first)
 		orderRows(from: first)
+		findLabelsLoopsDeclareAgain(from: first)
 		for index in first..<bodies.count {
 			listUsesOfRows(ofBody: index)
 		}
@@ -347,9 +357,9 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself
-	/// receives, in the order it declares it, then what each type it builds takes, in that type's order, then what only a
-	/// call that stays in the body's own loop of calls reads (`orderRows(ofLoop:)`). Only declarations decide it: the order
-	/// a type declares its properties in. No label does, and neither does where a type stands in the source, the root that
+	/// receives, in the order it declares it, then what each type it builds takes, in that type's order; a body in a loop of
+	/// calls takes what its calls hand on by how near the reader is (`orderRows(ofLoop:)`). Only declarations decide it: the
+	/// order a type declares its properties in. No label does, and neither does where a type stands in the source, the root that
 	/// reaches the types first, or the place it enters a loop at.
 	///
 	/// The work grows with the reads and calls of the bodies added and what each call hands, and sorts them.
@@ -373,10 +383,11 @@ struct TypeBodies: Sendable {
 
 	/// Orders the rows of bodies that call one another, or of the one body that is in no loop, and returns the work done.
 	///
-	/// A member takes what the members it calls read after what it reads outside the loop itself, by how many calls away the
-	/// nearest reader is: first what a member it calls directly reads outside the loop, then what is one call further, and so
-	/// on. Of rows equally far, the one an earlier declared call hands on comes first, and what one call hands on keeps the
-	/// order the called function takes it in. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
+	/// A member takes what it reads itself, as its type declares the reads, then what its calls hand on, by how many calls of
+	/// the loop away the nearest reader is: first what a member it calls directly reads itself and what a call that leaves the
+	/// loop takes, however far beneath that call the reader is, then what is one call further, and so on. Of rows equally far,
+	/// the one an earlier declared call hands on comes first, and what one call hands on keeps the order the called function
+	/// takes it in. No type has two bodies in a loop: what a `@Sendable` body calls is `@Sendable`
 	/// too, so no call leads back to the plain one.
 	///
 	/// Each step goes one call up from the rows the last one ordered, so each row a call of the loop hands on is met once.
@@ -385,18 +396,13 @@ struct TypeBodies: Sendable {
 		var memberByBody = [Int: Int]()
 		for (member, index) in members.enumerated() {
 			memberByBody[index] = member
-			bodies[index].rowsInParameterOrder = rowsReadOutsideItsLoop(by: index, steps: &steps)
+			bodies[index].rowsInParameterOrder = rowsReadByItself(index, steps: &steps)
 		}
-		guard members.contains(where: { bodies[$0].rowsInParameterOrder.count < bodies[$0].rows.count }) else { return steps }
 		// The calls of the loop that call each member: the calling member, the call, and its place as its type declares it.
 		var callersByMember = [[(member: Int, call: Int, place: Int)]](repeating: [], count: members.count)
-		for (member, index) in members.enumerated() {
-			for (place, call) in callsAsDeclared(of: index).enumerated() {
-				if let called = memberByBody[Int(bodies[index].calls[call].body)] {
-					callersByMember[called].append((member, call, place))
-				}
-			}
-		}
+		// What the calls of each member hand on that the next step orders: the row, the call’s place, and the row’s place among
+		// what the called function takes.
+		var handedOn = [Int: [(row: Int32, place: Int, position: Int)]]()
 		// How many rows of each member are ordered, and which of its rows are.
 		var orderedCounts = [Int](repeating: 0, count: members.count)
 		var isOrdered = members.map { index in
@@ -406,9 +412,24 @@ struct TypeBodies: Sendable {
 			}
 			return isOrdered
 		}
+		for (member, index) in members.enumerated() {
+			for (place, call) in callsAsDeclared(of: index).enumerated() {
+				steps += 1
+				let called = Int(bodies[index].calls[call].body)
+				if let calledMember = memberByBody[called] {
+					callersByMember[calledMember].append((member, call, place))
+				}
+				// What a member takes is ordered step by step below.
+				for (position, calledRow) in (memberByBody[called] == nil ? bodies[called].rowsInParameterOrder : []).enumerated() {
+					steps += 1
+					if case let .row(row) = bodies[index].calls[call].answers[Int(calledRow)], !isOrdered[member][Int(row)] {
+						handedOn[member, default: []].append((row, place, position))
+					}
+				}
+			}
+		}
 		var changed = Array(members.indices)
 		while !changed.isEmpty {
-			var handedOn = [Int: [(row: Int32, place: Int, position: Int)]]()
 			for called in changed {
 				let rows = bodies[members[called]].rowsInParameterOrder
 				for caller in callersByMember[called] {
@@ -429,6 +450,7 @@ struct TypeBodies: Sendable {
 					bodies[members[member]].rowsInParameterOrder.append(handed.row)
 				}
 			}
+			handedOn = [:]
 		}
 		return steps
 	}
@@ -439,31 +461,73 @@ struct TypeBodies: Sendable {
 		return body.calls.indices.sorted { body.items[Int(body.calls[$0].spot)].dependency < body.items[Int(body.calls[$1].spot)].dependency }
 	}
 
-	/// The rows the body `index` reads itself, in the order its type declares the reads, then those its calls out of its
-	/// loop take, in the order its type declares what they build and each in the order of the type it builds.
-	private func rowsReadOutsideItsLoop(by index: Int, steps: inout Int) -> [Int32] {
+	/// The rows the body `index` reads itself, in the order its type declares the reads.
+	private func rowsReadByItself(_ index: Int, steps: inout Int) -> [Int32] {
 		let body = bodies[index]
 		var isListed = [Bool](repeating: false, count: body.rows.count)
 		var rows = [Int32]()
-		func list(_ answer: TypeBody.Answer) {
+		for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
 			steps += 1
-			if case let .row(row) = answer, !isListed[Int(row)] {
+			if case let .row(row) = read.answer, !isListed[Int(row)] {
 				isListed[Int(row)] = true
 				rows.append(row)
 			}
 		}
-		for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
-			list(read.answer)
-		}
-		for call in callsAsDeclared(of: index) {
-			let called = bodies[Int(body.calls[call].body)]
-			steps += 1
-			guard called.loopOfCalls != body.loopOfCalls else { continue }
-			for row in called.rowsInParameterOrder {
-				list(body.calls[call].answers[Int(row)])
+		return rows
+	}
+
+	// MARK: What a loop of types declares again
+
+	/// Finds the rows of the bodies from `first` on whose label another type of the type's own loop declares
+	/// (`TypeBody.Row.isDeclaredAgainInLoop`). A type's plain and `@Sendable` bodies are one type here: a loop entered
+	/// outside every `@Sendable` function goes on inside one.
+	///
+	/// A type's first body decides its loop, since every type it reaches has a body then, and a later body of it builds the
+	/// same types. The work grows with the calls, labels and rows of the bodies added.
+	private mutating func findLabelsLoopsDeclareAgain(from first: Int) {
+		var steps = 0
+		var typeByRecord = [ObjectIdentifier: Int]()
+		var firstBodies = [Int]()
+		for index in first..<bodies.count {
+			let record = ObjectIdentifier(bodies[index].scope.identity)
+			if !typesWithLoopSettled.contains(record), typeByRecord[record] == nil {
+				typeByRecord[record] = firstBodies.count
+				firstBodies.append(index)
 			}
 		}
-		return rows
+		let builtTypes = firstBodies.map { index in
+			steps += 1 + bodies[index].calls.count
+			return Set(bodies[index].calls.compactMap { typeByRecord[ObjectIdentifier(bodies[Int($0.body)].scope.identity)] })
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: builtTypes)
+		var membersByLoop = [[Int]](repeating: [], count: loops.count)
+		for (type, loop) in loops.enumerated() {
+			membersByLoop[loop].append(firstBodies[type])
+			typesWithLoopSettled.insert(ObjectIdentifier(bodies[firstBodies[type]].scope.identity))
+		}
+		for members in membersByLoop where members.count > 1 {
+			var labels = LoopLabels()
+			for index in members {
+				let record = ObjectIdentifier(bodies[index].scope.identity)
+				loopByType[record] = labelsByLoopOfTypes.count
+				steps += bodies[index].ownNames.count
+				for label in bodies[index].ownNames {
+					labels.updateValue(labels[label] == nil ? record : nil, forKey: label)
+				}
+			}
+			labelsByLoopOfTypes.append(labels)
+		}
+		for index in first..<bodies.count {
+			let record = ObjectIdentifier(bodies[index].scope.identity)
+			guard let loop = loopByType[record] else { continue }
+			for row in bodies[index].rows.indices {
+				steps += 1
+				let read = values[Int(bodies[index].rows[row].value)].property
+				guard !read.propertyType.isNonSendableWrapper, let declaringType = labelsByLoopOfTypes[loop][read.label] else { continue }
+				bodies[index].rows[row].isDeclaredAgainInLoop = declaringType != record
+			}
+		}
+		GenerationWork.record(steps, by: .findingLabelsLoopsDeclareAgain)
 	}
 
 	// MARK: What `@Sendable` functions capture

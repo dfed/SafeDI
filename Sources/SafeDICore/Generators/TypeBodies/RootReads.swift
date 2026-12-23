@@ -56,6 +56,13 @@ struct RootReads {
 
 		/// The root's item the function captures in place of taking a parameter.
 		var capturedItem: Int?
+
+		/// Whether the function takes the value held, as a `@Sendable` function that returns it, where a `@Sendable` function
+		/// captures it and some call has it only in a plain lazy wrapper (`RootCode.holds(for:calling:in:holding:)`). A
+		/// `SendableLazilyInstantiated` would hold it too, but needs macOS 15 or iOS 18, which only a user who spells it asks for.
+		var isHeld: Bool {
+			isCaptured && form.contains(.isDeclaredLazy)
+		}
 	}
 
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
@@ -122,7 +129,7 @@ struct RootReads {
 		let above = rows[index(ofRow: row, in: function)]
 		guard above.exists else { return [] }
 		var form = above.form
-		if above.isCaptured {
+		if above.isCaptured, !above.isHeld {
 			form.remove(.isNotSendableWrapper)
 		}
 		return form

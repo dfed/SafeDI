@@ -39,8 +39,9 @@ struct SafeDIToolGeneratedCodeOrderTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// Every shape but the one that names its properties as generated code names its functions, whose names make way.
-	@Test(arguments: ReadsFromAboveShape.inBothOrders.filter { $0.name != "GeneratedNames" })
+	/// Every shape but the one that names its properties as generated code names its functions, whose names make way, each once:
+	/// the language mode an app compiles in changes nothing SafeDI writes.
+	@Test(arguments: ReadsFromAboveShape.inBothOrders.filter { $0.name != "GeneratedNames" && $0.swiftLanguageMode == "6" })
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesSameCodeButForTheNames_whenLabelsSortTheOtherWayRound(shape: ReadsFromAboveShape) async throws {
 		let label = #/([+\->]\??|\ from) +(`?\w+`?):/#

@@ -247,8 +247,9 @@ struct UnrolledProductionTree {
 
 	/// The expression whose value two trees agree on when every place holds the same instances, reached by the same calls:
 	/// a line for each place, with its path, its type and how many instances of the app were made up to it, from the root on.
-	func walk(_ root: String) -> String {
-		"\(name)Walk().lines(\(root))"
+	/// Without `comparingCreationOrder`, the instances are numbered in the order the walk meets them instead.
+	func walk(_ root: String, comparingCreationOrder: Bool = true) -> String {
+		"\(name)Walk(numbersAsMet: \(!comparingCreationOrder)).lines(\(root))"
 	}
 
 	/// The tree by hand, the walk, and the counter, in a file the tool does not read.
@@ -393,7 +394,9 @@ struct UnrolledProductionTree {
 				}
 				let built = instance(of: child, above: scope, depth: depth)
 				let value = property.isWrapper ? "\(property.wrapperType)(\(built))" : built
-				statements.append("let \(variable): \(property.spelledType) = \(property.form == .lazy ? ".init { \(value) }" : value)")
+				// A `Sendable` builder beneath the instance may capture the wrapper, which Swift 6 refuses for a plain one.
+				let isPlainWrapper = property.form == .lazy && !property.spelledType.hasPrefix("Sendable")
+				statements.append("\(isPlainWrapper ? "nonisolated(unsafe) " : "")let \(variable): \(property.spelledType) = \(property.form == .lazy ? ".init { \(value) }" : value)")
 				scope.variables[property.dependency] = (variable, property)
 			}
 			let arguments = declaration.properties.map { "\($0.label): \(value(of: $0, in: scope, depth: depth))" }
@@ -452,7 +455,7 @@ struct UnrolledProductionTree {
 			}
 			return """
 			    func visit(_ value: \(declaration.name), _ path: String, _ depth: Int) {
-			        lines.append("\\(path) \(declaration.name)#\\(value.\(DifferentialValueCreationStamp.label) - stampBefore)")
+			        lines.append("\\(path) \(declaration.name)#\\(number(value.\(DifferentialValueCreationStamp.label)))")
 			        first\(declaration.name) = first\(declaration.name) ?? value
 			        guard path.count < 400 else { return }
 			\(lines.map { "        \($0)\n" }.joined())    }
@@ -472,8 +475,18 @@ struct UnrolledProductionTree {
 		    var lines = [String]()
 		    var count = 0
 		    var stampBefore = 0
+		    let numbersAsMet: Bool
+		    var numbersByStamp = [Int: Int]()
 		\(declarations.map { "    var first\($0.name): \($0.name)?\n" }.joined())
+		    init(numbersAsMet: Bool) { self.numbersAsMet = numbersAsMet }
+
 		    func next() -> Int { count += 1; return count }
+
+		    func number(_ stamp: Int) -> Int {
+		        guard numbersAsMet else { return stamp - stampBefore }
+		        numbersByStamp[stamp] = numbersByStamp[stamp] ?? numbersByStamp.count + 1
+		        return numbersByStamp[stamp]!
+		    }
 
 		    func lines(_ root: @autoclosure () -> \(declarations[0].name)) -> [String] {
 		        stampBefore = \(name)Counter.next()

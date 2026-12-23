@@ -220,6 +220,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
 			.findingInlinePlaceBuildersOfMockRoot,
+			.findingLabelsLoopsDeclareAgain,
 			.findingLabelsReceivedInCycles,
 			.findingLazyWrapperPassed,
 			.findingMockLoopLevelsBeneathEveryPlace,

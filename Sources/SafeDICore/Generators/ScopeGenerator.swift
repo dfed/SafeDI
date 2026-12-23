@@ -501,18 +501,25 @@ actor ScopeGenerator: Sendable {
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
 	/// which the caller spells already.
-	/// `captures` are what the closure captures by a value of its own, each `<name> = <expression>`.
-	static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool, capturing captures: [String] = []) -> String {
+	/// `captures` are what the closure captures by a value of its own, each `<name> = <expression>`, and `statements` what it
+	/// runs before the call.
+	static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool, capturing captures: [String] = [], after statements: [String] = []) -> String {
 		guard !forwardedArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: forwardedArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType).spelled : call.spelled
-		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine)
+		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine, after: statements)
 	}
 
 	/// `wrapperType` built around a closure whose one statement is `body`: on one line where `onOneLine` holds, else with
-	/// `body` on a line of its own.
-	static func wrapperClosure(of wrapperType: String, calling body: String, onOneLine: Bool) -> String {
-		if onOneLine {
+	/// `body` on a line of its own. A closure that runs `statements` first, each a line, returns `body` after them.
+	static func wrapperClosure(of wrapperType: String, calling body: String, onOneLine: Bool, after statements: [String] = []) -> String {
+		if !statements.isEmpty {
+			"""
+			\(wrapperType) {
+			\((statements + ["return \(body)"]).map { standardIndent + $0 }.joined(separator: "\n"))
+			}
+			"""
+		} else if onOneLine {
 			"\(wrapperType) { \(body) }"
 		} else {
 			"""
@@ -561,6 +568,7 @@ actor ScopeGenerator: Sendable {
 		erasedToConcreteExistential: Bool,
 		onOneLine: Bool = false,
 		capturing captures: [String] = [],
+		after statements: [String] = [],
 	) -> String {
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -569,7 +577,7 @@ actor ScopeGenerator: Sendable {
 		guard !cycleArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: cycleArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.asInstantiatedType).spelled : call.spelled
-		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine)
+		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine, after: statements)
 	}
 
 	private static func structDeclaration(named name: String, fields: [SeamSignature.Hole.Field], indent: String, typesDeclaredEscaping: Set<TypeDescription>, isNonisolated: Bool = false) -> String {

@@ -105,6 +105,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenSendableBuildersOfALoopCaptureALazyValueItsMembersDeclareAgain() async throws {
+		// Each member receives the value of the one before it in a `@Sendable` function, and declares it again for the next.
+		try await expectLinearWork(inSizes: (6, 12, 24)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let page0Builder: Instantiator<Page0>"]),
+				"@Instantiable\npublic struct Value: Instantiable, Sendable {\n    public init() {}\n}",
+			] + (0..<size).flatMap { member in
+				[
+					seamFixtureType(named: "Page\(member)", isFinalClass: true, declarations: ["@Instantiated let left\(member)Builder: SendableInstantiator<Left\(member)>"]),
+					seamFixtureType(named: "Left\(member)", isFinalClass: true, declarations: ["@Received let value: Value", "@Instantiated let hop\(member)Builder: Instantiator<Hop\(member)>"]),
+					seamFixtureType(named: "Hop\(member)", isFinalClass: true, declarations: ["@Instantiated let value: LazilyInstantiated<Value>", "@Instantiated let page\((member + 1) % size)Builder: Instantiator<Page\((member + 1) % size)>"]),
+				]
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheTypes_whenChainOfTypesReadingOneValueDoubles() async throws {
 		try await expectLinearWork(inSizes: (50, 100, 200)) { Self.chain(typeCount: $0, rootCount: 1) }
 	}
@@ -294,7 +312,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
-	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
+	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingLabelsLoopsDeclareAgain, .settlingReadsOfRoot]
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]

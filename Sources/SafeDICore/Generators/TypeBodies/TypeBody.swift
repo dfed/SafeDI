@@ -106,6 +106,10 @@ struct TypeBody: Sendable {
 		var isRequired: Bool
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether another type of the loop of types the body's type is in declares the label again
+		/// (`TypeBodies.findLabelsLoopsDeclareAgain(from:)`), so that a `@Sendable` function may capture a plain lazy wrapper
+		/// that a call outside one hands the row (`RootCaptures`).
+		var isDeclaredAgainInLoop = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.

@@ -38,6 +38,7 @@ struct RootCode {
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
+		heldNames = reads.mayCaptureNonSendableWrapper ? Self.heldNames(of: reads, in: module, claimingWith: &allocator) : [:]
 	}
 
 	private let reads: RootReads
@@ -48,6 +49,9 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name a function holds the value of the lazy wrapper of each name under (`holds(for:calling:in:holding:)`), apart from the
+	/// names of the functions; empty for a root no `@Sendable` function of which captures a plain wrapper.
+	private let heldNames: [String: String]
 
 	/// Names each row for the label it is read by, or apart from it where the function's body binds that label itself, or
 	/// reads it in two forms. The names are a function's parameters, so each function has names of its own, and a parameter
@@ -82,6 +86,19 @@ struct RootCode {
 		return names
 	}
 
+	/// Names what holds the value of each wrapper that is not `Sendable` and that a function of the root's binds or is
+	/// forwarded, by the wrapper's name, so one name serves every function that holds a wrapper of that name.
+	private static func heldNames(of reads: RootReads, in module: TypeBodies, claimingWith allocator: inout GeneratedNameAllocator) -> [String: String] {
+		var heldNames = [String: String]()
+		for function in reads.functions {
+			let body = module.bodies[function.body]
+			for property in body.items.map(\.property) + body.forwarded where property.propertyType.isNonSendableWrapper && heldNames[property.label] == nil {
+				heldNames[property.label] = allocator.claim("\(ReservedName.builderFunctionNamePrefix)held_\(property.label)".spelledAsJoinedIdentifier)
+			}
+		}
+		return heldNames
+	}
+
 	// MARK: Statements
 
 	/// The root's statements, each indented as a root's are.
@@ -90,11 +107,12 @@ struct RootCode {
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
 		var lines = [String]()
+		var held = Set<String>()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] {
 				lines += try functionLines(function)
 			}
-			lines += try itemLines(at: spot, in: 0)
+			lines += try itemLines(at: spot, in: 0, holding: &held)
 		}
 		return lines.isEmpty ? [] : [.text(GeneratedCodeText.indentingNonEmptyLines(of: lines.joined(separator: "\n"), by: TypeKeyBody.rootStatementIndentation))]
 	}
@@ -138,8 +156,9 @@ struct RootCode {
 		// spells is what that type takes and hands on.
 		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		var lines = [String]()
+		var held = Set<String>()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
-			lines += try itemLines(at: spot, in: index)
+			lines += try itemLines(at: spot, in: index, holding: &held)
 		}
 		let construction = construction(of: function.body) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
@@ -161,10 +180,14 @@ struct RootCode {
 	}
 
 	/// What binds the item at `spot`, or the loop of builders it is the first member of: a function that makes each member,
-	/// which any of them calls to have a mate made again, then the bindings.
-	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
+	/// which any of them calls to have a mate made again, then the bindings. Before them stands what holds the lazy values they
+	/// capture that `held` does not name yet.
+	private func itemLines(at spot: Int, in function: Int, holding held: inout Set<String>) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else {
+			let statements = holds(before: spot, in: function, holding: &held)
+			return statements + [binding(at: spot, in: function, held: held)]
+		}
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -172,19 +195,63 @@ struct RootCode {
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		return members.flatMap { member in
-			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
+		let statements = members.flatMap { holds(before: $0, in: function, holding: &held) }
+		return statements + members.flatMap { member in
+			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function, held: held)])
 		} + members.map { member in
 			"let \(body.items[member].property.label) = \(makerNames[function][member])()"
 		}
 	}
 
-	private func binding(at spot: Int, in function: Int) -> String {
+	/// What stands before the item at `spot`, or before its loop, to hold the values its call captures or hands on held: a call
+	/// a closure makes later, and which captures nothing in a `@Sendable` function, holds them inside the closure
+	/// (`value(at:in:held:)`).
+	private func holds(before spot: Int, in function: Int, holding held: inout Set<String>) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(built, callIndex, _) = body.items[spot].kind else { return [] }
+		let call = body.calls[Int(callIndex)]
+		guard !call.isInPlace, call.isInSendableFunction || body.items[spot].property.propertyType.isConstant else { return [] }
+		return holds(for: call, calling: reads.function(ofBody: built), in: function, holding: &held)
+	}
+
+	/// What holds the value of each plain lazy wrapper that `call` of the function `called` captures in a `@Sendable` function,
+	/// or hands to a parameter that takes the value held, for those `held` does not name yet.
+	///
+	/// Swift refuses to capture the wrapper where it checks captures strictly (Swift 6.2: "capture of 'amber' with
+	/// non-Sendable type 'LazilyInstantiated<Amber>' in a '@Sendable' closure"), so the value is made there when the
+	/// statement runs, and is captured itself. Elsewhere a closure that reads the wrapper is captured, and the value stays lazy.
+	/// That closure is captured in the wrapper’s place because Swift 6.2 warns of the wrapper there too, being of a module in the
+	/// Swift 6 language mode ("capture of 'amber' with non-Sendable type 'LazilyInstantiated<Amber>' in a '@Sendable' closure;
+	/// this is an error in the Swift 6 language mode"), which stops a build that treats warnings as errors.
+	/// `hasFeature(StrictConcurrency)` is true in the Swift 6 language mode and with complete checking in Swift 5, where
+	/// `swift(>=6)` is false.
+	private func holds(for call: TypeBody.Call, calling called: Int, in function: Int, holding held: inout Set<String>) -> [String] {
+		let body = module.bodies[Int(call.body)]
+		var values = [String]()
+		var wrappers = [String]()
+		for row in body.rowsInParameterOrder {
+			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			guard let name = heldName(of: source, handedTo: reads.rows[reads.index(ofRow: row, in: called)], by: call), held.insert(name).inserted else { continue }
+			let declaration = "let \(name): @Sendable () -> \(module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription.asSource)"
+			values.append("\(declaration) = { [value = \(source.value)] in value }")
+			wrappers.append("\(declaration) = { [read = { \(source.value) }] in read() }")
+		}
+		return values.isEmpty ? [] : ["#if hasFeature(StrictConcurrency)"] + values + ["#else"] + wrappers + ["#endif"]
+	}
+
+	/// The name the value of `source` is held under where `call` captures it in a `@Sendable` function or hands it to a row
+	/// that takes it held: that of a plain lazy wrapper, or `nil` for anything else.
+	private func heldName(of source: Source, handedTo taken: RootReads.Row, by call: TypeBody.Call) -> String? {
+		guard !source.isHeld, taken.exists, taken.capturedItem == nil, call.isInSendableFunction || taken.isHeld, source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) else { return nil }
+		return heldNames[source.expression]
+	}
+
+	private func binding(at spot: Int, in function: Int, held: Set<String>) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
 		case .unavailable:
-			return "let \(property.asSource) = \(value(at: spot, in: function))"
+			return "let \(property.asSource) = \(value(at: spot, in: function, held: held))"
 		case let .alias(fulfilling, read, isErased, reference):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			let code = source.exists
@@ -202,14 +269,14 @@ struct RootCode {
 				.lazilyInstantiated
 			}
 			let comment = body.calls[Int(call)].isInPlace ? Self.comment(onConstructionOf: module.bodies[Int(built)]) : ""
-			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))\(comment)"
+			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function, held: held))\(comment)"
 		}
 	}
 
 	// MARK: Values
 
-	/// The value of the item at `spot`.
-	private func value(at spot: Int, in function: Int) -> String {
+	/// The value of the item at `spot`, where `held` names the values held already.
+	private func value(at spot: Int, in function: Int, held: Set<String>) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
@@ -229,13 +296,15 @@ struct RootCode {
 			}
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, calling: called, in: function)
+			var held = held
+			let statements = property.propertyType.isConstant ? [] : holds(for: call, calling: called, in: function, holding: &held)
 			if property.propertyType.isConstant {
 				return Expression.call(function: functionNames[called], arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
 			} else if property.propertyType.isAnyInstantiator {
 				let forwarded = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: functionNames[called], forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false)
+				return ScopeGenerator.instantiatorExpression(of: property, spelledForConstruction: property.typeDescription.unwrapped.spelledForConstruction, isErased: isErased, handing: functionNames[called], forwardedArguments: (forwarded + arguments).joined(separator: ", "), onOneLine: false, after: statements)
 			} else {
-				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased)
+				return ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionNames[called], cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, after: statements)
 			}
 		}
 	}
@@ -264,10 +333,17 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedItem == nil else { return nil }
-			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
-			let value = taken.form.contains(.isLazy)
-				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
-				: source.value
+			var source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			if let held = heldName(of: source, handedTo: taken, by: call) {
+				source = Source(expression: held, form: source.form, isHeld: true)
+			}
+			let value = if taken.isHeld {
+				source.isHeld ? source.expression : "{ \(source.value) }"
+			} else if taken.form.contains(.isLazy) {
+				wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
+			} else {
+				source.value
+			}
 			return "\(rowNames[index].spelledAsArgumentLabel): \(value)"
 		}
 	}
@@ -279,7 +355,9 @@ struct RootCode {
 		guard taken.exists, taken.capturedItem == nil else { return nil }
 		let body = module.bodies[reads.functions[function].body]
 		var type = module.spellings[Int(body.rows[row].spelling)].typeDescription
-		if taken.form.contains(.isLazy) {
+		if taken.isHeld {
+			type = .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.form.contains(.mayBeNil) ? .optional(type) : type), specifiers: [], attributes: ["Sendable"])
+		} else if taken.form.contains(.isLazy) {
 			type = Self.wrapper(of: type, as: taken)
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
@@ -291,14 +369,14 @@ struct RootCode {
 		.simple(name: isSendable(taken) ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
 	}
 
-	/// Whether the wrapper a row takes is the `Sendable` one: a `@Sendable` function captures it, or every call has one.
+	/// Whether the wrapper a row that is not held takes is the `Sendable` one: a `@Sendable` function captures it, or every call has one.
 	private static func isSendable(_ taken: RootReads.Row) -> Bool {
 		taken.isCaptured || !taken.form.contains(.isNotSendableWrapper)
 	}
 
 	/// `source` as the lazy wrapper `taken` takes: the wrapper that holds it where that is of the same type.
 	private func wrapped(_ source: Source, of type: TypeDescription, as taken: RootReads.Row) -> String {
-		if source.exists, source.form.contains(.isLazy), source.form.contains(.isNotSendableWrapper) != Self.isSendable(taken), source.form.contains(.mayBeNil) == taken.form.contains(.mayBeNil) {
+		if source.exists, !source.isHeld, source.form.contains(.isLazy), source.form.contains(.isNotSendableWrapper) != Self.isSendable(taken), source.form.contains(.mayBeNil) == taken.form.contains(.mayBeNil) {
 			source.expression
 		} else {
 			ScopeGenerator.wrapperClosure(of: Self.wrapper(of: type, as: taken).asSource, calling: source.value, onOneLine: true)
@@ -309,6 +387,9 @@ struct RootCode {
 	private struct Source {
 		var expression = "nil"
 		var form = ReadForm()
+		/// Whether the expression names what holds the value of a plain lazy wrapper (`holds(for:calling:in:holding:)`), which is
+		/// called for it.
+		var isHeld = false
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -316,7 +397,13 @@ struct RootCode {
 
 		/// The value, read out of the wrapper that holds it.
 		var value: String {
-			form.contains(.isLazy) ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
+			if isHeld {
+				"\(expression)()"
+			} else if form.contains(.isLazy) {
+				"\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+			} else {
+				expression
+			}
 		}
 	}
 
@@ -330,13 +417,16 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: body.forwarded[Int(position)].label, form: form)
 		case let .row(row):
-			if reads.rows[reads.index(ofRow: row, in: function)].exists {
-				Source(expression: rowNames[reads.index(ofRow: row, in: function)], form: reads.form(of: answer, given: form, in: function))
-			} else {
-				Source()
-			}
+			source(ofRow: reads.index(ofRow: row, in: function), form: reads.form(of: answer, given: form, in: function))
 		case .nothing, .notBoundYet:
 			Source()
 		}
+	}
+
+	private func source(ofRow row: Int, form: ReadForm) -> Source {
+		let taken = reads.rows[row]
+		guard taken.exists else { return Source() }
+		// A function that captures a wrapper of the root's captures the wrapper itself, and holds it for those that take it held.
+		return Source(expression: rowNames[row], form: form, isHeld: taken.isHeld && taken.capturedItem == nil)
 	}
 }

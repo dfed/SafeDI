@@ -593,6 +593,9 @@ public struct GenerationWork: Sendable {
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.
 		case orderingRowsOfTypeBodies
+		/// Finding which labels a module's loops of types declare again, once for the module (`TypeBodies`): each type and call
+		/// of the bodies added, each label a type in a loop declares, and each row of such a type.
+		case findingLabelsLoopsDeclareAgain
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot

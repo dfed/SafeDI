@@ -136,11 +136,12 @@ struct SafeDIToolReadsFromAboveValueTests {
 				path: DifferentialValuePath(
 					fixtureFiles: ["\(tree.name)Fixture.swift": tree.fixture, "\(tree.name)HandBuilt.swift": tree.handBuiltTree],
 					generatedFiles: output.generatedFiles ?? [:],
+					swiftLanguageMode: shape.swiftLanguageMode,
 				),
 				probePairs: [DifferentialValueProbePair(
 					name: tree.name,
-					featureExpression: tree.walk("\(tree.declarations[0].name)()"),
-					knownRightExpression: tree.walk(tree.expectedRoot),
+					featureExpression: tree.walk("\(tree.declarations[0].name)()", comparingCreationOrder: shape.comparesCreationOrder),
+					knownRightExpression: tree.walk(tree.expectedRoot, comparingCreationOrder: shape.comparesCreationOrder),
 				)],
 			))
 		} catch {
@@ -167,16 +168,26 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 	let name: String
 	let lines: String
 	var reversesProperties: Bool
+	/// The `-swift-version` the app compiles in.
+	var swiftLanguageMode = "6"
+	/// Whether each value is made when the tree written out makes it: in Swift 6, not where a `@Sendable` function holds one.
+	var comparesCreationOrder = true
 
 	var tree: UnrolledProductionTree {
-		UnrolledProductionTree(reversesProperties ? "\(name)Reversed" : name, lines, reversesProperties: reversesProperties)
+		UnrolledProductionTree("\(name)\(reversesProperties ? "Reversed" : "")\(swiftLanguageMode == "6" ? "" : "InSwift\(swiftLanguageMode)")", lines, reversesProperties: reversesProperties)
 	}
 
 	var testDescription: String {
 		tree.name
 	}
 
-	static let inBothOrders = (found + neighbors + kindsOfRead + LazyValueBeneathSendableBuilder.declaringTheWrapper.flatMap(\.acceptedShapes)).flatMap { shape -> [ReadsFromAboveShape] in
+	static let inBothOrders = (found + neighbors + kindsOfRead + LazyValueBeneathSendableBuilder.capturingNoPlainWrapper + LazyValueBeneathSendableBuilder.heldInLoops.flatMap { shape in
+		var heldEarly = shape
+		heldEarly.comparesCreationOrder = false
+		var heldLazily = shape
+		heldLazily.swiftLanguageMode = "5"
+		return [heldEarly, heldLazily]
+	}).flatMap { shape -> [ReadsFromAboveShape] in
 		var reversed = shape
 		reversed.reversesProperties = true
 		return [shape, reversed]
