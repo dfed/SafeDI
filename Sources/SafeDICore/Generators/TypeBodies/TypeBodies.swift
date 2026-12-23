@@ -467,7 +467,7 @@ struct TypeBodies: Sendable {
 					place = fill.hole
 					// The level builds the fill's type, so the file imports what names it.
 					body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: declarations.graph.nodes[fill.declaration], buildingMock: false))
-					called = [self.index(of: fill.declaration, in: declarations, isSendable: body.isSendable || fill.hole.property.propertyType.isSendable, isRoot: false, library: self.library(body.library, handing: fill.declaration), pending: &pending)]
+					called = [self.index(of: fill.declaration, in: declarations, isSendable: body.isSendable || fill.hole.property.propertyType.isSendable, isRoot: false, library: library(body.library, handing: fill.declaration), pending: &pending)]
 				}
 			case .nested, .inner, .fill:
 				let levels = Self.levelsHeld(by: enumCase)
