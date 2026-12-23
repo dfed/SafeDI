@@ -51,6 +51,9 @@ struct TypeBody: Sendable {
 			/// Another property under a new name, by the read of the given index, or, in a mock, what nothing in the module
 			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
+			/// What a mock takes as a `@Sendable` autoclosure, evaluated once by each function of a type that instantiates it:
+			/// the closure `mock()` holds, by the read of the given index.
+			case evaluated(of: Property, read: Int32)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 		}
