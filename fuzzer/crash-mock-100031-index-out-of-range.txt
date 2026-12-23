@@ -1,0 +1,33 @@
+SafeDITool traps (SIGTRAP, Swift runtime failure: Index out of range) on generated graph 100031, mocks variant, module Commons, part 100001 of closing-run-393. Published 2.4.6 generates it.
+Same on 443a4a672a, 2c9f221b53 and e3dd4c9f81, run the way the SwiftPM plugin calls it. Stack from 2c9f221b (no machine identifiers; raw report stays on the Mac):
+
+  Swift runtime failure: Index out of range   
+  specialized Array._checkSubscript(_:wasNativeTypeChecked:)   
+  specialized Array.subscript.getter   
+  TypeKeyLayout.type(of:label:)  TypeKeyBody+Classes.swift 30
+  TypeKeyLayout.keyed(_:label:byKind:)  TypeKeyBody+Reading.swift 847
+  closure #6 in TypeKeyLayout.closedOnFunctions(of:from:)  TypeKeyBody+Reading.swift 514
+  partial apply for closure #6 in TypeKeyLayout.closedOnFunctions(of:from:)   
+  thunk for @callee_guaranteed (@unowned Int, @unowned Int, @guaranteed BuiltPlaceRecord, @unowned Int) -> (@owned TypeKeyLayout.ClosedOnStatementKey)   
+  specialized Sequence.map<A, B>(_:)   
+  specialized TypeKeyLayout.closedOnFunctions(of:from:)  TypeKeyBody+Reading.swift 511
+  TypeKeyLayout.closedOnFunctions(of:from:)   
+  TypeKeyLayout.read(_:)  TypeKeyBody+Reading.swift 71
+  static TypeKeyBody.layOutOnce(_:in:laysOutEveryLoop:declaresLoopMembersAsThePathKeyDoes:nestsFunctionsWhereNoLoopIs:hoisting:indentation:)  TypeKeyBody.swift 179
+  specialized static TypeKeyBody.layOut(_:in:laysOutEveryLoop:declaresLoopMembersAsThePathKeyDoes:nestsFunctionsWhereNoLoopIs:hoisting:indentation:)  TypeKeyBody.swift 156
+  GeneratedCode.spelled()  GeneratedCode.swift 269
+  closure #2 in implicit closure #1 in closure #7 in static ScopeGenerator.laidOutMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld  MockLowering+NodeRecords.swift 160
+  specialized Optional.map<A, B>(_:)   
+  closure #7 in static ScopeGenerator.laidOutMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredP  MockLowering+NodeRecords.swift 160
+  specialized Optional.flatMap<A, B>(_:)   
+  specialized static ScopeGenerator.laidOutMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPla  MockLowering+NodeRecords.swift 157
+  static ScopeGenerator.laidOutMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:  MockLowering+NodeRecords.swift 
+  specialized static ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEntere  MockLowering+NodeRecords.swift 43
+  static ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInMod   
+  specialized static ScopeGenerator.namedRootStatements(of:root:names:signature:levelNames:rootBindings:publicMockRoot:ownHome:context:cleanWorld:prelaidRows:refused:)  MockLowering+UnbuiltTree.swift 831
+  static MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)   
+  closure #4 in static ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)  MockLowering+UnbuiltTree.swift 650
+  specialized static ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)  MockLowering+UnbuiltTree.swift 669
+  closure #3 in static DependencyTreeGenerator.lowering(of:of:names:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)  MockLowering+UnbuiltTree.swift 1007
+  specialized static DependencyTreeGenerator.lowering(of:of:names:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)   
+  closure #1 in closure #1 in closure #26 in DependencyTreeGenerator.generateMockCode(mockConditionalCompilation:currentModuleSourceFilePaths:additionalMocksToGenerate:storesPublicMockPlans:publicMockContext:worldRootRecor   
