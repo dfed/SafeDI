@@ -36,7 +36,10 @@ struct TypeFactsModuleDeclarations {
 		graph = walk.graph
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
-		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
+		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was
+		// interned, so only the snapshot taken last names what every root's records hold.
+		let interner = roots.map(\.interner).max { $0.internedCount < $1.internedCount } ?? .empty
+		var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
 		recordFactsByRecord.tables = .empty
 		let nodeProperties = graph.nodes.map { ids.id(ofPropertyOf: $0) ?? -1 }
 		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
