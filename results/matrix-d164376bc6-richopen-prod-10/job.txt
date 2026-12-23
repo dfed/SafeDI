@@ -1,5 +1,0 @@
-kind matrix
-set richopen-prod
-texts 56
-limit 5400
-asked 2026-12-22T23:44:06Z
