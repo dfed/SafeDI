@@ -1,0 +1,377 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Which value a mock hands a type that receives it only if available, where the mock holds the label in several forms or
+/// takes it for another type, and whether a mock that reads a loop’s builder through a rename compiles. Each test compiles
+/// a fixture and its generated mock with a program that prints what the types hold, and compares the print with published
+/// SafeDI 2.4.6’s, unless the test says that 2.4.6 prints otherwise. Both orders of each type’s properties print the same. Under
+/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Door` and `Hall` build `Frame` under two labels on two loops of builders, and `Foyer` reads the builder of `Door`, which
+	/// closes both, only under another name.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compiles_whenMockedTypeReadsLoopsBuilderOnlyThroughRename(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Foyer", arguments: "generateMock: true", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "doorBuilder", ofType: Instantiator<Door>.self)"#, "entryBuilder", "Instantiator<Door>"),
+					("@Received", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated", "frameBuilder", "Instantiator<Frame>"),
+				]),
+				FixtureType("Frame", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+					("@Received", "hallBuilder", "Instantiator<Hall>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "panelBuilder", "Instantiator<Frame>"),
+					("@Received", "doorBuilder", "Instantiator<Door>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let foyer = Foyer.mock(safeDIOverrides: .init(doorBuilder: .init(name: "B"), hallBuilder: .init(panelBuilder: .init(name: "C"), name: "D"), door: .init(name: "A")))
+			print(foyer.door.name, foyer.entryBuilder.instantiate().name)
+			for frame in [foyer.door.frameBuilder.instantiate(), foyer.entryBuilder.instantiate().frameBuilder.instantiate()] {
+			    let hall = frame.hallBuilder.instantiate()
+			    print(frame.name, frame.doorBuilder.instantiate().name, hall.name, hall.panelBuilder.instantiate().name, hall.panelBuilder.instantiate().doorBuilder.instantiate().name, hall.doorBuilder.instantiate().name)
+			}
+			""",
+			printed: #"""
+			A B
+			own A D C own B
+			own B D C own B
+			"""#,
+		)
+	}
+
+	/// `Wing` declares the lamp that the mock takes, and every `Room` beneath a `Wing` gets it, also where a later round of the
+	/// loop builds the `Room` and the `Wing` receives the builder of another. A `Room` beside every `Wing` gets the override.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadLoopMembersValue_whenMemberAlsoReceivesReadersBuilder(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Gallery", arguments: "generateMock: true", properties: [
+					("@Instantiated", "wingBuilder", "Instantiator<Wing>"),
+					("@Instantiated", "roomBuilder", "Instantiator<Room>"),
+				]),
+				FixtureType("Wing", properties: [
+					("@Instantiated", "galleryBuilder", "Instantiator<Gallery>"),
+					("@Instantiated", "lamp", "Lamp"),
+					("@Received", "roomBuilder", "Instantiator<Room>"),
+				]),
+				FixtureType("Room", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for gallery in [Gallery.mock(lamp: Lamp("wing")), Gallery.mock(lamp: Lamp("wing"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let wing = gallery.wingBuilder.instantiate()
+			    let next = wing.galleryBuilder.instantiate()
+			    let last = next.wingBuilder.instantiate()
+			    print([gallery.roomBuilder.instantiate().lamp, wing.roomBuilder.instantiate().lamp, last.roomBuilder.instantiate().lamp, next.roomBuilder.instantiate().lamp, last.lamp, last.galleryBuilder.instantiate().roomBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "wing", "wing", "wing", "wing"]
+			["override", "override", "wing", "wing", "wing", "wing"]
+			"""#,
+		)
+	}
+
+	/// The same where `Wing` receives nothing.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadLoopMembersValue_whenMemberReceivesNothing(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Gallery", arguments: "generateMock: true", properties: [
+					("@Instantiated", "wingBuilder", "Instantiator<Wing>"),
+					("@Instantiated", "roomBuilder", "Instantiator<Room>"),
+				]),
+				FixtureType("Wing", properties: [
+					("@Instantiated", "galleryBuilder", "Instantiator<Gallery>"),
+					("@Instantiated", "lamp", "Lamp"),
+				]),
+				FixtureType("Room", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for gallery in [Gallery.mock(lamp: Lamp("wing")), Gallery.mock(lamp: Lamp("wing"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let wing = gallery.wingBuilder.instantiate()
+			    let next = wing.galleryBuilder.instantiate()
+			    let last = next.wingBuilder.instantiate()
+			    print([gallery.roomBuilder.instantiate().lamp, next.roomBuilder.instantiate().lamp, last.lamp, last.galleryBuilder.instantiate().roomBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "wing", "wing", "wing"]
+			["override", "wing", "wing", "wing"]
+			"""#,
+		)
+	}
+
+	/// One function builds the `Stairs` beneath the `Wing` that declares a lamp and those beside it, and the `Cellar` in both
+	/// declares one itself.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadNearestDeclaringTypesValue_whenOneFunctionBuildsReaderBeneathAndBesideIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Tower", arguments: "generateMock: true", properties: [
+					("@Instantiated", "wing", "Wing"),
+					("@Instantiated", "stairs", "Stairs"),
+				]),
+				FixtureType("Wing", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Instantiated", "stairs", "Stairs"),
+				]),
+				FixtureType("Stairs", properties: [
+					("@Instantiated", "room", "Room"),
+					("@Instantiated", "cellar", "Cellar"),
+				]),
+				FixtureType("Cellar", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Instantiated", "room", "Room"),
+				]),
+				FixtureType("Room", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for tower in [Tower.mock(lamp: Lamp("wing")), Tower.mock(lamp: Lamp("wing"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    print([tower.stairs, tower.wing.stairs].flatMap { [$0.room.lamp, $0.cellar.lamp, $0.cellar.room.lamp] }.map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "wing", "wing", "wing", "wing", "wing"]
+			["override", "wing", "wing", "wing", "wing", "wing"]
+			"""#,
+		)
+	}
+
+	/// `Tower` declares the lamp in a `Sendable` lazy wrapper and `Porch` reads it in the other lazy form, which only an override
+	/// gives. The `Room` reads the lamp itself and gets the instance of the `Tower`’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadInstanceOfLazyWrapper_whenAnotherTypeReadsOtherWrapperBeneathSendableBuilders(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Tower", arguments: "generateMock: true", properties: [
+					("@Instantiated", "wingBuilder", "SendableInstantiator<Wing>"),
+					("@Instantiated", "lamp", "SendableLazilyInstantiated<Lamp>"),
+					("@Received", "porch", "Porch"),
+				]),
+				FixtureType("Wing", properties: [
+					("@Instantiated", "roomBuilder", "SendableInstantiator<Room>"),
+				]),
+				FixtureType("Porch", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<Lamp>?"),
+				]),
+				FixtureType("Room", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			for tower in [Tower.mock(lamp: SendableLazilyInstantiated { Lamp("tower") }), Tower.mock(lamp: SendableLazilyInstantiated { Lamp("tower") }, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    print(tower.wingBuilder.instantiate().roomBuilder.instantiate().lamp?.name ?? "nil", tower.porch.lamp?.instance.name ?? "nil")
+			}
+			""",
+			printed: #"""
+			tower nil
+			tower override
+			"""#,
+		)
+	}
+
+	/// The same where `Tower` builds the `Room` itself. 2.4.6 hands that `Room` the override, or `nil` without one, though the
+	/// `Tower` declares the lamp, as an app has it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadInstanceOfLazyWrapper_whenAnotherTypeReadsOtherWrapper(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Tower", arguments: "generateMock: true", properties: [
+					("@Instantiated", "room", "Room"),
+					("@Instantiated", "lamp", "SendableLazilyInstantiated<Lamp>"),
+					("@Received", "porch", "Porch"),
+				]),
+				FixtureType("Porch", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<Lamp>?"),
+				]),
+				FixtureType("Room", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			for tower in [Tower.mock(lamp: SendableLazilyInstantiated { Lamp("tower") }), Tower.mock(lamp: SendableLazilyInstantiated { Lamp("tower") }, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    print(tower.room.lamp?.name ?? "nil", tower.porch.lamp?.instance.name ?? "nil")
+			}
+			""",
+			printed: #"""
+			tower nil
+			tower override
+			"""#,
+		)
+	}
+
+	/// Nothing provides the value that the looping `Store` declares only if available, so only the test can set it, and every
+	/// round of the loop reads what it set.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEveryRoundOfLoopItsUnprovidedValue_whenOverrideSetsIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Root", arguments: "generateMock: true", properties: [
+					("@Instantiated", "storeBuilder", "Instantiator<Store>"),
+				]),
+				FixtureType("Store", properties: [
+					("@Received", "storeBuilder", "Instantiator<Store>"),
+					("@Instantiated(onlyIfAvailable: true)", "detecting", "(any Detecting)?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for root in [Root.mock(), Root.mock(safeDIOverrides: .init(detecting: Found()))] {
+			    let store = root.storeBuilder.instantiate()
+			    print(store.detecting is Found, store.storeBuilder.instantiate().detecting is Found)
+			}
+			""",
+			printed: """
+			false false
+			true true
+			""",
+		)
+	}
+
+	/// The same without a loop.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsTypeItsUnprovidedValue_whenOverrideSetsIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Root", arguments: "generateMock: true", properties: [
+					("@Instantiated", "store", "Store"),
+				]),
+				FixtureType("Store", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "detecting", "(any Detecting)?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for root in [Root.mock(), Root.mock(safeDIOverrides: .init(detecting: Found()))] {
+			    print(root.store.detecting is Found)
+			}
+			""",
+			printed: """
+			false
+			true
+			""",
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// One type of a fixture: its `@Instantiable` arguments and its properties, each its macro, label and type.
+	private struct FixtureType {
+		init(_ name: String, arguments: String = "", properties: [(macro: String, label: String, type: String)]) {
+			self.name = name
+			self.arguments = arguments
+			self.properties = properties
+		}
+
+		let name: String
+		let arguments: String
+		let properties: [(macro: String, label: String, type: String)]
+
+		func source(isSendable: Bool, reversesProperties: Bool) -> String {
+			let properties = reversesProperties ? properties.reversed() : properties
+			return """
+			@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
+			public final class \(name): Instantiable\(isSendable ? ", @unchecked Sendable" : "") {
+			    public init(\((properties.map { "\($0.label): \($0.type)" } + [#"name: String = "own""#]).joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())        self.name = name
+			    }
+			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)\n" }.joined())    public let name: String
+			}
+
+			"""
+		}
+	}
+
+	/// Generates the code of `types`, compiles it with `program` as the `main.swift`, runs it, and expects it to print
+	/// `expected`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], areSendable: Bool = false, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let fixtureFiles = ["Types.swift": """
+		import SafeDI
+		public final class Lamp: @unchecked Sendable {
+		    public init(_ name: String) { self.name = name }
+		    public let name: String
+		}
+		public protocol Detecting {}
+		public struct Found: Detecting {
+		    public init() {}
+		}
+
+		""" + types.map { $0.source(isSendable: areSendable, reversesProperties: reversesProperties) }.joined()]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
+			running: program,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
+	}
+}
