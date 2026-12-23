@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 extension MockLowering {
 	/// The statements of the mock of `instantiable`, written from the bodies of the module's types, and what its file imports
 	/// for them; `nil` where `types` holds no root of it.
@@ -61,7 +60,7 @@ extension MockLowering.RootSignature {
 	/// own names. A name apart keeps such a binding from a function nested beneath another declaration of its label, which
 	/// hides it there; a function written from the bodies takes the value as a parameter.
 	func bindingOverridesReadByNoNestedFunction(of instantiable: Instantiable) -> Self {
-		let instantiated = Set(instantiable.dependencies.filter { $0.source.isInstantiated }.map(\.property))
+		let instantiated = Set(instantiable.dependencies.filter(\.source.isInstantiated).map(\.property))
 		var signature = self
 		for override in onlyIfAvailableOverrides where instantiated.contains(override.receivedProperty) && unavailableDependencyOverrideNames[override.receivedProperty] != nil {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name

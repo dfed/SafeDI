@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// A mock root's form of its types' functions: each takes the configuration that overrides how its type is built, or the
 /// one closure that does, and constructs the type with it where it is given.
 ///

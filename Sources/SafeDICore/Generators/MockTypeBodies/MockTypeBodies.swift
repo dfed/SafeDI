@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The bodies of the types a module's mocks build (`TypeBodies`), with what each mock adds to them: the configurations
 /// that override how a type is built, and the places the loops of the module's types enter (`MockTypePlaces`).
 ///

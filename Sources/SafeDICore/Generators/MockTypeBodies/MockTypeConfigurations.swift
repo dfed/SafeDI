@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The configurations of the types a module's mocks build, each with the first mock that reaches the type, in the order a
 /// walk from the mock finishes them, and the members of each mock's `SafeDIOverrides`.
 ///

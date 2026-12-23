@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The places a module's mocks enter in the loops of its types (`MockEnteredSlot`), by the calls and bodies of the
 /// module: a call that a path can close on returns to the place entered there, and so to its configuration.
 ///
