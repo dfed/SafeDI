@@ -256,7 +256,7 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 		/// `LazilyInstantiated`: the `@Sendable` closure would capture the wrapper `Hub`'s function takes, so `Hub` takes the
 		/// instance and the opener's call creates it where it builds `Hub`, as release 2.4.5 does (Swift 6.2: "capture of
 		/// non-Sendable type 'LazilyInstantiated<…>' in a '@Sendable' closure"). Production code of a module without
-		/// library types refuses the graph instead.
+		/// library types captures the wrapper instead, which the compiler reports.
 		var hubTakesInstanceForSendableCapture: Bool {
 			leafWrapper == .lazy && !holdsBothWrapperKinds && [.sendableInstantiator, .sendableErasedInstantiator].contains(hubReaderWrapper)
 		}
