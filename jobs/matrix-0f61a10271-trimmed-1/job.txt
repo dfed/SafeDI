@@ -1,5 +1,0 @@
-kind matrix
-set trimmed
-texts 10
-limit 9000
-asked 2026-12-23T15:49:54Z
