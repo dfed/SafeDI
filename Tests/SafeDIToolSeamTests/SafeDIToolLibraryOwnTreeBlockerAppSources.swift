@@ -3173,7 +3173,7 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	"fill-builds-library-in-two-forms": #"""
 	// module: Feature package: shop
 	public protocol P0: Sendable {}
-	
+
 	@Instantiable(generateDependencyTree: true)
 	public final class S0: Instantiable, @unchecked Sendable {
 	    public init(p0: any P0) { self.p0 = p0 }
