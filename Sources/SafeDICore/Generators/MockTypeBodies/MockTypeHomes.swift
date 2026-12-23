@@ -145,7 +145,7 @@ struct MockTypeHomes: Sendable {
 extension MockTypeBodies {
 	/// The reads of the body of the index `body` as a mock's root or as a home, where code that spells `attributes` holds it.
 	func reads(ofRoot body: Int, attributes: String) -> RootReads {
-		RootReads(root: body, in: module, capturesRootItems: false) { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
+		RootReads(root: body, in: module) { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

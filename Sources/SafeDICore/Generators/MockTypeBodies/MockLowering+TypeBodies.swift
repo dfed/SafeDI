@@ -59,7 +59,7 @@ extension MockLowering {
 extension MockLowering.RootSignature {
 	/// The signature with the overrides of what `instantiable` itself instantiates and nothing can build bound under their
 	/// own names. A name apart keeps such a binding from a function nested beneath another declaration of its label, which
-	/// hides it there; a function written from the bodies takes the value as a parameter.
+	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
 	func bindingOverridesReadByNoNestedFunction(of instantiable: Instantiable) -> Self {
 		let instantiated = Set(instantiable.dependencies.filter(\.source.isInstantiated).map(\.property))
 		var signature = self

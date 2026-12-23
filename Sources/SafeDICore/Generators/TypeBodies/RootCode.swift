@@ -75,21 +75,21 @@ struct RootCode {
 	/// every function of every root.
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
-		let namesOfRootItems = reads.functions.first.map { root in
-			module.bodies[root.body].items.map { module.bodies[root.body].name(of: $0.property) }
+		let namesOfRootValues = reads.functions.first.map { root in
+			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].name(of:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			var taken = Set<String>()
 			for row in body.rows.indices {
-				if let item = reads.rows[function.firstRow + row].capturedItem {
-					names[function.firstRow + row] = namesOfRootItems[item]
-					taken.insert(namesOfRootItems[item])
+				if let value = reads.rows[function.firstRow + row].capturedValue {
+					names[function.firstRow + row] = namesOfRootValues[value]
+					taken.insert(namesOfRootValues[value])
 				}
 			}
 			for row in body.rowsInParameterOrder {
 				let index = function.firstRow + Int(row)
-				guard reads.rows[index].exists, reads.rows[index].capturedItem == nil else { continue }
+				guard reads.rows[index].exists, reads.rows[index].capturedValue == nil else { continue }
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
 				var name = label
 				var suffix = 1
@@ -320,7 +320,7 @@ struct RootCode {
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
-			guard taken.exists, taken.capturedItem == nil else { return nil }
+			guard taken.exists, taken.capturedValue == nil else { return nil }
 			let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
@@ -333,7 +333,7 @@ struct RootCode {
 	private func parameter(ofRow row: Int, in function: Int) -> Property? {
 		let index = reads.functions[function].firstRow + row
 		let taken = reads.rows[index]
-		guard taken.exists, taken.capturedItem == nil else { return nil }
+		guard taken.exists, taken.capturedValue == nil else { return nil }
 		let body = module.bodies[reads.functions[function].body]
 		var type = module.spellings[Int(body.rows[row].spelling)].typeDescription
 		if taken.form.contains(.isLazy) {

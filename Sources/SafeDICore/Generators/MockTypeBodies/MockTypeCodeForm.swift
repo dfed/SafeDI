@@ -21,7 +21,7 @@
 /// A mock root's form of its types' functions: each takes the configuration that overrides how its type is built, or the
 /// one closure that does, and constructs the type with it where it is given.
 ///
-/// A function captures nothing of the mock's but the value with no place entered.
+/// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
 	init(of types: MockTypeBodies) {
 		self.types = types

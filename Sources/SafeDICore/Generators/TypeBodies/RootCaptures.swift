@@ -21,7 +21,7 @@
 /// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
 /// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
 /// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
-/// one may be captured (`RootReads.mayCaptureNonSendableWrapper`), so a root that captures none pays nothing for it.
+/// one may be captured (`RootReads.mayCaptureNonSendableWrapper()`), so a root that captures none pays nothing for it.
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
 /// in the order the function takes it. So the first chain it meets for a read is the shortest, and the first in that order

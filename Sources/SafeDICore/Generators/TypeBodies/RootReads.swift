@@ -55,12 +55,12 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
-		/// The item of the root's that every call's value is, or one of the two below.
-		var rootItem = Self.noItem
+		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
+		var rootValue = Self.noValue
 		/// No call was asked yet.
-		static let noItem: Int32 = -1
-		/// The calls hand different values, or one that is no item of the root's.
-		static let severalItems: Int32 = -2
+		static let noValue: Int32 = -1
+		/// The calls hand different values, or one that is no value of the root's.
+		static let severalValues: Int32 = -2
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -72,36 +72,32 @@ struct RootReads {
 			isCaptured && !form.contains(.isDeclaredLazy)
 		}
 
-		/// The root's item the function captures in place of taking a parameter.
-		var capturedItem: Int?
+		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
+		var capturedValue: Int?
 	}
 
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
-	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
-	/// (`RootCaptures`).
-	private(set) var mayCaptureNonSendableWrapper = false
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
 	private let functionByBody: [Int: Int]
 
 	/// - Parameters:
-	///   - root: The index of the root's body among the module's.
-	///   - capturesRootItems: Whether a function captures a value every call takes from one item of the root's, rather than
-	///     taking it. A mock's functions capture nothing.
+	///   - root: The index of the root's body among the module's. A function the root declares captures a value that every call
+	///     takes from one value of the root's, rather than taking it.
 	///   - shared: The function the module declares for a body outside every root, where the root may call it.
-	init(root: Int, in module: TypeBodies, capturesRootItems: Bool = true, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
-		self.init(roots: [root], in: module, capturesRootItems: capturesRootItems, shared: shared)
+	init(root: Int, in module: TypeBodies, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
+		self.init(roots: [root], in: module, capturesRootValues: true, shared: shared)
 	}
 
 	/// The reads of every root of `module` together, whose rows are in every form some root's calls hand over.
 	init(everyRootOf module: TypeBodies) {
-		self.init(roots: module.roots, in: module, capturesRootItems: false) { _ in nil }
+		self.init(roots: module.roots, in: module, capturesRootValues: false) { _ in nil }
 	}
 
-	private init(roots: [Int], in module: TypeBodies, capturesRootItems: Bool, shared: (_ body: Int) -> SharedFunction?) {
+	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
 		var functionByBody = [Int: Int]()
@@ -137,9 +133,8 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
-		if capturesRootItems {
-			mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
-			findRootItems()
+		if capturesRootValues {
+			findRootValues()
 		}
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
@@ -234,8 +229,9 @@ struct RootReads {
 	}
 
 	/// Whether some `@Sendable` function would capture a wrapper that is not `Sendable`: a builder or a lazy wrapper it reads
-	/// itself, or a `LazilyInstantiated` it reads the instance of, which would be made before anything reads it.
-	private func findCapturesOfNonSendableWrappers() -> Bool {
+	/// itself, or a `LazilyInstantiated` it reads the instance of, which would be made before anything reads it. The build of
+	/// a root that calls no shared function refuses it (`RootCaptures`).
+	func mayCaptureNonSendableWrapper() -> Bool {
 		for (caller, function) in functions.enumerated() {
 			let body = bodies[function.body]
 			for (row, held) in body.rows.enumerated() {
@@ -261,35 +257,41 @@ struct RootReads {
 		return false
 	}
 
-	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
-	/// taking: the function is declared after the item, and no name of its own hides the item's.
-	private mutating func findRootItems() {
+	/// Finds the rows whose value every call takes from one value of the root's, which the function captures in place of
+	/// taking. Which value it is follows from what answers each call, never from a label. The function is declared after the
+	/// value, so each of its calls is too, and no name of its own hides the value's: the root declares every function itself,
+	/// so no other scope stands between them.
+	private mutating func findRootValues() {
+		let root = bodies[functions[0].body]
 		settle { reads, caller, call, row, called in
-			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
-			let item: Int32
+			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
+			let value: Int32
 			switch call.answers[row] {
 			case let .item(index):
-				item = caller == 0 ? index : Row.severalItems
+				value = caller == 0 ? index : Row.severalValues
+			case let .forwarded(position):
+				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
-				// A caller that has no value hands `nil`.
-				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing:
-				item = Row.severalItems
+				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
+				value = caller > 0 && above.exists ? above.rootValue : Row.severalValues
+			case .made, .nothing:
+				value = Row.severalValues
 			}
-			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
-			reads.rows[called].rootItem = reads.rows[called].rootItem == Row.noItem ? item : Row.severalItems
+			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
+			reads.rows[called].rootValue = reads.rows[called].rootValue == Row.noValue ? value : Row.severalValues
 			return true
 		}
-		let root = bodies[functions[0].body]
-		for function in functions.dropFirst() {
+		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map { root.name(of: $0.property) })
+		for function in functions.dropFirst() where function.sharedName == nil {
 			let body = bodies[function.body]
-			guard !body.rows.isEmpty else { continue }
-			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
-				let item = Int(rows[row].rootItem)
-				let property = root.items[item].property
-				guard item < function.firstRootItem, !body.ownNames.contains(root.name(of: property)), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
-				rows[row].capturedItem = item
+			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootValue >= 0 {
+				let value = Int(rows[row].rootValue)
+				let isForwarded = value >= root.items.count
+				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
+				let name = root.name(of: property)
+				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				rows[row].capturedValue = value
 			}
 		}
 	}

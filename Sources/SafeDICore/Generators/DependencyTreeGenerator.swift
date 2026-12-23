@@ -1035,7 +1035,7 @@ public actor DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(scope),
 					// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
 					// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
-					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
+					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph.map { $0.drawing.unfolded(from: $0.roots[index]) },
 				))
