@@ -169,30 +169,21 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-			            .init(screenABuilder: __safeDI_apiBuilder_Home_ScreenA_Scope(), screenBBuilder: __safeDI_apiBuilder_Home_ScreenB_Scope(), screenCBuilder: __safeDI_apiBuilder_Home_ScreenC_Scope())
+			        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+			            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder(), screenCBuilder: __safeDI_screenCBuilder())
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenA_Scope() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
-			            .init(api: { scope_id, scope_screenBBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+			            .init(api: { values_id, values_screenBBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenB_Scope() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
-			            .init(api: { scope_id, scope_screenCBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+			            .init(api: { values_id, values_screenCBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenC_Scope() -> Home.__safeDI_ApiCarrier_ScreenC<any Api> {
-			            .init(api: { scope_id, scope_screenABuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_screenCBuilder() -> Home.__safeDI_ApiCarrier_ScreenC<any Api> {
+			            .init(api: { values_id, values_screenABuilder in DefaultApi() })
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_6D4E0593FD00DAB3.self\(Self.callComment(module: "Feature"))
-			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(home: home)
@@ -413,40 +404,24 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-			            .init(screenABuilder: __safeDI_apiBuilder_Home_ScreenA_Scope(), screenBBuilder: __safeDI_apiBuilder_Home_ScreenB_Scope())
+			        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+			            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder())
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenA_Scope() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
-			            .init(
-			                api: { scope_screenBBuilder in
-			                    let api: any Api = DefaultApi()
-			                    return api
-			                },
-			                tabXBuilder: { values_screenBBuilder, values_api in __safeDI_apiBuilder_Home_TabX_Scope() },
-			                tabYBuilder: { values_screenBBuilder, values_api in __safeDI_apiBuilder_Home_TabY_Scope() }
-			            )
+			        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+			            .init(api: { values_screenBBuilder in DefaultApi() }, tabXBuilder: { values_screenBBuilder, values_api in __safeDI_tabXBuilder() }, tabYBuilder: { values_screenBBuilder, values_api in __safeDI_tabYBuilder() })
 			        }
-			        func __safeDI_apiBuilder_Home_TabX_Scope() -> Home.__safeDI_ApiCarrier_TabX<any Api> {
-			            .init(api: { scope_tabYBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_tabXBuilder() -> Home.__safeDI_ApiCarrier_TabX<any Api> {
+			            .init(api: { values_tabYBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_TabY_Scope() -> Home.__safeDI_ApiCarrier_TabY<any Api> {
-			            .init(api: { scope_tabXBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_tabYBuilder() -> Home.__safeDI_ApiCarrier_TabY<any Api> {
+			            .init(api: { values_tabXBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_ScreenB_Scope() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
-			            .init(api: { scope_screenABuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+			            .init(api: { values_screenABuilder in DefaultApi() })
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_31621E585D1B9CBB.self\(Self.callComment(module: "Feature"))
-			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(home: home)
@@ -588,27 +563,21 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-			            .init(flowBuilder: __safeDI_apiBuilder_Home_Flow_Scope())
+			        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+			            .init(flowBuilder: __safeDI_flowBuilder())
 			        }
-			        func __safeDI_apiBuilder_Home_Flow_Scope() -> Home.__safeDI_ApiCarrier_Flow<any Api> {
-			            .init(aBuilder: __safeDI_apiBuilder_Home_A_Scope(), bBuilder: __safeDI_apiBuilder_Home_B_Scope())
+			        func __safeDI_flowBuilder() -> Home.__safeDI_ApiCarrier_Flow<any Api> {
+			            .init(aBuilder: __safeDI_aBuilder(), bBuilder: __safeDI_bBuilder())
 			        }
-			        func __safeDI_apiBuilder_Home_A_Scope() -> Home.__safeDI_ApiCarrier_A<any Api> {
-			            .init(api: { scope_bBuilder, scope_flowBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_aBuilder() -> Home.__safeDI_ApiCarrier_A<any Api> {
+			            .init(api: { values_bBuilder, values_flowBuilder in DefaultApi() })
 			        }
-			        func __safeDI_apiBuilder_Home_B_Scope() -> Home.__safeDI_ApiCarrier_B<any Api> {
-			            .init(api: { scope_aBuilder in
-			                let api: any Api = DefaultApi()
-			                return api
-			            })
+			        func __safeDI_bBuilder() -> Home.__safeDI_ApiCarrier_B<any Api> {
+			            .init(api: { values_aBuilder in DefaultApi() })
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_363879E6EA1BD3C0.self\(Self.callComment(module: "Feature"))
-			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+			            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
 			        let home: Home = __safeDI_home()
 			        self.init(home: home)
@@ -1235,32 +1204,27 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			import Middle
 			#endif
 
+			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+			    .init(service: { __safeDI_placeBuilder() })
+			}
+
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
 			        }
-			        func __safeDI_gadgetBuilder_Outer_DefaultService_Scope() -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			            .init(aBuilder: { _ in __safeDI_gadgetBuilder_Outer_LoopA_Scope() }, bBuilder: { _ in __safeDI_gadgetBuilder_Outer_LoopB_Scope() })
+			        func __safeDI_inner_serviceBuilder() -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(aBuilder: { _ in __safeDI_aBuilder() }, bBuilder: { _ in __safeDI_bBuilder() })
 			        }
-			        func __safeDI_gadgetBuilder_Outer_LoopA_Scope() -> Outer.SafeDIScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget> {
-			            .init(gadget: { _ in
-			                let gadget: any Gadget = LiveGadget()
-			                return gadget
-			            })
+			        func __safeDI_aBuilder() -> Outer.SafeDIScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget() })
 			        }
-			        func __safeDI_gadgetBuilder_Outer_LoopB_Scope() -> Outer.SafeDIScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget> {
-			            .init(gadget: { _ in
-			                let gadget: any Gadget = LiveGadget()
-			                return gadget
-			            })
-			        }
-			        func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			            .init(service: { __safeDI_gadgetBuilder_Outer_DefaultService_Scope() })
+			        func __safeDI_bBuilder() -> Outer.SafeDIScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget() })
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_757BD5316E5FE50B.self // If this line does not compile, add the SafeDI plugin to the target that declares Outer.
-			            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer())
+			            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)

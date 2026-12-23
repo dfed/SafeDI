@@ -313,13 +313,13 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_screenBuilder(onForward: @escaping OnTap, onTap: @escaping OnTap) -> Screen {
+		            _ = Screen.__safeDI_Screen_09F3399971E0C31B.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Screen"))
+		            return Screen(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
+		        }
 		        func __safeDI_hostBuilder(onTap: @escaping OnTap) -> Host {
-		            func __safeDI_screenBuilder(onForward: @escaping OnTap) -> Screen {
-		                _ = Screen.__safeDI_Screen_09F3399971E0C31B.self // \(Self.guardComment(under: integration, moduleName: "Feature", typeName: "Screen"))
-		                return Screen(__safeDI_onForward: onForward, __safeDI_onTap: onTap)
-		            }
 		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(onForward: $0)
+		                __safeDI_screenBuilder(onForward: $0, onTap: onTap)
 		            }
 		            return Host(onTap: onTap, screenBuilder: screenBuilder)
 		        }

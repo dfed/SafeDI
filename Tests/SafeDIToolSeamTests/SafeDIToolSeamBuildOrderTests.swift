@@ -48,6 +48,45 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsValueAFillReadsBeforeTheSeam_whenOnlyOnePlaceOfTheFilledCaseDeclaresIt(secondIsDeclaredFirst: Bool) async throws {
+		// `Panel`’s `api` is one case of `Office`’s level, reached through `Second`, which declares `token`, and through
+		// `First`, which does not. `DefaultApi` fills the case and receives `token`, which on `First`’s route it reads from
+		// `Root`, so `Root` builds `token` before `office` whichever route holds the case’s first place.
+		let officeProperties = ["@Instantiated public let second: Second", "@Instantiated public let first: First"]
+		let modules = [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Api {}",
+					seamFixtureType(named: "Token", declarations: []),
+					seamFixtureType(named: "Panel", declarations: ["@Instantiated public let api: any Api"]),
+					seamFixtureType(named: "First", declarations: ["@Instantiated public let panel: Panel"]),
+					seamFixtureType(named: "Second", declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let token: Token"]),
+					seamFixtureType(named: "Office", isSeam: true, declarations: secondIsDeclaredFirst ? officeProperties : officeProperties.reversed()),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [
+					seamFixtureType(named: "DefaultApi", declarations: ["@Received public let token: Token"], conformances: ", Api")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let office: Office", "@Instantiated public let token: Token"]),
+				].map { "import Feature\n\n" + $0 },
+				dependencies: ["Feature"],
+			),
+		]
+		var files = [URL]()
+		defer { filesToDelete.append(contentsOf: files) }
+		let orders = try await TypeFactsBuildOrderObservation.orders {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &files)
+		}
+		#expect(orders["Root"] == [["token", "office"]])
+	}
+
 	// MARK: WaysIntoLoop
 
 	/// How a seam builds the first type of the loop.
