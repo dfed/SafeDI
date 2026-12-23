@@ -1058,7 +1058,7 @@ struct TypeBodies: Sendable {
 			return declared.indices.contains(Int(item.dependency)) && declared[Int(item.dependency)].property.asUnwrappedProperty == item.property.asUnwrappedProperty
 		case let .forwarded(position):
 			return !body.isRoot || body.valuesDeclaredByType.contains(body.forwarded[Int(position)])
-		case .row, .field, .handed, .nothing, .notBoundYet:
+		case .row, .field, .handed, .level, .nothing, .notBoundYet:
 			return false
 		}
 	}
