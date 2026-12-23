@@ -1128,7 +1128,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// this check, with the remedy to declare it `Sendable` where the caller declares it and where it is received.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Worker.swift"]):7:5: error: @Received property `cache: Cache` cannot be received inside a `@Sendable` function in chain: Screen -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `Screen` in a `@Sendable` function, which cannot capture `cache: LazilyInstantiated<Cache>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Cache>` is not `Sendable`. Declare `cache` as `SendableLazilyInstantiated<Cache>` where it is declared and where it is received as `LazilyInstantiated<Cache>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Cache`, to be `Sendable`. Or, where it need not be `Sendable`, declare `workerBuilder` on `Screen` as `Instantiator<Worker>`.
+			\(fixtures["Worker.swift"]):7:5: error: @Received property `cache: Cache` cannot be received inside a `@Sendable` function in chain: Screen -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `Screen` in a `@Sendable` function, which cannot capture `cache: LazilyInstantiated<Cache>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Cache>` is not `Sendable`. Declare `cache` as `SendableLazilyInstantiated<Cache>` where it is declared and where it is received as `LazilyInstantiated<Cache>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Cache`, to be `Sendable`.
 			"""
 		}) {
 			try await executeSafeDIToolTest(
@@ -6555,7 +6555,7 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		// with the `Sendable` wrapper of the same kind as the remedy.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Detail.swift"]):7:5: error: @Received property `cache: \(wrapper)<Cache>?` cannot be received inside a `@Sendable` function in chain: Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `cache: \(wrapper)<Cache>?`, which the tree of `Screen` receives from outside it, because `\(wrapper)<Cache>` is not `Sendable`. Declare `cache` as `\(sendableWrapper)<Cache>` where it is declared and where it is received as `\(wrapper)<Cache>` to fix.\(trailer) Or, where it need not be `Sendable`, declare `detailBuilder` on `Screen` as `Instantiator<Detail>`.
+			\(fixtures["Detail.swift"]):7:5: error: @Received property `cache: \(wrapper)<Cache>?` cannot be received inside a `@Sendable` function in chain: Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `cache: \(wrapper)<Cache>?`, which the tree of `Screen` receives from outside it, because `\(wrapper)<Cache>` is not `Sendable`. Declare `cache` as `\(sendableWrapper)<Cache>` where it is declared and where it is received as `\(wrapper)<Cache>` to fix.\(trailer)
 			"""
 		}) {
 			try await executeSafeDIToolTest(

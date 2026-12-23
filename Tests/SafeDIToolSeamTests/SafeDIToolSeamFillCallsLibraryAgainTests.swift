@@ -248,6 +248,36 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		"""#))
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheForwardedValueOnTheFirstWay_whenFillOfASecondLibraryTypeBuildsTheTypeThatForwardsIt(declaresInReverse: Bool) async throws {
+		// The root’s `Shelf` declares `title` and builds `Vault`, whose place `LiveCard` fills. `LiveCard` reads `title` and builds
+		// `Session`, which forwards another one and builds `Vault`. So the first `Session` already changes what `LiveCard` reads.
+		func inOrder(_ declarations: [String]) -> [String] {
+			declaresInReverse ? declarations.reversed() : declarations
+		}
+		let modules = [
+			Self.module("Feature", [
+				Self.placeProtocol("Card"),
+				Self.type("Session", isSeam: true, inOrder(["@Forwarded public let title: String", "@Instantiated public let vault: Vault"])),
+				Self.type("Vault", isSeam: true, ["@Instantiated(fulfilledByType: \"LiveCard\") public let cardBuilder: ErasedInstantiator<(), any Card>"]),
+			]),
+			Self.module("App", [
+				Self.fill("LiveCard", of: "Card", inOrder(["@Received let title: String", "@Instantiated let sessionBuilder: Instantiator<Session>"])),
+				Self.type("Shelf", inOrder(["@Forwarded public let title: String", "@Instantiated public let vault: Vault"])),
+				Self.root(["@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+			], importing: ["Feature"]),
+		]
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe(#"""
+		{ () -> [String] in
+			let card = Root().shelfBuilder.instantiate("shelf").vault.cardBuilder.instantiate() as! LiveCard
+			let nextCard = card.sessionBuilder.instantiate("first").vault.cardBuilder.instantiate() as! LiveCard
+			let lastCard = nextCard.sessionBuilder.instantiate("second").vault.cardBuilder.instantiate() as! LiveCard
+			return [card.title, nextCard.title, lastCard.title]
+		}()
+		"""#))
+	}
+
 	/// An app whose fill closes a loop with the library type it calls, joined with libraries that open one another at every
 	/// place and lead back to the first. With `n` places on each library type the app has about `n * n` places, and the
 	/// steps grow with those, not with the ways through them. The analysis this replaced didn't end within a minute at
