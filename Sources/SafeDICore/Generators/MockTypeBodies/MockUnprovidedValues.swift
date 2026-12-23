@@ -132,8 +132,7 @@ struct MockUnprovidedValues: Sendable {
 				while let parent = beneath.popLast() {
 					for call in module.bodies[parent].calls {
 						let descendant = built(by: call, of: parent)
-						guard onlyCaller(of: descendant) != nil, !isBuiltInAnother(descendant, by: parent), !module.bodies[Int(call.body)].declaresUnprovidedValue else { return false }
-						guard hasOneCall && isBuiltFromMockedType || isWrittenInPlace(call.body, as: descendant.property, in: module) else { return false }
+						guard onlyCaller(of: descendant) != nil, !isBuiltInAnother(descendant, by: parent), !module.bodies[Int(call.body)].declaresUnprovidedValue, hasOneCall && isBuiltFromMockedType || isWrittenInPlace(call.body, as: descendant.property, in: module) else { return false }
 						beneath.append(Int(call.body))
 					}
 				}
