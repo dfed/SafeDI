@@ -41,6 +41,18 @@ struct TypeBody: Sendable {
 		/// value was taken from. A fill reads so at a place that holds that declaration's value itself, where the wrapper is one
 		/// another library makes further out, for the fill that holds the place (`Member.labelsPassingWrappers`).
 		var passesWrappers = false
+		/// The level of a library's own tree the value is, for a type of the tree that leads to an open place: what holds the
+		/// places beneath the type, handed by the type's caller. No declaration gives it (`TypeBodies.level(above:in:)`).
+		var level: SeamSignature.ScopeEnum.Key?
+	}
+
+	/// The library whose own tree a body is built in, for a type that leads to an open place of the tree: the type builds each
+	/// place through the levels it is handed, whose types are the library's.
+	struct Library: Hashable, Sendable {
+		let type: TypeDescription
+		/// Whether the places the body leads to are those of the library's `@Sendable` builders, though no `@Sendable` function
+		/// builds the type: a loop with a `Sendable` way around it hands those on from its second type on.
+		var readsSendableLevels = false
 	}
 
 	/// One property the body binds.
@@ -53,6 +65,8 @@ struct TypeBody: Sendable {
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
+			/// An open place of a library's own tree, by the read of the given index of the level that holds it.
+			case place(read: Int32, isErased: Bool)
 		}
 
 		let property: Property
@@ -154,6 +168,8 @@ struct TypeBody: Sendable {
 		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
 		var declaredByType = Set<Property>()
 		var namesApart = [Property: String]()
+		/// The library type whose own tree the root is, whose initializer takes what the root reads from above.
+		var library: TypeDescription?
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
@@ -238,12 +254,13 @@ struct TypeBody: Sendable {
 		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings()) {
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings(), library: Library? = nil) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
 		self.kind = kind
 		self.mockConstruction = mockConstruction
+		self.library = library
 		namesApart = boundByRoot.namesApart
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
@@ -259,6 +276,8 @@ struct TypeBody: Sendable {
 
 	let scope: ConstructionScope
 	let kind: Kind
+	/// The library whose own tree the body is built in, where the body leads to an open place of it.
+	let library: Library?
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
@@ -400,4 +419,12 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+}
+
+extension TypeBody.ReadValue {
+	/// The value a level of a library's own tree is.
+	init(level: SeamSignature.ScopeEnum.Key) {
+		self.init(property: Property(label: ReservedName.levelParameterName, typeDescription: level.holeType.builtType), acceptsOptional: false)
+		self.level = level
+	}
 }

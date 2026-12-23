@@ -405,7 +405,7 @@ struct RootCode {
 		return switch body.items[spot].kind {
 		case let .built(built, _, _):
 			built
-		case .alias, .unavailable:
+		case .alias, .unavailable, .place:
 			-1
 		}
 	}
@@ -602,7 +602,7 @@ struct RootCode {
 		let caller = reads.functions[function].body
 		return switch module.bodies[caller].items[spot].kind {
 		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
-		case .alias, .unavailable: []
+		case .alias, .unavailable, .place: []
 		}
 	}
 
@@ -611,7 +611,7 @@ struct RootCode {
 		let declared = body.items[spot].property
 		let property = Property(label: body.name(of: declared), typeDescription: declared.typeDescription)
 		switch body.items[spot].kind {
-		case .unavailable:
+		case .unavailable, .place:
 			return "let \(property.asSource) = \(value(at: spot, in: function))"
 		case let .alias(fulfilling, read, isErased, reference):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
@@ -648,7 +648,7 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
-		case .unavailable:
+		case .unavailable, .place:
 			return "nil"
 		case let .alias(_, read, _, _):
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
