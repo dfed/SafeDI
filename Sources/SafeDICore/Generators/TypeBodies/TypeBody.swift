@@ -255,14 +255,15 @@ struct TypeBody: Sendable {
 		}
 
 		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
-		/// found in the order of the enums' cases, those of the plain enum first. `nil` where every way takes some.
+		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
+		/// where every way takes some.
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it.
-		func way(to level: Level) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+		func way(to level: Level, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
 			guard level.keys.count == 1 else { return nil }
 			let target = level.keys[0]
 			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
-			for isSendable in [false, true] {
+			for isSendable in onlyThroughSendable ? [true] : [false, true] {
 				ways.append((SeamSignature.ScopeEnum.Key(seamType: type, holeType: target.holeType, isSendable: isSendable, describedType: nil), []))
 			}
 			var seen = Set(ways.map(\.key))
