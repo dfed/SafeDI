@@ -32,12 +32,25 @@
 /// What each place holds follows from the draw alone: `UnrolledProductionTree` writes the app’s tree out place by place, each
 /// receive reading the nearest declaration above it that carries its form, or `nil`.
 ///
+/// The axes of the shape matrix the draw draws:
+/// - Declaration order: drawn (`reversesProperties`).
+/// - The form of the declaration, and the form each reader receives: drawn (`Form`), with `Root`'s declaration apart from
+///   the types' own.
+/// - A type reached under two parents, only one of which provides the label: every graph. `A` is built beneath `Root` and
+///   beneath the last type of the loop, and in the graphs with two ways in beneath `Other` too.
+/// - The type's own property versus the tree's: every graph. Each `S1` to `S3` declares the label its loop hands on.
+/// - The receive: required, only if available and renamed are drawn.
+///
 /// Cells not drawn, each with its reason:
+/// - A module boundary, and with it the two integrations: which module declares a type changes no read of a root’s own
+///   code. With every type but `Root` in a second module, the root’s code differs only in its `import`.
+/// - A position inside a fill, a module that declares or uses a type declared with `generateDependencyTree: true`, and a
+///   mock: SafeDI rejects forms there that one value cannot provide together, as the Manual’s “Dependency cycles” says.
+/// - A declaration only if available: it is `nil` where nothing fulfills it, in whichever form it is read.
+/// - Other spellings of the type (a closure, a tuple, a nested or generic type): one that differs from the declaration’s is
+///   another type, as `Y` is, and one that equals it is the same form.
 /// - A reader that a nearer declaration of the label hides from the one it could read (`x: LazilyInstantiated<X>` above
 ///   `x: X`, read as the wrapper): the tool rejects it as hidden, on purpose.
-/// - A module that declares or uses a type declared with `generateDependencyTree: true`, and a mock: SafeDI rejects forms
-///   there that one value cannot provide together, as the Manual’s “Dependency cycles” says.
-/// - Types in a second module: which module declares a type changes no read of a root’s own code.
 /// - A plain wrapper beneath a `Sendable` builder: the compiler refuses the capture, whatever form is read.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.

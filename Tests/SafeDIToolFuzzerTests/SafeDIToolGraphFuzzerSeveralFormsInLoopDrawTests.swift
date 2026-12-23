@@ -23,6 +23,18 @@ import Testing
 
 /// The “several forms in a loop” draw (`GraphFuzzerSeveralFormsInLoopDraw`), judged by each app’s tree written out
 /// (`UnrolledProductionTree`).
+///
+/// The draw is not built from the template, whose tests apply here so:
+/// - `draw_isTheSameApp_whenDrawnTwiceFromOneSeed` is its `draw_isTheSameGraph…`, and
+///   `outcomes_differ_whenGeneratedCodeHandsAReaderNil` its `outcomes_readOtherValues…`.
+/// - `outcomes_holdTheSameInstances_inTheFloorsSeeds` requires every seed of the floor to be accepted, to compile and to hold
+///   the right instances, so it stands for `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`,
+///   `outcomes_failOnlyAsKnownIssues…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`. There is no known issue, so no
+///   `knownIssues_…`.
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: every app has its walk of the whole tree, so none is without a probe.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…` test the template’s own oracle; `UnrolledProductionTree.outcomes(of:)` reports code
+///   that does not compile as `.differs`, and `nil` where compile verification is off, which skips these tests.
 struct SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
