@@ -720,6 +720,23 @@ extension DependencyTreeGenerator {
 					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded))
 					continue
 				}
+				if let code = throwawayCodes[seam.concreteInstantiable] {
+					rootScopeGenerators.append(RootScopeInfo(
+						typeDescription: seam.concreteInstantiable,
+						instantiable: seam,
+						sourceFilePath: seam.sourceFilePath,
+						built: .nodeRecords(NodeRecordsLayout(code: code.code, seamCallOmitsProvidedValue: false)),
+						fulfillers: code.fulfillers,
+						rootScope: RootScopeInfo.kept(frozenSeamRootScope()),
+						ownSeamRoot: finalSeamRoot,
+						treeForcers: [],
+						sendableCaptures: nil,
+						seamTierOmissions: nil,
+						unpassableCycleLabels: [],
+						dotGraph: nil,
+					))
+					continue
+				}
 				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted,
 				// reported once the module's checks of every root find nothing (`RootsNotLaidOut`).
 				rootsNotLaidOut.record(

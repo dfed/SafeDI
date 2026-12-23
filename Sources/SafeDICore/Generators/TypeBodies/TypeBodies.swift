@@ -262,7 +262,7 @@ struct TypeBodies: Sendable {
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
 			for field in member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
-				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: false, at: Int(spot), for: dependency))
+				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency))
 			}
 			return use
 		}
@@ -270,6 +270,29 @@ struct TypeBodies: Sendable {
 	}
 
 	// MARK: What a body binds, reads and calls
+
+	/// The children of `declaration` in the tree of `library`, in the order it builds them. What a property hands the places
+	/// it leads to is bound before it: where a way back into a loop makes a property seem to lead to a place, and another
+	/// property hands it on, it starts with its siblings.
+	private static func children(of declaration: Int, inTreeOf library: TypeBody.Library, isRoot: Bool, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
+		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
+		let labelsHandedByLabel = library.labelsHandedByLabel[isRoot ? nil : type] ?? [:]
+		var startingLast = library.propertiesStartingLast[type] ?? []
+		while true {
+			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			var labelsHandedBefore = Set<String>()
+			var handedTooEarly = Set<Property>()
+			for child in children {
+				guard let property = declarations.graph.nodes[child.declaration].property, child.filledHole == nil else { continue }
+				if labelsHandedBefore.contains(property.label), startingLast.contains(property) {
+					handedTooEarly.insert(property)
+				}
+				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
+			}
+			guard !handedTooEarly.isEmpty else { return children }
+			startingLast.subtract(handedTooEarly)
+		}
+	}
 
 	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
 		switch bodies[index].kind {
@@ -298,7 +321,7 @@ struct TypeBodies: Sendable {
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		let children = if let library = body.library.flatMap({ libraries[$0] }) {
-			declarations.children(of: declaration, startingAfterSiblings: library.propertiesStartingLast[instantiable.concreteInstantiable] ?? [])
+			Self.children(of: declaration, inTreeOf: library, isRoot: body.isRoot, in: declarations)
 		} else {
 			declarations.children(of: declaration)
 		}
@@ -856,13 +879,19 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<caller.reads.count {
 						answer(read: read, in: index)
 					}
+				} else if bodies[index].isRoot, let library = bodies[index].library, let way = libraries[library]?.way(to: level), let last = way.last {
+					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library), member: last, way: way.dropLast(), spot: made.spot)
 				}
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
 				guard let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
 				let position = Int(made.spot)
-				let held: [SeamSignature.ScopeEnum.Key]? = if bodies[body].formsLevel {
+				let held: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
+					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
+					[]
+				} else if bodies[body].formsLevel {
 					made.within.isEmpty && bodies[body].placeBuilder < 0 ? Array(level.keys.dropFirst()) : nil
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys

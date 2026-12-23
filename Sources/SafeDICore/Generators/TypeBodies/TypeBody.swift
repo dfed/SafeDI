@@ -59,6 +59,9 @@ struct TypeBody: Sendable {
 		let level: Int32
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
+		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
+		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
+		var way = [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]()
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
@@ -200,6 +203,7 @@ struct TypeBody: Sendable {
 				for (position, enumCase) in scopeEnum.cases.enumerated() {
 					guard let label = enumCase.propertyLabel else { continue }
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
+					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
 				}
 			}
 			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
@@ -215,6 +219,9 @@ struct TypeBody: Sendable {
 		/// The library's enums, and those of the libraries it calls.
 		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		let carrierValues: SeamCarrierValues
+		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
+		/// the labels of its values, all bound before the property.
+		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
 		var propertiesStartingLast = [TypeDescription: Set<Property>]()
@@ -242,6 +249,42 @@ struct TypeBody: Sendable {
 				}
 			}
 			return position.map { (scopeEnum, $0) }
+		}
+
+		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
+		/// found in the order of the enums' cases, those of the plain enum first. `nil` where every way takes some.
+		///
+		/// Every level of one enum fills the same places, whichever way leads to it.
+		func way(to level: Level) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+			guard level.keys.count == 1 else { return nil }
+			let target = level.keys[0]
+			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
+			for isSendable in [false, true] {
+				ways.append((SeamSignature.ScopeEnum.Key(seamType: type, holeType: target.holeType, isSendable: isSendable, describedType: nil), []))
+			}
+			var seen = Set(ways.map(\.key))
+			var next = 0
+			while next < ways.count {
+				let (key, way) = ways[next]
+				next += 1
+				guard let scopeEnum = enumsByKey[key] else { continue }
+				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+					let heldKey: SeamSignature.ScopeEnum.Key
+					switch enumCase.kind {
+					case let .nested(nestedKey, _, _):
+						heldKey = nestedKey
+					case let .fill(_, innerEnumType, nestedKey, _, _) where innerEnumType == nil:
+						heldKey = nestedKey
+					case .place, .inner, .fill:
+						continue
+					}
+					guard seen.insert(heldKey).inserted else { continue }
+					let wayToHeld = way + [(scopeEnum, position)]
+					guard heldKey != target else { return wayToHeld }
+					ways.append((heldKey, wayToHeld))
+				}
+			}
+			return nil
 		}
 
 		/// The type of `level`, as the library's extension spells it.

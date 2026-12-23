@@ -448,6 +448,10 @@ struct RootCode {
 	///   call reads (`capturedFields(at:in:)`).
 	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
+		if case let .place(use) = body.items[spot].kind {
+			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
+			return levelRead(use, in: function)
+		}
 		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
@@ -814,7 +818,12 @@ struct RootCode {
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let use = body.levelUses[Int(use)]
-		let level = source(of: use.answer, given: [.exists], in: function).expression
+		let handed = source(of: use.answer, given: [.exists], in: function).expression
+		let level = use.way.reduce(handed) { level, step in
+			let enumCase = step.scopeEnum.cases[step.position]
+			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(Self.valuesOfNone(of: enumCase, in: step.scopeEnum)))")
+		}
 		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]
 		let member = "\(level).\(enumCase.name)"
@@ -851,6 +860,13 @@ struct RootCode {
 			let valuesType = TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: [])
 			return "\(member)(\(valuesType.asSource)(\(values.map { "\($0.label): \($0.value)" }.joined(separator: ", "))))"
 		}
+	}
+
+	/// What a member that takes no values is called with: nothing, or the struct of its values, which holds none.
+	private static func valuesOfNone(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum) -> String {
+		guard ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil, let name = enumCase.memberValuesTypeName else { return "" }
+		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
+		return "\(TypeDescription.nested(name: name, parentType: enumType, generics: []).asSource)()"
 	}
 
 	/// The use `use` of a level. A member of a level's function at a place held in an instantiator returns a builder, of what
