@@ -27,7 +27,7 @@ import Testing
 /// A public mock’s `mock()` takes the value or builder its type receives, and a dependency loop can read or build a value
 /// under the same label. Each test passes one and says which object every reader holds: the passed one wherever the mocked
 /// type’s own is read, and another type’s own where that type builds the label nearer. Every expected value is what
-/// published SafeDI 2.4.6 gives for the same fixture, for the mock code of 2.4.7. `reversed` reverses the order of the
+/// published SafeDI 2.4.6 gives for the same fixture, except where a test says otherwise. `reversed` reverses the order of the
 /// fixture's files.
 struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 	// MARK: Initialization
@@ -364,6 +364,201 @@ struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 				}
 
 				@Received let rowBuilder: Instantiator<Row>
+			}
+			""",
+		], reversed: reversed)
+	}
+
+	@Test(arguments: [(false, false, "Instantiator"), (false, true, "Instantiator"), (true, false, "Instantiator"), (true, true, "Instantiator"), (false, false, "SendableInstantiator"), (true, true, "SendableInstantiator")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedBuilderToPage_whenPageBuildsTypeThatBuildsLoopAgain(reversed: Bool, propertiesReversed: Bool, builder: String) async throws {
+		// `Shelf`, which `Page` builds, builds both builders of the loop itself, so its page reads its row. 2.4.6 hands the
+		// passed row to no page of this fixture; `Panel.mock()` took it and dropped it.
+		func properties(_ first: String, _ second: String) -> String {
+			(propertiesReversed ? [second, first] : [first, second]).joined(separator: "\n\t")
+		}
+		try await expect("passed true, shelf’s own true, shelf’s page’s own true, not passed false", from: """
+		public func probe() -> String {
+			let passed = Row(pageBuilder: \(builder) { fatalError() })
+			let page = Panel.mock(rowBuilder: \(builder) { passed }).pageBuilder.instantiate()
+			let shelf = page.shelfBuilder.instantiate()
+			let own = Panel.mock().pageBuilder.instantiate().rowBuilder.instantiate()
+			return "passed \\(page.rowBuilder.instantiate() === passed), shelf’s own \\(shelf.rowBuilder.instantiate() !== passed), shelf’s page’s own \\(shelf.pageBuilder.instantiate().rowBuilder.instantiate() !== passed), not passed \\(own === passed)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable, @unchecked Sendable {
+				public init(pageBuilder: \(builder)<Page>) {
+					self.pageBuilder = pageBuilder
+				}
+
+				@Received let pageBuilder: \(builder)<Page>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Page: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>, shelfBuilder: \(builder)<Shelf>) {
+					self.rowBuilder = rowBuilder
+					self.shelfBuilder = shelfBuilder
+				}
+
+				\(properties("@Received let rowBuilder: \(builder)<Row>", "@Instantiated let shelfBuilder: \(builder)<Shelf>"))
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+				public init(pageBuilder: \(builder)<Page>) {
+					self.pageBuilder = pageBuilder
+				}
+
+				@Received let pageBuilder: \(builder)<Page>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+				public init(pageBuilder: \(builder)<Page>, rowBuilder: \(builder)<Row>) {
+					self.pageBuilder = pageBuilder
+					self.rowBuilder = rowBuilder
+				}
+
+				\(properties("@Instantiated let pageBuilder: \(builder)<Page>", "@Instantiated let rowBuilder: \(builder)<Row>"))
+			}
+			""",
+		], reversed: reversed)
+	}
+
+	// MARK: Tests – a value another mock takes as a closure
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesLedgerOncePerTypeAndHandsPassedRowToLoop_whenOtherMockTakesLedgerAsClosure(reversed: Bool) async throws {
+		// Nothing builds the `Ledger` that `Entry` and `Mark` instantiate, so `Screen.mock` takes it, as a `@Sendable`
+		// autoclosure, since `Entry` is built in a `@Sendable` function. The module’s public mock builds the loop of `Row`,
+		// `Cell`, `Pane` and `Hub`.
+		try await expect("ledgers 1 2 3 4 of 4, passed true, cell’s true, hub’s own true", from: """
+		private final class Counter: @unchecked Sendable {
+			var count = 0
+
+			func next() -> Int {
+				count += 1
+				return count
+			}
+		}
+
+		public func probe() -> String {
+			let counter = Counter()
+			let screen = Screen.mock(ledger: Ledger(number: counter.next()))
+			let first = screen.entryBuilder.instantiate()
+			let second = screen.entryBuilder.instantiate()
+			let passed = Row(hubBuilder: Instantiator { fatalError() })
+			let panel = Panel.mock(rowBuilder: Instantiator { passed })
+			let cell = panel.paneBuilder.instantiate().cellBuilder.instantiate()
+			return "ledgers \\(first.ledger.number) \\(first.mark.ledger.number) \\(second.ledger.number) \\(second.mark.ledger.number) of \\(counter.count), passed \\(panel.rowBuilder.instantiate() === passed), cell’s \\(cell.rowBuilder.instantiate() === passed), hub’s own \\(cell.hubBuilder.instantiate().rowBuilder.instantiate() !== passed)"
+		}
+		""", types: [
+			"""
+			public final class Ledger {
+				public init(number: Int) {
+					self.number = number
+				}
+
+				public let number: Int
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+				public init(entryBuilder: SendableInstantiator<Entry>) {
+					self.entryBuilder = entryBuilder
+				}
+
+				@Instantiated let entryBuilder: SendableInstantiator<Entry>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Entry: Instantiable {
+				public init(ledger: Ledger, mark: Mark) {
+					self.ledger = ledger
+					self.mark = mark
+				}
+
+				@Instantiated let ledger: Ledger
+				@Instantiated let mark: Mark
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable {
+				public init(ledger: Ledger) {
+					self.ledger = ledger
+				}
+
+				@Instantiated let ledger: Ledger
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+				public init(rowBuilder: Instantiator<Row>, paneBuilder: Instantiator<Pane>) {
+					self.rowBuilder = rowBuilder
+					self.paneBuilder = paneBuilder
+				}
+
+				@Received let rowBuilder: Instantiator<Row>
+				@Received let paneBuilder: Instantiator<Pane>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable {
+				public init(hubBuilder: Instantiator<Hub>) {
+					self.hubBuilder = hubBuilder
+				}
+
+				@Instantiated let hubBuilder: Instantiator<Hub>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Cell: Instantiable {
+				public init(hubBuilder: Instantiator<Hub>, rowBuilder: Instantiator<Row>, paneBuilder: Instantiator<Pane>) {
+					self.hubBuilder = hubBuilder
+					self.rowBuilder = rowBuilder
+					self.paneBuilder = paneBuilder
+				}
+
+				@Instantiated let hubBuilder: Instantiator<Hub>
+				@Received let rowBuilder: Instantiator<Row>
+				@Received let paneBuilder: Instantiator<Pane>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Pane: Instantiable {
+				public init(cellBuilder: Instantiator<Cell>) {
+					self.cellBuilder = cellBuilder
+				}
+
+				@Received let cellBuilder: Instantiator<Cell>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Hub: Instantiable {
+				public init(paneBuilder: Instantiator<Pane>, rowBuilder: Instantiator<Row>, cellBuilder: Instantiator<Cell>) {
+					self.paneBuilder = paneBuilder
+					self.rowBuilder = rowBuilder
+					self.cellBuilder = cellBuilder
+				}
+
+				@Instantiated let paneBuilder: Instantiator<Pane>
+				@Instantiated let rowBuilder: Instantiator<Row>
+				@Instantiated let cellBuilder: Instantiator<Cell>
 			}
 			""",
 		], reversed: reversed)
