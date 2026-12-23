@@ -666,9 +666,6 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
 	static let knownIssues: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
-		// A fill the layout does not lay out, refused before the fix as well, which release 2.4.5 generates: a finding of its
-		// own in `Tests/GraphFuzzerFindings.md`.
-		50: .rejected(causeLine: "App.swift:4:1: error: SafeDI cannot yet generate code for `S50_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 		// A `Sendable` instantiator in a graph whose types are not `Sendable`, between `Opener`'s plain `LazilyInstantiated` and
 		// `Reader`: the tool's validation refuses the receive inside the `@Sendable` function, as release 2.4.5 does for each
 		// of these (each run through both tools in one module).
@@ -677,6 +674,7 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		// A `Sendable` instantiator between the plain `LazilyInstantiated` and `Reader` in production code of a module without
 		// library types, which captures the wrapper for the compiler to report. Release 2.4.5 creates seed 31's instance early
 		// there and in seed 59, and refuses seed 87.
+		27: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:34:43: error: implicit capture of 'leaf' requires that 'LazilyInstantiated<S27_Leaf>' conforms to 'Sendable'"),
 		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:34:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S31_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:36:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		87: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:27:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S87_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
