@@ -482,8 +482,6 @@ extension DependencyTreeGenerator {
 		// decides whether one root can be generated belongs in `promoteMockRoot`, which that method and the loop above
 		// share.
 
-		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: capturesOfMockRoots.flatMap(\.captures))
-
 		// Compute the global cycle edges across all mock-reachable types. Per-tree
 		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
 		// on which root is being walked — fine for breaking infinite tree descent
@@ -599,6 +597,9 @@ extension DependencyTreeGenerator {
 			declaredTypeNames: declaredTypeNames,
 			isDeclaredInModule: isDeclaredInModule,
 		) : nil
+		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
+		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []
+		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: captures)
 		let mockContext = ScopeGenerator.MockContext(
 			mockConditionalCompilation: mockConditionalCompilation,
 			flatParameterMockDefaults: flatParameterMockDefaults,
