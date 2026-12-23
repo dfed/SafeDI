@@ -20,7 +20,7 @@
 
 /// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read, type or property is
 /// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
-/// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
+/// world they build in the driver's serial phase (`TypeFactsModuleSet`), and which a world built on its own owns
 /// alone. Each world borrows the tables while it is built and gives them back with what it added
 /// (`TypeFactsWorldIDs.init(interner:tables:)`, `returningTables()`), and reads the texts through `labelTexts`, which
 /// holds what every world built before it gave without copying it however many worlds come after.
