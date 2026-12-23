@@ -262,7 +262,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `settingsBuilder`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Instantiate `settingsBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Instantiate `settingsBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies; or declare `settingsBuilder` before `detailBuilder` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settingsBuilder: ErasedInstantiator<(), any Settings>` here.
 			"""
 		}) {
@@ -347,6 +347,97 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	// MARK: A value the library declares after the place whose fill reads it
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfferingToDeclareValueFirst_whenLibraryDeclaresItAfterThePlace() async {
+		// `LiveSettings`, which fills `settings`, receives nothing, so `Screen` can build it before `detail`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
+			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settings: any Settings` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.screenModules(screen: [Self.detail, Self.settings], app: [Self.detailFill(receiving: "@Received public let settings: any Settings"), Self.settingsFill], root: [Self.screen]),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLibraryDeclaresValueBeforeThePlaceAsTheErrorSays() async throws {
+		try await expectRemedyBuildsInlineValues(
+			Self.screenModules(screen: [Self.settings, Self.detail], app: [Self.detailFill(receiving: "@Received public let settings: any Settings"), Self.settingsFill], root: [Self.screen]),
+			probe: DifferentialValueProbe(
+				name: "the settings DefaultDetail reads",
+				expression: "{ () -> [Bool] in let screen = Root().screen; return [((screen.detail as? DefaultDetail)?.settings as? LiveSettings).map { $0 === (screen.settings as? LiveSettings) } ?? false] }()",
+			),
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfferingToDeclareValueBeforeTheFirstPlace_whenOneTypeFillsTwoPlacesDeclaredBeforeIt(declaresSecondFirst: Bool) async {
+		// The value has to stand before both places, so the error names the one `Screen` declares first.
+		let places = [Self.detail, "@Instantiated public let secondDetail: any Detail"]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`) and `Screen`’s `secondDetail: any Detail` (`secondDetail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `\(declaresSecondFirst ? "secondDetail" : "detail")` in `Screen`.
+			\(fixtures["Feature"]!["Screen.swift"]):11:5: note: `Screen` declares `settings: any Settings` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.screenModules(screen: (declaresSecondFirst ? places.reversed() : places) + [Self.settings], app: [Self.detailFill(receiving: "@Received public let settings: any Settings"), Self.settingsFill], root: [Self.screen]),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfferingOnlyToFulfillThePlace_whenValuesTreeReceivesThePlace(declaresValueFirst: Bool) async {
+		// `Note` receives `detail`, so `Screen` builds it after `detail` wherever it declares it.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `note: Note?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Screen.swift"]):\(declaresValueFirst ? 8 : 9):5: note: `Screen` declares `note: Note` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.screenModules(
+					screen: declaresValueFirst ? [Self.note, Self.detail] : [Self.detail, Self.note],
+					app: [Self.detailFill(receiving: "@Received(onlyIfAvailable: true) public let note: Note?")],
+					root: [Self.screen],
+					feature: [Self.noteType(declarations: ["@Received public let detail: any Detail"])],
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLibraryDeclaresInstantiatorBeforeThePlaceAsTheErrorSays() async throws {
+		// The other remedy of the error where a type above `Screen` could instantiate `settingsBuilder` instead.
+		try await expectRemedyBuildsInlineValues(
+			Self.screenModules(
+				screen: [Self.settingsBuilder, Self.detailBuilder],
+				app: [Self.defaultDetail(declarations: [Self.receivedSettingsBuilder]), Self.defaultSettings(declarations: [])],
+				root: [Self.screen],
+			),
+			probe: DifferentialValueProbe(
+				name: "the settings instantiator DefaultDetail reads",
+				expression: "{ () -> [Bool] in [(Root().screen.detailBuilder.instantiate() as? DefaultDetail)?.settingsBuilder.instantiate() is DefaultSettings] }()",
+			),
+		)
 	}
 
 	// MARK: A value declared on a cycle
@@ -810,13 +901,13 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 	}
 
 	/// `Feature`, which declares `Detail`, `Settings` and `Pair`, and whose seam `Screen` holds `screen`; and `App`, which
-	/// declares `app`, and whose root holds `root`.
-	private static func screenModules(screen: [String], app: [String], root: [String]) -> [ModuleFixture] {
+	/// declares `app`, and whose root holds `root`. `Feature` declares `feature` too.
+	private static func screenModules(screen: [String], app: [String], root: [String], feature: [String] = []) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Detail {}\npublic protocol Settings {}\npublic protocol Pair {}",
 				seamFixtureType(named: "Screen", isSeam: true, declarations: screen),
-			]),
+			] + feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (app + [
 				seamFixtureType(named: "Root", isRoot: true, declarations: root),
 			]).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
@@ -825,8 +916,24 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 
 	private static let detailBuilder = #"@Instantiated(fulfilledByType: "DefaultDetail") public let detailBuilder: ErasedInstantiator<(), any Detail>"#
 	private static let settingsBuilder = #"@Instantiated(fulfilledByType: "DefaultSettings") public let settingsBuilder: ErasedInstantiator<(), any Settings>"#
+	private static let screen = "@Instantiated public let screen: Screen"
+	private static let detail = "@Instantiated public let detail: any Detail"
+	private static let note = "@Instantiated public let note: Note"
+	private static let settings = "@Instantiated public let settings: any Settings"
+	private static let settingsFill = seamFixtureType(named: "LiveSettings", isFinalClass: true, declarations: [], conformances: ", Settings")
+		.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Settings.self])\n")
 	private static let receivedDetailBuilder = "@Received public let detailBuilder: ErasedInstantiator<(), any Detail>"
 	private static let receivedSettingsBuilder = "@Received public let settingsBuilder: ErasedInstantiator<(), any Settings>"
+
+	/// `App`'s `DefaultDetail`, which fills `detail`, with `receive`.
+	private static func detailFill(receiving receive: String) -> String {
+		SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultDetail", fulfilling: "Detail", declarations: [receive])
+	}
+
+	/// `Feature`'s class `Note`, with `declarations`.
+	private static func noteType(declarations: [String] = []) -> String {
+		seamFixtureType(named: "Note", isFinalClass: true, declarations: declarations)
+	}
 
 	/// `App`'s `DefaultDetail`, which fulfills `Detail`, with `declarations`.
 	private static func defaultDetail(declarations: [String]) -> String {

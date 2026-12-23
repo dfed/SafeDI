@@ -169,43 +169,39 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Hub_A_Scope_api(_ scope_reader: Reader, tag: Tag) -> any Api {
-		            func __safeDI_api() -> LiveApi {
-		                func __safeDI_joinBuilder(tag: Tag) -> Join {
-		                    let reader = Reader(tag: tag)
-		                    func __safeDI_join2Builder() -> Join2 {
-		                        let tag = Tag()
-		                        let joinBuilder = Instantiator<Join> {
-		                            __safeDI_joinBuilder(tag: tag)
-		                        }
-		                        return Join2(tag: tag, joinBuilder: joinBuilder)
-		                    }
-		                    let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
-		                    func __safeDI_bBuilder() -> B {
-		                        let tag = Tag()
-		                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
-		                        return B(tag: tag, hubBuilder: hubBuilder)
-		                    }
-		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		                    return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
-		                }
-		                let joinBuilder = Instantiator<Join> {
-		                    __safeDI_joinBuilder(tag: tag)
-		                }
-		                return LiveApi(tag: tag, joinBuilder: joinBuilder)
-		            }
-		            let api: any Api = __safeDI_api()
-		            return api
-		        }
-		        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-		            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope(tag: values_tag) })
-		        }
-		        func __safeDI_apiBuilder_Hub_A_Scope(tag: Tag) -> Hub.__safeDI_ApiCarrier_A<any Api> {
-		            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_A_Scope_api(scope_reader, tag: tag) })
-		        }
 		        func __safeDI_hubBuilder() -> Hub {
 		            _ = Hub.__safeDI_Hub_84AE041B6B074FE1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+		            .init(aBuilder: { values_tag in __safeDI_aBuilder(tag: values_tag, tag_above: values_tag) })
+		        }
+		        func __safeDI_aBuilder(tag: Tag?, tag_above: Tag) -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { values_reader in __safeDI_api(tag: tag, tag_above: tag_above) })
+		        }
+		        func __safeDI_api(tag: Tag?, tag_above: Tag) -> LiveApi {
+		            let joinBuilder = Instantiator<Join> {
+		                __safeDI_joinBuilder(tag: tag_above)
+		            }
+		            return LiveApi(tag: tag, joinBuilder: joinBuilder)
+		        }
+		        func __safeDI_joinBuilder(tag: Tag) -> Join {
+		            let reader = Reader(tag: tag)
+		            let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
+		        }
+		        func __safeDI_join2Builder() -> Join2 {
+		            let tag = Tag()
+		            let joinBuilder = Instantiator<Join> {
+		                __safeDI_joinBuilder(tag: tag)
+		            }
+		            return Join2(tag: tag, joinBuilder: joinBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		            return B(tag: tag, hubBuilder: hubBuilder)
 		        }
 		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
 		        self.init(hubBuilder: hubBuilder)
@@ -250,49 +246,45 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Hub_A_Scope_api(_ scope_reader: Reader, tag: LazilyInstantiated<Tag?>) -> any Api {
-		            func __safeDI_api() -> LiveApi {
-		                func __safeDI_joinBuilder(tag: Tag?) -> Join {
-		                    let reader = Reader(tag: tag)
-		                    func __safeDI_join2Builder() -> Join2 {
-		                        let tag = Tag()
-		                        let joinBuilder = Instantiator<Join> {
-		                            __safeDI_joinBuilder(tag: tag)
-		                        }
-		                        return Join2(tag: tag, joinBuilder: joinBuilder)
-		                    }
-		                    let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
-		                    func __safeDI_bBuilder() -> B {
-		                        let tag = Tag()
-		                        func __safeDI_hubBuilder() -> Hub {
-		                            _ = Hub.__safeDI_Hub_BA02D10FAE2516FA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                            return Hub(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
-		                        }
-		                        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
-		                        return B(tag: tag, hubBuilder: hubBuilder)
-		                    }
-		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		                    return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
-		                }
-		                let joinBuilder = Instantiator<Join> {
-		                    __safeDI_joinBuilder(tag: tag.instance)
-		                }
-		                return LiveApi(tag: tag.instance, joinBuilder: joinBuilder)
-		            }
-		            let api: any Api = __safeDI_api()
-		            return api
-		        }
-		        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-		            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope(tag: values_tag) })
-		        }
-		        func __safeDI_apiBuilder_Hub_A_Scope(tag: LazilyInstantiated<Tag?>) -> Hub.__safeDI_ApiCarrier_A<any Api> {
-		            .init(api: { scope_reader in __safeDI_apiBuilder_Hub_A_Scope_api(scope_reader, tag: tag) })
-		        }
-		        func __safeDI_hubBuilder() -> Hub {
+		        func __safeDI_hubBuilder(tag: Tag?) -> Hub {
 		            _ = Hub.__safeDI_Hub_BA02D10FAE2516FA.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_tag: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+		            return Hub(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder(tag: tag))
 		        }
-		        let hubBuilder = Instantiator<Hub>(__safeDI_hubBuilder)
+		        func __safeDI_apiBuilder(tag: Tag?) -> Hub.__safeDI_ApiCarrier<any Api> {
+		            .init(aBuilder: { values_tag in __safeDI_aBuilder(tag: tag) })
+		        }
+		        func __safeDI_aBuilder(tag: Tag?) -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { values_reader in __safeDI_api(tag: tag) })
+		        }
+		        func __safeDI_api(tag: Tag?) -> LiveApi {
+		            let joinBuilder = Instantiator<Join> {
+		                __safeDI_joinBuilder(tag: tag)
+		            }
+		            return LiveApi(tag: tag, joinBuilder: joinBuilder)
+		        }
+		        func __safeDI_joinBuilder(tag: Tag?) -> Join {
+		            let reader = Reader(tag: tag)
+		            let join2Builder = Instantiator<Join2>(__safeDI_join2Builder)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return Join(reader: reader, join2Builder: join2Builder, bBuilder: bBuilder)
+		        }
+		        func __safeDI_join2Builder() -> Join2 {
+		            let tag = Tag()
+		            let joinBuilder = Instantiator<Join> {
+		                __safeDI_joinBuilder(tag: tag)
+		            }
+		            return Join2(tag: tag, joinBuilder: joinBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let hubBuilder = Instantiator<Hub> {
+		                __safeDI_hubBuilder(tag: tag)
+		            }
+		            return B(tag: tag, hubBuilder: hubBuilder)
+		        }
+		        let hubBuilder = Instantiator<Hub> {
+		            __safeDI_hubBuilder(tag: nil)
+		        }
 		        self.init(hubBuilder: hubBuilder)
 		    }
 		}
@@ -438,19 +430,15 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 				extension Root {
 				    public init() {
-				        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-				            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope() })
+				        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+				            .init(aBuilder: { values_tag in __safeDI_aBuilder() })
 				        }
-				        func __safeDI_apiBuilder_Hub_A_Scope() -> Hub.__safeDI_ApiCarrier_A<any Api> {
-				            .init(api: { scope_tag, scope_reader, scope_bBuilder in
-				                let tag = scope_tag
-				                let api: any Api = LiveApi(tag: tag)
-				                return api
-				            })
+				        func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+				            .init(api: { values_tag, values_reader, values_bBuilder in LiveApi(tag: values_tag) })
 				        }
 				        func __safeDI_hub() -> Hub {
 				            _ = Hub.__safeDI_Hub_193F7642B27B2ED9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+				            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder())
 				        }
 				        let hub: Hub = __safeDI_hub()
 				        self.init(hub: hub)
@@ -531,19 +519,15 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 				extension Root {
 				    public init() {
-				        func __safeDI_apiBuilder_Hub() -> Hub.__safeDI_ApiCarrier<any Api> {
-				            .init(aBuilder: { values_tag in __safeDI_apiBuilder_Hub_A_Scope() })
+				        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+				            .init(aBuilder: { values_tag in __safeDI_aBuilder() })
 				        }
-				        func __safeDI_apiBuilder_Hub_A_Scope() -> Hub.__safeDI_ApiCarrier_A<any Api> {
-				            .init(api: { scope_tag, scope_reader, scope_bBuilder in
-				                let tag = scope_tag
-				                let api: any Api = LiveApi(tag: tag.instance)
-				                return api
-				            })
+				        func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+				            .init(api: { values_tag, values_reader, values_bBuilder in LiveApi(tag: values_tag.instance) })
 				        }
 				        func __safeDI_hub() -> Hub {
 				            _ = Hub.__safeDI_Hub_2176C1B85F5362C0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder_Hub())
+				            return Hub(__safeDI_apiBuilder: __safeDI_apiBuilder())
 				        }
 				        let hub: Hub = __safeDI_hub()
 				        self.init(hub: hub)
@@ -613,7 +597,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				reports.insert("no error")
 			} catch {
 				// Each run writes its fixtures to a directory of its own, so only each path's file name is compared.
-				reports.insert(String(describing: error).replacing(/[^\s`]*\/([^\/\s`]+\.swift)/) { $0.output.1 })
+				reports.insert(String(describing: error).replacing(#/[^\s`]*/([^/\s`]+\.swift)/#) { $0.output.1 })
 			}
 		}
 		#expect(reports.count == 1)

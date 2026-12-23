@@ -684,12 +684,12 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(theme: [3 of Int]?) -> Service {
+			            _ = Service.__safeDI_Service_5B09C61C1791E548.self\(integration.seamCallComment(type: "Service", declaringModule: "Feed"))
+			            return Service(__safeDI_theme: theme)
+			        }
 			        func __safeDI_screenBuilder(theme: [3 of Int]) -> Screen {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_5B09C61C1791E548.self\(integration.seamCallComment(type: "Service", declaringModule: "Feed"))
-			                return Service(__safeDI_theme: theme)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(theme: theme)
 			            return Screen(theme: theme, service: service)
 			        }
 			        let screenBuilder = Instantiator<Screen> {

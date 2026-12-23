@@ -589,6 +589,9 @@ public struct GenerationWork: Sendable {
 		case findingHomesOfMockTypes
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes
+		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
+		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
+		case findingLoopsOfMock
 		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
 		case recordingConfigurationsOfMockTypes
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the

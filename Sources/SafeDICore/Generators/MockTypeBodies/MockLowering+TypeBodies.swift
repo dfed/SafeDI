@@ -27,12 +27,13 @@ extension MockLowering {
 		let module = types.module
 		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwMissingValue(in: module, root: instantiable)
+		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types)
 		var lines = [String]()
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		if !formsOfPlaces.isEmpty {
-			var use = types.enteredPlacesUse
+			var use = types.places.use(in: module)
 			use.forms = formsOfPlaces
 			moduleEnteredPlacesUse = use
 			lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }

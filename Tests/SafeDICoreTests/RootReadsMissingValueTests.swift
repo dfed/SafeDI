@@ -85,6 +85,6 @@ struct RootReadsMissingValueTests {
 		let (table, records) = frozenScopeMap.freezing(seamRoots: [rootScope])
 		var typeFacts = TypeFactsModuleSet()
 		let declarations = typeFacts.declarations(of: records.map { ConstructionScope(table: table, record: $0) }, forMockGeneration: true)
-		return try (root, TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: DeclaredTypeNames()))
+		return try (root, TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: DeclaredTypeNames(), instantiables: [:]))
 	}
 }

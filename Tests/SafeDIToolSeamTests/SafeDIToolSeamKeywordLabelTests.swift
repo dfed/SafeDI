@@ -109,24 +109,15 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host_Type() -> any Gadget {
-		            @Sendable nonisolated func __safeDI_Type() -> LiveGadget {
-		                LiveGadget()
-		            }
-		            return __safeDI_Type()
+		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Host.__safeDI_GadgetSendableCarrier<any Gadget> {
+		            .init(Type: { __safeDI_Type() }, Protocol: { __safeDI_Type() })
 		        }
-		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host_Protocol() -> any Gadget {
-		            @Sendable nonisolated func __safeDI_Protocol() -> LiveGadget {
-		                LiveGadget()
-		            }
-		            return __safeDI_Protocol()
-		        }
-		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host() -> Host.__safeDI_GadgetSendableCarrier<any Gadget> {
-		            .init(Type: { __safeDI_gadgetSendableBuilder_Host_Type() }, Protocol: { __safeDI_gadgetSendableBuilder_Host_Protocol() })
+		        @Sendable nonisolated func __safeDI_Type() -> LiveGadget {
+		            LiveGadget()
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_0B387B46EEF2D9C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_Host())
+		            return Host(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -181,15 +172,12 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
-		            .init(Type: {
-		                let Type: any Api = LiveApi()
-		                return Type
-		            })
+		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(Type: { LiveApi() })
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_85E735945FC24B03.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(f: f)
@@ -295,37 +283,21 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(Type: { values_default in __safeDI_apiBuilder_Home_Detail_Scope(default: values_default) })
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(Type: { values_default in __safeDI_Type(default: values_default) })
 		        }
-		        func __safeDI_apiBuilder_Home_Detail_Scope(default: Name) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(
-		                Self: {
-		                    let `Self`: any Api = LiveApi(default: `default`)
-		                    return `Self`
-		                },
-		                init: { scope_Self in
-		                    let `init`: any Api = LiveApi(default: `default`)
-		                    return `init`
-		                },
-		                `my leaf`: { scope_Self, scope_init in
-		                    let `my leaf`: any Api = LiveApi(default: `default`)
-		                    return `my leaf`
-		                }
-		            )
+		        func __safeDI_Type(`default`: Name) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(Self: { LiveApi(default: `default`) }, init: { values_Self in LiveApi(default: `default`) }, `my leaf`: { values_Self, values_init in LiveApi(default: `default`) })
 		        }
-		        @Sendable nonisolated func __safeDI_gizmoSendableBuilder_Home() -> Home.__safeDI_GizmoSendableCarrier<any Gizmo> {
-		            .init(Protocol: { __safeDI_gizmoBuilder_Home_Gadget_Scope() })
+		        @Sendable nonisolated func __safeDI_gizmoSendableBuilder() -> Home.__safeDI_GizmoSendableCarrier<any Gizmo> {
+		            .init(Protocol: { __safeDI_Protocol() })
 		        }
-		        @Sendable nonisolated func __safeDI_gizmoBuilder_Home_Gadget_Scope() -> Home.__safeDI_GizmoCarrier_Gadget<any Gizmo> {
-		            .init(Protocol: {
-		                let Protocol: any Gizmo = LiveGizmo()
-		                return Protocol
-		            })
+		        @Sendable nonisolated func __safeDI_Protocol() -> Home.__safeDI_GizmoCarrier_Gadget<any Gizmo> {
+		            .init(Protocol: { LiveGizmo() })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_A5FBB8B80D68C88B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home(), __safeDI_gizmoSendableBuilder: __safeDI_gizmoSendableBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_gizmoSendableBuilder: __safeDI_gizmoSendableBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -418,24 +390,15 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Outer() -> Outer.__safeDI_ApiCarrier<any Api> {
-		            .init(Protocol: __safeDI_apiBuilder_Inner())
+		        func __safeDI_apiBuilder() -> Outer.__safeDI_ApiCarrier<any Api> {
+		            .init(Protocol: __safeDI_Protocol())
 		        }
-		        func __safeDI_apiBuilder_Inner() -> Inner.__safeDI_ApiCarrier<any Api> {
-		            .init(
-		                Type: {
-		                    let Type: any Api = LiveApi()
-		                    return Type
-		                },
-		                default: { scope_Type in
-		                    let `default`: any Api = LiveApi()
-		                    return `default`
-		                }
-		            )
+		        func __safeDI_Protocol() -> Inner.__safeDI_ApiCarrier<any Api> {
+		            .init(Type: { LiveApi() }, default: { values_Type in LiveApi() })
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_450510F51ADD6E2D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder_Outer())
+		            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)

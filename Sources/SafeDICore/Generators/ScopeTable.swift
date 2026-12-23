@@ -301,8 +301,24 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
+		// A call that holds one place per case fills each case once, at its first place, but the case's fill binds what every
+		// place of the case carries, and reads of the caller what some place's levels leave out (`ScopeGenerator.caseFields(of:)`):
+		// so the case's fields are read over every place the seam publishes for it, in the seam's order, each place once.
+		var labelsSomeInnerRouteLacksByEverySite = labelsSomeInnerRouteLacksBySite
+		if let everyPlace = calledBuilders?.everyPlace {
+			var everyPlaceByCaseKey = [String: [SeamSignature.Hole]]()
+			for hole in everyPlace.holes where hole.enumPlace != nil {
+				let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+				guard placesByCaseKey[caseKey] != nil else { continue }
+				everyPlaceByCaseKey[caseKey, default: []].append(hole)
+				if let labels = calledBuilders?.innerScopeReaders.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
+					labelsSomeInnerRouteLacksByEverySite[hole.site] = labels
+				}
+			}
+			placesByCaseKey = everyPlaceByCaseKey
+		}
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksByEverySite)
 		}
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
