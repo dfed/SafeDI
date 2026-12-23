@@ -140,6 +140,8 @@ struct TypeBody: Sendable {
 	/// The loop of calls the body is in, which bodies that call one another, directly or through others, share: the first of
 	/// their indexes.
 	var loopOfCalls: Int32 = -1
+	/// Whether the body calls itself, directly or through others.
+	var isInLoopOfCalls = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
