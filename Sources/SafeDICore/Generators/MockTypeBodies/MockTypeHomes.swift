@@ -33,12 +33,7 @@ struct MockTypeHomes: Sendable {
 		let shared = Self.recordsBuiltByOtherTypes(among: roots)
 		guard !shared.isEmpty else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
-		var callers = [[Int]](repeating: [], count: module.bodies.count)
-		for (caller, body) in module.bodies.enumerated() {
-			for call in body.calls {
-				callers[Int(call.body)].append(caller)
-			}
-		}
+		let callers = Self.callers(in: module)
 		let staysLocal = Self.bodiesEachMockWrites(in: module, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
 		let mockedTypes = Set(roots.map(\.mockedType))
@@ -125,8 +120,19 @@ struct MockTypeHomes: Sendable {
 		return Set(module.roots.filter { recordsInLoops.contains(ObjectIdentifier(module.bodies[$0].scope.identity)) })
 	}
 
+	/// By body: the bodies that call it.
+	static func callers(in module: TypeBodies) -> [[Int]] {
+		var callers = [[Int]](repeating: [], count: module.bodies.count)
+		for (caller, body) in module.bodies.enumerated() {
+			for call in body.calls {
+				callers[Int(call.body)].append(caller)
+			}
+		}
+		return callers
+	}
+
 	/// By body: whether it is one of `bodies` or calls one, itself or through the bodies it calls.
-	private static func reaching(_ bodies: [Int], callers: [[Int]]) -> [Bool] {
+	static func reaching(_ bodies: [Int], callers: [[Int]]) -> [Bool] {
 		var isReaching = [Bool](repeating: false, count: callers.count)
 		var pending = bodies
 		while let body = pending.popLast() {
@@ -153,7 +159,9 @@ struct MockTypeHomes: Sendable {
 extension MockTypeBodies {
 	/// The reads of the body of the index `body` as a mock's root or as a home, where code that spells `attributes` holds it.
 	func reads(ofRoot body: Int, attributes: String) -> RootReads {
-		RootReads(root: body, in: module) { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
+		let shared = { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
+		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module, takingPlaces: places.takesPlaces) { shared($0) != nil }
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

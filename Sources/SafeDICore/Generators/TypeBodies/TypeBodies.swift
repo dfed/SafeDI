@@ -130,9 +130,9 @@ struct TypeBodies: Sendable {
 	}
 
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
-	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
+	private mutating func read(_ property: Property, onlyIfAvailable: Bool, isUnprovidedInSendableFunction: Bool = false, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
-		let value = TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional)
+		let value = TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional, isUnprovidedInSendableFunction: isUnprovidedInSendableFunction)
 		let valueIndex = indexByValue[value] ?? Int32(values.count)
 		if Int(valueIndex) == values.count {
 			indexByValue[value] = valueIndex
@@ -197,8 +197,9 @@ struct TypeBodies: Sendable {
 				continue
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
 				// The root's overrides may hold what nothing builds.
+				body.declaresUnprovidedValue = true
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1))
-				body.reads.append(read(property, onlyIfAvailable: true, at: Int(spot), for: dependency))
+				body.reads.append(read(property, onlyIfAvailable: true, isUnprovidedInSendableFunction: body.isSendable, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
@@ -410,6 +411,8 @@ struct TypeBodies: Sendable {
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
+		// Only the root decides whether it is `nil`, so no plain function between answers it.
+		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in nearestFirst(bindings[value.property.label] ?? [], giving: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):

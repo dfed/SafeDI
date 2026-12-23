@@ -31,6 +31,9 @@ struct TypeBody: Sendable {
 		let property: Property
 		/// Whether a declaration of the optional type gives the value too: a read only if available, or of an optional.
 		let acceptsOptional: Bool
+		/// Whether a type built in a `@Sendable` function reads it for a dependency that nothing in the module provides. An
+		/// app gives such a type `nil`, and a mock gives it an override only in some mocks (`MockUnprovidedValues`).
+		var isUnprovidedInSendableFunction = false
 	}
 
 	/// One property the body binds.
@@ -184,6 +187,8 @@ struct TypeBody: Sendable {
 	var isInLoopOfCalls = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
+	/// Whether the type declares a dependency that nothing in the module provides, which a mock may hold an override for.
+	var declaresUnprovidedValue = false
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()

@@ -51,6 +51,7 @@ struct MockTypeBodies: Sendable {
 		guard places.canBeHanded(in: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else { return nil }
 		enteredPlacesUse = places.use(in: module)
 		homes = MockTypeHomes(of: module, roots: roots.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
+		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
@@ -60,6 +61,7 @@ struct MockTypeBodies: Sendable {
 	let enteredPlacesUse: MockEnteredPlacesUse
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
+	let unprovidedValues: MockUnprovidedValues
 	/// The types whose configurations store their members as `@Sendable` closures
 	/// (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`).
 	let sendableConfigurationTypeNames: Set<String>
