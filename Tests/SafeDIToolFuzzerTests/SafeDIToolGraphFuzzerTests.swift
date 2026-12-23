@@ -8749,7 +8749,7 @@ struct SafeDIToolGraphFuzzerTests {
 				892, 905, 930, 931, 976, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320, 1_336,
 				1_340, 1_355, 1_393, 1_454, 1_463, 1_471, 1_475, 1_511, 1_528, 1_536, 1_541, 1_569, 1_581, 1_599, 1_605,
 				1_610, 1_637, 1_657, 1_661, 1_668, 1_674, 1_678, 1_720, 1_763, 1_773, 1_788, 1_790, 1_794, 1_813, 1_849,
-				1_850, 1_860, 1_890, 1_914, 1_954, 3_575,
+				1_850, 1_860, 1_890, 1_914, 1_954,
 			],
 		),
 		// The chains of hole draws that re-enter one another of seeds 391 and 1311 hold more wrappers than a graph compared on
@@ -8984,7 +8984,13 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The known issues of the smoke batch's seeds beyond the seam corpus, which no corpus run reaches: the in-seam leak,
 	/// until its fix, and the order of a seam's builders by label. In order of their seeds.
-	static let seamSmokeKnownIssuesBeyondTheCorpus: [GraphFuzzerKnownIssue] = []
+	static let seamSmokeKnownIssuesBeyondTheCorpus = [
+		GraphFuzzerKnownIssue(
+			reason: seamBuilderOrderReason,
+			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
+			seeds: [3_575],
+		),
+	]
 
 	private static let inSeamLeakReason = "A seam's builder functions capture the values of each level on the way to a place, so holding a builder keeps them alive where the inline build frees them, until the in-seam leak fix"
 

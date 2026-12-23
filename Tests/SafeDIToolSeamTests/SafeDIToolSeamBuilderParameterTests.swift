@@ -1015,18 +1015,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let analytics = Analytics()
-			        func __safeDI_namedUserService_AnyUserServiceBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceCarrier<AnyUserService> {
-			            .init(erasedUserServiceBuilder: { values_analytics, values_lazyUserService, values_sendableLazyUserService in { AnyUserService(__safeDI_erasedUserServiceBuilder(name: $0, analytics: values_analytics)) } })
-			        }
-			        func __safeDI_erasedUserServiceBuilder(name: String, analytics: Analytics) -> NamedUserService {
-			            NamedUserService(name: name, analytics: analytics)
-			        }
-			        @Sendable nonisolated func __safeDI_namedUserService_AnyUserServiceSendableBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceSendableCarrier<AnyUserService> {
-			            .init(sendableErasedUserServiceBuilder: { { AnyUserService(__safeDI_sendableErasedUserServiceBuilder(name: $0)) } })
-			        }
-			        @Sendable nonisolated func __safeDI_sendableErasedUserServiceBuilder(name: String) -> NamedUserService {
-			            NamedUserService(name: name, analytics: analytics)
-			        }
 			        func __safeDI_userServiceBuilder() -> ServiceW.__safeDI_UserServiceCarrier<any UserService> {
 			            .init(lazyUserService: { values_analytics in __safeDI_lazyUserService(analytics: values_analytics) })
 			        }
@@ -1038,6 +1026,18 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        }
 			        @Sendable nonisolated func __safeDI_sendableLazyUserService() -> DefaultUserService {
 			            DefaultUserService(analytics: analytics)
+			        }
+			        func __safeDI_namedUserService_AnyUserServiceBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceCarrier<AnyUserService> {
+			            .init(erasedUserServiceBuilder: { values_analytics, values_lazyUserService, values_sendableLazyUserService in { AnyUserService(__safeDI_erasedUserServiceBuilder(name: $0, analytics: values_analytics)) } })
+			        }
+			        func __safeDI_erasedUserServiceBuilder(name: String, analytics: Analytics) -> NamedUserService {
+			            NamedUserService(name: name, analytics: analytics)
+			        }
+			        @Sendable nonisolated func __safeDI_namedUserService_AnyUserServiceSendableBuilder() -> ServiceW.__safeDI_NamedUserService_AnyUserServiceSendableCarrier<AnyUserService> {
+			            .init(sendableErasedUserServiceBuilder: { { AnyUserService(__safeDI_sendableErasedUserServiceBuilder(name: $0)) } })
+			        }
+			        @Sendable nonisolated func __safeDI_sendableErasedUserServiceBuilder(name: String) -> NamedUserService {
+			            NamedUserService(name: name, analytics: analytics)
 			        }
 			        func __safeDI_serviceW() -> ServiceW {
 			            _ = ServiceW.__safeDI_ServiceW_B33BD3B9124E7655.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

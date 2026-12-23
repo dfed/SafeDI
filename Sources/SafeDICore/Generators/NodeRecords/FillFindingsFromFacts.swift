@@ -295,8 +295,13 @@ enum FillFindingsFromFacts {
 			work += 1
 			let keys = keysByDeclaration[declaration] ?? []
 			func meet(_ target: DeclarationID, enclosedBy keysThisWay: Set<String>) {
-				let keysOnEveryWay = keysByDeclaration[target].map { $0.intersection(keysThisWay) } ?? keysThisWay
-				if keysByDeclaration[target]?.count != keysOnEveryWay.count {
+				work += 1
+				let keysMetBefore = keysByDeclaration[target]
+				// Most ways meet a declaration with the very set it holds, which two sets that share their storage compare in one step.
+				guard keysMetBefore != keysThisWay else { return }
+				work += min(keysMetBefore?.count ?? 0, keysThisWay.count)
+				let keysOnEveryWay = keysMetBefore.map { $0.intersection(keysThisWay) } ?? keysThisWay
+				if keysMetBefore?.count != keysOnEveryWay.count {
 					keysByDeclaration[target] = keysOnEveryWay
 					if waiting.insert(target).inserted {
 						pending.append(target)
@@ -308,7 +313,9 @@ enum FillFindingsFromFacts {
 				meet(child, enclosedBy: keys)
 			}
 			let keysInsideCall = keys.union(fillEdges.map(\.key))
-			for fillEdge in fillEdges where !keys.contains(fillEdge.key) {
+			// Every place of the call meets its fill with the same keys, so a fill of many places is met once.
+			var metFills = Set<DeclarationID>()
+			for fillEdge in fillEdges where !keys.contains(fillEdge.key) && metFills.insert(fillEdge.target).inserted {
 				meet(fillEdge.target, enclosedBy: keysInsideCall)
 			}
 		}
