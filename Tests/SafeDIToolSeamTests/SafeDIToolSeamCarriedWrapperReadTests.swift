@@ -801,29 +801,29 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_outer(safeDIOverrides: Outer.SafeDIMockConfiguration) -> Outer {
-		            let __safeDI_token__safeDIBuilder = safeDIOverrides.token
+		            let __safeDI_token__overrides = safeDIOverrides.token
 		            let token = SendableLazilyInstantiated<Token> {
-		                __safeDI_token(safeDIOverrides: __safeDI_token__safeDIBuilder)
+		                __safeDI_token(safeDIBuilder: __safeDI_token__overrides)
 		            }
-		            let inner: Inner = __safeDI_inner(token: token, safeDIOverrides: safeDIOverrides.inner)
+		            let inner: Inner = __safeDI_inner(token: token, token_above: token, safeDIOverrides: safeDIOverrides.inner)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, inner) } else { Outer(token: token, inner: inner) }
 		        }
-		        @Sendable nonisolated func __safeDI_token(safeDIOverrides: (@Sendable () -> Token)?) -> Token {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        @Sendable nonisolated func __safeDI_token(safeDIBuilder: (@Sendable () -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        func __safeDI_inner(token: SendableLazilyInstantiated<Token>, safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
-		            let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
+		        func __safeDI_inner(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>, safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+		            let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
 		            let leafBuilder = SendableInstantiator<Leaf> {
-		                __safeDI_leafBuilder(token: token, safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder)
+		                __safeDI_leafBuilder(token: token, safeDIBuilder: __safeDI_leafBuilder__overrides)
 		            }
-		            let service: any Service = __safeDI_service(token: token, safeDIOverrides: safeDIOverrides.service)
+		            let service: any Service = __safeDI_service(token: token, token_above: token_above, safeDIOverrides: safeDIOverrides.service)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, service) } else { Inner(leafBuilder: leafBuilder, service: service) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIOverrides: (@Sendable (Token) -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIBuilder: (@Sendable (Token) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
 		        }
-		        func __safeDI_service(token: SendableLazilyInstantiated<Token>, safeDIOverrides: ServiceImpl.SafeDIMockConfiguration) -> any Service {
-		            let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(token) } else { WrapperReader(token: token) }
+		        func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>, safeDIOverrides: ServiceImpl.SafeDIMockConfiguration) -> ServiceImpl {
+		            let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(token_above) } else { WrapperReader(token: token_above) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, wrapperReader) } else { ServiceImpl(token: token.instance, wrapperReader: wrapperReader) }
 		        }
 		        func __safeDI_top(safeDIOverrides: Top.SafeDIMockConfiguration) -> Top {
@@ -1058,7 +1058,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -1098,7 +1098,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -1138,7 +1138,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -1178,7 +1178,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>?) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -1361,7 +1361,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -1403,7 +1403,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Outer_3F8072F042891CAA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Built> {
-		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values.token) }) }) })
+		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_token) }) }) })
 		}
 
 		nonisolated func __safeDI_level_Outer_B9E106EAEB679A14<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<__safeDI_Built> {

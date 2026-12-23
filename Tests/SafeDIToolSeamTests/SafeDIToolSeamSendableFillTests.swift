@@ -622,7 +622,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				    public init() {
 				        let session = Session()
 				        func __safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_widgetBuilder: { values in __safeDI_level_Inner_6C4D4905536655EA(__safeDI_placeBuilder: { analytics in __safeDI_inner_widgetBuilder(session: values.session, analytics: analytics) }) })
+				            .init(inner_widgetBuilder: { values in __safeDI_level_Inner_6C4D4905536655EA(__safeDI_placeBuilder: { [values_session = values.session] analytics in __safeDI_inner_widgetBuilder(session: values_session, analytics: analytics) }) })
 				        }
 				        func __safeDI_inner_widgetBuilder(session: Session, analytics: Analytics) -> Host.SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
 				            .init(gadget: { values in DefaultGadget(session: session, analytics: analytics) })
@@ -1920,7 +1920,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			    public init() {
 			        let session = Session()
 			        func __safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(inner_widgetBuilder: { values in __safeDI_level_Inner_6C4D4905536655EA(__safeDI_placeBuilder: { analytics in __safeDI_inner_widgetBuilder(session: values.session, analytics: analytics) }) })
+			            .init(inner_widgetBuilder: { values in __safeDI_level_Inner_6C4D4905536655EA(__safeDI_placeBuilder: { [values_session = values.session] analytics in __safeDI_inner_widgetBuilder(session: values_session, analytics: analytics) }) })
 			        }
 			        func __safeDI_inner_widgetBuilder(session: Session, analytics: Analytics) -> Host.SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
 			            .init(holderBuilder: { _ in __safeDI_holderBuilder(session: session, analytics: analytics) })

@@ -82,6 +82,38 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		])
 	}
 
+	/// `One` declares its place of `first` before its place of `second`, and the carriers’ levels share the names `one` and
+	/// `two`: the carrier of the place declared first has the plain names, whichever protocol’s name sorts first.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionsInTheOrderTheLibraryDeclaresItsPlaces_whenEitherPlacesTypeSortsFirst(first: String, second: String) async throws {
+		let places = ["@Instantiated let first: any \(first)", "@Instantiated let second: any \(second)"]
+		let app = LibraryApp(
+			name: "two levels of one name in two carriers",
+			protocols: [first, second],
+			library: [
+				LibraryAppType("One", .plain, places),
+				LibraryAppType("Two", .plain, places),
+				LibraryAppType("Home", .seam, ["@Instantiated let one: One", "@Instantiated let two: Two"]),
+			],
+			app: [
+				LibraryAppType("LiveFirst", .fulfilling(first)),
+				LibraryAppType("LiveSecond", .fulfilling(second)),
+				LibraryAppType("Root", .root, ["@Instantiated let home: Home"]),
+			],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+			"__safeDI_\(first.lowercased())Builder() -> Home.__safeDI_\(first)Carrier<any \(first)>",
+			"__safeDI_one() -> Home.__safeDI_\(first)Carrier_One<any \(first)>",
+			"__safeDI_two() -> Home.__safeDI_\(first)Carrier_Two<any \(first)>",
+			"__safeDI_\(second.lowercased())Builder() -> Home.__safeDI_\(second)Carrier<any \(second)>",
+			"__safeDI_one_() -> Home.__safeDI_\(second)Carrier_One<any \(second)>",
+			"__safeDI_two_() -> Home.__safeDI_\(second)Carrier_Two<any \(second)>",
+			"__safeDI_home() -> Home",
+		])
+	}
+
 	// MARK: Apps
 
 	struct DrawnApp: CustomTestStringConvertible {
@@ -168,13 +200,21 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 
 	/// What the generated initializer of `Root` binds in its own body, in order, each without its `let`.
 	private static func constructions(inRootOf source: String) -> [String] {
+		statements(inRootOf: source).compactMap { $0.item.as(VariableDeclSyntax.self)?.bindings.trimmedDescription }
+	}
+
+	/// The functions the generated initializer of `Root` declares, in order, each by its name and signature.
+	private static func functions(inRootOf source: String) -> [String] {
+		statements(inRootOf: source).compactMap { $0.item.as(FunctionDeclSyntax.self) }.map { "\($0.name.text)\($0.signature.trimmedDescription)" }
+	}
+
+	private static func statements(inRootOf source: String) -> [CodeBlockItemSyntax] {
 		Parser.parse(source: source).statements
 			.compactMap { $0.item.as(ExtensionDeclSyntax.self) }
 			.filter { $0.extendedType.trimmedDescription == "Root" }
 			.flatMap(\.memberBlock.members)
 			.compactMap { $0.decl.as(InitializerDeclSyntax.self)?.body }
 			.flatMap(\.statements)
-			.compactMap { $0.item.as(VariableDeclSyntax.self)?.bindings.trimmedDescription }
 	}
 
 	/// What `query graph` reports each received dependency of `app` is handed.

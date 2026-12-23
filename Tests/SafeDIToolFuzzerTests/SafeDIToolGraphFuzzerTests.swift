@@ -425,7 +425,7 @@ struct SafeDIToolGraphFuzzerTests {
 			68: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 203, namedMemberClosureCount: 11, conversionFunctionCount: 0, fillFunctionCount: 1),
 			84: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 151, namedMemberClosureCount: 6, conversionFunctionCount: 0, fillFunctionCount: 3),
 			92: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			93: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 183, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 0),
+			93: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 188, namedMemberClosureCount: 14, conversionFunctionCount: 0, fillFunctionCount: 0),
 			151: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 2),
 			153: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 145, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
 			164: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 109, namedMemberClosureCount: 10, conversionFunctionCount: 0, fillFunctionCount: 0),
@@ -450,6 +450,7 @@ struct SafeDIToolGraphFuzzerTests {
 			1_837: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 285, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_986: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 219, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
+			3_575: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 166, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 1),
 		])
 	}
 
@@ -6145,7 +6146,7 @@ struct SafeDIToolGraphFuzzerTests {
 		// order are the same diagnostic, and another type is not.
 		func diagnostics(types: String, receivesWrapper: Bool) -> GraphFuzzerToolOutcome {
 			let receive = receivesWrapper ? ", and this property," : ""
-			return .rejected(diagnostics: "/a/<fixture-directory>/S1_Settings.swift:7:2: error: @Received property `childBuilder: Instantiator<S1_Child>` cannot be received inside a `@Sendable` function in chain: S1_Root0 -> S1_Settings. SafeDI builds `settingsBuilder: SendableInstantiator<S1_Settings>` on `S1_Root0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<S1_Child>` on `S1_Root0`, because `Instantiator<S1_Child>` is not `Sendable`. Declare `childBuilder` on \(types)\(receive) as `SendableInstantiator<S1_Child>` to fix. `SendableInstantiator<S1_Child>` builds `S1_Child` in a `@Sendable` function, so what the tree of `S1_Child` receives from outside that function must be `Sendable` too.\n/a/<fixture-directory>/S1_Root0.swift:7:2: note: `childBuilder: Instantiator<S1_Child>` is declared here")
+			return .rejected(diagnostics: "/a/<fixture-directory>/S1_Settings.swift:7:2: error: @Received property `childBuilder: Instantiator<S1_Child>` cannot be received inside a `@Sendable` function in chain: S1_Root0 -> S1_Settings. SafeDI builds `settingsBuilder: SendableInstantiator<S1_Settings>` on `S1_Root0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<S1_Child>` on `S1_Root0`, because `Instantiator<S1_Child>` is not `Sendable`. Declare `childBuilder` on \(types)\(receive) as `SendableInstantiator<S1_Child>` to fix. `SendableInstantiator<S1_Child>` builds `S1_Child` in a `@Sendable` function, so what the tree of `S1_Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `S1_Root0` as `Instantiator<S1_Settings>`.\n/a/<fixture-directory>/S1_Root0.swift:7:2: note: `childBuilder: Instantiator<S1_Child>` is declared here")
 		}
 
 		#expect(GraphFuzzerToolOutcome.difference(between: diagnostics(types: "`S1_Root0`, `S1_Root1`, and `S1_Root2`", receivesWrapper: true), and: diagnostics(types: "`S1_Root2`, `S1_Root1`, and `S1_Root0`", receivesWrapper: true)) == nil)
@@ -8235,9 +8236,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The seam smoke batch's seeds whose probes traverse more wrappers than a batch allows, compared on their own as
 	/// `seamCorpusSeedsTraversingPastTheBatchBudget`'s are: seed 1890, whose `S1890_HoleOtherRoot()` spends a batch's
-	/// traversals through `HoleOuterS`, `HoleRelay` and `HoleDeep` re-entering `HoleSeam`; and seed 277, whose hole re-enters
-	/// `HoleSeam` through a seam passing its place up, plain and `@Sendable`, beside the instantiator place.
-	static let seamSmokeSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 1_890]
+	/// traversals through `HoleOuterS`, `HoleRelay` and `HoleDeep` re-entering `HoleSeam`; seed 3575, whose hole re-enters
+	/// it through `HoleRelay` too; and seed 277, whose hole re-enters `HoleSeam` through a seam passing its place up, plain
+	/// and `@Sendable`, beside the instantiator place.
+	static let seamSmokeSeedsTraversingPastTheBatchBudget: Set<UInt64> = [277, 1_890, 3_575]
 
 	/// The ordinary suite's batch of the seam corpus: graphs the tool accepts whose generated code, between them, shows
 	/// every `GraphFuzzerSeamOutputFeature` – both kinds of pass-through, a call reading `.instance`, an `@escaping`
@@ -8285,8 +8287,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `package` initializer in another package (seed 743), two calls of the plain fill (seed 892) and mixed wrapper kinds
 	/// in the cycle (seed 1986); seeds 151, 309, 594 and 969 draw places inside a plain fill that spell their hole type
 	/// with and without `any`, seed 969 with no known issue, and seeds 68 and 84 the remedied read of a value one route
-	/// holds. Seeds 2006 and 3575 are a fill that builds its seam again and reads a value only the place it fills,
-	/// inside an inner seam's screen, carries, which the tool rejects (`fieldOfReenteringPlace`). Seeds 1815 and 4668
+	/// holds. Seed 2006 is a fill that builds its seam again and reads a value only the place it fills, inside an inner
+	/// seam's screen, carries, which the tool rejects (`fieldOfReenteringPlace`), and seed 3575 one whose value the call that
+	/// makes the fill hands on, a fill of a passed-up builder that calls the builder's seam again. Seeds 1815 and 4668
 	/// fill a hole whose fill receives a parameter of the seam in a form the parameter does not provide, which the tool
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
@@ -8981,7 +8984,13 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The known issues of the smoke batch's seeds beyond the seam corpus, which no corpus run reaches: the in-seam leak,
 	/// until its fix, and the order of a seam's builders by label. In order of their seeds.
-	static let seamSmokeKnownIssuesBeyondTheCorpus: [GraphFuzzerKnownIssue] = []
+	static let seamSmokeKnownIssuesBeyondTheCorpus = [
+		GraphFuzzerKnownIssue(
+			reason: seamBuilderOrderReason,
+			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
+			seeds: [3_575],
+		),
+	]
 
 	private static let inSeamLeakReason = "A seam's builder functions capture the values of each level on the way to a place, so holding a builder keeps them alive where the inline build frees them, until the in-seam leak fix"
 

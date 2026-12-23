@@ -1329,10 +1329,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        }
 			        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
 			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
@@ -1474,7 +1476,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "Feed", diagnostics: { fixtures in
 			"""
-			\(fixtures["Feed"]!["Screen.swift"]):24:5: error: @Received property `session: Session` cannot be received inside a `@Sendable` function in chain: Screen -> Badge. SafeDI builds `badgeBuilder: SendableInstantiator<Badge>` on `Screen` in a `@Sendable` function, which cannot capture `session: LazilyInstantiated<Session>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Session>` is not `Sendable`. Declare `session` as `SendableLazilyInstantiated<Session>` where it is declared and where it is received as `LazilyInstantiated<Session>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Session`, to be `Sendable`.
+			\(fixtures["Feed"]!["Screen.swift"]):24:5: error: @Received property `session: Session` cannot be received inside a `@Sendable` function in chain: Screen -> Badge. SafeDI builds `badgeBuilder: SendableInstantiator<Badge>` on `Screen` in a `@Sendable` function, which cannot capture `session: LazilyInstantiated<Session>`, which the tree of `Screen` receives from outside it, because `LazilyInstantiated<Session>` is not `Sendable`. Declare `session` as `SendableLazilyInstantiated<Session>` where it is declared and where it is received as `LazilyInstantiated<Session>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Session`, to be `Sendable`. Or, where it need not be `Sendable`, declare `badgeBuilder` on `Screen` as `Instantiator<Badge>`.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

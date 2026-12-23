@@ -1840,6 +1840,12 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder, tBuilder: tBuilder)
 		        }
+		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
+		        }
+		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { Live(log: log) })
+		        }
 		        func __safeDI_tBuilder(mark: Mark?) -> T {
 		            let reader = MarkReader(mark: mark)
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
@@ -1851,12 +1857,6 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		                __safeDI_tBuilder(mark: mark)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
-		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
-		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
-		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
-		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
 		        self.init(log: log, f: f)

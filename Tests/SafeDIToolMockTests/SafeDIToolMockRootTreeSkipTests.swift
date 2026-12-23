@@ -83,30 +83,44 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    ) -> Ring0 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_ring1Builder(__safeDI_entered: __safeDI_Entered<Ring1.SafeDIMockConfiguration>) -> Ring1 {
-		            let ring2Builder = Instantiator<Ring2> { __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder)) }
+		            let ring2Builder = Instantiator<Ring2> {
+		                __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring2Builder) } else { Ring1(ring2Builder: ring2Builder) }
 		        }
 		        func __safeDI_ring2Builder(__safeDI_entered: __safeDI_Entered<Ring2.SafeDIMockConfiguration>) -> Ring2 {
-		            let ring3Builder = Instantiator<Ring3> { __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder)) }
+		            let ring3Builder = Instantiator<Ring3> {
+		                __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring3Builder) } else { Ring2(ring3Builder: ring3Builder) }
 		        }
 		        func __safeDI_ring3Builder(__safeDI_entered: __safeDI_Entered<Ring3.SafeDIMockConfiguration>) -> Ring3 {
-		            let ring4Builder = Instantiator<Ring4> { __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder)) }
+		            let ring4Builder = Instantiator<Ring4> {
+		                __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring4Builder) } else { Ring3(ring4Builder: ring4Builder) }
 		        }
 		        func __safeDI_ring4Builder(__safeDI_entered: __safeDI_Entered<Ring4.SafeDIMockConfiguration>) -> Ring4 {
-		            let ring5Builder = Instantiator<Ring5> { __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder)) }
+		            let ring5Builder = Instantiator<Ring5> {
+		                __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring5Builder) } else { Ring4(ring5Builder: ring5Builder) }
 		        }
 		        func __safeDI_ring5Builder(__safeDI_entered: __safeDI_Entered<Ring5.SafeDIMockConfiguration>) -> Ring5 {
-		            let ring0Builder = Instantiator<Ring0> { __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration())) }
+		            let ring0Builder = Instantiator<Ring0> {
+		                __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring0Builder) } else { Ring5(ring0Builder: ring0Builder) }
 		        }
 		        func __safeDI_ring0Builder(__safeDI_entered: __safeDI_Entered<Ring0.SafeDIMockConfiguration>) -> Ring0 {
-		            let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder)) }
-		            return Ring0(ring1Builder: ring1Builder)
+		            let ring1Builder = Instantiator<Ring1> {
+		                __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring1Builder) } else { Ring0(ring1Builder: ring1Builder) }
 		        }
-		        let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder)) }
+		        let ring1Builder = Instantiator<Ring1> {
+		            __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder))
+		        }
 		        return Ring0(ring1Builder: ring1Builder)
 		    }
 		}
@@ -6772,7 +6786,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(withRootsUnbuilt.rootFile != nil)
 		func expectedError(in root: String) -> String {
 			"""
-			\(root):28:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Root -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `Root` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>` on `Root`, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` on `Root`, and this property, as `SendableInstantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too.
+			\(root):28:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Root -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `Root` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>` on `Root`, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` on `Root`, and this property, as `SendableInstantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `workerBuilder` on `Root` as `Instantiator<Worker>`.
 			\(root):13:5: note: `helperBuilder: Instantiator<Helper>` is declared here
 			"""
 		}
@@ -6827,8 +6841,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(withRootsUnbuilt.rootFile != nil)
 		func expectedError(in root: String) -> String {
 			"""
-			\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> DefaultService -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `DefaultService` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>` on `Root`, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` on `Root`, and this property, as `SendableInstantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too.
-			\(root):11:5: note: `helperBuilder: Instantiator<Helper>` is declared here\(isCallShared ? "\n\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Twin -> Screen -> DefaultService -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `DefaultService` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>`, which the tree of `Twin` receives from outside it, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` as `SendableInstantiator<Helper>` where it is declared and where it is received as `Instantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too." : "")
+			\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> DefaultService -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `DefaultService` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>` on `Root`, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` on `Root`, and this property, as `SendableInstantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `workerBuilder` on `DefaultService` as `Instantiator<Worker>`.
+			\(root):11:5: note: `helperBuilder: Instantiator<Helper>` is declared here\(isCallShared ? "\n\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Twin -> Screen -> DefaultService -> Worker. SafeDI builds `workerBuilder: SendableInstantiator<Worker>` on `DefaultService` in a `@Sendable` function, which cannot capture `helperBuilder: Instantiator<Helper>`, which the tree of `Twin` receives from outside it, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` as `SendableInstantiator<Helper>` where it is declared and where it is received as `Instantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `workerBuilder` on `DefaultService` as `Instantiator<Worker>`." : "")
 			"""
 		}
 		#expect(withRootsUnbuilt.error == withRootsUnbuilt.rootFile.map(expectedError(in:)))

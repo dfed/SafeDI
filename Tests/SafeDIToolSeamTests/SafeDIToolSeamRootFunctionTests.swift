@@ -793,22 +793,10 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let logger = Logger()
-		        @Sendable nonisolated func __safeDI_handedSendableBuilder() -> Both.__safeDI_HandedSendableCarrier<Handed> {
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Both.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable() -> Home.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable(), handedLater: { { _ in __safeDI_handedBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
-		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_handedBuilder() -> LiveHanded {
-		            LiveHanded()
-		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Both.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable_())
-		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable_() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
+		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(ownerBuilder: { __safeDI_ownerBuilder() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable__())
 		        }
 		        @Sendable nonisolated func __safeDI_ownerBuilder() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
@@ -821,7 +809,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
 		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
 		        }
 		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(ownerBuilder: { __safeDI_ownerBuilder_() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable())
@@ -837,12 +825,12 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
 		            _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder__(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder__())
+		            return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder__())
 		        }
 		        @Sendable nonisolated func __safeDI_serviceSendableBuilder__() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable___())
+		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable_())
 		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable___() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
+		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable_() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(ownerBuilder: { __safeDI_ownerBuilder__() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable_())
 		        }
 		        @Sendable nonisolated func __safeDI_ownerBuilder__() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
@@ -854,19 +842,22 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_stageOwnerBuilder_() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
 		            .init(service: { __safeDI_service() })
 		        }
-		        @Sendable nonisolated func __safeDI_handedSendableBuilder_() -> Home.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable_(), handedLater: { { _ in __safeDI_handedBuilder() } })
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder() -> Home.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable(), handedLater: { { _ in __safeDI_handedBuilder() } })
 		        }
-		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable_() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
 		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
 		        }
-		        @Sendable nonisolated func __safeDI_handedSendableBuilder__() -> Relay.__safeDI_HandedSendableCarrier<Handed> {
+		        @Sendable nonisolated func __safeDI_handedBuilder() -> LiveHanded {
+		            LiveHanded()
+		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_() -> Relay.__safeDI_HandedSendableCarrier<Handed> {
 		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable__())
 		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable__() -> Home.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable__(), handedLater: { { _ in __safeDI_handedBuilder() } })
+		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable_(), handedLater: { { _ in __safeDI_handedBuilder() } })
 		        }
-		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable__() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable_() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
 		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
 		        }
 		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable__() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
@@ -875,14 +866,23 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_stageOwnerBuilder__() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
 		            .init(service: { __safeDI_service() })
 		        }
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder__() -> Both.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable___())
+		        }
+		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable___() -> Home.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable__(), handedLater: { { _ in __safeDI_handedBuilder() } })
+		        }
+		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable__() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
+		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
+		        }
 		        func __safeDI_both() -> Both {
 		            _ = Both.__safeDI_Both_1450CC43745B6E63.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
+		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder__(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let both: Both = __safeDI_both()
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(both: both, logger: logger, home: home)

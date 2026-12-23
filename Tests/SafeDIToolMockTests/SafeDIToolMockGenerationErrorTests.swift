@@ -106,12 +106,14 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> CachedItem {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_player(__safeDI_entered: __safeDI_Entered<Player.SafeDIMockConfiguration>) -> Player {
-			            let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration())) }
+			            let cachedItemBuilder = Instantiator<CachedItem> {
+			                __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration()))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cachedItemBuilder) } else { Player(cachedItemBuilder: cachedItemBuilder) }
 			        }
 			        func __safeDI_cachedItemBuilder(name: String, __safeDI_entered: __safeDI_Entered<CachedItem.SafeDIMockConfiguration>) -> CachedItem {
 			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.player))
-			            return CachedItem(player: player, name: name)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(player, name) } else { CachedItem(player: player, name: name) }
 			        }
 			        let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.player))
 			        return CachedItem(player: player, name: name)
@@ -188,14 +190,18 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Player {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_cachedItemBuilder(name: String, __safeDI_entered: __safeDI_Entered<CachedItem.SafeDIMockConfiguration>) -> CachedItem {
-			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.player))
+			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.player))
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(player, name) } else { CachedItem(player: player, name: name) }
 			        }
 			        func __safeDI_player(__safeDI_entered: __safeDI_Entered<Player.SafeDIMockConfiguration>) -> Player {
-			            let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(0, CachedItem.SafeDIMockConfiguration())) }
+			            let cachedItemBuilder = Instantiator<CachedItem> {
+			                __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration()))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cachedItemBuilder) } else { Player(cachedItemBuilder: cachedItemBuilder) }
 			        }
-			        let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cachedItemBuilder)) }
+			        let cachedItemBuilder = Instantiator<CachedItem> {
+			            __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cachedItemBuilder))
+			        }
 			        return Player(cachedItemBuilder: cachedItemBuilder)
 			    }
 			}
@@ -3653,7 +3659,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
 				"""
 			},
 		) {
@@ -3697,7 +3703,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Screen.swift"]):12:5: error: @Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>` on `Screen` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Screen` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen.swift"]):12:5: error: @Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `anyScreenBuilder: SendableErasedInstantiator<(), AnyScreen>` on `Screen` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Screen` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `anyScreenBuilder` on `Screen` as `ErasedInstantiator<(), AnyScreen>`.
 				"""
 			},
 		) {
@@ -3775,7 +3781,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				names.map { name in
-					"\(fixtures["Settings\(name).swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen\(name) -> Settings\(name). SafeDI builds `settingsBuilder: SendableInstantiator<Settings\(name)>` on `Screen\(name)` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen\(name)` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too."
+					"\(fixtures["Settings\(name).swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen\(name) -> Settings\(name). SafeDI builds `settingsBuilder: SendableInstantiator<Settings\(name)>` on `Screen\(name)` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen\(name)` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen\(name)` as `Instantiator<Settings\(name)>`."
 				}.joined(separator: "\n")
 			},
 		) {
@@ -3793,7 +3799,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Screen -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Screen` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>`, which the tree of `Screen` receives from outside it, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` as `SendableInstantiator<Child>` where it is declared and where it is received as `Instantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Screen` as `Instantiator<Settings>`.
 				"""
 			},
 		) {
@@ -3997,21 +4003,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_aBuilder(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides)
-			            }
-			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
-			        }
-			        func __safeDI_b(aBuilder: Instantiator<A>, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			        func __safeDI_b(aBuilder: Instantiator<A>?, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A>? {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIOverrides: safeDIOverrides.aBuilder)
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
 			        return Screen(aBuilder: aBuilder)
 			    }
 			}
@@ -4185,21 +4191,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_aBuilder(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides)
-			            }
-			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
-			        }
-			        func __safeDI_b(aBuilder: Instantiator<A>, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			        func __safeDI_b(aBuilder: Instantiator<A>?, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIOverrides: safeDIOverrides.aBuilder)
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
 			        return Screen(aBuilder: aBuilder)
 			    }
 			}

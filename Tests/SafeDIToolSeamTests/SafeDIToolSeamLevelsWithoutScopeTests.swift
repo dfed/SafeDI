@@ -352,18 +352,6 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { DefaultApi() })
 			        }
-			        func __safeDI_defaultWidget_WidgetBuilder() -> Home.__safeDI_DefaultWidget_WidgetCarrier<any Widget> {
-			            .init(widgetBuilder: { values_inner, values_screenABuilder, values_screenBBuilder in { _ in __safeDI_widgetBuilder() } })
-			        }
-			        func __safeDI_widgetBuilder() -> DefaultWidget {
-			            DefaultWidget()
-			        }
-			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Home.__safeDI_GadgetSendableCarrier<any Gadget> {
-			            .init(workerBuilder: { __safeDI_workerBuilder() })
-			        }
-			        @Sendable nonisolated func __safeDI_workerBuilder() -> Home.__safeDI_GadgetCarrier_Worker<any Gadget> {
-			            .init(gadget: { DefaultGadget() })
-			        }
 			        func __safeDI_trackerOptionalBuilder() -> Home.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
 			            .init(screenABuilder: { values_inner in __safeDI_screenABuilder_() }, folder: { values_inner, values_screenABuilder, values_screenBBuilder, values_widgetBuilder, values_workerBuilder in __safeDI_folder_() }, inner: __safeDI_inner_())
 			        }
@@ -377,10 +365,22 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			            .init(tracker: { values_api in nil })
 			        }
 			        @Sendable nonisolated func __safeDI_trackerOptionalSendableBuilder() -> Home.__safeDI_TrackerOptionalSendableCarrier<(any Tracker)?> {
+			            .init(workerBuilder: { __safeDI_workerBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_workerBuilder() -> Home.__safeDI_TrackerOptionalCarrier_Worker<(any Tracker)?> {
+			            .init(tracker: { values_gadget in nil })
+			        }
+			        func __safeDI_defaultWidget_WidgetBuilder() -> Home.__safeDI_DefaultWidget_WidgetCarrier<any Widget> {
+			            .init(widgetBuilder: { values_inner, values_screenABuilder, values_screenBBuilder in { _ in __safeDI_widgetBuilder() } })
+			        }
+			        func __safeDI_widgetBuilder() -> DefaultWidget {
+			            DefaultWidget()
+			        }
+			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Home.__safeDI_GadgetSendableCarrier<any Gadget> {
 			            .init(workerBuilder: { __safeDI_workerBuilder_() })
 			        }
-			        @Sendable nonisolated func __safeDI_workerBuilder_() -> Home.__safeDI_TrackerOptionalCarrier_Worker<(any Tracker)?> {
-			            .init(tracker: { values_gadget in nil })
+			        @Sendable nonisolated func __safeDI_workerBuilder_() -> Home.__safeDI_GadgetCarrier_Worker<any Gadget> {
+			            .init(gadget: { DefaultGadget() })
 			        }
 			        func __safeDI_home() -> Home {
 			            _ = Home.__safeDI_Home_33C41EF320BE023C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

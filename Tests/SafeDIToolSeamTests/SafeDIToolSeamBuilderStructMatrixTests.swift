@@ -3037,7 +3037,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-		            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceBuilder_(tag: values.tag, id: id) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }), service: { values_screenBuilder in __safeDI_placeBuilder(nil) })
@@ -3210,7 +3210,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { __safeDI_inner_alphaBuilder(tag: values.tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { __safeDI_inner_zetaBuilder(tag: values.tag) }) })
+			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_alphaBuilder(tag: values_tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_zetaBuilder(tag: values_tag) }) })
 			        }
 			        func __safeDI_inner_alphaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })
@@ -3376,7 +3376,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { __safeDI_inner_alphaBuilder(tag: values.tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { __safeDI_inner_zetaBuilder(tag: values.tag) }) })
+			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_alphaBuilder(tag: values_tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_zetaBuilder(tag: values_tag) }) })
 			        }
 			        func __safeDI_inner_alphaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })

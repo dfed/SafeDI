@@ -573,12 +573,14 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Gallery {
-			        let __safeDI_photoLoaderBuilder__overrides = safeDIOverrides.photoLoaderBuilder
-			        @Sendable nonisolated func __safeDI_photoLoaderBuilder() -> PhotoLoader {
-			            let thumbnails = if let safeDIBuilder = __safeDI_photoLoaderBuilder__overrides.thumbnails { safeDIBuilder() } else { Thumbnails() }
-			            return if let safeDIBuilder = __safeDI_photoLoaderBuilder__overrides.safeDIBuilder { safeDIBuilder(thumbnails) } else { PhotoLoader(thumbnails: thumbnails) }
+			        @Sendable nonisolated func __safeDI_photoLoaderBuilder(safeDIOverrides: PhotoLoader.SafeDIMockConfiguration) -> PhotoLoader {
+			            let thumbnails = if let safeDIBuilder = safeDIOverrides.thumbnails { safeDIBuilder() } else { Thumbnails() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thumbnails) } else { PhotoLoader(thumbnails: thumbnails) }
 			        }
-			        let photoLoaderBuilder = SendableInstantiator<PhotoLoader>(__safeDI_photoLoaderBuilder)
+			        let __safeDI_photoLoaderBuilder__overrides = safeDIOverrides.photoLoaderBuilder
+			        let photoLoaderBuilder = SendableInstantiator<PhotoLoader> {
+			            __safeDI_photoLoaderBuilder(safeDIOverrides: __safeDI_photoLoaderBuilder__overrides)
+			        }
 			        return Gallery(photoLoaderBuilder: photoLoaderBuilder)
 			    }
 			}
@@ -739,12 +741,14 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 			    @MainActor static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Gallery {
-			        let __safeDI_photoLoaderBuilder__overrides = safeDIOverrides.photoLoaderBuilder
-			        @Sendable nonisolated func __safeDI_photoLoaderBuilder() -> PhotoLoader {
-			            let thumbnails = if let safeDIBuilder = __safeDI_photoLoaderBuilder__overrides.thumbnails { safeDIBuilder() } else { Thumbnails() }
-			            return if let safeDIBuilder = __safeDI_photoLoaderBuilder__overrides.safeDIBuilder { safeDIBuilder(thumbnails) } else { PhotoLoader.mock(thumbnails: thumbnails) }
+			        @Sendable nonisolated func __safeDI_photoLoaderBuilder(safeDIOverrides: PhotoLoader.SafeDIMockConfiguration) -> PhotoLoader {
+			            let thumbnails = if let safeDIBuilder = safeDIOverrides.thumbnails { safeDIBuilder() } else { Thumbnails() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thumbnails) } else { PhotoLoader.mock(thumbnails: thumbnails) }
 			        }
-			        let photoLoaderBuilder = SendableInstantiator<PhotoLoader>(__safeDI_photoLoaderBuilder)
+			        let __safeDI_photoLoaderBuilder__overrides = safeDIOverrides.photoLoaderBuilder
+			        let photoLoaderBuilder = SendableInstantiator<PhotoLoader> {
+			            __safeDI_photoLoaderBuilder(safeDIOverrides: __safeDI_photoLoaderBuilder__overrides)
+			        }
 			        return Gallery(photoLoaderBuilder: photoLoaderBuilder)
 			    }
 			}

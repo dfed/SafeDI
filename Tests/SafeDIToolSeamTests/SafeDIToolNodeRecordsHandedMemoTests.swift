@@ -171,7 +171,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder(token: values.token) }) })
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
 		        func __safeDI_inner_serviceBuilder(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
 		            .init(gizmo: { _ in GizmoImpl(token: token) })
@@ -432,15 +432,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetSendableBuilder() -> Outer.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
-		            .init(inner_Sendable: __safeDI_inner_Sendable())
-		        }
-		        @Sendable nonisolated func __safeDI_inner_Sendable() -> Inner.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
-		            .init(gadgetBuilder: { { _ in __safeDI_gadgetBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
-		            GadgetImpl()
-		        }
 		        func __safeDI_serviceImpl_ServiceBuilder() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
 		            .init(inner: __safeDI_inner())
 		        }
@@ -449,6 +440,15 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        func __safeDI_serviceBuilder(token: LazilyInstantiated<Token>) -> ServiceImpl {
 		            ServiceImpl(token: token.instance)
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetSendableBuilder() -> Outer.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
+		            .init(inner_Sendable: __safeDI_inner_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_inner_Sendable() -> Inner.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
+		            .init(gadgetBuilder: { { _ in __safeDI_gadgetBuilder() } })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
+		            GadgetImpl()
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_0F9F72A1FD315B76.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

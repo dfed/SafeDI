@@ -52,7 +52,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `ScreenA` as `Instantiator<Settings>`.
 				\(fixtures["ScreenA.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -107,9 +107,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Profile.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Profile. SafeDI builds `profileBuilder: SendableInstantiator<Profile>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Profile.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Profile. SafeDI builds `profileBuilder: SendableInstantiator<Profile>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `profileBuilder` on `ScreenA` as `Instantiator<Profile>`.
 				\(fixtures["ScreenA.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `ScreenA`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `ScreenA` and `ScreenB`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `ScreenA` as `Instantiator<Settings>`.
 				\(fixtures["ScreenA.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -188,17 +188,17 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Last.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA -> Last. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, `Screen3`, `Screen4`, and others, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Last.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA -> Last. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, `Screen3`, `Screen4`, and others, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerABuilder` on `Screen0` as `Instantiator<ReaderA>`.
 				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["ReaderA.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen4`, and `Screen5`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["ReaderA.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderA. SafeDI builds `readerABuilder: SendableInstantiator<ReaderA>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen4`, and `Screen5`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerABuilder` on `Screen0` as `Instantiator<ReaderA>`.
 				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["ReaderB.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderB. SafeDI builds `readerBBuilder: SendableInstantiator<ReaderB>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2`, `Screen3`, `Screen6`, and `Screen7`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["ReaderB.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderB. SafeDI builds `readerBBuilder: SendableInstantiator<ReaderB>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2`, `Screen3`, `Screen6`, and `Screen7`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerBBuilder` on `Screen2` as `Instantiator<ReaderB>`.
 				\(fixtures["Screen2.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["ReaderC.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderC. SafeDI builds `readerCBuilder: SendableInstantiator<ReaderC>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2` and `Screen6`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["ReaderC.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen2 -> ReaderC. SafeDI builds `readerCBuilder: SendableInstantiator<ReaderC>` on `Screen2` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen2`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen2` and `Screen6`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerCBuilder` on `Screen2` as `Instantiator<ReaderC>`.
 				\(fixtures["Screen2.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["ReaderD.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderD. SafeDI builds `readerDBuilder: SendableInstantiator<ReaderD>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["ReaderD.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderD. SafeDI builds `readerDBuilder: SendableInstantiator<ReaderD>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0` and `Screen1`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerDBuilder` on `Screen0` as `Instantiator<ReaderD>`.
 				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
-				\(fixtures["ReaderE.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderE. SafeDI builds `readerEBuilder: SendableInstantiator<ReaderE>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, and `Screen3`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["ReaderE.swift"]):8:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Screen0 -> ReaderE. SafeDI builds `readerEBuilder: SendableInstantiator<ReaderE>` on `Screen0` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Screen0`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, and `Screen3`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `readerEBuilder` on `Screen0` as `Instantiator<ReaderE>`.
 				\(fixtures["Screen0.swift"]):10:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -235,7 +235,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> ScreenA -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `ScreenA` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `ScreenA` as `Instantiator<Settings>`.
 				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -495,7 +495,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `otherSettingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `otherSettingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `otherSettingsBuilder` on `Root` as `Instantiator<Settings>`.
 				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -532,7 +532,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Layer4.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Layer1 -> Layer2 -> Layer3 -> Layer4. SafeDI builds `layer1LeftBuilder: SendableInstantiator<Layer1>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+				\(fixtures["Layer4.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Layer1 -> Layer2 -> Layer3 -> Layer4. SafeDI builds `layer1LeftBuilder: SendableInstantiator<Layer1>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `layer1LeftBuilder` on `Root` as `Instantiator<Layer1>`.
 				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
 				"""
 			},
@@ -612,7 +612,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tray -> Tab -> Tile -> Tray -> Tab. SafeDI builds `tileBuilder: SendableInstantiator<Tile>` on `Tab` in a `@Sendable` function, which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
+				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tray -> Tab -> Tile -> Tray -> Tab. SafeDI builds `tileBuilder: SendableInstantiator<Tile>` on `Tab` in a `@Sendable` function, which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `tileBuilder` on `Tab` as `Instantiator<Tile>`.
 				\(fixtures["Root.swift"]):8:5: note: `tagBuilder: Instantiator<Tag>` is declared here
 				"""
 			},
@@ -685,9 +685,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Loop.swift"]):8:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too.
+				\(fixtures["Loop.swift"]):8:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `anyLoopBuilder` on `Root` as `ErasedInstantiator<(), AnyLoop>`.
 				\(fixtures["Root.swift"]):7:5: note: `leafBuilder: Instantiator<Leaf>` is declared here
-				\(fixtures["Node.swift"]):9:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop -> Node. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too.
+				\(fixtures["Node.swift"]):9:5: error: @Received property `leafBuilder: Instantiator<Leaf>` cannot be received inside a `@Sendable` function in chain: Root -> Loop -> Node. SafeDI builds `anyLoopBuilder: SendableErasedInstantiator<(), AnyLoop>` on `Root` in a `@Sendable` function, which cannot capture `leafBuilder: Instantiator<Leaf>` on `Root`, because `Instantiator<Leaf>` is not `Sendable`. Declare `leafBuilder` on `Root`, and this property, as `SendableInstantiator<Leaf>` to fix. `SendableInstantiator<Leaf>` builds `Leaf` in a `@Sendable` function, so what the tree of `Leaf` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `anyLoopBuilder` on `Root` as `ErasedInstantiator<(), AnyLoop>`.
 				\(fixtures["Root.swift"]):7:5: note: `leafBuilder: Instantiator<Leaf>` is declared here
 				"""
 			},
@@ -760,9 +760,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>` on `Slot`, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` on `Slot`, and this property, as `SendableLazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
+				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>` on `Slot`, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` on `Slot`, and this property, as `SendableLazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`. Or, where it need not be `Sendable`, declare `anySheetBuilder` on `Sheet` as `ErasedInstantiator<(), AnySheet>`.
 				\(fixtures["Slot.swift"]):7:5: note: `lazyStamp: LazilyInstantiated<Stamp>` is declared here
-				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot. SafeDI builds `slotBuilder: SendableInstantiator<Slot>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
+				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot. SafeDI builds `slotBuilder: SendableInstantiator<Slot>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `slotBuilder` on `Sheet` as `Instantiator<Slot>`.
 				\(fixtures["Root.swift"]):8:5: note: `stampBuilder: Instantiator<Stamp>` is declared here
 				"""
 			},
@@ -1026,7 +1026,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Screen.swift"]):8:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Screen` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>`, which the tree of `Screen` receives from outside it, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` as `SendableInstantiator<Detail>` where it is declared and where it is received as `Instantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				\(fixtures["Screen.swift"]):8:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Screen -> Screen. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Screen` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>`, which the tree of `Screen` receives from outside it, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` as `SendableInstantiator<Detail>` where it is declared and where it is received as `Instantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `screenBuilder` on `Screen` as `Instantiator<Screen>`.
 				"""
 			},
 		) {
@@ -1065,7 +1065,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Sheet.swift"]):9:5: error: @Received property `detailBuilderAlias: Instantiator<Detail>?` cannot be received inside a `@Sendable` function in chain: Screen -> Panel -> Sheet. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Panel` in a `@Sendable` function, which cannot capture `detailBuilderAlias: Instantiator<Detail>?` on `Panel`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilderAlias` on `Panel`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				\(fixtures["Sheet.swift"]):9:5: error: @Received property `detailBuilderAlias: Instantiator<Detail>?` cannot be received inside a `@Sendable` function in chain: Screen -> Panel -> Sheet. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Panel` in a `@Sendable` function, which cannot capture `detailBuilderAlias: Instantiator<Detail>?` on `Panel`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilderAlias` on `Panel`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `sheetBuilder` on `Panel` as `Instantiator<Sheet>`.
 				\(fixtures["Panel.swift"]):9:5: note: `detailBuilderAlias: Instantiator<Detail>?` is declared here
 				"""
 			},
@@ -1128,7 +1128,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Panel.swift"]):4:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Panel. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Root` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>` on `Root`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` on `Root`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too.
+				\(fixtures["Panel.swift"]):4:5: error: @Received property `detailBuilder: Instantiator<Detail>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Panel. SafeDI builds `screenBuilder: SendableInstantiator<Screen>` on `Root` in a `@Sendable` function, which cannot capture `detailBuilder: Instantiator<Detail>` on `Root`, because `Instantiator<Detail>` is not `Sendable`. Declare `detailBuilder` on `Root`, and this property, as `SendableInstantiator<Detail>` to fix. `SendableInstantiator<Detail>` builds `Detail` in a `@Sendable` function, so what the tree of `Detail` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `screenBuilder` on `Root` as `Instantiator<Screen>`.
 				\(fixtures["Root.swift"]):4:5: note: `detailBuilder: Instantiator<Detail>` is declared here
 				"""
 			},
@@ -1180,7 +1180,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Detail.swift"]):7:5: error: @Received property `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` on `Root`, because `ErasedInstantiator<(), AnyPanel>` is not `Sendable`. Declare `anyPanelBuilder` on `Root`, and this property, as `SendableErasedInstantiator<(), AnyPanel>` to fix. `SendableErasedInstantiator<(), AnyPanel>` builds `AnyPanel` in a `@Sendable` function, so what the tree of `AnyPanel` receives from outside that function must be `Sendable` too.
+				\(fixtures["Detail.swift"]):7:5: error: @Received property `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail. SafeDI builds `detailBuilder: SendableInstantiator<Detail>` on `Screen` in a `@Sendable` function, which cannot capture `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` on `Root`, because `ErasedInstantiator<(), AnyPanel>` is not `Sendable`. Declare `anyPanelBuilder` on `Root`, and this property, as `SendableErasedInstantiator<(), AnyPanel>` to fix. `SendableErasedInstantiator<(), AnyPanel>` builds `AnyPanel` in a `@Sendable` function, so what the tree of `AnyPanel` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `detailBuilder` on `Screen` as `Instantiator<Detail>`.
 				\(fixtures["Root.swift"]):8:5: note: `anyPanelBuilder: ErasedInstantiator<(), AnyPanel>` is declared here
 				"""
 			},
@@ -1351,7 +1351,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Row.swift"]):4:5: error: @Received property `item: Item?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Row. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root` as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`.
+				\(fixtures["Row.swift"]):4:5: error: @Received property `item: Item?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Row. SafeDI builds `sheetBuilder: SendableInstantiator<Sheet>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root` as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`. Or, where it need not be `Sendable`, declare `sheetBuilder` on `Root` as `Instantiator<Sheet>`.
 				\(fixtures["Root.swift"]):4:5: note: `item: LazilyInstantiated<Item>` is declared here
 				"""
 			},
@@ -1412,7 +1412,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Row.swift"]):4:5: error: @Received property `item: Item?` cannot be received inside a `@Sendable` function in chain: Root -> Row. SafeDI builds `rowBuilder: SendableInstantiator<Row>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root` as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`.
+				\(fixtures["Row.swift"]):4:5: error: @Received property `item: Item?` cannot be received inside a `@Sendable` function in chain: Root -> Row. SafeDI builds `rowBuilder: SendableInstantiator<Row>` on `Root` in a `@Sendable` function, which cannot capture `item: LazilyInstantiated<Item>` on `Root`, because `LazilyInstantiated<Item>` is not `Sendable`. Declare `item` on `Root` as `SendableLazilyInstantiated<Item>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Item`, to be `Sendable`. Or, where it need not be `Sendable`, declare `rowBuilder` on `Root` as `Instantiator<Row>`.
 				\(fixtures["Root.swift"]):4:5: note: `item: LazilyInstantiated<Item>` is declared here
 				"""
 			},
@@ -1472,7 +1472,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	private static func sixScreensBesideCapturedOneDiagnostics(_ fixtures: FixturePaths) -> String {
 		"""
-		\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Zeta -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Zeta` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Zeta`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, `Screen3`, `Screen4`, and others, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+		\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Zeta -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Zeta` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Zeta`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Screen0`, `Screen1`, `Screen2`, `Screen3`, `Screen4`, and others, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too. Or, where it need not be `Sendable`, declare `settingsBuilder` on `Zeta` as `Instantiator<Settings>`.
 		\(fixtures["Zeta.swift"]):8:5: note: `childBuilder: Instantiator<Child>` is declared here
 		"""
 	}
@@ -1869,58 +1869,45 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		    ) -> Root {
 		        let leaf: Leaf? = safeDIOverrides.leaf
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>?, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered)
+		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		            func __safeDI_make_readerBuilder() -> Instantiator<Reader> {
+		                Instantiator<Reader> {
+		                    __safeDI_readerBuilder(readerBuilder: __safeDI_make_readerBuilder(), leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
+		                }
 		            }
-		            let openerBuilder = Instantiator<Opener> { __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.openerBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, readerBuilder, leaf?.instance) } else { Reader(openerBuilder: openerBuilder, readerBuilder: readerBuilder, leaf: leaf?.instance) }
+		            let readerBuilder = __safeDI_make_readerBuilder()
+		            let providerBuilder = Instantiator<Provider> {
+		                __safeDI_providerBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.providerBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
+		        }
+		        func __safeDI_readerBuilder(readerBuilder: Instantiator<Reader>, leaf: LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
+		            let openerBuilder = Instantiator<Opener> {
+		                __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.openerBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, readerBuilder, leaf.instance) } else { Reader(openerBuilder: openerBuilder, readerBuilder: readerBuilder, leaf: leaf.instance) }
 		        }
 		        func __safeDI_openerBuilder(__safeDI_entered: __safeDI_Entered<Opener.SafeDIMockConfiguration>) -> Opener {
 		            let leaf = LazilyInstantiated<Leaf> {
-		                __safeDI_leaf(safeDIOverrides: __safeDI_entered.configuration.leaf)
+		                __safeDI_leaf(safeDIBuilder: __safeDI_entered.configuration.leaf)
 		            }
-		            let hub: Hub = __safeDI_hub_(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration()))
+		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance }, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration()))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hub, leaf) } else { Opener(hub: hub, leaf: leaf) }
-		        }
-		        func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
-		            }
-		            let providerBuilder = Instantiator<Provider> { __safeDI_providerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.providerBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
 		        }
 		        func __safeDI_providerBuilder(__safeDI_entered: __safeDI_Entered<Provider.SafeDIMockConfiguration>) -> Provider {
 		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
+		            func __safeDI_make_readerBuilder_() -> Instantiator<Reader> {
+		                Instantiator<Reader> {
+		                    __safeDI_readerBuilder(readerBuilder: __safeDI_make_readerBuilder_(), leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
+		                }
 		            }
+		            let readerBuilder = __safeDI_make_readerBuilder_()
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
 		        }
-		        func __safeDI_leaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        func __safeDI_readerBuilder_received(__safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>, leaf: Leaf?) -> Reader {
-		            __safeDI_readerBuilder(leaf: leaf.map { value in LazilyInstantiated<Leaf>({ value }) }, __safeDI_entered: __safeDI_entered)
-		        }
-		        func __safeDI_providerBuilder_(__safeDI_entered: __safeDI_Entered<Provider.SafeDIMockConfiguration>) -> Provider {
-		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder_received_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder), leaf: leaf)
-		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
-		        }
-		        func __safeDI_readerBuilder_received_(__safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>, leaf: Leaf?) -> Reader {
-		            __safeDI_readerBuilder(leaf: leaf.map { value in LazilyInstantiated<Leaf>({ value }) }, __safeDI_entered: __safeDI_entered)
-		        }
-		        func __safeDI_hub(__safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder), leaf: leaf)
-		            }
-		            let providerBuilder = Instantiator<Provider> { __safeDI_providerBuilder_(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.providerBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
-		        }
-		        let hub: Hub = __safeDI_hub(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub))
+		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub))
 		        return Root(hub: hub)
 		    }
 		}
@@ -2232,133 +2219,68 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
-		            }
-		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        let __safeDI_t2__overrides = safeDIOverrides.t2
-		        @Sendable nonisolated func __safeDI_t2(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
-		            let __safeDI_leaf__safeDIBuilder = __safeDI_entered.configuration.leaf
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_t2(__safeDI_entered: __safeDI_SendableEntered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let __safeDI_leaf__overrides = __safeDI_entered.configuration.leaf
 		            let leaf = SendableLazilyInstantiated<Leaf> {
-		                __safeDI_leaf(safeDIOverrides: __safeDI_leaf__safeDIBuilder)
+		                __safeDI_leaf(safeDIBuilder: __safeDI_leaf__overrides)
 		            }
 		            let t3: T3 = __safeDI_t3(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3))
-		            let t2 = Instantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(2, T2.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let t2 = Instantiator<T2> {
+		                __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, t3, t2) } else { T2(leaf: leaf, t3: t3, t2: t2) }
 		        }
-		        @Sendable nonisolated func __safeDI_t3(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
-		            let t4: T4 = __safeDI_t4(leaf: leaf.instance, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_entered.configuration.t4))
-		            let t2 = Instantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(2, T2.SafeDIMockConfiguration(), nearestOfType: true)) }
+		        @Sendable nonisolated func __safeDI_t3(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<T3.SafeDIMockConfiguration>) -> T3 {
+		            let t4: T4 = __safeDI_t4(leaf: leaf, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_entered.configuration.t4))
+		            let t2 = Instantiator<T2> {
+		                __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4, t2) } else { T3(t4: t4, t2: t2) }
 		        }
-		        @Sendable nonisolated func __safeDI_leaf(safeDIOverrides: (@Sendable () -> Leaf)?) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        @Sendable nonisolated func __safeDI_leaf(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        @Sendable nonisolated func __safeDI_t4(leaf: Leaf, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		        @Sendable nonisolated func __safeDI_t4(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<T4.SafeDIMockConfiguration>) -> T4 {
 		            let t4Lazy = SendableInstantiator<T4> {
-		                __safeDI_t4(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, T4.SafeDIMockConfiguration(), nearestOfType: true))
+		                __safeDI_t4(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(2, T4.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            let leafAlias: Leaf = leaf // Declared as T4.leafAlias
+		            let leafAlias: Leaf = leaf.instance // Declared as T4.leafAlias
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Lazy, leafAlias) } else { T4(t4Lazy: t4Lazy, leafAlias: leafAlias) }
 		        }
-		        let t2 = SendableInstantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_t2__overrides)) }
+		        let __safeDI_t2__overrides = safeDIOverrides.t2
+		        let t2 = SendableInstantiator<T2> {
+		            __safeDI_t2(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_t2__overrides))
+		        }
+		        func __safeDI_t2_(__safeDI_entered: __safeDI_SendableEntered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let __safeDI_leaf__overrides = __safeDI_entered.configuration.leaf
+		            let leaf = SendableLazilyInstantiated<Leaf> {
+		                __safeDI_leaf(safeDIBuilder: __safeDI_leaf__overrides)
+		            }
+		            let t3: T3 = __safeDI_t3_(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3))
+		            let t2 = Instantiator<T2> {
+		                __safeDI_t2_(__safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, t3, t2) } else { T2(leaf: leaf, t3: t3, t2: t2) }
+		        }
+		        func __safeDI_t3_(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<T3.SafeDIMockConfiguration>) -> T3 {
+		            let t4: T4 = __safeDI_t4_(leaf: leaf, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_entered.configuration.t4))
+		            let t2 = Instantiator<T2> {
+		                __safeDI_t2_(__safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4, t2) } else { T3(t4: t4, t2: t2) }
+		        }
+		        func __safeDI_t4_(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let t4Lazy = SendableInstantiator<T4> {
+		                __safeDI_t4(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(2, T4.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            let leafAlias: Leaf = leaf.instance // Declared as T4.leafAlias
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Lazy, leafAlias) } else { T4(t4Lazy: t4Lazy, leafAlias: leafAlias) }
+		        }
 		        func __safeDI_t1(safeDIOverrides: T1.SafeDIMockConfiguration) -> T1 {
-		            func __safeDI_t2(__safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
-		                let __safeDI_leaf__safeDIBuilder = __safeDI_entered.configuration.leaf
-		                let leaf = SendableLazilyInstantiated<Leaf> {
-		                    __safeDI_leaf(safeDIOverrides: __safeDI_leaf__safeDIBuilder)
-		                }
-		                let t3: T3 = __safeDI_t3(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3))
-		                let t2 = Instantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(2, T2.SafeDIMockConfiguration(), nearestOfType: true)) }
-		                return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, t3, t2) } else { T2(leaf: leaf, t3: t3, t2: t2) }
+		            let t2 = Instantiator<T2> {
+		                __safeDI_t2_(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.t2, nearestOfType: true))
 		            }
-		            func __safeDI_t3(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
-		                func __safeDI_t4_(__safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
-		                    let t4Lazy = SendableInstantiator<T4> {
-		                        __safeDI_t4(leaf: leaf.instance, __safeDI_entered: __safeDI_entered.entering(1, T4.SafeDIMockConfiguration(), nearestOfType: true))
-		                    }
-		                    let leafAlias: Leaf = leaf.instance // Declared as T4.leafAlias
-		                    return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Lazy, leafAlias) } else { T4(t4Lazy: t4Lazy, leafAlias: leafAlias) }
-		                }
-		                let t4: T4 = __safeDI_t4_(__safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_entered.configuration.t4))
-		                let t2 = Instantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(2, T2.SafeDIMockConfiguration(), nearestOfType: true)) }
-		                return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4, t2) } else { T3(t4: t4, t2: t2) }
-		            }
-		            let t2 = Instantiator<T2> { __safeDI_t2(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.t2, nearestOfType: true)) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t2) } else { T1(t2: t2) }
 		        }
 		        let t1 = LazilyInstantiated<T1> {

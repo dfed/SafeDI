@@ -844,7 +844,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(seam: __safeDI_seam())
 		        }
 		        func __safeDI_seam() -> Seam.SafeDIScope_HoleService.__safeDI_Builder<any HoleService> {
-		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_level_Nest_33CF036BD8EBD9B1(__safeDI_placeBuilder: { __safeDI_nestBuilder_nestServiceBuilder(chainToken: values.__safeDI_chainToken.instance) }) })
+		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_level_Nest_33CF036BD8EBD9B1(__safeDI_placeBuilder: { [values___safeDI_chainToken = values.__safeDI_chainToken] in __safeDI_nestBuilder_nestServiceBuilder(chainToken: values___safeDI_chainToken.instance) }) })
 		        }
 		        func __safeDI_nestBuilder_nestServiceBuilder(chainToken: ChainToken?) -> Seam.SafeDIScope_HoleService.NestImpl_Scope.__safeDI_Builder<any HoleService> {
 		            .init(holeService: { _ in __safeDI_holeService(chainToken: chainToken) })
@@ -1835,6 +1835,24 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
+		        func __safeDI_thingImpl_ThingServiceBuilder() -> Mid.SafeDIScope_ThingImpl_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder_(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder_(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thingBuilder: { values in { _ in __safeDI_thingBuilder(chainToken: chainToken) } })
+		        }
+		        func __safeDI_thingBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            ThingImpl(chainToken: chainToken.instance)
+		        }
 		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder() -> Mid.SafeDISendableScope_GadgetImpl_GadgetService.__safeDI_Builder<any GadgetService> {
 		            .init(outer_holeServiceBuilder_Sendable: { _ in __safeDI_outer_holeServiceBuilder_Sendable() })
 		        }
@@ -1843,24 +1861,6 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
 		            GadgetImpl()
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder() -> Mid.SafeDIScope_ThingImpl_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
-		        }
-		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thingBuilder: { values in { _ in __safeDI_thingBuilder(chainToken: chainToken) } })
-		        }
-		        func __safeDI_thingBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
-		            ThingImpl(chainToken: chainToken.instance)
-		        }
-		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder_(chainToken: chainToken) }) })
-		        }
-		        func __safeDI_outer_holeServiceBuilder_(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
-		        }
-		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_5B14F66B48B66C64.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3886,7 +3886,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { values.chainToken }) })
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { [values_chainToken = values.chainToken] in values_chainToken }) })
 		        }
 		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
 		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
@@ -4642,7 +4642,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		}
 
 		nonisolated func __safeDI_level_Outer_3F8072F042891CAA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Built> {
-		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values.token) }) }) })
+		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_token) }) }) })
 		}
 
 		nonisolated func __safeDI_level_Outer_B9E106EAEB679A14<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<__safeDI_Built> {
