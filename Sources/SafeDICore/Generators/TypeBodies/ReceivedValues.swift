@@ -184,7 +184,7 @@ struct ReceivedValues {
 			label = body.forwarded[Int(position)].label
 		case .nothing, .notBoundYet:
 			return .passedNil(.providerNotYetBuilt)
-		case .row, .field, .handed:
+		case .row, .field, .handed, .level:
 			// A query builds each library type in place (`DependencyTreeGenerator.receivedValueSupplies()`), so no body it reads
 			// is a level of a library, which alone holds a field or is handed values.
 			return nil

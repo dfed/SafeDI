@@ -488,6 +488,7 @@ extension DependencyTreeGenerator {
 			else { continue }
 			generatedSeams.append((seam, seamRoot, Self.seamRootScope(of: seam, in: seamScopeMap, instantiables: seamScopeInstantiables, callerModule: seams.currentModule)))
 		}
+		// THROWAWAY
 		// Every tree of the seam world reads its scopes frozen, once. Where the module generates a seam, the map is the base of
 		// its seams' signature passes with the final seam calls overlaid, as a pass overlays its own: every record of a type
 		// that is no seam is the base's, so a declaration the passes and the seam world both reach is one record with one
@@ -652,6 +653,12 @@ extension DependencyTreeGenerator {
 		var rootScopeGenerators = roots.compactMap(\.self)
 		// The enums of the module's seams that hold themselves, whose cases are marked `indirect` once every seam is settled.
 		let cyclicEnumKeys = Self.componentByKey(of: generatedSeams.flatMap { generated in generated.seamRoot.signature.scopeEnums.filter { $0.key.seamType == generated.seamRoot.signature.seamType } })
+		let throwawayCodes = ProcessInfo.processInfo.environment["LIBCODE"] == nil || generatedSeams.isEmpty ? [:] : try throwawayLibraryCode(generatedSeams.map { generated in
+			var seamRoot = generated.seamRoot
+			seamRoot.unreadTypeComment = unreadTypeComment
+			seamRoot.generatesPlainInitializers = seams.generatesPlainDependencyTreeInitializers
+			return (generated.seam, seamRoot)
+		}, reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, typeFacts: &typeFacts)
 		for (seam, seamRoot, seamRootScope) in generatedSeams {
 			var seamRoot = seamRoot
 			seamRoot.unreadTypeComment = unreadTypeComment
@@ -725,8 +732,8 @@ extension DependencyTreeGenerator {
 					typeDescription: seam.concreteInstantiable,
 					instantiable: seam,
 					sourceFilePath: seam.sourceFilePath,
-					built: .nodeRecords(laidOut.layout),
-					fulfillers: laidOut.fulfillers,
+					built: .nodeRecords(throwawayCodes[seam.concreteInstantiable].map { NodeRecordsLayout(code: $0.code, seamCallOmitsProvidedValue: laidOut.layout.seamCallOmitsProvidedValue) } ?? laidOut.layout),
+					fulfillers: throwawayCodes[seam.concreteInstantiable]?.fulfillers ?? laidOut.fulfillers,
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
@@ -1709,6 +1716,57 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return reachableTypeDescriptions
+	}
+
+	/// THROWAWAY: what each library's bodies read from above, beside its signature.
+	private func throwawayLibraryCode(_ generatedSeams: [(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot)], reachableTypeDescriptions: Set<TypeDescription>, seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], typeFacts: inout TypeFactsModuleSet) throws -> [TypeDescription: (code: GeneratedCode, fulfillers: Set<FulfillerImports.Fulfiller>)] {
+		let map = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, handsOnePlacePerCase: true)
+		let instantiables = map.mapValues(\.instantiable)
+		var roots = [Scope]()
+		for generated in generatedSeams {
+			roots.append(Self.seamRootScope(of: generated.seam, in: map, instantiables: instantiables, callerModule: seams.currentModule))
+		}
+		let scopes = frozen(roots, in: map)
+		let declarations = typeFacts.declarations(of: scopes, forMockGeneration: false)
+		let bound = generatedSeams.map { seam, seamRoot in
+			let signature = seamRoot.signature
+			var bindings = TypeBody.RootBindings()
+			bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
+			let calls = seamRoot.autoclosureCallByLabel(of: seam)
+			for value in bindings.values where calls[value.label] != nil {
+				bindings.namesApart[value] = calls[value.label]
+			}
+			bindings.library = TypeBody.Library(
+				of: seamRoot,
+				type: seam.concreteInstantiable,
+				positionByBuilder: Dictionary(signature.builders.enumerated().map { ($1.enumKey, Int32(signature.parameters.count + $0)) }, uniquingKeysWith: { first, _ in first }),
+				labelsOfMemos: Set(signature.parameters.filter { $0.isDeferred && calls[$0.property.label] == nil }.map(\.property.label)),
+			)
+			return bindings
+		}
+		let bodies = try TypeBodies(of: declarations, boundByRoots: bound, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
+		var codes = [TypeDescription: (code: GeneratedCode, fulfillers: Set<FulfillerImports.Fulfiller>)]()
+		for ((seam, seamRoot), root) in zip(generatedSeams, bodies.roots) {
+			let body = bodies.bodies[root]
+			for row in body.rows {
+				let value = bodies.values[Int(row.value)]
+				FileHandle.standardError.write(Data("LIBROW \(seam.concreteInstantiable.asSource) \(value.property.label): \(value.property.typeDescription.asSource) \(row.isRequired)\n".utf8))
+			}
+			let reads = RootReads(root: root, in: bodies)
+			for function in reads.functions {
+				let body = bodies.bodies[function.body]
+				for answer in body.reads.map(\.answer) + body.calls.flatMap(\.answers) where answer == .notBoundYet {
+					FileHandle.standardError.write(Data("LIBNOTBOUND \(seam.concreteInstantiable.asSource) \(body.scope.instantiable.concreteInstantiable.asSource)\n".utf8))
+				}
+			}
+			codes[seam.concreteInstantiable] = try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
+				try (.text(ScopeGenerator.seamRootCode(of: seam, seamRoot: seamRoot, narrowestTierStatements: RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm()).statements(), unavailableProperties: [], typesDeclaredEscaping: body.scope.typesDeclaredEscaping, loopLevelsTypesInTree: [:])), reads.functions.map { bodies.bodies[$0.body] }.reduce(into: []) { $0.formUnion($1.fulfillers) })
+			}
+		}
+		if bodies.throwawayUnsupported > 0 {
+			FileHandle.standardError.write(Data("LIBUNSUPPORTED \(bodies.throwawayUnsupported)\n".utf8))
+		}
+		return codes
 	}
 
 	/// The bodies of the types that `roots`, the roots of a module that generates no seam, build, made once for all of them

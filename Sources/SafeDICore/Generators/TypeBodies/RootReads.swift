@@ -180,7 +180,7 @@ struct RootReads {
 			above = rows[index(ofRow: row, in: function)]
 		case let .handed(call, row):
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
-		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			return form
 		}
 		guard above.exists else { return [] }
@@ -326,7 +326,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
 				value = caller > 0 && above.exists ? above.rootValue : Row.severalValues
-			case .made, .field, .handed, .nothing, .notBoundYet:
+			case .made, .field, .handed, .level, .nothing, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
