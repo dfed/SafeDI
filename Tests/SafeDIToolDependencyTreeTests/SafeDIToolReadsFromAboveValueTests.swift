@@ -197,6 +197,13 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Forwarded = - values: Values
 		Instance = - forwarded: Forwarded
 		"""),
+		// The wrapper is read where only the instance is declared: `nil`, so `Other` waits for no `x` and the two are made as declared.
+		ReadsFromAboveShape("WrapperBesideInstance", """
+		Root = + x: X; + other: Other
+		Other = + reader: Reader
+		Reader = -? x: LazilyInstantiated<X>
+		X
+		"""),
 		// A plain wrapper read where only a `Sendable` one is declared above, and a plain one beside: `nil`.
 		ReadsFromAboveShape("OtherWrapperBeside", """
 		Root = + token: SendableLazilyInstantiated<Token>; + middle: Middle; + elsewhere: Elsewhere

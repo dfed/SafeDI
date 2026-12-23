@@ -92,7 +92,17 @@ struct UnrolledProductionTree {
 		/// Whether `receive`, of the same `dependency`, reads this declaration: an instance is read from a declaration of the
 		/// instance or of a wrapper, and a wrapper only from one of the same wrapper.
 		func isRead(by receive: Property) -> Bool {
-			receive.form == .value || spelledType == receive.spelledType
+			isRead(by: receive.read)
+		}
+
+		/// `isRead(by:)` for what a receive of the same `dependency` looks for.
+		func isRead(by read: Read) -> Bool {
+			read.wrapper == nil || read.wrapper == spelledType
+		}
+
+		/// What the property looks for, if it is a receive.
+		var read: Read {
+			Read(dependency: dependency, wrapper: form == .value ? nil : spelledType)
 		}
 
 		/// The type of the wrapper an `isWrapper` property holds.
@@ -104,6 +114,12 @@ struct UnrolledProductionTree {
 			guard onlyIfAvailable else { return spelledType }
 			return spelledType.hasPrefix("any ") ? "(\(spelledType))?" : "\(spelledType)?"
 		}
+	}
+
+	/// What a receive looks for: a dependency, and the wrapper it spells where it does not read the instance.
+	struct Read: Hashable {
+		let dependency: String
+		let wrapper: String?
 	}
 
 	struct Declaration {
@@ -119,11 +135,11 @@ struct UnrolledProductionTree {
 		}
 
 		/// What the type itself reads from above it, by its receives and its renames.
-		func readFromAbove(requiredOnly: Bool) -> Set<String> {
+		func readFromAbove(requiredOnly: Bool) -> Set<Read> {
 			Set(properties.filter { !(requiredOnly && $0.onlyIfAvailable) }.compactMap { property in
 				switch property.source {
-				case .received: property.dependency
-				case let .renamed(renamed): declaresWhatIsRenamed(by: property) ? nil : renamed.dependency
+				case .received: property.read
+				case let .renamed(renamed): declaresWhatIsRenamed(by: property) ? nil : renamed.read
 				case .instantiated, .forwarded: nil
 				}
 			})
@@ -267,20 +283,21 @@ struct UnrolledProductionTree {
 		"""
 	}
 
-	/// What each type reads from above it: what it or a type beneath it receives and nothing between declares. Where
+	/// What each type reads from above it: what it or a type beneath it receives and nothing between provides. Where
 	/// `requiredOnly`, receives only if available are left out.
-	private func dependenciesReadFromAbove(requiredOnly: Bool) -> [String: Set<String>] {
-		var result = [String: Set<String>]()
+	private func readsFromAbove(requiredOnly: Bool) -> [String: Set<Read>] {
+		var result = [String: Set<Read>]()
 		var changed = true
 		while changed {
 			changed = false
 			for declaration in declarations {
-				let beneath = declaration.properties.filter { $0.source == .instantiated }.reduce(into: Set<String>()) { $0.formUnion(result[$1.instanceType, default: []]) }
-				let dependencies = beneath
-					.subtracting(declaration.properties.filter { $0.source != .received }.map(\.dependency))
+				let provided = declaration.properties.filter { $0.source != .received }
+				let beneath = declaration.properties.filter { $0.source == .instantiated }.reduce(into: Set<Read>()) { $0.formUnion(result[$1.instanceType, default: []]) }
+				let reads = beneath
+					.filter { read in !provided.contains { $0.dependency == read.dependency && $0.isRead(by: read) } }
 					.union(declaration.readFromAbove(requiredOnly: requiredOnly))
-				if dependencies != result[declaration.name] {
-					result[declaration.name] = dependencies
+				if reads != result[declaration.name] {
+					result[declaration.name] = reads
 					changed = true
 				}
 			}
@@ -294,29 +311,29 @@ struct UnrolledProductionTree {
 	private func creationOrder(of declaration: Declaration) -> [Property] {
 		let created = declaration.properties.filter { $0.source != .received && $0.source != .forwarded }
 		let builders = Dictionary(uniqueKeysWithValues: created.filter { $0.source == .instantiated && $0.form == .builder }.map { ($0.dependency, $0) })
-		func siblingsRead(by property: Property, following next: (String) -> Property?, from readFromAbove: [String: Set<String>]) -> Set<String> {
+		let siblings = Dictionary(uniqueKeysWithValues: created.map { ($0.dependency, $0) })
+		func siblingsRead(by property: Property, following next: (String) -> Property?, from readFromAbove: [String: Set<Read>]) -> Set<String> {
 			var dependencies = Set<String>()
 			var pending = [property]
 			while let property = pending.popLast() {
-				let read: Set<String> = if case let .renamed(renamed) = property.source {
-					declaration.declaresWhatIsRenamed(by: property) ? [renamed.dependency] : []
+				let reads: Set<Read> = if case let .renamed(renamed) = property.source {
+					declaration.declaresWhatIsRenamed(by: property) ? [renamed.read] : []
 				} else {
 					readFromAbove[property.instanceType, default: []]
 				}
-				for dependency in read where dependencies.insert(dependency).inserted {
-					pending += [next(dependency)].compactMap(\.self)
+				for read in reads where siblings[read.dependency]?.isRead(by: read) == true && dependencies.insert(read.dependency).inserted {
+					pending += [next(read.dependency)].compactMap(\.self)
 				}
 			}
 			return dependencies
 		}
-		let read = dependenciesReadFromAbove(requiredOnly: false)
-		let required = dependenciesReadFromAbove(requiredOnly: true)
-		let siblings = Dictionary(uniqueKeysWithValues: created.map { ($0.dependency, $0) })
+		let read = readsFromAbove(requiredOnly: false)
+		let required = readsFromAbove(requiredOnly: true)
 		var remaining = created.filter { builders[$0.dependency] == nil }
 		var ordered = [Property]()
 		while !remaining.isEmpty {
 			let waiting = Set(remaining.map(\.dependency))
-			func waits(_ property: Property, by readFromAbove: [String: Set<String>]) -> Bool {
+			func waits(_ property: Property, by readFromAbove: [String: Set<Read>]) -> Bool {
 				!siblingsRead(by: property, following: { builders[$0] }, from: readFromAbove)
 					.subtracting([property.dependency]).isDisjoint(with: waiting)
 			}
