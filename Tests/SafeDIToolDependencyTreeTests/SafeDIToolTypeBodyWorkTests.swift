@@ -104,7 +104,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value\(member): Value"])
 			}
 		}
-		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [141, 481, 1_761])
+		#expect([10, 20, 40].map { work[$0][.orderingRowsOfTypeBodies] } == [71, 141, 281])
 	}
 
 	@Test
