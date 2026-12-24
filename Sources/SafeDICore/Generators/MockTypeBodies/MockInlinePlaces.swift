@@ -22,8 +22,11 @@
 /// mock instantiates there what the module that declares the mock sees nothing for. A mock that takes a builder for those
 /// places, since a call of a public mock has places of their kind too, builds them with it, as a call hands it on.
 ///
+/// A type that a mock builds beneath such a public mock and elsewhere too has one function, which is told where it is
+/// called from (`Reach.both`).
+///
 /// Made once per module. A body is visited once for each module that declares a public mock built inline above it, since
-/// each of these modules sees types of its own.
+/// each of these modules sees types of its own, and twice more.
 struct MockInlinePlaces: Sendable {
 	/// - Parameter holeTypes: What the mocks of the module take builders for.
 	init(of module: TypeBodies, takingBuildersFor holeTypes: Set<SeamSignature.HoleType>, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]) throws {
@@ -65,11 +68,67 @@ struct MockInlinePlaces: Sendable {
 				}
 			}
 		}
-		GenerationWork.record(visits, by: .findingInlinePlacesOfMockTypes)
+		defer {
+			GenerationWork.record(visits, by: .findingInlinePlacesOfMockTypes)
+		}
+		guard !holeTypesByBody.isEmpty else { return }
+		isBuiltInline = publicMocks.map { $0 != nil }
+		let isBeneath = Self.reached(from: isBuiltInline.indices.filter { isBuiltInline[$0] }, in: module, stoppingAt: isBuiltInline)
+		let isElsewhere = Self.reached(from: module.roots, in: module, stoppingAt: isBuiltInline)
+		let leadsToPlace = MockTypeHomes.reaching(bodies, callers: MockTypeHomes.callers(in: module))
+		visits += 3 * module.bodies.count
+		reachByBody = module.bodies.indices.map { index in
+			if isBuiltInline[index] {
+				.beneath
+			} else if isBeneath[index] {
+				isElsewhere[index] && leadsToPlace[index] ? .both : .beneath
+			} else {
+				.elsewhere
+			}
+		}
+	}
+
+	/// Where the mocks build a type, seen from the public mocks of other modules that they build inline.
+	enum Reach {
+		/// Beneath one of them, or as one of them.
+		case beneath
+		/// Beneath none.
+		case elsewhere
+		/// Beneath one on one way and beneath none on another, with a place of theirs in the type or beneath it.
+		case both
+	}
+
+	/// By body: the bodies reached from `starts` without passing one of `stops`, but for the starts.
+	private static func reached(from starts: [Int], in module: TypeBodies, stoppingAt stops: [Bool]) -> [Bool] {
+		var isReached = [Bool](repeating: false, count: module.bodies.count)
+		var pending = starts
+		while let index = pending.popLast() {
+			guard !isReached[index] else { continue }
+			isReached[index] = true
+			pending += module.bodies[index].calls.lazy.map { Int($0.body) }.filter { !stops[$0] }
+		}
+		return isReached
 	}
 
 	/// By body: what each item that is such a place builds, by the item's index.
 	private var holeTypesByBody = [Int: [Int: SeamSignature.HoleType]]()
+	private var isBuiltInline = [Bool]()
+	/// Empty where the module's mocks build no such place.
+	private var reachByBody = [Reach]()
+
+	func reach(ofBody index: Int) -> Reach {
+		reachByBody.isEmpty ? .elsewhere : reachByBody[index]
+	}
+
+	/// What `call` tells the function it calls of where it is called from; `nil` where the function isn't told.
+	func isBeneathPublicMock(at call: TypeCodeCall, in module: TypeBodies) -> String? {
+		guard reach(ofBody: Int(module.bodies[call.caller].calls[Int(call.call)].body)) == .both else { return nil }
+		return switch reach(ofBody: call.caller) {
+		case .beneath: "true"
+		case .elsewhere: "false"
+		case .both: ReservedName.mockIsBeneathPublicMockParameterName
+		}
+	}
 
 	/// The bodies that build such a place.
 	var bodies: [Int] {
@@ -87,9 +146,10 @@ extension MockTypeCodeForm {
 	func built(_ value: String, atPlace spot: Int, ofBody index: Int) -> String? {
 		let body = bodies[index]
 		let item = body.items[spot]
+		let reach = types.inlinePlaces.reach(ofBody: index)
 		// A public mock's calls alone read its builders: its own tree has none of another's places.
-		guard publicMock == nil, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index),
-		      let builder = builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: body.isSendable || item.property.propertyType.isSendable)]
+		guard publicMock == nil, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index),
+		      let builder = builder(for: holeType, isSendable: body.isSendable || item.property.propertyType.isSendable)
 		else { return nil }
 		let call = "\(builder.name)(\(builder.takesForwardedValue ? "()" : ""))"
 		let wrapper = item.property.typeDescription.unwrapped.spelledForConstruction
@@ -106,7 +166,7 @@ extension MockTypeCodeForm {
 		case .alias, .evaluated, .unavailable, .place:
 			nil
 		}
-		let conditions = [builder.isOptional ? "let \(builder.name)" : nil, isNotOverridden].compactMap(\.self)
+		let conditions = [reach == .both ? ReservedName.mockIsBeneathPublicMockParameterName : nil, builder.isOptional ? "let \(builder.name)" : nil, isNotOverridden].compactMap(\.self)
 		return conditions.isEmpty ? built : "if \(conditions.joined(separator: ", ")) { \(built) } else { \(value) }"
 	}
 
@@ -124,7 +184,7 @@ extension MockTypeCodeForm {
 			guard types.places.takesPlaces[called] else {
 				return isCut ? nil : "\(override(at: call)).\(builder) == nil"
 			}
-			return arguments(of: call).first.map { "\($0.value).\(ReservedName.mockEnteredConfigurationMemberName).\(builder) == nil" }
+			return overrideArguments(of: call).first.map { "\($0.value).\(ReservedName.mockEnteredConfigurationMemberName).\(builder) == nil" }
 		}
 	}
 }
