@@ -504,7 +504,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_rejectsMissingTraversal_whenFeaturePathStoresAWrapperTheComparatorDoesNotTraverseWhereKnownRightPathStoresOneItDoes() async throws {
+	mutating func compare_rejectsAnotherKindOfBuilder_whenFeaturePathStoresAnErasedOneWhereKnownRightPathStoresAPlainOne() async throws {
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(
 				fixtureFiles: ["Graph.swift": Self.graphFixture.replacingOccurrences(of: "Instantiator<B>", with: "ErasedInstantiator<(), B>")],
@@ -515,9 +515,9 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		// The feature path numbers five fewer instances after `bBuilder`, which is no difference.
+		// What lies beneath the builders is part of the one difference.
 		#expect(try #require(comparison).differences == [
-			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder"], feature: "bBuilder: ErasedInstantiator<(), B> (not traversed)", knownRight: "bBuilder: Instantiator<B>"),
+			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "bBuilder"], feature: "bBuilder: ErasedInstantiator<(), B>", knownRight: "bBuilder: Instantiator<B>"),
 		])
 	}
 
@@ -1298,8 +1298,9 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		// An instantiator is a class, so an instantiator two properties share is numbered once, and called once per
-		// visit, twice. A lazily instantiated wrapper is compared by its instance: each meeting of it, the second meeting
+		// `F` spells its `ForwardedProperties` itself and marks no property `@Forwarded`, so no sample is written for it. An
+		// instantiator is a class, so an instantiator two properties share is numbered once, and called once per visit,
+		// twice. A lazily instantiated wrapper is compared by its instance: each meeting of it, the second meeting
 		// of a shared one included, takes a number of its own and reads its instance after the rest, which the instance's
 		// identity numbers.
 		#expect(description == """
@@ -1317,21 +1318,29 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      a: <3> A (seen)
 		  fBuilder: Instantiator<F> (not traversed: forwarded arguments)
 		  sendableFBuilder: SendableInstantiator<F> (not traversed: forwarded arguments)
-		  anyBBuilder: ErasedInstantiator<(), B> (not traversed)
-		  sendableAnyBBuilder: SendableErasedInstantiator<(), B> (not traversed)
-		  lazyB: <7> LazilyInstantiated<B> (instance read last)
-		  sendableLazyB: <8> SendableLazilyInstantiated<B> (instance read last)
-		  lazyBAgain: <9> LazilyInstantiated<B> (instance read last)
+		  anyBBuilder: ErasedInstantiator<(), B>
+		    instantiate(): <7> B
+		      a: <3> A (seen)
+		    instantiate() again: <8> B
+		      a: <3> A (seen)
+		  sendableAnyBBuilder: SendableErasedInstantiator<(), B>
+		    instantiate(): <9> B
+		      a: <3> A (seen)
+		    instantiate() again: <10> B
+		      a: <3> A (seen)
+		  lazyB: <11> LazilyInstantiated<B> (instance read last)
+		  sendableLazyB: <12> SendableLazilyInstantiated<B> (instance read last)
+		  lazyBAgain: <13> LazilyInstantiated<B> (instance read last)
 		  bBuilderAgain: Instantiator<B>
-		    instantiate(): <10> B
+		    instantiate(): <14> B
 		      a: <3> A (seen)
-		    instantiate() again: <11> B
+		    instantiate() again: <15> B
 		      a: <3> A (seen)
-		<7>.instance: <12> B
+		<11>.instance: <16> B
 		  a: <3> A (seen)
-		<8>.instance: <13> B
+		<12>.instance: <17> B
 		  a: <3> A (seen)
-		<9>.instance: <12> B (seen)
+		<13>.instance: <16> B (seen)
 
 		""")
 	}
