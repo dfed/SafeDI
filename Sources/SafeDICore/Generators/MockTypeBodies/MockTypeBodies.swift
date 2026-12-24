@@ -120,8 +120,8 @@ struct MockTypeBodies: Sendable {
 
 	private static func supports(_ root: UnbuiltMockRoot) -> Bool {
 		let signature = root.signature
-		return signature.passedUpBuilders.isEmpty
-			&& signature.seamMockBuilders.allSatisfy { $0.places.isEmpty && $0.fillPlaces.isEmpty && $0.passedUpProperties.isEmpty }
+		return signature.passedUpBuilders.allSatisfy(\.places.isEmpty)
+			&& signature.seamMockBuilders.allSatisfy { $0.places.isEmpty && $0.fillPlaces.isEmpty }
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
@@ -189,9 +189,18 @@ struct MockTypeBodies: Sendable {
 			}
 			return true
 		}
-		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
+		// A builder is listed among the received parameters by its label, and its readers read it by the name `mock()` binds.
+		let labelsOfBuilders = Set(signature.passedUpBuilders.map(\.label))
+		let flatReceivedParameters = signature.flatReceivedParameters.filter { !labelsOfBuilders.contains($0.name) }
+		for parameter in signature.forwardedParameters + flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
 			guard bind(parameter.property, as: parameter.name) || closuresOfValues.contains(where: { $0.valueName == parameter.name }) else { return nil }
+		}
+		for builder in signature.passedUpBuilders {
+			let adapted = Set(builder.adapters.map(\.property))
+			for (property, name) in builder.properties.filter({ !adapted.contains($0) }).map({ ($0, builder.internalName) }) + builder.adapters.map({ ($0.property, $0.name) }) {
+				guard bind(property, as: name) else { return nil }
+			}
 		}
 		let instantiatedByType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
 		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {

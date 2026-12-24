@@ -570,6 +570,8 @@ struct RootCode {
 			switch argument {
 			case let .read(label, read):
 				TypeConstruction.Argument(label: label, value: source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index).value)
+			case let .levelWithoutScope(label, read):
+				Self.levelWithoutScope(labeled: label, calling: source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index).value)
 			case let .bound(label, value):
 				TypeConstruction.Argument(label: label, value: value)
 			}
@@ -587,6 +589,12 @@ struct RootCode {
 		let construction = form.spelled(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
+	}
+
+	/// The argument that hands a public mock `builder`, a closure `mock()` takes for the mock's places. A closure in place of
+	/// the call is handed it as it is.
+	private static func levelWithoutScope(labeled label: String, calling builder: String) -> TypeConstruction.Argument {
+		TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(builder))", valueInItsPlace: builder)
 	}
 
 	/// What the closure that takes the place of the library call `function` makes is handed for `builder`: a closure that
@@ -995,6 +1003,8 @@ struct RootCode {
 			switch argument {
 			case let .read(label, read):
 				TypeConstruction.Argument(label: label, value: source(read).value)
+			case let .levelWithoutScope(label, read):
+				Self.levelWithoutScope(labeled: label, calling: source(read).value)
 			case let .bound(label, value):
 				TypeConstruction.Argument(label: label, value: value)
 			}

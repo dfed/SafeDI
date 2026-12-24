@@ -497,8 +497,10 @@ struct TypeBodies: Sendable {
 		// Only a scope that makes a call is a call's body (`index(of:in:isSendable:isRoot:level:pending:)`).
 		guard let calledBuilders = body.scope.calledBuilders else { return }
 		let places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
+		// A builder of places this module fills with nothing, which an internal mock takes, is read from above.
+		let labelsPassedUp = body.library == nil ? Set((body.scope.publicMockCall?.passedUpBuilders ?? []).map(\.label)).intersection(body.scope.instantiable.dependencies.map(\.property.label)) : []
 		var spotByLabel = [String: Int32]()
-		for builder in places.builders {
+		for builder in places.builders where !labelsPassedUp.contains(builder.label) {
 			spotByLabel[builder.label] = Int32(body.items.count)
 			if let library = body.library, !places.filledHoleTypes.contains(builder.enumKey.holeType) {
 				// What this module fills with nothing, the library's own caller is handed the level of.
@@ -513,7 +515,7 @@ struct TypeBodies: Sendable {
 			body.calls.append(TypeBody.Call(spot: spot, body: Int32(level)))
 		}
 		if let calledMock = body.scope.publicMockCall == nil ? nil : body.scope.instantiable.mockInitializer {
-			readArguments(of: calledMock, enumKeyByLabel: Dictionary(calledBuilders.builders.map { ($0.label, $0.enumKey) }, uniquingKeysWith: { first, _ in first }), spotByLabel: spotByLabel, in: &body)
+			readArguments(of: calledMock, enumKeyByLabel: Dictionary(calledBuilders.builders.map { ($0.label, $0.enumKey) }, uniquingKeysWith: { first, _ in first }), spotByLabel: spotByLabel, labelsPassedUp: labelsPassedUp, in: &body)
 		} else {
 			try readInitializerArguments(of: &body)
 			// Each builder is an item, in place order, which is not the initializer's.
@@ -532,7 +534,7 @@ struct TypeBodies: Sendable {
 
 	/// Reads what the called tier of another module's public mock takes (`DependencyTreeGenerator.publicMockLeafInstantiable`):
 	/// each value by its parameter's name, and each builder where the tier takes it.
-	private mutating func readArguments(of calledMock: Initializer, enumKeyByLabel: [String: SeamSignature.ScopeEnum.Key], spotByLabel: [String: Int32], in body: inout TypeBody) {
+	private mutating func readArguments(of calledMock: Initializer, enumKeyByLabel: [String: SeamSignature.ScopeEnum.Key], spotByLabel: [String: Int32], labelsPassedUp: Set<String>, in body: inout TypeBody) {
 		let dependencies = body.scope.instantiable.dependencies
 		let positionByLabel = Dictionary(dependencies.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 		for argument in calledMock.arguments {
@@ -546,8 +548,10 @@ struct TypeBodies: Sendable {
 				if dependencies[position].source == .forwarded {
 					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.innerLabel.spelledAsIdentifier))
 				} else {
-					body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
-					body.reads.append(read(dependencies[position].property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: Int32(position)))
+					let label = argument.label.spelledAsArgumentLabel
+					let read = Int32(body.reads.count)
+					body.arguments.append(labelsPassedUp.contains(argument.innerLabel) ? .levelWithoutScope(label: label, read: read) : .read(label: label, read: read))
+					body.reads.append(self.read(dependencies[position].property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: Int32(position)))
 				}
 			}
 		}

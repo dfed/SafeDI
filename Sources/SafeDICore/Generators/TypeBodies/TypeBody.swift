@@ -572,6 +572,9 @@ struct TypeBody: Sendable {
 	enum ConstructionArgument: Sendable {
 		/// Read where the type is constructed, by the read's index.
 		case read(label: String, read: Int32)
+		/// A builder that a mock takes for the places its call of another module's public mock fills with nothing, by the
+		/// index of its read: a level without a scope of its own is made of it.
+		case levelWithoutScope(label: String, read: Int32)
 		/// A property the body binds or is forwarded, its value spelled already.
 		case bound(label: String, value: String)
 	}

@@ -95,13 +95,15 @@ struct MockTypeHomes: Sendable {
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
-	/// nothing fulfills, or takes two values of one label from above.
+	/// nothing fulfills, takes two values of one label from above, or hands another module's public mock a builder, which
+	/// `mock()` may take in place of the call's fills.
 	private static func bodiesEachMockWrites(in module: TypeBodies, callers: [[Int]]) -> [Bool] {
 		reaching(module.bodies.indices.filter { index in
 			let body = module.bodies[index]
 			let builtLabels = Set(body.calls.map { body.items[Int($0.spot)].property.label })
 			let labelsFromAbove = Set(body.rows.map { module.values[Int($0.value)].property.label })
-			return labelsFromAbove.count < body.rows.count || body.scope.instantiable.dependencies.contains { dependency in
+			let handsBuilder = body.scope.publicMockCall != nil && !body.builderArguments.isEmpty
+			return handsBuilder || labelsFromAbove.count < body.rows.count || body.scope.instantiable.dependencies.contains { dependency in
 				switch dependency.source {
 				case .aliased:
 					true
