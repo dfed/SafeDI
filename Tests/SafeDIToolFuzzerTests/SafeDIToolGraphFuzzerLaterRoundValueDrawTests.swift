@@ -57,6 +57,9 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 		for readIsOnlyIfAvailable in [false, true] {
 			#expect(draws.contains { $0.opener == .libraryTypeOfTheRoot && $0.readIsOnlyIfAvailable == readIsOnlyIfAvailable }, "only if available \(readIsOnlyIfAvailable)")
 		}
+		for userIsDeclaredFirst in [false, true] {
+			#expect(draws.contains { $0.valuesBeside ?? 0 >= 8 && $0.userIsDeclaredFirst == userIsDeclaredFirst }, "more than eight values, the forwarded one first \(userIsDeclaredFirst)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}
@@ -100,5 +103,5 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 60
 	/// Seeds that fail when a library type hands on the finished level the app made in the first round.
-	private static let reFindingSeeds: [UInt64] = [12, 32, 33]
+	private static let reFindingSeeds: [UInt64] = [12, 33, 41]
 }

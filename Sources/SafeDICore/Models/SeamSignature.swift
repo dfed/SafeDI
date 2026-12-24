@@ -2824,13 +2824,13 @@ struct CalledBuilders: Sendable {
 	/// How a fill of `hole`'s place takes its case's values, where the case is a seam's carrier's.
 	func carrierUse(ofPlace hole: SeamSignature.Hole) -> SeamCarrierValues.Use? {
 		guard let enumPlace = hole.enumPlace, !enumPlace.values.isEmpty, let values = carrierValuesBySeam[hole.scopeSeamType], let level = SeamCarrierValues.level(ofEnum: enumPlace.enumType(qualifiedBy: nil)) else { return nil }
-		return values.use(ofLevel: level, count: enumPlace.values.count)
+		return values.use(ofLevel: level, fields: enumPlace.values)
 	}
 
-	/// How a member of `scopeEnum`, a carrier's, takes `count` values, or `nil` where it takes them positionally.
-	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, count: Int) -> SeamCarrierValues.Use? {
-		guard count > 0, let values = carrierValuesBySeam[scopeEnum.key.seamType], let level = SeamCarrierValues.level(ofEnum: scopeEnum.type) else { return nil }
-		return values.use(ofLevel: level, count: count)
+	/// How a member of `scopeEnum`, a carrier's, takes `fields`, its case's values, or `nil` where it takes them positionally.
+	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, fields: [SeamSignature.Hole.Field]) -> SeamCarrierValues.Use? {
+		guard !fields.isEmpty, let values = carrierValuesBySeam[scopeEnum.key.seamType], let level = SeamCarrierValues.level(ofEnum: scopeEnum.type) else { return nil }
+		return values.use(ofLevel: level, fields: fields)
 	}
 
 	/// The enum key of the first builder of `hole`'s hole type, in builder order, whose enum reaches `hole`'s site, or `nil`

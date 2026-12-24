@@ -124,10 +124,15 @@ struct TypeBody: Sendable {
 		var isSentToActor = false
 		var answer = Answer.nothing
 
+		/// The member read of what the rest of the use reads: of the level of a library that fills the place the read is made for,
+		/// and whose own places are filled too. It takes at most what that library is forwarded, where the body hands on a
+		/// function of it (`isFunctionOfForwarded`).
+		var memberOfFillersLevel: LevelStep?
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
+			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -152,7 +157,7 @@ struct TypeBody: Sendable {
 		let property: Property
 		let kind: Kind
 		/// The dependency of the type the item binds, by its position in the type's declaration; in the body of a library's
-		/// call or level, which binds no dependency of a type, the item's own position, so that its calls keep their order.
+		/// call or level, which binds no dependency of a type, the item's position in place order, so that its calls keep it.
 		let dependency: Int32
 		/// The loop of builders the item is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
@@ -208,6 +213,9 @@ struct TypeBody: Sendable {
 		var form = ReadForm()
 		/// Whether a library's initializer takes the value as a `@Sendable` closure, which captures what the value is read from.
 		var isInSendableClosure = false
+		/// Whether an `actor` library type's initializer takes the value as a closure that isn't `@Sendable`, which captures the
+		/// same.
+		var isInClosureSentToActor = false
 	}
 
 	/// A call of a type's body, for the item it builds.
@@ -253,6 +261,9 @@ struct TypeBody: Sendable {
 		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether a closure that an `actor`’s initializer takes captures the value, in or beneath the body. Nothing outside the
+		/// actor may use what isn't `Sendable` and such a closure holds, so what it captures has to be `Sendable`.
+		var isCapturedByActor = false
 		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
 		/// built of it (`TypeBodies.markRowsSentToActors()`).
 		var isSentToActor = false
@@ -366,6 +377,20 @@ struct TypeBody: Sendable {
 				}
 			}
 			return position.map { (scopeEnum, $0) }
+		}
+
+		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills
+		/// a place for `label` and its own places are filled too, which its enclosing call holds in `level`'s place; `nil` where
+		/// it has none. The member of the family that holds `level`'s innermost level comes first.
+		func member(ofLevelOf fulfiller: TypeDescription, returning level: Level, for label: String) -> LevelStep? {
+			guard fulfiller != type, let innermost = level.keys.last else { return nil }
+			for isSendable in [innermost.isSendable, !innermost.isSendable] {
+				let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: innermost.holeType, isSendable: isSendable, describedType: fulfiller)
+				if let member = member(returning: level, for: label, of: key) {
+					return member
+				}
+			}
+			return nil
 		}
 
 		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
@@ -793,6 +818,16 @@ extension TypeBody.ReadValue {
 }
 
 extension SeamSignature.ScopeEnum.Case {
+	/// Whether the case is a call's for a builder it fills with what leads to a place.
+	var isFillOfCall: Bool {
+		switch kind {
+		case .fill:
+			true
+		case .place, .nested, .inner:
+			false
+		}
+	}
+
 	/// The levels the case leads to, the outermost first: none for a place.
 	var levelsHeld: [SeamSignature.ScopeEnum.Key] {
 		switch kind {

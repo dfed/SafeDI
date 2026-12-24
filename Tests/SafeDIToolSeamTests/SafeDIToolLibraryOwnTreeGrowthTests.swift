@@ -114,6 +114,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == [])
 	}
 
+	/// A library type fills each place of the library type it builds with a type that holds one place more, all of one
+	/// protocol, so the level of that protocol has a case for each filled place, which are put in the places’ order.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToThePlaces_whenOnePlaceStandsInTheFillOfEachPlaceOfACall() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let placeCounts = [20, 40, 80]
+		for count in placeCounts {
+			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
+		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [])
+	}
+
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
 	/// types between the library type and that builder each add the same work.
 	@Test
@@ -266,6 +280,25 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shared0: Shared0"]) }
 		return module([placeProtocol("Api")] + chain + libraries)
+	}
+
+	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which
+	/// the app fills.
+	private static func placeInEachFill(placeCount: Int) -> [ModuleFixture] {
+		let places = 0..<placeCount
+		let app = LibraryApp(
+			name: "a place in the fill of each place",
+			protocols: ["Gadget"] + places.map { "Place\($0)" },
+			lowerLibrary: places.map { LibraryAppType("Room\($0)", .seam, ["@Instantiated let place\($0): any Place\($0)"]) }
+				+ [LibraryAppType("Home", .seam, places.map { "@Instantiated let room\($0): Room\($0)" })],
+			library: places.map { LibraryAppType("Fill\($0)", .fulfilling("Place\($0)"), ["@Instantiated let gadget: any Gadget"]) }
+				+ [LibraryAppType("Host", .seam, ["@Instantiated let home: Home"])],
+			app: [
+				LibraryAppType("LiveGadget", .fulfilling("Gadget")),
+				LibraryAppType("Root", .root, ["@Instantiated let host: Host"]),
+			],
+		)
+		return app.modules(reversed: false)
 	}
 
 	/// `typeCount` types: `Studio`, a library type with two places, over a chain of desks whose last one builds it again
