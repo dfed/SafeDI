@@ -2029,6 +2029,14 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// Whether the instantiator that holds the place's value takes one of its own, which it forwards.
+			var isHandedValueByInstantiator: Bool {
+				switch kind {
+				case let .place(sites): sites.first?.path.last?.typeDescription.forwardedTypeOfWrapper != nil
+				case .nested, .inner, .fill: false
+				}
+			}
+
 			public let name: String
 			public internal(set) var kind: Kind
 			/// What the type the enum describes binds before the case's property; for a case of a `@Sendable` enum, what the seam

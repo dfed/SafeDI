@@ -118,31 +118,42 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	}
 
 	/// `Desk` holds two places whose fills open `HomeA` and `HomeB`, which open `F` and `G` in either order, and the module
-	/// that declares it keeps it. The app declares a `Desk` of its own, so the app's run knows where the library's type
-	/// declares its places only where it has the other name, and takes them as the library's file lists them otherwise. Only
-	/// the name that holds the hash of the library's signature differs.
-	@Test
+	/// that declares it keeps it. The app declares a `Desk` of its own. Only the name that holds the hash of the library's
+	/// signature differs from the code for a library type of another name, whichever place's protocol sorts first.
+	@Test(arguments: [("Alpha", "Beta"), ("Beta", "Alpha")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenAppDeclaresTypeOfTheNameOfOneTheLibraryKeeps() async throws {
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenAppDeclaresTypeOfTheNameOfOneTheLibraryKeeps(first: String, second: String) async throws {
 		var files = [String]()
 		for nameInLibrary in ["Desk", "Shelf"] {
-			let keptType = Self.keptType(nameInLibrary, ["@Instantiated let first: any PlaceAlpha", "@Instantiated let second: any PlaceBeta"])
 			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + [
-				Self.module("Lib3", [
-					"public protocol PlaceAlpha: AnyObject {}",
-					"public protocol PlaceBeta: AnyObject {}",
-					keptType,
-					seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let desk: \(nameInLibrary)"]).replacingOccurrences(of: "public init(", with: "init("),
-				], importing: []),
+				Self.libraryKeepingDesk(named: nameInLibrary, first: first, second: second),
 				Self.module("App", [
 					Self.type("Desk"),
-					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
-					LibraryAppType("FirstFill", .fulfilling("PlaceAlpha"), ["@Instantiated let homeA: HomeA"]).source(reversed: false, isInOneModule: false, isSendable: false),
-					LibraryAppType("SecondFill", .fulfilling("PlaceBeta"), ["@Instantiated let homeB: HomeB"]).source(reversed: false, isInOneModule: false, isSendable: false),
 					Self.root("Root", ["@Instantiated let desk: Desk", "@Instantiated let outer: Outer"]),
-				], importing: ["Lib0", "Lib1", "Lib2", "Lib3"]),
+				] + Self.fillsOpeningHomes(first: first, second: second), importing: ["Lib0", "Lib1", "Lib2", "Lib3"]),
 			], integration: .moduleInfo, filesToDelete: &filesToDelete)
-			try files.append(#require(output.modules["App"]?.generatedFiles["App.swift"]).replacing(#/__safeDI_Outer_[0-9A-F]{16}/#, with: "__safeDI_Outer").replacing(nameInLibrary, with: "Desk"))
+			try files.append(Self.withoutHashes(#require(output.modules["App"]?.generatedFiles["App.swift"])).replacing(nameInLibrary, with: "Desk"))
+		}
+		#expect(files[0] == files[1])
+	}
+
+	/// Two libraries each keep a type of one name, and the way to the places leads through both.
+	@Test(arguments: [("Alpha", "Beta"), ("Beta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenTwoLibrariesOnTheWayKeepTypesOfOneName(first: String, second: String) async throws {
+		var files = [String]()
+		for nameInLibrary in ["Desk", "Shelf"] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + [
+				Self.libraryKeepingDesk(named: nameInLibrary, first: first, second: second),
+				Self.module("Lib4", [
+					Self.keptType("Desk", ["@Instantiated let outer: Outer"]),
+					seamFixtureType(named: "Upper", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let desk: Desk"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Lib3"]),
+				Self.module("App", [
+					Self.root("Root", ["@Instantiated let upper: Upper"]),
+				] + Self.fillsOpeningHomes(first: first, second: second), importing: ["Lib0", "Lib1", "Lib2", "Lib3", "Lib4"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try files.append(Self.withoutHashes(#require(output.modules["App"]?.generatedFiles["App.swift"])).replacing(nameInLibrary, with: "Desk"))
 		}
 		#expect(files[0] == files[1])
 	}
@@ -975,6 +986,32 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			seamFixtureType(named: "HomeB", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
 		], importing: ["Lib0", "Lib1"]),
 	]
+
+	/// `Lib3`, whose `Outer` builds a type named `name` that the library keeps, with a place for `Place<first>` and one for
+	/// `Place<second>`.
+	private static func libraryKeepingDesk(named name: String, first: String, second: String) -> ModuleFixture {
+		module("Lib3", [
+			"public protocol PlaceAlpha: AnyObject {}",
+			"public protocol PlaceBeta: AnyObject {}",
+			keptType(name, ["@Instantiated let first: any Place\(first)", "@Instantiated let second: any Place\(second)"]),
+			seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let desk: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
+		], importing: [])
+	}
+
+	/// The app's fills of the places of `libraryKeepingDesk` and `homesOpeningEachOther`.
+	private static func fillsOpeningHomes(first: String, second: String) -> [String] {
+		[
+			LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]),
+			LibraryAppType("FirstFill", .fulfilling("Place\(first)"), ["@Instantiated let homeA: HomeA"]),
+			LibraryAppType("SecondFill", .fulfilling("Place\(second)"), ["@Instantiated let homeB: HomeB"]),
+		].map { $0.source(reversed: false, isInOneModule: false, isSendable: false) }
+	}
+
+	/// `code` without the hashes of the libraries' signatures in its names.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func withoutHashes(_ code: String) -> String {
+		code.replacing(#/__safeDI_(Outer|Upper)_[0-9A-F]{16}/#) { "__safeDI_\($0.output.1)" }
+	}
 
 	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
 	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with
