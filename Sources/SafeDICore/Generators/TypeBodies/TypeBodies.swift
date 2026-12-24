@@ -147,7 +147,7 @@ struct TypeBodies: Sendable {
 			indexByKey[key] = Int32(index)
 			let kind: TypeBody.Kind = if let level {
 				.level(level)
-			} else if !isRoot, scope.seamCall != nil {
+			} else if !isRoot, scope.calledBuilders != nil {
 				.libraryCall
 			} else {
 				.type
@@ -351,13 +351,14 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Binds a call of another module's library type: one item for each builder of the library, in place order, which calls
-	/// the function of the builder's level, then the parameters of the tier the call reaches, read from above.
+	/// Binds a call of another module's library type, or of its public mock: one item for each builder the call passes, in
+	/// place order, which calls the function of the builder's level, then the parameters of the tier the call reaches, read
+	/// from above.
 	private mutating func bindLibraryCall(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) throws {
 		var body = bodies[index]
-		// Only a scope with a library call is a call's body (`index(of:in:isSendable:isRoot:level:pending:)`).
-		guard let call = body.scope.seamCall else { return }
-		let places = places(of: call, at: declaration, in: declarations)
+		// Only a scope that makes a call is a call's body (`index(of:in:isSendable:isRoot:level:pending:)`).
+		guard let calledBuilders = body.scope.calledBuilders else { return }
+		let places = places(of: calledBuilders, at: declaration, in: declarations)
 		placesByCall[declaration] = places
 		for builder in places.builders {
 			let level = self.index(of: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, isRoot: false, level: builder.enumKey, pending: &pending)
@@ -366,7 +367,7 @@ struct TypeBodies: Sendable {
 			body.calls.append(TypeBody.Call(spot: spot, body: Int32(level)))
 		}
 		try readInitializerArguments(of: &body)
-		let labelsTakenInSendableClosures = Set(call.parameters.filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
+		let labelsTakenInSendableClosures = Set((body.scope.seamCall?.parameters ?? []).filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
 		}
@@ -468,8 +469,9 @@ struct TypeBodies: Sendable {
 		bodies[index] = body
 	}
 
-	/// What the levels of `call`, made at `declaration`, read of it: its enums, and the fill of each case it fills.
-	private mutating func places(of call: SeamCall, at declaration: Int, in declarations: TypeFactsModuleDeclarations) -> CallPlaces {
+	/// What the levels of a call that passes `calledBuilders`, made at `declaration`, read of it: its enums, and the fill of
+	/// each case it fills.
+	private mutating func places(of calledBuilders: CalledBuilders, at declaration: Int, in declarations: TypeFactsModuleDeclarations) -> CallPlaces {
 		var fillsByCase = [String: (declaration: Int, hole: SeamSignature.Hole)]()
 		for child in declarations.children(of: declaration) {
 			guard let hole = child.filledHole else { continue }
@@ -479,30 +481,30 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var everyPlaceByCase = [String: [SeamSignature.Hole]]()
-		for hole in call.calledBuilders.everyPlace?.holes ?? [] {
+		for hole in calledBuilders.everyPlace?.holes ?? [] {
 			everyPlaceByCase[hole.fillCaseKey, default: []].append(hole)
 		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
-		for builder in call.calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
+		for builder in calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
 		}
 		var positionByLevel = [SeamSignature.ScopeEnum.Key: Int32]()
-		let builders = buildersInPlaceOrder(of: call.calledBuilders)
+		let builders = buildersInPlaceOrder(of: calledBuilders)
 		var toVisit = Array(builders.map(\.enumKey).reversed())
 		while let level = toVisit.popLast() {
 			if positionByLevel[level] == nil {
 				positionByLevel[level] = Int32(positionByLevel.count)
-				toVisit += (call.calledBuilders.enumsByKey[level]?.cases ?? []).flatMap(Self.levelsHeld(by:)).reversed()
+				toVisit += (calledBuilders.enumsByKey[level]?.cases ?? []).flatMap(Self.levelsHeld(by:)).reversed()
 			}
 		}
 		return CallPlaces(
 			builders: builders,
-			enumsByKey: call.calledBuilders.enumsByKey,
+			enumsByKey: calledBuilders.enumsByKey,
 			fillsByCase: fillsByCase,
 			everyPlaceByCase: everyPlaceByCase,
 			builtTypeByHoleType: builtTypeByHoleType,
 			positionByLevel: positionByLevel,
-			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),
+			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: calledBuilders.scopeEnums),
 		)
 	}
 
