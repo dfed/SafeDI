@@ -980,6 +980,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 	@Test
 	func verdict_reportsValuesAgree_whenComparisonFindsNoDifference() {
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
+	@Test
+	func classify_countsMocksWithoutSamples_whenNoProbeCanCallThem() {
+		let probes = [DifferentialValueProbe("S0_Root0()")]
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .cleanRun(), mocksWithoutSamples: { _ in 2 }) { _ in probes }
+		#expect(classification == .comparesValues(
+			GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, rootProbeCount: 1, mockProbeCount: 0, skippedProbeCounts: [.requiresParameterWithoutSample: 2]),
+			probes: probes,
+		))
+	}
+
 		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree))
 	}
 
@@ -1121,6 +1131,105 @@ struct SafeDIToolReleaseAcceptanceTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdict_reportsTheOneDifferentValue_whenGeneratedFilesPassAnotherValue() async throws {
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes_nameEachSampleByItsParameter_whenTwoParametersShareAType() {
+		let probes = Self.fixtureOfMockWithTwoRequiredValues.requiredParameterMockProbes(generatedFiles: Self.generatedMock(passing: "first: first, second: second"))
+		#expect(probes.probes == [DifferentialValueProbe("S9001_Screen.mock(first: \"first\", second: \"second\")")])
+		#expect(probes.mocksWithoutSamples.isEmpty)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes_buildAHelperClass_whenItOnlyStoresWhenItWasCreated() {
+		let fixture = GraphFuzzerFixture(seed: 9_002, swiftFileContent: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class S9002_Screen: Instantiable {
+				public init(filter: S9002_Filter) {
+					self.filter = filter
+				}
+
+				@Instantiated let filter: S9002_Filter
+			}
+
+			public final class S9002_Filter {
+				let differentialValueCreationStamp = S9002_CreationCounter.next()
+			}
+			""",
+		])
+		let probes = fixture.requiredParameterMockProbes(generatedFiles: ["S9002_Screen+SafeDIMock.swift": """
+		extension S9002_Screen {
+			public static func mock(
+				filter: S9002_Filter
+			) -> S9002_Screen {
+				S9002_Screen(filter: filter)
+			}
+		}
+		"""])
+		#expect(probes.probes == [DifferentialValueProbe("S9002_Screen.mock(filter: differentialValueSample(S9002_Filter(), named: \"filter\"))")])
+		#expect(probes.mocksWithoutSamples.isEmpty)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes_passAValue_whenAParameterIsAnAutoclosure() {
+		let probes = Self.fixtureOfMockWithTwoRequiredValues.requiredParameterMockProbes(generatedFiles: ["S9001_Screen+SafeDIMock.swift": """
+		extension S9001_Screen {
+			public static func mock(
+				first: @autoclosure @Sendable () -> String,
+				second: @Sendable () -> String
+			) -> S9001_Screen {
+				S9001_Screen(first: first(), second: second())
+			}
+		}
+		"""])
+		#expect(probes.probes == [DifferentialValueProbe("S9001_Screen.mock(first: \"first\", second: { \"second\" })")])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes_leaveOutTheMock_whenATypeHasNoSample() {
+		let generatedFiles = ["S9001_Screen+SafeDIMock.swift": """
+		extension S9001_Screen {
+			public static func mock(
+				unknown: S9001_Unknown
+			) -> S9001_Screen {
+				S9001_Screen(first: "", second: "")
+			}
+		}
+		"""]
+		let probes = Self.fixtureOfMockWithTwoRequiredValues.requiredParameterMockProbes(generatedFiles: generatedFiles)
+		#expect(probes.probes.isEmpty)
+		#expect(probes.mocksWithoutSamples == ["S9001_Screen"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdict_reportsValuesDiffer_whenAMockSwapsTwoRequiredValuesOfOneType() async throws {
+		guard compileVerificationIsEnabled else { return }
+		let fixture = Self.fixtureOfMockWithTwoRequiredValues
+		let older = Self.generatedMock(passing: "first: first, second: second")
+		let current = Self.generatedMock(passing: "first: second, second: first")
+		let probes = fixture.requiredParameterMockProbes(generatedFiles: current).probes
+		let graph = try GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete))
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: try #require(comparisons.first).result)
+		#expect(verdict == GraphFuzzerReleaseVerdict(
+			verdictClass: .valuesDiffer,
+			details: [
+				DifferentialValueDifference(probe: probes[0].name, path: ["<1> S9001_Screen", "first"], feature: #"first: String "second""#, knownRight: #"first: String "first""#),
+				DifferentialValueDifference(probe: probes[0].name, path: ["<1> S9001_Screen", "second"], feature: #"second: String "first""#, knownRight: #"second: String "second""#),
+			].map(\.description).joined(separator: "\n"),
+		))
+	}
+
 		guard compileVerificationIsEnabled else { return }
 		let fixture = GraphFuzzerFixture(seed: 9_000, swiftFileContent: [
 			"""
@@ -1316,6 +1425,36 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// Seeds of the seam and public mock corpora whose graphs are split across modules and accepted, so that a
 	/// self-comparison runs every module's tool, compile and probes.
 	private static let splitSeeds: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64]] = [
+	/// A type whose mock requires two values of one type.
+	private static let fixtureOfMockWithTwoRequiredValues = GraphFuzzerFixture(seed: 9_001, swiftFileContent: [
+		"""
+		@Instantiable(generateMock: true)
+		public final class S9001_Screen: Instantiable {
+			public init(first: String, second: String) {
+				self.first = first
+				self.second = second
+			}
+
+			@Received let first: String
+			@Received let second: String
+		}
+		""",
+	])
+
+	/// The generated mock of that type, whose body hands the initializer `arguments`.
+	private static func generatedMock(passing arguments: String) -> [String: String] {
+		["S9001_Screen+SafeDIMock.swift": """
+		extension S9001_Screen {
+			public static func mock(
+				first: String,
+				second: String
+			) -> S9001_Screen {
+				S9001_Screen(\(arguments))
+			}
+		}
+		"""]
+	}
+
 		.seam: [18, 24],
 		.publicMock: [0, 2],
 		.loopMatrix: [187, 452],
