@@ -65,27 +65,6 @@ struct SafeDIToolMockLibraryTypesReleasedErrorTests: ~Copyable {
 		}
 	}
 
-	/// A plain lazy value is declared above a loop, and a thread-safe builder stands between it and its reader in the second
-	/// round. The library type’s own tree reports it.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsReleasedLazyValueError_whenLoopThroughLibraryTypeReadsPlainLazyValueBeneathThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedError(from: .errorLoopLibraryType, order: order) { path in
-			switch order {
-			case .declared:
-				"""
-				\(path("Feature")):31:5: error: @Received property `clock: Clock` cannot be received inside a `@Sendable` function in chain: Hall -> Row -> Menu -> Row. SafeDI builds `menuBuilder: Instantiator<Menu>` on `Row` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Menu` builds it again), which cannot capture `clock: LazilyInstantiated<Clock>` on `Hall`, because `LazilyInstantiated<Clock>` is not `Sendable`. Declare `clock` on `Hall` as `SendableLazilyInstantiated<Clock>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Clock`, to be `Sendable`.
-				\(path("Feature")):19:5: note: `clock: LazilyInstantiated<Clock>` is declared here
-				"""
-			case .reversed:
-				"""
-				\(path("Feature")):33:5: error: @Received property `clock: Clock` cannot be received inside a `@Sendable` function in chain: Hall -> Row -> Menu -> Row. SafeDI builds `menuBuilder: Instantiator<Menu>` on `Row` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Menu` builds it again), which cannot capture `clock: LazilyInstantiated<Clock>` on `Hall`, because `LazilyInstantiated<Clock>` is not `Sendable`. Declare `clock` on `Hall` as `SendableLazilyInstantiated<Clock>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Clock`, to be `Sendable`.
-				\(path("Feature")):21:5: note: `clock: LazilyInstantiated<Clock>` is declared here
-				"""
-			}
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]

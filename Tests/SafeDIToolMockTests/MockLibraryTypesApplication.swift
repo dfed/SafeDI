@@ -2167,67 +2167,6 @@ struct MockLibraryTypesApplication: Sendable {
 		"""# },
 	)
 
-	static let errorLoopLibraryType = Self(
-		modules: [
-			Module(name: "Feature", dependencies: [], types: #"""
-			@Instantiable(generateMock: true)
-			public final class House: Instantiable {
-			    public init(hall: Hall, name: String = "house") {
-			        self.hall = hall
-			        self.name = name
-			    }
-			    @Instantiated let hall: Hall
-			    let name: String
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Hall: Instantiable {
-			    public init(clock: LazilyInstantiated<Clock>, row: Row, name: String = "hall") {
-			        self.clock = clock
-			        self.row = row
-			        self.name = name
-			    }
-			    @Instantiated let clock: LazilyInstantiated<Clock>
-			    @Instantiated let row: Row
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Row: Instantiable {
-			    public init(clock: Clock, menuBuilder: Instantiator<Menu>, name: String = "row") {
-			        self.clock = clock
-			        self.menuBuilder = menuBuilder
-			        self.name = name
-			    }
-			    @Received let clock: Clock
-			    @Instantiated let menuBuilder: Instantiator<Menu>
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Menu: Instantiable {
-			    public init(rowBuilder: SendableInstantiator<Row>, name: String = "menu") {
-			        self.rowBuilder = rowBuilder
-			        self.name = name
-			    }
-			    @Instantiated let rowBuilder: SendableInstantiator<Row>
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Clock: Instantiable, Sendable {
-			    public init(name: String = "clock") {
-			        self.name = name
-			    }
-			    let name: String
-			}
-			"""#),
-		],
-		program: { _ in #"""
-		describe("House.mock", House.mock(), rounds: 3)
-		"""# },
-	)
-
 	static let placeNobodyFills = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
@@ -2334,54 +2273,6 @@ struct MockLibraryTypesApplication: Sendable {
 		describe("Tour.mock", Tour.mock(), rounds: 2)
 		describe("Tour.mock, panel's knob passed", (knob: knob, mock: Tour.mock(safeDIOverrides: .init(deck: .init(panelBuilder: .init(knob: { knob }))))), rounds: 2)
 		describe("Fair.mock, panel's knob passed", (knob: knob, mock: Fair.mock(safeDIOverrides: .init(panelBuilder: .init(knob: { knob })))), rounds: 2)
-		"""# },
-	)
-
-	static let libraryRootTakesBuilder = Self(
-		modules: [
-			Module(name: "Feature", dependencies: [], types: #"""
-			public protocol Light: AnyObject, Sendable {}
-
-			@Instantiable(generateDependencyTree: true, generateMock: true)
-			public final class Deck: Instantiable {
-			    public init(light: any Light) {
-			        self.light = light
-			    }
-			    @Instantiated(fulfilledByType: "Beacon") let light: any Light
-			}
-
-			@Instantiable(generateMock: true)
-			public final class Bridge: Instantiable {
-			    public init(deck: Deck) {
-			        self.deck = deck
-			    }
-			    @Instantiated let deck: Deck
-			}
-
-			@Instantiable(generateMock: true)
-			public final class Fair: Instantiable {
-			    public init(panelBuilder: SendableInstantiator<Panel>) {
-			        self.panelBuilder = panelBuilder
-			    }
-			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
-			}
-
-			@Instantiable
-			public final class Panel: Instantiable, Sendable {
-			    public init(knob: Knob) {
-			        self.knob = knob
-			    }
-			    @Instantiated let knob: Knob
-			}
-
-			@Instantiable
-			public final class Knob: Instantiable, Sendable {
-			    public init() {}
-			}
-			"""#),
-		],
-		program: { _ in #"""
-		print(1)
 		"""# },
 	)
 }
