@@ -4168,6 +4168,84 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let mixer: Mixer
 	}
 	"""#,
+	"library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places": #"""
+	// module: Feature package: app
+
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: SendableInstantiator<Desk>, painting: LazilyInstantiated<any Painting>) {
+	        self.deskBuilder = deskBuilder
+	        self.painting = painting
+	    }
+
+	    @Instantiated public let deskBuilder: SendableInstantiator<Desk>
+	    @Instantiated public let painting: LazilyInstantiated<any Painting>
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	}
+
+	// module: Middle package: app
+	import Feature
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: SendableInstantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Painting).self])
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>, detecting: (any Detecting)?, brush: Brush) {
+	        self.studioBuilder = studioBuilder
+	        self.detecting = detecting
+	        self.brush = brush
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	    @Instantiated public let brush: Brush
+	}
+
+	@Instantiable
+	public final class Brush: Instantiable, @unchecked Sendable {
+	    public init(detecting: (any Detecting)?) {
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	// module: App package: app
+	import Feature
+	import Middle
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+	"""#,
 	"fills-build-library-again-behind-sendable-builder": #"""
 	// module: Lib package: app
 
