@@ -1,9 +1,9 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T08:59:49Z.
-Apps judged 84 of 1000.
-2.4.6 refuses or fails: needs no look: 18
-equal: 46
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:00:40Z.
+Apps judged 100 of 1000.
+2.4.6 refuses or fails: needs no look: 20
+equal: 55
 head no-compile: 3
-head refused: 17
+head refused: 22
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -25,3 +25,8 @@ head refused: 17
 100220	no-compile	/tool/Support/SafeDIOutput/WharfCache+SafeDIMock.swift:631:286: error: missing argument for parameter '__safeDI_isLeftOut' in call | `- error: missing argument for parameter '__safeDI_isLeftOut' in call /tool/Support/SafeDIOutput/WharfCache+SafeDIMock.swift:634:288: error: missing argument for param
 100223	refused	
 100235	refused	/reversed/100201/graphs/100235/mocks/Sources/Commons/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `YarrowPanel`: mock built after records refused (builderLoop). Please file an issue with this graph.
+100259	refused	/reversed/100251/graphs/100259/mocks/Sources/Foundry/AmberMonitor.swift:12:1: error: SafeDI cannot yet generate code for `AmberMonitor`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100268	refused	/reversed/100251/graphs/100268/mocks/Sources/App/Views/NectarApp.swift:6:1: error: SafeDI cannot yet generate code for `NectarApp`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100251/graphs/100268/mocks/Sources/App/Views/NectarApp.swift:20:1: error:
+100283	refused	/reversed/100251/graphs/100283/mocks/Sources/App/Views/BirchMonitor.swift:6:1: error: SafeDI cannot yet generate code for `BirchMonitor`: mock built after records refused (onlyIfAvailable). Please file an issue with this graph. /reversed/100251/graphs/100283/mocks/Sources/App/Views/ThistleMain.swift
+100292	refused	/reversed/100251/graphs/100292/mocks/Sources/Library/UplandDetecting.swift:27:1: error: SafeDI cannot yet generate code for `AcornParser`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+100298	refused	/reversed/100251/graphs/100298/mocks/Sources/App/BirchApp.swift:8:1: error: SafeDI cannot yet generate code for `BirchApp`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100251/graphs/100298/mocks/Sources/App/Models/CedarWriter.swift:8:1: error: SafeDI 
