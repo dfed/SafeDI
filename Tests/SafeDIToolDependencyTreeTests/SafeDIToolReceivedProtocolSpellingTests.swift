@@ -95,7 +95,51 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_spellsParameterOfEveryFunctionOnTheWayAsDeclared_whenALazyValueIsReadBeneathTwoFunctions() async throws {
+	mutating func generate_spellsParameterAsDeclared_whenOnlyAnErasingRenameReadsAComposition() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol Readable {}
+				public protocol Titled {}
+
+				@Instantiable(fulfillingAdditionalTypes: [(Readable & Titled).self])
+				public struct Book: Readable, Titled, Instantiable {
+				    public init() {}
+				}
+
+				public struct AnyTitledReadable: Readable, Titled {
+				    public init(_ readable: some Readable & Titled) {
+				        self.readable = readable
+				    }
+
+				    private let readable: any Readable & Titled
+				}
+				""",
+				seamFixtureType(named: "Subject", declarations: ["@Received(fulfilledByDependencyNamed: \"item\", ofType: (Readable & Titled).self, erasedToConcreteExistential: true) let item: AnyTitledReadable"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let item: any Readable & Titled", "@Instantiated let subject: Subject"]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public init() {
+		        let item: any (Readable & Titled) = Book()
+		        func __safeDI_subject(item_above: any (Readable & Titled)) -> Subject {
+		            let item: AnyTitledReadable = AnyTitledReadable(item_above) // Declared as Subject.item
+		            return Subject(item: item)
+		        }
+		        let subject: Subject = __safeDI_subject(item_above: item)
+		        self.init(item: item, subject: subject)
+		    }
+		}
+		""")
+	}
+
+	@Test(arguments: ["LazilyInstantiated", "SendableLazilyInstantiated"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsParameterOfEveryFunctionOnTheWayAsDeclared_whenALazyValueIsReadBeneathTwoFunctions(wrapper: String) async throws {
 		// `Left` and `Right` each declare the value, so the function that builds `Branch` takes it as a parameter too, and only
 		// `Leaf`, beneath both functions, reads it.
 		let output = try await executeSafeDIToolTest(
@@ -103,8 +147,8 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 				Self.readable,
 				seamFixtureType(named: "Leaf", declarations: [Self.erasedReceive]),
 				seamFixtureType(named: "Branch", declarations: ["@Instantiated let leaf: Leaf"]),
-				seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let item: LazilyInstantiated<any Readable>", "@Instantiated let branch: Branch"]),
-				seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let item: LazilyInstantiated<any Readable>", "@Instantiated let branch: Branch"]),
+				seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let item: \(wrapper)<any Readable>", "@Instantiated let branch: Branch"]),
+				seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let item: \(wrapper)<any Readable>", "@Instantiated let branch: Branch"]),
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
 			],
 			buildSwiftOutputDirectory: true,
@@ -117,22 +161,22 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 		        func __safeDI_item() -> Book {
 		            Book()
 		        }
-		        func __safeDI_branch(item: LazilyInstantiated<any Readable>) -> Branch {
+		        func __safeDI_branch(item: \(wrapper)<any Readable>) -> Branch {
 		            let leaf: Leaf = __safeDI_leaf(item_above: item)
 		            return Branch(leaf: leaf)
 		        }
-		        func __safeDI_leaf(item_above: LazilyInstantiated<any Readable>) -> Leaf {
+		        func __safeDI_leaf(item_above: \(wrapper)<any Readable>) -> Leaf {
 		            let item: AnyReadable = AnyReadable(item_above.instance) // Declared as Leaf.item
 		            return Leaf(item: item)
 		        }
 		        func __safeDI_left() -> Left {
-		            let item = LazilyInstantiated<any Readable>(__safeDI_item)
+		            let item = \(wrapper)<any Readable>(__safeDI_item)
 		            let branch: Branch = __safeDI_branch(item: item)
 		            return Left(item: item, branch: branch)
 		        }
 		        let left: Left = __safeDI_left()
 		        func __safeDI_right() -> Right {
-		            let item = LazilyInstantiated<any Readable>(__safeDI_item)
+		            let item = \(wrapper)<any Readable>(__safeDI_item)
 		            let branch: Branch = __safeDI_branch(item: item)
 		            return Right(item: item, branch: branch)
 		        }
