@@ -1084,9 +1084,10 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        let logBuilder = SendableInstantiator<Log> {
+		        @Sendable nonisolated func __safeDI_logBuilder() -> Log {
 		            Log()
 		        }
+		        let logBuilder = SendableInstantiator<Log>(__safeDI_logBuilder)
 		        let store = Store()
 		        func __safeDI_screenBuilder(serviceBuilder: Instantiator<Service>) -> Screen {
 		            let holder = Holder(logBuilder: logBuilder, serviceBuilder: serviceBuilder)
