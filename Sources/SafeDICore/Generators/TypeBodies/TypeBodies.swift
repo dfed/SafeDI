@@ -732,8 +732,8 @@ struct TypeBodies: Sendable {
 			let level = levels[arrows.count]
 			var held = Set<Int>()
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
-				// The first is enough, whichever a walk of the calls meets first: no app and no library's source can lead here, only
-				// a fault of SafeDI's, which the message asks to be told of.
+				// The first is enough, whichever a walk of the calls meets first: a place left unfilled because the module doesn't
+				// list another keeps `nil`, so only a fault of SafeDI's leads here, which the message asks to be told of.
 				guard level.takesPlaceBuilder || !level.levelsHeldAtPlaces.isEmpty || !isLeftUnfilled(enumCase, by: call, places: places) else {
 					throw PlaceWithoutFillError(label: enumCase.name, library: declarations.graph.nodes[declaration].scope.instantiable)
 				}
@@ -784,12 +784,25 @@ struct TypeBodies: Sendable {
 		return groupByLevel
 	}
 
-	/// Whether `enumCase` is a place that nothing fills though the module may hold a type for it: the member would hand the
-	/// library `nil`, which is right only at a place the call holds and no declaration fulfills.
+	/// Whether `enumCase` is a place that nothing fills though the module holds a type for it: the member would hand the
+	/// library `nil`, which is right only at a place the call holds and that no declaration the module reaches fulfills. Where
+	/// a type on the way to an only-if-available place is in a module this one doesn't list, SafeDI can't follow the way, so the
+	/// place stays empty and the app builds. A required place there is reported with the module to list
+	/// (`validateRootsFillEveryHole`).
 	private func isLeftUnfilled(_ enumCase: SeamSignature.ScopeEnum.Case, by call: SeamCall, places: CallPlaces) -> Bool {
 		guard !enumCase.placeSites.isEmpty, places.fill(of: enumCase) == nil else { return false }
-		let place = enumCase.placeSites.lazy.compactMap { call.calledBuilders.holeBySite[$0] }.first
-		return place.map { DependencyTreeGenerator.fulfillingInstantiable(of: $0, in: instantiables) != nil } ?? true
+		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
+		return holes.isEmpty || holes.contains { hole in
+			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { declaration(of: $0) != nil }
+		}
+	}
+
+	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
+	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
+	private func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
+		let named = instantiables[type.type]
+		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
+		return type.type.qualified(byModuleNamed: moduleName).flatMap { instantiables[$0] }
 	}
 
 	/// The facts of `level` as `call` reaches it. A level it holds that has no group yet leads back to it.
