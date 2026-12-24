@@ -161,6 +161,7 @@ extension DependencyTreeGenerator {
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose levels hold the receives it binds again (see
 	///     `mockBindsAgain(receiving:beneath:)`).
 	///   - namesApartAtRoot: For a public mock, what its root binds only under names apart, which no level declares.
+	///   - namesMemberBindings: Whether what reads the builders binds the struct each member call returns.
 	static func shapedBuilders<Node: SeamShapingNode>(
 		of seam: Instantiable,
 		generator: Node,
@@ -174,6 +175,7 @@ extension DependencyTreeGenerator {
 		scopeTypeNames: ScopeTypeNames = .seam,
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
+		namesMemberBindings: Bool = true,
 		factsView _: SeamFactsView? = nil,
 	) -> ShapedBuilders {
 		let flatHoles = holesAndPlaces.holes
@@ -498,8 +500,7 @@ extension DependencyTreeGenerator {
 		}
 		// One per node of the seam's graph and case: `__safeDI_<builder>_<case>`, after the label of the builder whose root enum
 		// the route starts at.
-		// A public mock binds no such struct, so it names none.
-		let memberBindingNamesByLabel = scopeTypeNames.isSeams ? memberBindingNames(of: memberBindingNodesByLabel, reservedNames: reservedForBindings) : [:]
+		let memberBindingNamesByLabel = namesMemberBindings ? memberBindingNames(of: memberBindingNodesByLabel, reservedNames: reservedForBindings) : [:]
 		let innerScopeNames = Self.innerScopeNames(of: innerScopes, nodesByKey: innerScopeNodesByKey, reservedNames: reservedForBindings)
 		func namedRoute(_ route: [SeamSignature.Hole.RouteStep], to sitePath: [Property]) -> [SeamSignature.Hole.RouteStep] {
 			route.map { step in

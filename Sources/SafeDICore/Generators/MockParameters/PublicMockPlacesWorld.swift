@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// The one world of a module's public mocks that take builders for places of their own trees, from which each mock's
-/// builders are shaped (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
+/// builders are shaped (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 ///
 /// It holds each type once for all the mocks that build it alike (`TypeFactsForms`), so it grows with the types and the
 /// mocks, and in a loop with the ways into it. A mock reads its own tree of it, which holds what the mock itself writes.
@@ -43,14 +43,6 @@ struct PublicMockPlacesWorld {
 			startsAfterSiblingsByRoot[position] = startsAfterSiblings
 		}
 		self.startsAfterSiblingsByRoot = startsAfterSiblingsByRoot
-	}
-
-	/// The world of the one public mock `world` is built for.
-	init(ofPublicMockIn world: TypeFactsGraph) {
-		self.world = world
-		cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
-		treesByRoot = [0: world.tree(ofRoot: 0)]
-		startsAfterSiblingsByRoot = [:]
 	}
 
 	let world: TypeFactsGraph

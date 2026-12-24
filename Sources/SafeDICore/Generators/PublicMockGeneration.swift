@@ -1130,7 +1130,7 @@ struct PublicMockFinding: Hashable, Sendable {
 
 	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
 	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
-	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
+	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 	/// Reported at the hole's declaration, with a note at the receive. The one remedy renames the hole, which is local to
 	/// `instantiable`: renaming the receive would mean renaming the declaration that production hands it too.
 	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: MockTreeNamesFromWorld.Receive, of instantiable: Instantiable) -> PublicMockFinding {

@@ -71,7 +71,7 @@ enum MockTreeNamesFromWorld {
 	enum Refusal: String, Sendable {
 		/// A public mock's root, refused unless the caller answers it (`answersPublicMockRoot`): the tree names comparison
 		/// (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), and a public mock's plan read from its world, whose
-		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
+		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
 		/// A public mock whose calls pass a builder up to a leaf that receives it, whose builders for those places only its
@@ -586,7 +586,7 @@ enum MockTreeNamesFromWorld {
 			))
 		}
 		// A public mock takes a builder for each builder its calls pass up to a leaf that receives it, which only its tree
-		// shapes (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)` shapes
+		// shapes (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)` shapes
 		// its own hole sites, those inside its calls' fills included, the places `fillPlaces` names), so such a root keeps its
 		// tree. A call that fills some builders and passes the others up is named as both kinds of call are.
 		guard instantiable.generateMock != .public || passedUpBuilderFamilies.isEmpty else { return .refused(.callOrPlace) }

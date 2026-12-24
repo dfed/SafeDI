@@ -219,6 +219,7 @@ extension DependencyTreeGenerator {
 			in: places,
 			mockDefaults: mockDefaults,
 			publicMockContext: publicFacts.context,
+			namesMemberBindings: false,
 			planParameters: { builders in
 				let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: builders, mockDefaults: mockDefaults)
 				return publicFacts.plan(ofRoot: index, instantiable: instantiable, names: names, parameters: parameters).parameters

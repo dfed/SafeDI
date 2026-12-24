@@ -306,7 +306,8 @@ extension DependencyTreeGenerator {
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
 		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable))
-		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
+		let publicMockPlaces = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &moduleRecordFacts)
+		for (position, (instantiable, promoted, isDeclaredInCurrentModule)) in promotedMockRoots.enumerated() {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), mockedTypes: typesMockedByThisRun) {
@@ -372,18 +373,17 @@ extension DependencyTreeGenerator {
 					// keeps its tree, which shapes them, where its facts do not read them.
 					// One that binds a site apart from its label cannot be generated, which the module reports with its other roots'
 					// errors (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`).
-					if promoted.scopeTreeChecks.holdsOwnHoleSite, let publicMockContext {
+					if let publicMockContext, let publicMockPlaces, let tree = publicMockPlaces.treesByRoot[position] {
 						do {
-							// The root's node records read its builders' places by the IDs of its own world.
-							let places = PublicMockPlacesWorld(ofPublicMockIn: unbuilt.worldBuiltWhole(recordFacts: &moduleRecordFacts))
 							let builders = try publicMockBuilders(
 								of: instantiable,
 								names: MockParameterFacts.RootNames(treeNames: unbuilt.treeNames, inputs: unbuilt.inputs),
 								childrenInBuildOrder: unbuilt.childrenInBuildOrder,
-								tree: places.world.tree(ofRoot: 0),
-								in: places,
+								tree: tree,
+								in: publicMockPlaces,
 								mockDefaults: flatParameterMockDefaults,
 								publicMockContext: publicMockContext,
+								namesMemberBindings: true,
 								planParameters: { builders in
 									Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: builders, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts).ownPlan.plan.parameters
 								},
