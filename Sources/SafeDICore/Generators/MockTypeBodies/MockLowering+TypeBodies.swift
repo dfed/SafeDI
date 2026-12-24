@@ -66,12 +66,24 @@ extension MockLowering.RootSignature {
 	/// The signature with the overrides of what `instantiable` itself instantiates and nothing can build bound under their
 	/// own names. A name apart keeps such a binding from a function nested beneath another declaration of its label, which
 	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
-	func bindingOverridesReadByNoNestedFunction(of instantiable: Instantiable) -> Self {
+	///
+	/// `instantiable` may forward the optional form of what the types beneath it receive only if available under another name.
+	/// An app hands them the forwarded value, so that value stands in for the override while nobody sets it.
+	func bindingOverridesAsTypeBodiesReadThem(of instantiable: Instantiable) -> Self {
 		let instantiated = Set(instantiable.dependencies.filter(\.source.isInstantiated).map(\.property))
 		var signature = self
 		for override in onlyIfAvailableOverrides where instantiated.contains(override.receivedProperty) && unavailableDependencyOverrideNames[override.receivedProperty] != nil {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
+		// One look-up per override, however many properties the mocked type forwards.
+		var forwardedNames = [Property: String]()
+		for forwarded in forwardedParameters {
+			forwardedNames[forwarded.property] = forwarded.name
+		}
+		for index in onlyIfAvailableOverrides.indices where !onlyIfAvailableOverrides[index].receivedProperty.typeDescription.isOptional {
+			signature.onlyIfAvailableOverrides[index].forwardedParameterName = forwardedNames[onlyIfAvailableOverrides[index].receivedProperty.asOptionalProperty]
+		}
+		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count, by: .readingForwardedValuesOfOverrides)
 		return signature
 	}
 }

@@ -116,7 +116,7 @@ struct MockTypeBodies: Sendable {
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
 	/// values are of one label and type.
 	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable) -> TypeBody.RootBindings? {
-		let signature = root.signature.bindingOverridesReadByNoNestedFunction(of: instantiable)
+		let signature = root.signature.bindingOverridesAsTypeBodiesReadThem(of: instantiable)
 		var bindings = TypeBody.RootBindings()
 		var bound = Set<Property>()
 		func bind(_ property: Property, as name: String) -> Bool {
@@ -133,17 +133,33 @@ struct MockTypeBodies: Sendable {
 		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
 		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
 		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
+		// The types beneath the mocked type read what `mock()` takes for them in front of the optional form it forwards.
+		let forwarded = Set(signature.forwardedParameters.map(\.property))
+		bindings.handedOnFirst = Set(signature.flatReceivedParameters.map(\.property).filter { !$0.typeDescription.isOptional && forwarded.contains($0.asOptionalProperty) })
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
+			if override.forwardedParameterName != nil {
+				bindings.namesHandedOn[property] = override.name
+				bindings.overridesOfOnlyIfAvailable.insert(property)
+				continue
+			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
 			// and those it builds read it, and every other type reads the override (`TypeBodies.nearestFirst`).
 			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
 			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
-			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) where !bind(Property(label: label, typeDescription: type), as: name) {
-				return nil
+			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {
+				let wrapper = Property(label: label, typeDescription: type)
+				guard bind(wrapper, as: name) else { return nil }
+				// A wrapper around an override is that override in the form a type reads it lazily in.
+				if bindings.overridesOfOnlyIfAvailable.contains(wrapper.asValidatedForDependencyCycles) {
+					bindings.overridesOfOnlyIfAvailable.insert(wrapper)
+				}
 			}
+		}
+		for (position, (property, loop)) in zip(root.childrenInBuildOrder, root.loopsOfChildren).enumerated() {
+			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: loop)
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {

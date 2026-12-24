@@ -55,8 +55,10 @@ protocol FillJudgeWorld {
 	/// fill a call inside itself takes again then reads the nearest declaration above that call, so the calls inside a fill
 	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
 	var makesFillsAtEveryCall: Bool { get }
-	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`).
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
+	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`), of the
+	/// labels `pathLabels`. `declarationsInsideFills` are those of the calls that pass fills themselves, as the trees of the
+	/// call's own fills meet them.
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
 }
 
 extension FillJudgeWorld {
@@ -140,7 +142,7 @@ extension TypeFactsGraph: FillJudgeWorld {
 		false
 	}
 
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, copyDeclarationsByKey _: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> ReentryHidingsFold {
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
 		fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, work: &work)
 	}
 }
@@ -293,13 +295,23 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	/// The bodies answer a read of a fill at each call that makes it, so what lies on the way to a call that passes the fill
-	/// on hides nothing: only what that call's library leaves uncarried does.
-	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels _: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
-		var hidings = [String: DependencyTreeGenerator.FillReentryHidings]()
-		for key in ownKeys {
-			work += 1
-			hidings[key] = copyDeclarationsByKey[key].map { .init(calledCopyDeclarations: $0) }
+	/// on hides nothing: only what that call's library leaves uncarried does. A call inside the fills is looked at also where
+	/// it is judged for the fill itself, since its own judgement reads none of the fills it passes on a second time: what one
+	/// of those receives is read here alone, by a call that doesn't pass it.
+	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		for declaration in declarationsInsideFills {
+			for fillEdge in reentryFillEdges(of: declaration) {
+				work += 1
+				guard ownKeys.contains(fillEdge.key) else { continue }
+				for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
+					work += 1
+					if pathLabels.contains(uncarried.property.label) {
+						copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
+					}
+				}
+			}
 		}
-		return .hidings(hidings)
+		return .hidings(copyDeclarationsByKey.mapValues { .init(calledCopyDeclarations: $0) })
 	}
 }

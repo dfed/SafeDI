@@ -157,7 +157,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		// A fill’s tree holds the fills inside it, so `readingFillTrees` grows as the fills times their depth, as it does for the
 		// calls of `SafeDIToolSeamCallGrowthTests`, and is held to its count.
-		#expect(work.map { $0[.readingFillTrees] } == [56, 136, 392])
+		#expect(work.map { $0[.readingFillTrees] } == [64, 152, 424])
 		#expect(GenerationWork.Step.allCases.filter { step in step != .readingFillTrees && !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
 	}
 
