@@ -1385,6 +1385,17 @@ enum DifferentialValueOracle {
 		return value
 	}
 
+	/// How many forwarded values without an identity `differentialValueOpeningNumber()` has numbered. Only the probe
+	/// executable's main thread reads or writes it.
+	nonisolated(unsafe) private var openingCount = 0
+
+	/// The next number, for a forwarded `Int` or `String`, which has no identity: each call of an instantiator is handed
+	/// a value of its own, so that a round that reads another round's value differs.
+	public func differentialValueOpeningNumber() -> Int {
+		openingCount += 1
+		return openingCount
+	}
+
 	/// A value a sample holds in a builder the describer never calls and generated code never reaches, since the
 	/// describer shows a sample without what it holds.
 	public func differentialValueUnreachableSample<V>() -> V {
@@ -1521,8 +1532,10 @@ enum DifferentialValueOracle {
 		}
 
 		/// Begins a graph's probes: no instance an earlier graph's probe held is marked as seen in its probes, and no
-		/// sample value an earlier graph registered is used.
+		/// sample value an earlier graph registered is used, and openings are numbered from one again, so that a difference
+		/// in one graph doesn’t move the numbers of the next.
 		public func beginGraph() {
+			openingCount = 0
 			probeByIdentity.removeAll()
 			samples.removeAll()
 		}

@@ -722,7 +722,9 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 			}
 		}
 		for name in valueTypeNames {
-			support(name, "public struct \(name): Sendable {\n\tpublic init() {}\n}")
+			// A class, so that the value of each opening is an instance of its own: two structures without properties read alike,
+			// and a round that is handed another round's value would pass.
+			support(name, "public final class \(name): Sendable {\n\tpublic init() {}\n}")
 		}
 		support(GraphFuzzerLoopMatrixSource.creationCounterName, DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName))
 		var types = [GraphFuzzerLoopMatrixSource.InstantiableType]()

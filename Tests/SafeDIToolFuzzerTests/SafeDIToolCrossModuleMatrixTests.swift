@@ -416,6 +416,23 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func forwardedPropertiesSamples_numberEachOpening_whenTypeForwardsAnInteger() throws {
+		let samples = try GraphFuzzerCrossModuleMatrix.source(forSeed: 3, of: .filled).forwardedPropertiesSamples(seed: 3)
+		#expect(samples == [
+			.callingErasedInstantiators,
+			DifferentialValueSample(type: "S3_S.ForwardedProperties", expression: "differentialValueOpeningNumber()"),
+		])
+	}
+
+	@Test
+	func crossModuleSource_declaresTheForwardedUserAsAClass_whenATypeForwardsIt() throws {
+		let source = try GraphFuzzerCrossModuleMatrix.source(forSeed: 209, of: .fills)
+		#expect(source.supportingDeclarations.filter { $0.name == "User" }.map(\.text) == [
+			"public final class User: Sendable {\n\tpublic init() {}\n}",
+		])
+	}
+
+	@Test
 	func probes_nameThePlaceEachBuilderIsCalledFor_whenPublicMockTakesBuildersOfAClassMadeOnARoute() throws {
 		let source = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 0).source
 		let probes = source.probes(generatedFiles: ["Root.swift": """
