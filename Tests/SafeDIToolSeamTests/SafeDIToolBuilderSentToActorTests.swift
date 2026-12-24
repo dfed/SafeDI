@@ -356,9 +356,6 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		#if canImport(Library)
 		import Library
 		#endif
-		#if canImport(SafeDI)
-		import SafeDI
-		#endif
 
 		extension Root {
 		    public convenience init() {
