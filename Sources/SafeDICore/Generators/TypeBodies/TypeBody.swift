@@ -278,6 +278,11 @@ struct TypeBody: Sendable {
 		/// What reads each of `values` that a library's initializer takes as a closure and calls: its parameter's name and a call.
 		/// A rename of the library type's that keeps its label is bound to the label itself.
 		var callsByValue = [Property: String]()
+		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
+		/// hands on an override that stands in front of a value its type is forwarded.
+		var namesHandedOn = [Property: String]()
+		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
+		var handedOnFirst = Set<Property>()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
 	}
@@ -624,16 +629,18 @@ struct TypeBody: Sendable {
 		self.isRoot = isRoot
 		self.isBuiltInFill = isBuiltInFill
 		self.kind = kind
+		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
 		self.library = library
 		labelsOfMemos = boundByRoot.library?.labelsOfMemos ?? []
 		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
 		namesApart = boundByRoot.namesApart
 		callsByForwarded = boundByRoot.callsByValue
+		namesHandedOn = boundByRoot.namesHandedOn
+		valuesHandedOnFirst = boundByRoot.handedOnFirst
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		parametersOfItems = boundByRoot.parametersOfItems
-		namingType = scope.instantiable.concreteInstantiable
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
@@ -700,6 +707,9 @@ struct TypeBody: Sendable {
 	private let namesApart: [Property: String]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
 	private let callsByForwarded: [Property: String]
+	private let namesHandedOn: [Property: String]
+	/// The values that what a mock root builds reads before any other of their label (`RootBindings`).
+	let valuesHandedOnFirst: Set<Property>
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -805,9 +815,15 @@ struct TypeBody: Sendable {
 		namesApart[property] ?? property.label
 	}
 
-	/// What reads `property`, one of `forwarded`.
-	func name(ofForwarded property: Property) -> String {
-		callsByForwarded[property] ?? name(of: property)
+	/// What reads `property`, one of `forwarded`, in the body's own construction or, where it `isHandedOn`, in what the body
+	/// builds.
+	func name(ofForwarded property: Property, isHandedOn: Bool = false) -> String {
+		(isHandedOn ? namesHandedOn[property] : nil) ?? callsByForwarded[property] ?? name(of: property)
+	}
+
+	/// The name what the body builds reads `property` under.
+	func nameHandedOn(of property: Property) -> String {
+		namesHandedOn[property] ?? name(of: property)
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

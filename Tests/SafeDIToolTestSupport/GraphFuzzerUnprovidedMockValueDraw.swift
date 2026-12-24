@@ -24,8 +24,8 @@ import Testing
 /// The draw of a value that nothing builds, which a mock takes in one form or two. `App`'s `Room` instantiates `outside:
 /// Outside`, and `Outside`, a class of `Kit`, isn't `@Instantiable`, so every mock that builds `Room` takes the value. `Hall`,
 /// which has a public mock in half the graphs and an internal one in the rest, builds `Room` by value, in a builder or
-/// lazily, and may hold a value under the same label: received, or instantiated like `Room`'s. In half the graphs `Hall` also builds `Guest`, which
-/// is forwarded its own `outside` and builds a `Room` of its own. `Annex`, mocked too, builds `Room` in a form of its own, so
+/// lazily, and may hold a value under the same label: received, or instantiated like `Room`'s. In half the graphs `Hall`
+/// also builds `Guest`, which is forwarded its own `outside` and builds a `Room` of its own. `Annex`, mocked too, builds `Room` in a form of its own, so
 /// one mock of the module may take the value plainly and the other as a `@Sendable` autoclosure. `Desk` receives `outside`
 /// from the type that builds it.
 ///
@@ -103,6 +103,16 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			hallDeclaration == .received || guestEdge != nil
 		}
 
+		/// Whether a type the mocked `Hall` builds in no `@Sendable` function instantiates `outside`.
+		var hallMockTakesPlainBuilder: Bool {
+			hallDeclaration == .instantiated || hallEdge != .sendableInstantiator || guestEdge == .instantiator
+		}
+
+		/// Whether a type the mocked `Hall` builds in a `@Sendable` function instantiates `outside`.
+		var hallMockTakesSendableBuilder: Bool {
+			hallEdge == .sendableInstantiator || guestEdge == .sendableInstantiator
+		}
+
 		/// Whether one of the two mocks builds `Room` in a `@Sendable` function and the other doesn't.
 		var mocksTakeTheValueInTwoForms: Bool {
 			(hallEdge == .sendableInstantiator || guestEdge == .sendableInstantiator) != (annexEdge == .sendableInstantiator)
@@ -176,9 +186,18 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			let read = "return [\(reads.map(\.expression).joined(separator: ", "))].map(\\.name).joined(separator: \" \")"
 			return .init(name: name, expression: "{ () -> String in \((statements + [read]).joined(separator: "; ")) }()", expected: reads.map(\.name).joined(separator: " "))
 		}
-		// `Hall`'s own value and `Room`'s are two parameters only where `Hall` receives its own.
+		// `Hall`'s own value and `Room`'s are two parameters only where `Hall` receives its own. A public mock takes a builder
+		// of each value a type instantiates, and a `@Sendable` one for the types built inside a `@Sendable` function. Another
+		// mock takes the value itself, under its type's name too where the label stands for another value.
 		let hallReceives = draw.hallDeclaration == .received
-		let taken = hallReceives ? "outside: hallValue, outside_\(prefix)Outside: roomValue" : "outside: roomValue"
+		let builderLabel = "v\(draw.seed)_Outside"
+		let roomArguments = if draw.hallMockIsPublic {
+			(draw.hallMockTakesPlainBuilder ? ["\(builderLabel)Builder: { roomValue }"] : [])
+				+ (draw.hallMockTakesSendableBuilder ? ["\(builderLabel)SendableBuilder: { roomValue }"] : [])
+		} else {
+			[draw.labelStandsForAnotherValue ? "outside_\(prefix)Outside: roomValue" : "outside: roomValue"]
+		}
+		let taken = ((hallReceives ? ["outside: hallValue"] : []) + roomArguments).joined(separator: ", ")
 		var statements = ["let roomValue = \(prefix)Outside(\"room\")"]
 		if hallReceives {
 			statements.append("let hallValue = \(prefix)Outside(\"hall\")")
