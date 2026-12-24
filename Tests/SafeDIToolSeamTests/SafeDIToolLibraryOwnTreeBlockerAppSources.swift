@@ -3547,4 +3547,563 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let library: Seam
 	}
 	"""#,
+	"fills-build-library-again-behind-sendable-builder": #"""
+	// module: Lib package: app
+
+	public protocol Editing: Sendable {}
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: Instantiator<Desk>, painting: LazilyInstantiated<any Painting>, editing: any Editing) {
+	        self.deskBuilder = deskBuilder
+	        self.painting = painting
+	        self.editing = editing
+	    }
+
+	    @Instantiated public let editing: any Editing
+	    @Instantiated public let painting: LazilyInstantiated<any Painting>
+	    @Instantiated public let deskBuilder: Instantiator<Desk>
+	}
+
+	public final class AnyStudio: @unchecked Sendable {
+	    public init(_ value: Studio) {
+	        self.value = value
+	    }
+
+	    public let value: Studio
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: SendableInstantiator<Studio>, detecting: (any Detecting)?) {
+	        self.studioBuilder = studioBuilder
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(desk: Desk) {
+	        self.desk = desk
+	    }
+
+	    @Instantiated public let desk: Desk
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Painting).self])
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(studioBuilder: ErasedInstantiator<(), AnyStudio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Studio", erasedToConcreteExistential: true) public let studioBuilder: ErasedInstantiator<(), AnyStudio>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Editing).self])
+	public final class Editor: Instantiable, Editing, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+	"""#,
+	"fills-build-library-again-behind-sendable-builder-of-its-loop": #"""
+	// module: Lib package: app
+
+	public protocol Editing: Sendable {}
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: Instantiator<Desk>, painting: LazilyInstantiated<any Painting>, editing: any Editing) {
+	        self.deskBuilder = deskBuilder
+	        self.painting = painting
+	        self.editing = editing
+	    }
+
+	    @Instantiated public let editing: any Editing
+	    @Instantiated public let painting: LazilyInstantiated<any Painting>
+	    @Instantiated public let deskBuilder: Instantiator<Desk>
+	}
+
+	public final class AnyStudio: @unchecked Sendable {
+	    public init(_ value: Studio) {
+	        self.value = value
+	    }
+
+	    public let value: Studio
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: SendableInstantiator<Studio>, detecting: (any Detecting)?) {
+	        self.studioBuilder = studioBuilder
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(studio: Studio) {
+	        self.studio = studio
+	    }
+
+	    @Instantiated public let studio: Studio
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Painting).self])
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(studioBuilder: ErasedInstantiator<(), AnyStudio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Studio", erasedToConcreteExistential: true) public let studioBuilder: ErasedInstantiator<(), AnyStudio>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Editing).self])
+	public final class Editor: Instantiable, Editing, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+	"""#,
+	"place-left-beside-filled-one": #"""
+	// module: Lib package: app
+
+	public protocol Detecting: Sendable {}
+	public protocol Providing {}
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Loader: Instantiable {
+	    public init(providing: any Providing, detecting: (any Detecting)?) {
+	        self.providing = providing
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated let providing: any Providing
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(loaderBuilder: Instantiator<Loader>) {
+	        self.loaderBuilder = loaderBuilder
+	    }
+
+	    @Instantiated public let loaderBuilder: Instantiator<Loader>
+	}
+
+	@Instantiable
+	public final class Courier: Instantiable {
+	    public init(editor: Editor) {
+	        self.editor = editor
+	    }
+
+	    @Instantiated public let editor: Editor
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Mixer: Instantiable {
+	    public init(courier: Courier) {
+	        self.courier = courier
+	    }
+
+	    @Instantiated public let courier: Courier
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Providing).self])
+	public final class Monitor: Instantiable, Providing {
+	    public init() {}
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public struct Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting {
+	    public init() {}
+	}
+	"""#,
+	"place-left-beside-filled-one-in-loop": #"""
+	// module: Lib package: app
+
+	public protocol Detecting: Sendable {}
+	public protocol Providing {}
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Loader: Instantiable {
+	    public init(providing: any Providing, detecting: (any Detecting)?) {
+	        self.providing = providing
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated let providing: any Providing
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(loaderBuilder: Instantiator<Loader>) {
+	        self.loaderBuilder = loaderBuilder
+	    }
+
+	    @Instantiated public let loaderBuilder: Instantiator<Loader>
+	}
+
+	@Instantiable
+	public final class Courier: Instantiable {
+	    public init(editor: Editor, cache: Cache) {
+	        self.editor = editor
+	        self.cache = cache
+	    }
+
+	    @Instantiated public let editor: Editor
+	    @Instantiated public let cache: Cache
+	}
+
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init(courierBuilder: Instantiator<Courier>) {
+	        self.courierBuilder = courierBuilder
+	    }
+
+	    @Instantiated public let courierBuilder: Instantiator<Courier>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Mixer: Instantiable {
+	    public init(courier: Courier) {
+	        self.courier = courier
+	    }
+
+	    @Instantiated public let courier: Courier
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Providing).self])
+	public final class Monitor: Instantiable, Providing {
+	    public init() {}
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public struct Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting {
+	    public init() {}
+	}
+	"""#,
+	"place-left-beside-filled-one-in-loop-read-directly": #"""
+	// module: Lib package: app
+
+	public protocol Detecting: Sendable {}
+	public protocol Providing {}
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Loader: Instantiable {
+	    public init(providing: any Providing, detecting: (any Detecting)?) {
+	        self.providing = providing
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated let providing: any Providing
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	@Instantiable
+	public final class Courier: Instantiable {
+	    public init(loaderBuilder: Instantiator<Loader>, cache: Cache) {
+	        self.loaderBuilder = loaderBuilder
+	        self.cache = cache
+	    }
+
+	    @Instantiated public let loaderBuilder: Instantiator<Loader>
+	    @Instantiated public let cache: Cache
+	}
+
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init(courierBuilder: Instantiator<Courier>) {
+	        self.courierBuilder = courierBuilder
+	    }
+
+	    @Instantiated public let courierBuilder: Instantiator<Courier>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Mixer: Instantiable {
+	    public init(courier: Courier) {
+	        self.courier = courier
+	    }
+
+	    @Instantiated public let courier: Courier
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Providing).self])
+	public final class Monitor: Instantiable, Providing {
+	    public init() {}
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public struct Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting {
+	    public init() {}
+	}
+	"""#,
+	"place-left-beside-filled-one-in-loop-of-value": #"""
+	// module: Lib package: app
+
+	public protocol Detecting: Sendable {}
+	public protocol Providing {}
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Loader: Instantiable {
+	    public init(providing: any Providing, detecting: (any Detecting)?) {
+	        self.providing = providing
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated let providing: any Providing
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(loader: Loader) {
+	        self.loader = loader
+	    }
+
+	    @Instantiated public let loader: Loader
+	}
+
+	@Instantiable
+	public final class Courier: Instantiable {
+	    public init(editor: Editor, cache: Cache) {
+	        self.editor = editor
+	        self.cache = cache
+	    }
+
+	    @Instantiated public let editor: Editor
+	    @Instantiated public let cache: Cache
+	}
+
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init(courierBuilder: Instantiator<Courier>) {
+	        self.courierBuilder = courierBuilder
+	    }
+
+	    @Instantiated public let courierBuilder: Instantiator<Courier>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Mixer: Instantiable {
+	    public init(courier: Courier) {
+	        self.courier = courier
+	    }
+
+	    @Instantiated public let courier: Courier
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Providing).self])
+	public final class Monitor: Instantiable, Providing {
+	    public init() {}
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public struct Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting {
+	    public init() {}
+	}
+	"""#,
+	"required-place-left-beside-filled-one-in-loop": #"""
+	// module: Lib package: app
+
+	public protocol Detecting: Sendable {}
+	public protocol Providing {}
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Loader: Instantiable {
+	    public init(providing: any Providing, detecting: any Detecting) {
+	        self.providing = providing
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated let providing: any Providing
+	    @Instantiated public let detecting: any Detecting
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(loaderBuilder: Instantiator<Loader>) {
+	        self.loaderBuilder = loaderBuilder
+	    }
+
+	    @Instantiated public let loaderBuilder: Instantiator<Loader>
+	}
+
+	@Instantiable
+	public final class Courier: Instantiable {
+	    public init(editor: Editor, cache: Cache) {
+	        self.editor = editor
+	        self.cache = cache
+	    }
+
+	    @Instantiated public let editor: Editor
+	    @Instantiated public let cache: Cache
+	}
+
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init(courierBuilder: Instantiator<Courier>) {
+	        self.courierBuilder = courierBuilder
+	    }
+
+	    @Instantiated public let courierBuilder: Instantiator<Courier>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public struct Mixer: Instantiable {
+	    public init(courier: Courier) {
+	        self.courier = courier
+	    }
+
+	    @Instantiated public let courier: Courier
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Providing).self])
+	public final class Monitor: Instantiable, Providing {
+	    public init() {}
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public struct Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting {
+	    public init() {}
+	}
+	"""#,
 ]

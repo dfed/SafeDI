@@ -111,6 +111,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == [])
 	}
 
+	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
+	/// types between the library type and that builder each add the same work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheTypes_whenFillsBuildLibraryAgainThatBuildsItselfBehindSendableBuilder() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let typeCounts = [6, 12, 24]
+		for count in typeCounts {
+			try await work.append(countedWork(of: Self.fillsBuildingLibraryAgain(typeCount: count)))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: typeCounts) == [])
+	}
+
 	/// The shape whose library module's peak memory piece 3 measures with a public mock (`libraryOfScreensInCycles`), at a size
 	/// small enough to compile: the measurement's input is code that compiles.
 	@Test
@@ -161,6 +174,26 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shared0: Shared0"]) }
 		return module([placeProtocol("Api")] + chain + libraries)
+	}
+
+	/// `typeCount` types: `Studio`, a library type with two places, over a chain of desks whose last one builds it again
+	/// `@Sendable` and leaves a place open, and in `App` the library type `Mixer` and the two types that fill the places of
+	/// `Studio`, which build it too.
+	private static func fillsBuildingLibraryAgain(typeCount: Int) -> [ModuleFixture] {
+		let deskCount = typeCount - 4
+		let desks = (0..<deskCount).map { index in
+			finalClass("Desk\(index)", index + 1 < deskCount ? ["@Instantiated let desk\(index + 1): Desk\(index + 1)"] : ["@Instantiated(onlyIfAvailable: true) let detecting: (any Detecting)?", "@Instantiated let studioBuilder: SendableInstantiator<Studio>"])
+		}
+		let studio = seamFixtureType(named: "Studio", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let editing: any Editing", "@Instantiated let painting: any Painting", "@Instantiated let desk0Builder: Instantiator<Desk0>"])
+		let app = [
+			seamFixtureType(named: "Mixer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let studio: Studio"]),
+			LibraryAppType("Editor", .fulfilling("Editing"), ["@Instantiated let studioBuilder: Instantiator<Studio>"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			LibraryAppType("Painter", .fulfilling("Painting"), ["@Instantiated let studioBuilder: Instantiator<Studio>"]).source(reversed: false, isInOneModule: false, isSendable: false),
+		].map { "import Feature\n\n" + $0 }
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["Editing", "Painting", "Detecting"].map(placeProtocol) + [studio] + desks),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app, dependencies: ["Feature"]),
+		]
 	}
 
 	/// `generate-time-check.py`'s shape H-seam-holes-in-cycles, with `generateMock: .public` on `publicMock`: `layers` layers of two
