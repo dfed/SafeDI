@@ -205,16 +205,15 @@ extension DependencyTreeGenerator {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
 		let treeNodes = facts.builtNodes(ofRoot: position)
-		if !erasedInstantiatorErrors.isEmpty, let error = treeNodes.lazy.compactMap({ erasedInstantiatorErrors[$0.edge] }).first {
-			throw error
-		}
+		try Self.validateErasedInstantiators(amongNodes: treeNodes, errors: erasedInstantiatorErrors)
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: promoted.surfacedByPublicMockCalls)
 		// The query builds the declarations of every module it reads as one, so its roots call no other module's mock and hold
 		// no place: a public mock takes no builder.
 		let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: nil, mockDefaults: promoted.flatParameterMockDefaults)
 		// Whether a public mock can be generated is decided for one root and needs no emitting module, as `generateMockCode`
 		// decides it, so the query reports it too.
-		if root.generatesPublicMock, let findings = publicFacts?.findings(ofRoot: position, instantiable: instantiable, parameters: parameters), !findings.isEmpty {
+		let findings = root.generatesPublicMock ? publicFacts?.findings(ofRoot: position, instantiable: instantiable, parameters: parameters) ?? [] : []
+		guard findings.isEmpty else {
 			throw DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings)
 		}
 		// The declarations the mock calls, each once, in the order the mock reaches them.
