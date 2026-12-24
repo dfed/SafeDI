@@ -3586,6 +3586,539 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let screen: Screen
 	}
 	"""#,
+	"loop-entered-at-two-types": #"""
+	// module: Feature package: app
+
+	public protocol Engine {}
+
+	@Instantiable
+	public final class Album: Instantiable {
+	    public init(page: Page, motor: Motor) {
+	        self.page = page
+	        self.motor = motor
+	    }
+
+	    @Instantiated public let page: Page
+	    @Instantiated public let motor: Motor
+	}
+
+	@Instantiable
+	public final class Page: Instantiable {
+	    public init(albumBuilder: Instantiator<Album>) {
+	        self.albumBuilder = albumBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: Instantiator<Album>
+	}
+
+	@Instantiable
+	public final class Motor: Instantiable {
+	    public init(engine: any Engine) {
+	        self.engine = engine
+	    }
+
+	    @Instantiated public let engine: any Engine
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(albumBuilder: Instantiator<Album>, pageBuilder: Instantiator<Page>) {
+	        self.albumBuilder = albumBuilder
+	        self.pageBuilder = pageBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: Instantiator<Album>
+	    @Instantiated public let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Library: Instantiable {
+	    public init(shelf: LazilyInstantiated<Shelf>) {
+	        self.shelf = shelf
+	    }
+
+	    @Instantiated public let shelf: LazilyInstantiated<Shelf>
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+	public final class LiveEngine: Instantiable, Engine {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(library: Library) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Library
+	}
+	"""#,
+	"loop-entered-at-two-types-with-values-before-the-builder": #"""
+	// module: Feature package: app
+
+	public protocol Engine {}
+
+	@Instantiable
+	public final class Side: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Cover: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Album: Instantiable {
+	    public init(side: Side, page: Page, motor: Motor) {
+	        self.side = side
+	        self.page = page
+	        self.motor = motor
+	    }
+
+	    @Instantiated public let side: Side
+	    @Instantiated public let page: Page
+	    @Instantiated public let motor: Motor
+	}
+
+	@Instantiable
+	public final class Page: Instantiable {
+	    public init(cover: Cover, albumBuilder: Instantiator<Album>) {
+	        self.cover = cover
+	        self.albumBuilder = albumBuilder
+	    }
+
+	    @Instantiated public let cover: Cover
+	    @Instantiated public let albumBuilder: Instantiator<Album>
+	}
+
+	@Instantiable
+	public final class Motor: Instantiable {
+	    public init(engine: any Engine) {
+	        self.engine = engine
+	    }
+
+	    @Instantiated public let engine: any Engine
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable {
+	    public init(albumBuilder: Instantiator<Album>, pageBuilder: Instantiator<Page>) {
+	        self.albumBuilder = albumBuilder
+	        self.pageBuilder = pageBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: Instantiator<Album>
+	    @Instantiated public let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Library: Instantiable {
+	    public init(shelf: LazilyInstantiated<Shelf>) {
+	        self.shelf = shelf
+	    }
+
+	    @Instantiated public let shelf: LazilyInstantiated<Shelf>
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+	public final class LiveEngine: Instantiable, Engine {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(library: Library) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Library
+	}
+	"""#,
+	"loop-entered-behind-a-sendable-builder-two-types-away": #"""
+	// module: Feature package: app
+
+	public protocol Engine: Sendable {}
+
+	@Instantiable
+	public final class Album: Instantiable, @unchecked Sendable {
+	    public init(page: Page, cover: Cover) {
+	        self.page = page
+	        self.cover = cover
+	    }
+
+	    @Instantiated public let page: Page
+	    @Instantiated public let cover: Cover
+	}
+
+	@Instantiable
+	public final class Cover: Instantiable, @unchecked Sendable {
+	    public init(page: Page) {
+	        self.page = page
+	    }
+
+	    @Instantiated public let page: Page
+	}
+
+	@Instantiable
+	public final class Page: Instantiable, @unchecked Sendable {
+	    public init(motor: Motor, photoBuilder: Instantiator<Photo>) {
+	        self.motor = motor
+	        self.photoBuilder = photoBuilder
+	    }
+
+	    @Instantiated public let motor: Motor
+	    @Instantiated public let photoBuilder: Instantiator<Photo>
+	}
+
+	@Instantiable
+	public final class Photo: Instantiable, @unchecked Sendable {
+	    public init(albumBuilder: SendableInstantiator<Album>) {
+	        self.albumBuilder = albumBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: SendableInstantiator<Album>
+	}
+
+	@Instantiable
+	public final class Motor: Instantiable, @unchecked Sendable {
+	    public init(engine: any Engine) {
+	        self.engine = engine
+	    }
+
+	    @Instantiated public let engine: any Engine
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable, @unchecked Sendable {
+	    public init(pageBuilder: Instantiator<Page>, coverBuilder: Instantiator<Cover>) {
+	        self.pageBuilder = pageBuilder
+	        self.coverBuilder = coverBuilder
+	    }
+
+	    @Instantiated public let pageBuilder: Instantiator<Page>
+	    @Instantiated public let coverBuilder: Instantiator<Cover>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Library: Instantiable, @unchecked Sendable {
+	    public init(shelfBuilder: Instantiator<Shelf>) {
+	        self.shelfBuilder = shelfBuilder
+	    }
+
+	    @Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+	public final class LiveEngine: Instantiable, Engine {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(library: Library) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Library
+	}
+	"""#,
+	"loop-entered-at-one-type-behind-a-sendable-builder": #"""
+	// module: Feature package: app
+
+	public protocol Engine: Sendable {}
+
+	@Instantiable
+	public final class Album: Instantiable, @unchecked Sendable {
+	    public init(photo: Photo, page: Page) {
+	        self.photo = photo
+	        self.page = page
+	    }
+
+	    @Instantiated public let photo: Photo
+	    @Instantiated public let page: Page
+	}
+
+	@Instantiable
+	public final class Page: Instantiable, @unchecked Sendable {
+	    public init(photo: Photo) {
+	        self.photo = photo
+	    }
+
+	    @Instantiated public let photo: Photo
+	}
+
+	@Instantiable
+	public final class Photo: Instantiable, @unchecked Sendable {
+	    public init(albumBuilder: SendableInstantiator<Album>, motor: Motor, pageBuilder: Instantiator<Page>) {
+	        self.albumBuilder = albumBuilder
+	        self.motor = motor
+	        self.pageBuilder = pageBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: SendableInstantiator<Album>
+	    @Instantiated public let motor: Motor
+	    @Instantiated public let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable
+	public final class Motor: Instantiable, @unchecked Sendable {
+	    public init(engine: any Engine) {
+	        self.engine = engine
+	    }
+
+	    @Instantiated public let engine: any Engine
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable, @unchecked Sendable {
+	    public init(albumBuilder: SendableInstantiator<Album>) {
+	        self.albumBuilder = albumBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: SendableInstantiator<Album>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Library: Instantiable, @unchecked Sendable {
+	    public init(shelfBuilder: Instantiator<Shelf>) {
+	        self.shelfBuilder = shelfBuilder
+	    }
+
+	    @Instantiated public let shelfBuilder: Instantiator<Shelf>
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Engine).self])
+	public final class LiveEngine: Instantiable, Engine {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(library: Library) {
+	        self.library = library
+	    }
+
+	    @Instantiated public let library: Library
+	}
+	"""#,
+	"library-loops-through-fills-behind-a-sendable-builder": #"""
+	// module: Library package: shop
+
+	public protocol Ink: AnyObject, Sendable {}
+
+	public protocol Printing: AnyObject, Sendable {}
+
+	public protocol Scanning: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Office: Instantiable, @unchecked Sendable {
+	    public init(printer: SendableLazilyInstantiated<any Printing>, scanner: SendableLazilyInstantiated<any Scanning>) {
+	        self.printer = printer
+	        self.scanner = scanner
+	    }
+
+	    @Instantiated public let printer: SendableLazilyInstantiated<any Printing>
+	    @Instantiated public let scanner: SendableLazilyInstantiated<any Scanning>
+	}
+
+	// module: App package: shop
+	import Library
+
+	public final class AnyScanner: Sendable {
+	    public init(_ value: Scanner) { self.value = value }
+	    public let value: Scanner
+	}
+
+	public final class AnyPrinter: Sendable {
+	    public init(_ value: Printer) { self.value = value }
+	    public let value: Printer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Printing.self])
+	public final class Printer: Instantiable, Printing, @unchecked Sendable {
+	    public init(ink: (any Ink)?, scannerBuilder: SendableErasedInstantiator<(), AnyScanner>) {
+	        self.ink = ink
+	        self.scannerBuilder = scannerBuilder
+	    }
+
+	    @Instantiated(onlyIfAvailable: true) public let ink: (any Ink)?
+	    @Instantiated(fulfilledByType: "Scanner", erasedToConcreteExistential: true) public let scannerBuilder: SendableErasedInstantiator<(), AnyScanner>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Scanning.self])
+	public final class Scanner: Instantiable, Scanning, @unchecked Sendable {
+	    public init(printerBuilder: ErasedInstantiator<(), AnyPrinter>) {
+	        self.printerBuilder = printerBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Printer", erasedToConcreteExistential: true) public let printerBuilder: ErasedInstantiator<(), AnyPrinter>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(office: Office) {
+	        self.office = office
+	    }
+
+	    @Instantiated public let office: Office
+	}
+
+	// module: Outer package: shop
+	import App
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(desk: Desk) {
+	        self.desk = desk
+	    }
+
+	    @Instantiated public let desk: Desk
+	}
+	"""#,
+	"library-renames-value-under-its-own-label": #"""
+	// module: Feature package: app
+
+	public protocol Service: AnyObject {}
+
+	public final class AnyService: Service {
+	    public init(_ inner: any Service) {
+	        self.inner = inner
+	    }
+
+	    public let inner: any Service
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Service).self])
+	public final class LiveService: Instantiable, Service {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Leaf: Instantiable {
+	    public init(service: AnyService?) {
+	        self.service = service
+	    }
+
+	    @Received(onlyIfAvailable: true) public let service: AnyService?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable {
+	    public init(leafBuilder: Instantiator<Leaf>, service: AnyService?) {
+	        self.leafBuilder = leafBuilder
+	        self.service = service
+	    }
+
+	    @Instantiated public let leafBuilder: Instantiator<Leaf>
+	    @Received(fulfilledByDependencyNamed: "service", ofType: AnyService.self, erasedToConcreteExistential: true, onlyIfAvailable: true) public let service: AnyService?
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable
+	public final class Page: Instantiable {
+	    public init(home: Home, service: AnyService) {
+	        self.home = home
+	        self.service = service
+	    }
+
+	    @Instantiated public let home: Home
+	    @Instantiated(fulfilledByType: "LiveService", erasedToConcreteExistential: true) public let service: AnyService
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(pageBuilder: Instantiator<Page>, home: Home) {
+	        self.pageBuilder = pageBuilder
+	        self.home = home
+	    }
+
+	    @Instantiated public let pageBuilder: Instantiator<Page>
+	    @Instantiated public let home: Home
+	}
+	"""#,
+	"library-builds-itself-again-behind-sendable-builder-beneath-its-fill": #"""
+	// module: Feature package: app
+
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: SendableInstantiator<Desk>, painting: LazilyInstantiated<any Painting>) {
+	        self.deskBuilder = deskBuilder
+	        self.painting = painting
+	    }
+
+	    @Instantiated public let deskBuilder: SendableInstantiator<Desk>
+	    @Instantiated public let painting: LazilyInstantiated<any Painting>
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	}
+
+	// module: Middle package: app
+	import Feature
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: SendableInstantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Painting).self])
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>, detecting: (any Detecting)?) {
+	        self.studioBuilder = studioBuilder
+	        self.detecting = detecting
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	// module: App package: app
+	import Feature
+	import Middle
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+	"""#,
 	"fills-build-library-again-behind-sendable-builder": #"""
 	// module: Lib package: app
 

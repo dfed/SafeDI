@@ -367,7 +367,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		}
 
 		#expect(markedTypesByOrder[0] == markedTypesByOrder[1])
-		#expect(markedTypesByOrder[0].isSuperset(of: ["Album as album: Album", "Note as note: Note"]), "\(markedTypesByOrder[0])")
+		#expect(markedTypesByOrder[0] == ["Album as albumBuilder: Instantiator<Album>", "Cover as coverBuilder: SendableInstantiator<Cover>", "Note as draft: Note", "Note as note: Note", "Note as note: SendableLazilyInstantiated<Note>"])
 	}
 
 	@Test

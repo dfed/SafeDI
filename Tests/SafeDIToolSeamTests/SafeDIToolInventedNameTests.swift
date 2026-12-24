@@ -47,22 +47,34 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	@Test(arguments: InventedLabel.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
-		let app = Self.app(spelling: label.spelling, of: label.kind, reversed: reversed)
+		try await expectChecksHold(in: Self.app(spelling: label.spelling, of: label.kind, reversed: reversed), named: label.testDescription)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFillItsOwnValue_whenLabelIsSpelledLikeTheLevelAClosureReturns(reversed: Bool) async throws {
+		// The closure of `Screen`’s place captures the level it returns as `level`, beside the value `level` that `Screen` hands.
+		try await expectChecksHold(in: Self.appWhoseClosureReturnsLevel(reversed: reversed), named: "level")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects each of the checks of `app` to hold in the code generated for it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectChecksHold(in app: App, named name: String) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		// What `checks()` lists holds for the tree a person would write by hand.
 		let graph = try DifferentialValueGraph(
-			name: label.testDescription,
+			name: name,
 			path: DifferentialValuePath(output: output, modules: app.modules),
 			probePairs: [DifferentialValueProbePair(name: "checks", featureExpression: "checks()", knownRightExpression: "[\(app.checks.map { _ in "true" }.joined(separator: ", "))]")],
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	/// A label spelled like a name of the kind `kind`.
 	struct InventedLabel: CustomTestStringConvertible {
@@ -131,11 +143,43 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		let checks: [String]
 	}
 
+	/// An app whose fill of a place in an instantiator is a level of `Screen`'s, which the place's builder forms before it
+	/// returns the closure that hands it on.
+	private static func appWhoseClosureReturnsLevel(reversed: Bool) -> App {
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, _ declarations: String...) -> String {
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, declaring: declarations, reversed: reversed)
+		}
+		return App(
+			modules: [
+				("Feature", [
+					"public protocol Service: AnyObject {}",
+					type("User"),
+					type("Screen", isSeam: true, "@Instantiated public let user: User", "@Instantiated public let level: User", #"@Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<String, any Service>"#),
+				]),
+				("Middle", [
+					"public protocol Gadget: AnyObject {}",
+					type("LiveService", fulfilling: "Service", "@Forwarded public let name: String", "@Instantiated public let gadget: any Gadget"),
+					type("Outer", isSeam: true, "@Instantiated public let screen: Screen"),
+				]),
+				("App", [
+					type("LiveGadget", fulfilling: "Gadget", "@Received public let user: User", "@Received public let level: User"),
+					type("Root", isRoot: true, "@Instantiated public let outer: Outer"),
+				]),
+			],
+			setUp: ["let screen = Root().outer.screen", #"let gadget = (screen.serviceBuilder.instantiate("name") as! LiveService).gadget as! LiveGadget"#],
+			checks: ["gadget.user === screen.user", "gadget.level === screen.level", "screen.user !== screen.level"],
+		)
+	}
+
+	private static func type(_ name: String, isSeam: Bool, isRoot: Bool, fulfilling fulfilled: String?, isSendable: Bool = false, declaring declarations: [String], reversed: Bool) -> String {
+		seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
+			.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
+	}
+
 	/// An app that gives a value the label `label` where the code would invent a name of the kind `kind` spelled like it.
 	private static func app(spelling label: String, of kind: InventedName.Kind, reversed: Bool) -> App {
 		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: String...) -> String {
-			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
-				.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, isSendable: isSendable, declaring: declarations, reversed: reversed)
 		}
 		return switch kind {
 		case .function:

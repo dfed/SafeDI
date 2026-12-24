@@ -753,7 +753,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token token: Token?) {
-		        @inline(never) func __safeDI_token(token: Token?) -> Token {
+		        @inline(never) func __safeDI_token_(token: Token?) -> Token {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
@@ -764,9 +764,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return Detail(auth: auth)
 		        }
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_token(token: nil)
+		            let token: Token = __safeDI_token_(token: nil)
 		            let auth = LazilyInstantiated<Token> {
-		                __safeDI_token(token: token)
+		                __safeDI_token_(token: token)
 		            }
 		            return Left(auth: auth, token: token)
 		        }
@@ -1193,14 +1193,14 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return Token(detailBuilder: detailBuilder)
 		        }
 		        let auth = SendableInstantiator<Token>(__safeDI_auth)
-		        @inline(never) func __safeDI_token() -> Token {
+		        @inline(never) func __safeDI_token_() -> Token {
 		            let detailBuilder = SendableInstantiator<Detail> {
 		                __safeDI_detailBuilder(token: nil)
 		            }
 		            return Token(detailBuilder: detailBuilder)
 		        }
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_token()
+		            let token: Token = __safeDI_token_()
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()

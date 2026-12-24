@@ -47,9 +47,10 @@ enum TypeBodyWork {
 
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
-	/// What generating the types `fixture` gives for each of `sizes` costs.
+	/// What generating the types `fixture` gives for each of `sizes` costs, in the module `moduleName`, which a library type with
+	/// open places needs.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	static func counts(ofSizes sizes: [Int], isRefused: Bool = false, filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, in fixture: (Int) -> [String]) async throws -> BySize {
+	static func counts(ofSizes sizes: [Int], isRefused: Bool = false, moduleName: String? = nil, filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, in fixture: (Int) -> [String]) async throws -> BySize {
 		var result = BySize()
 		for size in sizes {
 			let workTotals = GenerationWorkTotals()
@@ -64,6 +65,7 @@ enum TypeBodyWork {
 						filesToDelete: &files,
 						// Only the counted work is checked.
 						skipCompileVerification: true,
+						moduleMembershipArguments: moduleName.map { ["--module-name", $0] } ?? [],
 					)
 					return (any Error)?.none
 				} catch {
@@ -85,8 +87,8 @@ enum TypeBodyWork {
 	/// Expects each step to add the same for each unit of size, from the first size to the second and from the second to the
 	/// third, and the module to bind its bodies.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	static func expectLinear(inSizes sizes: (Int, Int, Int), filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, of fixture: (Int) -> [String]) async throws {
-		let work = try await counts(ofSizes: [sizes.0, sizes.1, sizes.2], filesToDelete: &filesToDelete, sourceLocation: sourceLocation, in: fixture)
+	static func expectLinear(inSizes sizes: (Int, Int, Int), moduleName: String? = nil, filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, of fixture: (Int) -> [String]) async throws {
+		let work = try await counts(ofSizes: [sizes.0, sizes.1, sizes.2], moduleName: moduleName, filesToDelete: &filesToDelete, sourceLocation: sourceLocation, in: fixture)
 		#expect(work[sizes.0][.bindingTypeBodies] > 0, sourceLocation: sourceLocation)
 		for step in countedSteps {
 			let counts = [sizes.0, sizes.1, sizes.2].map { work[$0][step] }
