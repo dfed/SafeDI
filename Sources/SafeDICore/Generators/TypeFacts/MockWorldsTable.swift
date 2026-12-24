@@ -434,7 +434,7 @@ struct MockWorldsTable: Sendable {
 	/// The declaration each edge leads to, each declaration's edges in a run starting at its offset, in its scope's order.
 	private let edgeTargets: [Int32]
 	/// Whether each declaration is shareable.
-	private let shareableByDeclaration: [Bool]
+	let shareableByDeclaration: [Bool]
 	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]
