@@ -263,7 +263,6 @@ private struct HoleSiteReads {
 			))
 		}
 	}
-
 }
 
 /// A hole's site as `HoleSitePlaces.holeSitePlace` records it: its text, the names its record says it reads, and the

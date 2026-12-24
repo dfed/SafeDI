@@ -58,7 +58,7 @@ extension NodeRecords {
 		// own tree or a public mock's. The function a wrapper that holds the hole is built around is `@inline(never)` as the
 		// tree's other local functions are (`LocalFunctionInlining`): in a seam's tree, which `init(world:...)` marks so, and
 		// not in a public mock's, as the walk writes it.
-		return world.property(of: declaration).map { property in
+		world.property(of: declaration).map { property in
 			HoleSitePlaces.place(
 				of: property,
 				at: seamHoles.site(at: sitePath),
@@ -176,7 +176,7 @@ extension NodeRecords {
 		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
-		guard bindings.allSatisfy({ $0.fields.isEmpty }) else { throw .fillHoldsCall }
+		guard bindings.allSatisfy(\.fields.isEmpty) else { throw .fillHoldsCall }
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		let places = bindings.map { binding in
 			let parentName = namesBoundHere.contains(binding.memberCall.parentName) ? binding.memberCall.parentName : levelName(readBy: binding.bindingName)
@@ -317,7 +317,7 @@ extension NodeRecords {
 			let namesBoundHere = Set(bindings.map(\.bindingName))
 			// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
 			// reached it: its cases carry no values (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`).
-			guard bindings.contains(where: { !namesBoundHere.contains($0.memberCall.parentName) }), bindings.allSatisfy({ $0.fields.isEmpty }) else { continue }
+			guard bindings.contains(where: { !namesBoundHere.contains($0.memberCall.parentName) }), bindings.allSatisfy(\.fields.isEmpty) else { continue }
 			// The functions that hand the places on to the node, each with the parents from the node's up to it, and the parents
 			// outside them, each of which enters one of them, with the parents from the node's up to it.
 			var handingOn = [node]
