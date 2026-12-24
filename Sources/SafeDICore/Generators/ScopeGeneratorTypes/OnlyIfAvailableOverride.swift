@@ -33,4 +33,7 @@ struct OnlyIfAvailableOverride {
 	let typeDescription: TypeDescription
 	/// The name of the field and the binding (see `onlyIfAvailableOverrides(for:namedAfter:namesInMockScope:reservedNames:)`).
 	let name: String
+	/// The parameter of `mock()` that gives the value while the field isn’t set, where the mock is written from its module’s
+	/// type bodies: the optional form of `receivedProperty` that the mocked type forwards, which an app hands the receivers.
+	var forwardedParameterName: String?
 }

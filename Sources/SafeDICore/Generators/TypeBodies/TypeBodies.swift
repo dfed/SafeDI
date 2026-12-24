@@ -1651,18 +1651,19 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
-	/// bind it in several forms, for the types beneath it that ask for each. What the root's type declares itself comes
-	/// first, as in an app. Then a read made only if available takes the override the mock offers for it, and not what the
-	/// mock takes for a type that instantiates the value itself. Then a read by value takes the binding of the value itself,
-	/// and only without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it.
-	/// Every such wrapper stands before the read.
+	/// bind it in several forms, for the types beneath it that ask for each. What the root hands on comes first from a value
+	/// that `mock()` takes for the types beneath in front of a forwarded one. Then comes what the root's type declares itself,
+	/// as in an app. Then a read made only if available takes the override the mock offers for it, and not what the mock takes
+	/// for a type that instantiates the value itself. Then a read by value takes the binding of the value itself, and only
+	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
+	/// wrapper stands before the read.
 	private func nearestFirst(_ bindings: [Binding], giving value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
 		guard body.isRoot, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
-		let isReadInSendableFunction = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
-			bodies[Int(built)].isSendable
+		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
+			(bodies[Int(built)].isSendable, true)
 		} else {
-			false
+			(false, false)
 		}
 		func rank(_ binding: Binding) -> Int {
 			let property: Property
@@ -1677,12 +1678,13 @@ struct TypeBodies: Sendable {
 				isDeclaredByType = self.isDeclaredByType(.forwarded(position), in: body)
 				isOverride = body.overridesOfOnlyIfAvailable.contains(property)
 			}
-			guard let form = Self.form(of: value, givenBy: property) else { return 5 }
-			guard !isDeclaredByType else { return 0 }
-			guard form.contains(.isLazy) else { return isOverride ? 1 : 2 }
-			return property.propertyType.isSendable == isReadInSendableFunction ? 3 : 4
+			guard let form = Self.form(of: value, givenBy: property) else { return 6 }
+			guard !isHandedOn || !body.valuesHandedOnFirst.contains(property) else { return 0 }
+			guard !isDeclaredByType else { return 1 }
+			guard form.contains(.isLazy) else { return isOverride ? 2 : 3 }
+			return property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 		}
-		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	/// Whether a read of a body of `kind` finds the body's items.

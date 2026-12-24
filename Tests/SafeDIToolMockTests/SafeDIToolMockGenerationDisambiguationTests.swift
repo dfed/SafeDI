@@ -7314,7 +7314,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        @Sendable nonisolated func __safeDI_carBuilder(safeDIBuilder: (@Sendable (Engine) -> Car)?) -> Car {
+		        @Sendable nonisolated func __safeDI_carBuilder(safeDIBuilder: ((Engine) -> Car)?) -> Car {
 		            let engine = __safeDI_engine_Engine()
 		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Car(engine: engine) }
 		        }
