@@ -747,12 +747,17 @@ extension DependencyTreeGenerator {
 
 	/// The form of the builder a person writes for places whose properties are `properties`, as `builderForm(ofPlaces:)`.
 	static func builderForm(ofPlaceProperties properties: [Property]) -> BuilderForm {
-		guard !properties.isEmpty, properties.allSatisfy(\.propertyType.isAnyInstantiator) else { return .value }
+		builderForm(ofPlacesTyped: properties.map(\.typeDescription))
+	}
+
+	/// The form of the builder a person writes for places held in properties of `types`, as `builderForm(ofPlaces:)`.
+	static func builderForm(ofPlacesTyped types: [TypeDescription]) -> BuilderForm {
+		guard !types.isEmpty, types.allSatisfy(\.propertyType.isAnyInstantiator) else { return .value }
 		// A place that forwards nothing makes the builder take nothing: the places forward the same value, so each other place
 		// forwards nothing too, or `T.ForwardedProperties`, which beside it is nothing.
-		let forwardedTypes = properties.compactMap { $0.typeDescription.forwardedTypeOfWrapper?.strippingEscaping }
-		guard forwardedTypes.count == properties.count, let firstForwardedType = forwardedTypes.first else { return .value }
-		let wrapperTypes = properties.map(\.typeDescription.unwrapped.strippingEscaping)
+		let forwardedTypes = types.compactMap { $0.forwardedTypeOfWrapper?.strippingEscaping }
+		guard forwardedTypes.count == types.count, let firstForwardedType = forwardedTypes.first else { return .value }
+		let wrapperTypes = types.map(\.unwrapped.strippingEscaping)
 		if Set(wrapperTypes.map(\.asSource)).count == 1 {
 			return .wrapper(wrapperTypes[0])
 		}
@@ -863,7 +868,7 @@ extension DependencyTreeGenerator {
 	/// that takes it, give their builders, widest first: `widestTier`, then each narrower access among `parameters`, each
 	/// tier's labels computed from the labels it takes alone, so they never depend on the order the parameters are
 	/// declared in.
-	private static func tierNames(
+	static func tierNames(
 		of holeTypes: [SeamSignature.HoleType],
 		parameters: [(label: String, access: AccessLevel)],
 		widestTier: AccessLevel,
