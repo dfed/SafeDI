@@ -76,6 +76,9 @@ public enum SafeDI {
 	/// two — Xcode would skip rebuilds when files outside `inputPaths`
 	/// changed but the script still read them.
 	///
+	/// The SafeDITool that `tuist install` unpacked is an input too, so
+	/// the phase reruns after an update of SafeDI, without a clean build.
+	///
 	/// - Parameters:
 	///   - module: Directory under `$SRCROOT` holding the target's
 	///     Swift sources. The module-info artifact is named after the
@@ -109,6 +112,13 @@ public enum SafeDI {
 		let dependencyInputPaths: [FileListGlob] = dependencies.map {
 			FileListGlob.glob("$(BUILT_PRODUCTS_DIR)/SafeDI/\($0).safedi")
 		}
+		// The SafeDITool the script runs, where the script finds it, for
+		// either architecture of Mac. Without it Xcode would keep the
+		// `.safedi` and the generated code an older SafeDITool wrote after
+		// an update of SafeDI. Tuist drops a path that does not exist.
+		let toolInputPaths: [FileListGlob] = ["arm64", "x86_64"].map {
+			.glob(.relativeToRoot("Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-\($0)/bin/SafeDITool"))
+		}
 		let outputPaths: [Path] = (isDependedUpon ? ["$(BUILT_PRODUCTS_DIR)/SafeDI/$(PRODUCT_MODULE_NAME).safedi"] : []) + [
 			"$(DERIVED_FILE_DIR)/SafeDIGenerated.swift",
 		]
@@ -116,7 +126,7 @@ public enum SafeDI {
 		return .pre(
 			script: scriptBody(module: module, dependencies: dependencies, isDependedUpon: isDependedUpon),
 			name: "Generate SafeDI",
-			inputPaths: moduleSources + dependencyInputPaths,
+			inputPaths: moduleSources + dependencyInputPaths + toolInputPaths,
 			outputPaths: outputPaths,
 			basedOnDependencyAnalysis: true,
 		)
