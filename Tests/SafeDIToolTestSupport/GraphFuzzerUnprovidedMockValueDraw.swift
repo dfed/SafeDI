@@ -218,6 +218,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 		]
 	}
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerNilMockArgumentsOracle.Graph {
 		.init(name: "unprovided mock value seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
 	}
