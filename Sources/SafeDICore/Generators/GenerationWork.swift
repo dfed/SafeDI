@@ -607,7 +607,8 @@ public struct GenerationWork: Sendable {
 		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
 		case recordingConfigurationsOfMockTypes
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on. It grows with what the root writes.
+		/// root writes and each row a call hands on, which tells too, where an actor takes a value, which builders of a loop
+		/// hold something from outside it. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
