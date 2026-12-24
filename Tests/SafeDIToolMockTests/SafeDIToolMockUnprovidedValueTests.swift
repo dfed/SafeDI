@@ -103,6 +103,55 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		""")
 	}
 
+	/// One mock takes `outside` as a value and the other as a `@Sendable` autoclosure, so no function of `Leaf` could serve
+	/// both: the module’s mocks keep their node records (`MockTypeBodies`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueNothingBuilds_whenOneMockReadsItInsideSendableBuilderAndAnotherOutside() async throws {
+		let fixtureFiles = [
+			"Outside.swift": "public final class Outside: Sendable { public init() {} }",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(outside: Outside) { self.outside = outside }
+			    @Instantiated public let outside: Outside
+			}
+			""",
+			"Plain.swift": """
+			@Instantiable(generateMock: true)
+			public final class Plain: Instantiable {
+			    public init(leaf: Leaf) { self.leaf = leaf }
+			    @Instantiated public let leaf: Leaf
+			}
+			""",
+			"ThreadSafe.swift": """
+			@Instantiable(generateMock: true)
+			public final class ThreadSafe: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) { self.leafBuilder = leafBuilder }
+			    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "outside", expression: "{ let outside = Outside(); return Plain.mock(outside: outside).leaf.outside === outside }()"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "{ let outside = Outside(); return ThreadSafe.mock(outside: outside).leafBuilder.instantiate().outside === outside }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe outside
+		Bool true
+		probe in the `Sendable` builder
+		Bool true
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

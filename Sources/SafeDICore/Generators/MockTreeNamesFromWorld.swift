@@ -611,7 +611,7 @@ enum MockTreeNamesFromWorld {
 		}
 		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
-		if reach.holdsSendableWrapperOnCycle {
+		if reach.holdsSendableWrapperOnCycle, !unavailableLabels.isEmpty {
 			// Whether every variant of a declaration on a mixed cycle is inside a `@Sendable` function hangs on the order the
 			// types declare in, so these are found by the wrappers alone.
 			func outsideWrappers(_ children: Children) -> [DeclarationID] {
