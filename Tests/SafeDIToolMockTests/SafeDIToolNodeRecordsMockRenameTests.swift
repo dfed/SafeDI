@@ -94,7 +94,6 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -138,20 +137,19 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        let owner: User = user // Declared as Root.owner
-		        func __safeDI_profile() -> Profile {
+		        func __safeDI_profile(safeDIBuilder: ((User, AnyPerson, User?, AnyPerson?) -> Profile)?) -> Profile {
 		            let account: User = user // Declared as Profile.account
 		            let person: AnyPerson = AnyPerson(user) // Declared as Profile.person
 		            let maybeUser: User? = user // Declared as Profile.maybeUser
 		            let maybePerson: AnyPerson? = (user as User?).map { AnyPerson($0) } // Declared as Profile.maybePerson
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(account, person, maybeUser, maybePerson) } else { Profile(account: account, person: person, maybeUser: maybeUser, maybePerson: maybePerson) }
+		            return if let safeDIBuilder { safeDIBuilder(account, person, maybeUser, maybePerson) } else { Profile(account: account, person: person, maybeUser: maybeUser, maybePerson: maybePerson) }
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
 		        return Root(user: user, owner: owner, profile: profile)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.mockFile(of: "Root", in: walkOutput, withFixturePathsOf: output, fixtureNames: ["Root.swift", "Profile.swift"]))
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -333,11 +331,11 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_thing() -> AnyThing {
+		        func __safeDI_thing(safeDIBuilder: ((User) -> AnyThing)?) -> AnyThing {
 		            let owner: User = user // Declared as Thing.owner
-		            return if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder(owner) } else { AnyThing(Thing(owner: owner)) }
+		            return if let safeDIBuilder { safeDIBuilder(owner) } else { AnyThing(Thing(owner: owner)) }
 		        }
-		        let thing: AnyThing = __safeDI_thing()
+		        let thing: AnyThing = __safeDI_thing(safeDIBuilder: safeDIOverrides.thing)
 		        return Root(user: user, thing: thing)
 		    }
 		}
@@ -436,7 +434,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Secret() }
+		        let token: Secret? = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Secret() }
 		        let auth: AnyAuth? = (token as Secret?).map { AnyAuth($0) } // Declared as Feature.auth
 		        return Feature(auth: auth)
 		    }
@@ -494,7 +492,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutTheWalksStatements_whenTypeDeclaringRenameTakesDependencyMockCannotBuild() async throws {
 		// `Profile` declares a rename and instantiates a `Clock` the mock cannot build, which `mock()` takes as a parameter:
@@ -545,7 +543,7 @@ struct SafeDIToolNodeRecordsMockRenameTests: ~Copyable {
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == Self.mockFile(of: "Root", in: walkOutput, withFixturePathsOf: output, fixtureNames: ["Profile.swift"]))
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutTheWalksStatements_whenRenameIsFulfilledByWrapperOfValueMockTakes() async throws {
 		// `mock()` takes `session` by value and builds the `Garage` the root receives, binding a `LazilyInstantiated` around

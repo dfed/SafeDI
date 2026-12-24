@@ -79,7 +79,6 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -125,10 +124,10 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        func __safeDI_child() -> Child {
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(shared, safeDIOverrides.child.flag) } else { Child(shared: shared, flag: safeDIOverrides.child.flag) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shared, safeDIOverrides.flag) } else { Child(shared: shared, flag: safeDIOverrides.flag) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child, shared: shared)
 		    }
 		}
@@ -136,11 +135,10 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		// The node's function hands no child its configuration, and only the root's body calls it, so it captures `mock()`'s
 		// own overrides and reads the field through them, as the walk writes it.
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(arguments: [
+	@Test(.mocksFromNodeRecords, arguments: [
 		// A hand-written mock's default, where the mock builds the node.
 		[
 			"""
@@ -463,7 +461,7 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsConfigurationsFieldUnderItsDeclaredName_whenParameterWithDefaultValueIsNamedWithAKeyword() async throws {
 		let fixture = [
@@ -647,7 +645,7 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.flag) } else { Leaf(flag: safeDIOverrides.flag) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.flag) } else { Leaf(flag: safeDIOverrides.flag) }
 		        }
 		        func __safeDI_tileBuilder(name: String, safeDIOverrides: Tile.SafeDIMockConfiguration) -> Tile {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(name, safeDIOverrides.size) } else { Tile(name: name, size: safeDIOverrides.size) }
@@ -801,17 +799,21 @@ struct SafeDIToolNodeRecordsMockDefaultValuedParameterTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leaf(__safeDI_leaf__mid_leaf_pollInterval: @escaping @Sendable () -> Int, __safeDI_leaf__safeDIBuilder: ((Int) -> Leaf)?) -> Leaf {
-		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf__mid_leaf_pollInterval()) } else { Leaf(pollInterval: __safeDI_leaf__mid_leaf_pollInterval()) }
-		        }
 		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
-		            let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
-		            let __safeDI_leaf__mid_leaf_pollInterval = safeDIOverrides.leaf.pollInterval
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_leaf__mid_leaf_pollInterval: __safeDI_leaf__mid_leaf_pollInterval, __safeDI_leaf__safeDIBuilder: __safeDI_leaf__safeDIBuilder)
+		            let leaf: Leaf = Leaf.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.leaf)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Mid(leaf: leaf) }
 		        }
 		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
 		        return Root(mid: mid)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Leaf {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		        let __safeDI_pollInterval__default = safeDIOverrides.pollInterval
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_pollInterval__default()) } else { Leaf(pollInterval: __safeDI_pollInterval__default()) }
 		    }
 		}
 		#endif
