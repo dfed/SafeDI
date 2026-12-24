@@ -35,13 +35,14 @@ struct MockTypeBodies: Sendable {
 		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
 		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
 		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
+		let buildersOfFillPlaces = Self.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 		for (instantiable, unbuilt) in roots {
 			let closuresOfValues = Self.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
-			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues) else { return nil }
+			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
 			boundByRoots.append(bound)
 			closuresOfValuesByRoot.append(closuresOfValues)
 		}
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
+		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
 		self.closuresOfValuesByRoot = closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
@@ -109,7 +110,7 @@ struct MockTypeBodies: Sendable {
 		GenerationWork.record(reads.functions.count, by: .findingClosuresOfValues)
 		var evaluated = Set<Property>()
 		for function in reads.functions {
-			for case let .evaluated(closure, _) in module.bodies[function.body].items.lazy.map(\.kind) {
+			for case let .evaluated(closure, _, _) in module.bodies[function.body].items.lazy.map(\.kind) {
 				evaluated.insert(closure)
 			}
 		}
@@ -130,7 +131,7 @@ struct MockTypeBodies: Sendable {
 	private static func supports(_ root: UnbuiltMockRoot) -> Bool {
 		let signature = root.signature
 		return signature.passedUpBuilders.allSatisfy(\.places.isEmpty)
-			&& signature.seamMockBuilders.allSatisfy { $0.places.isEmpty && $0.fillPlaces.isEmpty }
+			&& signature.seamMockBuilders.allSatisfy(\.places.isEmpty)
 			// What a public mock publishes builders for, its own places and those its calls pass on, has no level here.
 			&& root.inputs.mockBuilders?.builders.isEmpty != false
 	}
@@ -184,9 +185,36 @@ struct MockTypeBodies: Sendable {
 		}
 	}
 
+	/// What the function of a type inside a fill reads to build a place, a dependency the type instantiates that nothing in
+	/// the module can build, by the place's property: the builder that every mock whose fills hold the place takes for it.
+	/// The functions of the types outside fills read the value `mock()` takes instead, under the place's own label.
+	///
+	/// The work grows with the builders the mocks take and the places they build.
+	private static func buildersOfFillPlaces(of signatures: [MockLowering.RootSignature]) -> [Property: TypeBodies.BuildersOfFillPlace] {
+		var sendable = [Property: Property]()
+		var plain = [Property: Property]()
+		for builder in signatures.lazy.flatMap(\.seamMockBuilders) {
+			for place in builder.fillPlaces.lazy.map(\.dependency.property) {
+				let read = Property(label: "\(ReservedName.mockFillPlaceBuilderNamePrefix)\(place.label)".spelledAsJoinedIdentifier, typeDescription: builder.parameterType.strippingEscaping)
+				if builder.family.isSendable {
+					sendable[place] = sendable[place] ?? read
+				} else {
+					plain[place] = plain[place] ?? read
+				}
+			}
+		}
+		// Where no mock takes a builder of one form, the functions of that form read the other's: a `@Sendable` function is
+		// in none of the mocks that take only the plain one.
+		return Dictionary(uniqueKeysWithValues: sendable.map { place, read in
+			(place, TypeBodies.BuildersOfFillPlace(sendable: read, plain: plain[place] ?? read))
+		} + plain.filter { sendable[$0.key] == nil }.map { place, read in
+			(place, TypeBodies.BuildersOfFillPlace(sendable: read, plain: read))
+		})
+	}
+
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
 	/// values are of one label and type.
-	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable, closuresOfValues: [ClosureOfValue]) -> TypeBody.RootBindings? {
+	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable, closuresOfValues: [ClosureOfValue], buildersOfFillPlaces: [Property: TypeBodies.BuildersOfFillPlace]) -> TypeBody.RootBindings? {
 		let signature = root.signature.bindingOverridesReadByNoNestedFunction(of: instantiable)
 		var bindings = TypeBody.RootBindings()
 		var bound = Set<Property>()
@@ -223,6 +251,22 @@ struct MockTypeBodies: Sendable {
 		}
 		for made in closuresOfValues {
 			guard bind(made.closure, as: made.name) else { return nil }
+		}
+		for builder in signature.seamMockBuilders {
+			for place in builder.fillPlaces {
+				guard let builders = buildersOfFillPlaces[place.dependency.property] else { continue }
+				let read = builder.family.isSendable ? builders.sendable : builders.plain
+				if !bound.contains(read) {
+					_ = bind(read, as: builder.internalName)
+				}
+			}
+		}
+		// A function that isn’t `@Sendable` reads the `@Sendable` builder of a mock that takes no other.
+		for builder in signature.seamMockBuilders where builder.family.isSendable {
+			for place in builder.fillPlaces {
+				guard let plain = buildersOfFillPlaces[place.dependency.property]?.plain, !bound.contains(plain) else { continue }
+				_ = bind(plain, as: builder.internalName)
+			}
 		}
 		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
 		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
