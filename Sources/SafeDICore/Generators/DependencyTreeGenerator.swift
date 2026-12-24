@@ -974,10 +974,10 @@ public actor DependencyTreeGenerator {
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
 		let runCount = min(jobs.count, width * 4)
 		let runs = (0..<runCount).map { run in
-			Array(jobs[(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)])
+			(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)
 		}
-		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { run, _ in
-			try WrittenRoots(roots: run.map { job in
+		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs] run, _ in
+			try WrittenRoots(roots: jobs[run].map { job in
 				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, findsCaptures: findsCaptures)
 			})
 		}.flatMap(\.roots)
