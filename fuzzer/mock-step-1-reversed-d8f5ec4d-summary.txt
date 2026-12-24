@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:07:05Z.
-Apps judged 350 of 1000.
-2.4.6 refuses or fails: needs no look: 84
-equal: 198
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:07:45Z.
+Apps judged 400 of 1000.
+2.4.6 refuses or fails: needs no look: 99
+equal: 226
 head differs: 5
-head no-compile: 5
-head refused: 58
+head no-compile: 6
+head refused: 64
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -64,6 +64,8 @@ head refused: 58
 100877	no-compile	/tool/App/SafeDIOutput/EmberManager+SafeDIMock.swift:209:218: error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be unwrapped to a value of type 'LazilyInstantiated<AnySaffronProviding>' | |- error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be 
 100910	refused	/reversed/100901/graphs/100910/mocks/Sources/Tallying/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `KestrelGateway`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 100934	refused	/reversed/100901/graphs/100934/mocks/Sources/Tallying/MapleBadge.swift:24:1: error: SafeDI cannot yet generate code for `JuniperEngine`: mock built after records refused (sendable). Please file an issue with this graph.
+100958	refused	/reversed/100951/graphs/100958/mocks/Sources/App/JuniperReader.swift:8:1: error: SafeDI cannot yet generate code for `JuniperReader`: mock keeps tree (treeNames). Please file an issue with this graph. /reversed/100951/graphs/100958/mocks/Sources/App/VesperBadge.swift:8:1: error: SafeDI cannot yet ge
+100979	refused	/reversed/100951/graphs/100979/mocks/kit/Sources/Searching/CobaltCourier.swift:47:1: error: SafeDI cannot yet generate code for `RavenService`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 101006	refused	/reversed/101001/graphs/101006/mocks/Sources/App/Views/ZephyrLoader.swift:5:1: error: SafeDI cannot yet generate code for `ZephyrLoader`: mock built after records refused (sendable). Please file an issue with this graph.
 101027	differs	release: CedarLedger#1.cedarLedgerBuilder() = CedarLedger#2 from cedarLedgerBuilder() | here: CedarLedger#1.cedarLedgerBuilder() = CedarLedger#2 from safeDIOverrides.cedarLedgerBuilder.itself
 101039	refused	/reversed/101001/graphs/101039/mocks/Sources/Messaging/Views/FlintVault.swift:121:1: error: SafeDI cannot yet generate code for `EmberClient`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/101001/graphs/101039/mocks/Sources/Messaging/Views/FlintVa
@@ -74,3 +76,8 @@ head refused: 58
 101084	refused	/reversed/101051/graphs/101084/mocks/Sources/Payments/DriftMonitor.swift:4:1: error: SafeDI cannot yet generate code for `DriftMonitor`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/101051/graphs/101084/mocks/Sources/Payments/Views/Types.swift:4:1: e
 101096	differs	release: JadeFeed#3.argument2 = nil | here: JadeFeed#3.argument2 = AlderDetectingStandIn from safeDIOverrides.alderDetecting@0
 101099	refused	/reversed/101051/graphs/101099/mocks/Sources/App/MapleEngine.swift:7:1: error: SafeDI cannot yet generate code for `MapleEngine`: mock built after records refused (builderLoop). Please file an issue with this graph.
+101102	refused	/reversed/101101/graphs/101102/mocks/Sources/Tallying/OrchidMain.swift:4:1: error: SafeDI cannot yet generate code for `OrchidMain`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+101165	no-compile	/tool/Support/SafeDIOutput/Types+SafeDIMock.swift:273:98: error: cannot find '__safeDI_orchidLoader_ZincProvidingSendableBuilder_alderParserBuilder_Sendable_level' in scope | `- error: cannot find '__safeDI_orchidLoader_ZincProvidingSendableBuilder_alderParserBuilder_Sendable_level' in scope /tool/S
+101180	refused	/reversed/101151/graphs/101180/mocks/Sources/Onboarding/Models/FakeOpaling.swift:206:1: error: SafeDI cannot yet generate code for `GlacierGateway`: mock built after records refused (sendable). Please file an issue with this graph.
+101189	refused	/reversed/101151/graphs/101189/mocks/Sources/App/Models/WillowBase.swift:8:1: error: SafeDI cannot yet generate code for `OpalService`: mock built after records refused (sendable). Please file an issue with this graph.
+101198	refused	/reversed/101151/graphs/101198/mocks/Sources/Messaging/VesperRouter.swift:4:1: error: SafeDI cannot yet generate code for `VesperRouter`: mock built after records refused (publicMockForm). Please file an issue with this graph.
