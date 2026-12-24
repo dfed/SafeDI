@@ -339,7 +339,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		}
 	}
 
-	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
+	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
