@@ -146,6 +146,24 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
+	/// override in front of each.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsForwardedValuesInWorkThatGrowsWithThem_whenMockOffersOverrideInFrontOfEach() async throws {
+		var steps = [Int]()
+		for lampCount in [10, 20, 40] {
+			let lamps = 0..<lampCount
+			let types = lamps.map { Self.type("Lamp\($0)") } + [
+				Self.type("Room", lamps.map { "@Forwarded lamp\($0): Lamp\($0)?" } + ["@Instantiated desk: Desk"], hasMock: true),
+				Self.type("Desk", lamps.map { "@Received(fulfilledByDependencyNamed:\"lamp\($0)\",ofType:Lamp\($0).self,onlyIfAvailable:true) reading\($0): Lamp\($0)?" }),
+			]
+			try await steps.append(cost(ofFiles: ["Room.swift": Self.file(types)]).work[.readingForwardedValuesOfOverrides, default: 0])
+		}
+		// Each lamp is one forwarded value and one override, and a mock is asked twice: for its bodies and for its text.
+		#expect(steps == [40, 80, 160])
+	}
+
 	// MARK: Private
 
 	struct Text: Equatable, Sendable {
