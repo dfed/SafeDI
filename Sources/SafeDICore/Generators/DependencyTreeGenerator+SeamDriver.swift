@@ -454,7 +454,7 @@ extension DependencyTreeGenerator {
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], rootsNotLaidOut: RootsNotLaidOut) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], rootsNotLaidOut: RootsNotLaidOut, loopLabelsHandedInOneForm: [UnpassableCycleLabel]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
@@ -465,16 +465,10 @@ extension DependencyTreeGenerator {
 		var (seamRoots, passLayouts) = (computedSeamRoots.seamRoots, computedSeamRoots.passLayouts)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
-		let seamScopeMap = Self.createSeamScopeMapping(
-			in: typeDescriptionToFulfillingInstantiableMap,
-			reachableTypeDescriptions: reachableTypeDescriptions,
-			seamRoots: seamRoots,
-			ownSeamTypes: generatedSeamTypes,
-			callerModule: seams.currentModule,
-			seams: seams,
-			checkingModule: emittingModuleToCheck,
-			builtInlineSeamComment: { self.builtInlineSeamComment(for: $0) },
-		)
+		// A module that generates no library type of its own and draws no tree writes its roots from its types' bodies
+		// (`moduleBodies(of:in:typeFacts:)`), made from calls that hold one place per case of each library level.
+		let writesRootsFromModuleBodies = generatedSeamTypes.isEmpty && !drawsTrees
+		let seamScopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, handsOnePlacePerCase: writesRootsFromModuleBodies)
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
 			roots: rootInstantiables.sorted().compactMap { seamScopeMap[$0] },
@@ -534,6 +528,9 @@ extension DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
 		// capture (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
+		let moduleBodies = writesRootsFromModuleBodies
+			? try moduleBodies(of: rootScopesToGenerate.rootScopes.map(\.scope), in: seamScopeMap, typeFacts: &typeFacts)
+			: nil
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
 		// calls is a leaf; the module's own seams below keep theirs. The trees a test builds beside
@@ -545,7 +542,47 @@ extension DependencyTreeGenerator {
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
 		var callPlaces = WorldCaptureFold.CallPlaces()
-		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
+		// Each root's captures where the module checks them, folded from the world the root's records were made of.
+		func sendableCaptures(ofWorld world: TypeFactsGraph?, functionParameters: [[Property]]?) -> [ScopeGenerator.NonSendableWrapperCapture]? {
+			guard foldsCaptures else { return nil }
+			return world.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, functionParameters: functionParameters, callPlaces: &callPlaces) } ?? []
+		}
+		// A module whose facts the roots' library calls are made from writes each root from them, as a module without
+		// library calls does (`rootTrees(of:bodies:drawing:)`): no world, walk or record of the root's own is made.
+		if let moduleBodies {
+			let rootScopes = zip(rootScopesToGenerate.rootScopes, moduleBodies.rootScopes).map { root, constructionScope in
+				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+				return (typeDescription: root.typeDescription, scope: constructionScope)
+			}
+			// A place's erased instantiator that does not forward its fill's properties throws first, as each root's world
+			// throws it before judging any fill.
+			if let error = Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(of: moduleBodies.fillJudgeWorld.fillHoles, in: moduleBodies.fillJudgeWorld.graph, declaredTypeNames: declaredTypeNames) {
+				throw error
+			}
+			// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
+			// The module's declarations judge every root's fills at once.
+			let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+			var refused = Set<Int>()
+			for (index, (typeDescription, _)) in rootScopes.enumerated() {
+				guard let recorded = judgements[index] else { continue }
+				fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: typeDescription, recorded: recorded))
+				refused.insert(index)
+			}
+			// For now the tier omissions are judged from each root's world, which holds every place of a call, only where a
+			// call of a library omits a parameter.
+			var madeEveryPlaceRootScopes: [TypeDescription: ConstructionScope]?
+			roots = try rootTrees(of: rootScopes, bodies: moduleBodies.bodies, drawing: nil, leavingOut: refused) { scope in
+				guard scope.table.holdsSeamCallOmittingParameter else {
+					return seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: scope, seamSignature: nil, typeFacts: &typeFacts)
+				}
+				let everyPlaceRootScopes = madeEveryPlaceRootScopes ?? self.rootScopesWithEveryPlace(of: rootScopes.map(\.typeDescription), reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots)
+				madeEveryPlaceRootScopes = everyPlaceRootScopes
+				return everyPlaceRootScopes[scope.instantiable.concreteInstantiable].flatMap {
+					seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: $0, seamSignature: nil, typeFacts: &typeFacts)
+				}
+			}.map(Optional.some)
+		}
+		for (typeDescription, scope) in rootScopesToGenerate.rootScopes where !writesRootsFromModuleBodies {
 			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
 			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
@@ -590,7 +627,7 @@ extension DependencyTreeGenerator {
 				rootsNotLaidOut.record(
 					DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable),
 					unpassableCycleLabels: unpassableCycleLabels,
-					sendableCaptures: foldsCaptures ? WorldCaptureFold.captures(in: world, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) : nil,
+					sendableCaptures: sendableCaptures(ofWorld: world, functionParameters: nil),
 				)
 				continue
 			}
@@ -603,7 +640,7 @@ extension DependencyTreeGenerator {
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				// The root's captures, folded from the world its records were made of, where the module checks captures.
-				sendableCaptures: foldsCaptures ? layoutWorld.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, functionParameters: layout.functionParametersByVariant, callPlaces: &callPlaces) } ?? [] : nil,
+				sendableCaptures: sendableCaptures(ofWorld: layoutWorld, functionParameters: layout.functionParametersByVariant),
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
 					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 					: nil,
@@ -707,7 +744,7 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, rootsNotLaidOut)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, rootsNotLaidOut, moduleBodies?.bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName) ?? [])
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.
@@ -808,7 +845,7 @@ extension DependencyTreeGenerator {
 	/// calls the seam is handed them (`SeamSignature.placesHandedToCallers`): a seam that carries them hands on the
 	/// places its own call of the seam held, and no other.
 	private static func ownScopeEnums(of seamRoot: ScopeGenerator.SeamRoot) -> [SeamSignature.ScopeEnum] {
-		seamRoot.signature.placesHandedToCallers.scopeEnums.filter { $0.key.seamType == seamRoot.signature.seamType }
+		seamRoot.signature.placesHandedToCallers(onePlacePerCase: false).scopeEnums.filter { $0.key.seamType == seamRoot.signature.seamType }
 	}
 
 	/// The passes a strongly connected component of `seamCount` seams may take to settle before
@@ -869,6 +906,7 @@ extension DependencyTreeGenerator {
 				seams: seams,
 				checkingModule: checkingModule,
 				builtInlineSeamComment: builtInlineSeamComment,
+				handsOnePlacePerCase: false,
 			)
 		}
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
@@ -1178,6 +1216,7 @@ extension DependencyTreeGenerator {
 				seams: seams,
 				checkingModule: checkingModule,
 				builtInlineSeamComment: builtInlineSeamComment,
+				handsOnePlacePerCase: false,
 			)
 			let scopeInstantiables = scopeMap.mapValues(\.instantiable)
 			let rootScopes = componentSeams.map { seam in
@@ -1672,6 +1711,62 @@ extension DependencyTreeGenerator {
 		return reachableTypeDescriptions
 	}
 
+	/// The bodies of the types that `roots`, the roots of a module that generates no seam, build, made once for all of them
+	/// (`TypeBodies`): from `scopeMap`, in which each call of a seam holds one place per case of the seam's enums
+	/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`), so that nothing made for the calls grows with the paths of
+	/// a seam's tree.
+	private func moduleBodies(of roots: [Scope], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
+		let rootScopes = frozen(roots, in: scopeMap)
+		let declarations = typeFacts.declarations(of: rootScopes)
+		return try ModuleBodies(
+			bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
+			fillJudgeWorld: declarations.fillJudgeWorld,
+			rootDeclarations: declarations.roots,
+			rootScopes: rootScopes,
+		)
+	}
+
+	/// The bodies of a module's types, and its declarations as the fill judge reads them (`ModuleFillJudgeWorld`), with the
+	/// declaration and the frozen scope of each root, in the roots' order.
+	private struct ModuleBodies {
+		let bodies: TypeBodies
+		let fillJudgeWorld: ModuleFillJudgeWorld
+		let rootDeclarations: [Int]
+		let rootScopes: [ConstructionScope]
+	}
+
+	/// The frozen scope of each of `roots`, made from calls that hold every place each seam publishes.
+	private func rootScopesWithEveryPlace(of roots: [TypeDescription], reachableTypeDescriptions: Set<TypeDescription>, seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: ConstructionScope] {
+		let scopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, handsOnePlacePerCase: false)
+		return frozen(roots.compactMap { scopeMap[$0] }, in: scopeMap).reduce(into: [:]) { $0[$1.instantiable.concreteInstantiable] = $1 }
+	}
+
+	/// `roots`, frozen together from `scopeMap`, so that a type several of them build has one record.
+	private func frozen(_ roots: [Scope], in scopeMap: [TypeDescription: Scope]) -> [ConstructionScope] {
+		let frozenScopeMap = FrozenScopeMap(freezing: scopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(scopeMap.values)))
+		let (table, records) = frozenScopeMap.freezing(seamRoots: roots)
+		return records.map { ConstructionScope(table: table, record: $0) }
+	}
+
+	/// `createSeamScopeMapping` for this module, whose own seams are those it generates.
+	private func makeSeamScopeMap(
+		reachableTypeDescriptions: Set<TypeDescription>,
+		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
+		handsOnePlacePerCase: Bool,
+	) -> [TypeDescription: Scope] {
+		Self.createSeamScopeMapping(
+			in: typeDescriptionToFulfillingInstantiableMap,
+			reachableTypeDescriptions: reachableTypeDescriptions,
+			seamRoots: seamRoots,
+			ownSeamTypes: generatedSeamTypes,
+			callerModule: seams.currentModule,
+			seams: seams,
+			checkingModule: emittingModuleToCheck,
+			builtInlineSeamComment: { self.builtInlineSeamComment(for: $0) },
+			handsOnePlacePerCase: handsOnePlacePerCase,
+		)
+	}
+
 	/// The scopes of the world in which every reach of a seam with a signature calls its generated initializer: each
 	/// such seam's scope declares the parameters of the tier the caller's trees call as its dependencies and builds
 	/// nothing, and every other scope builds its type as `createTypeDescriptionToScopeMapping` has it. Nothing is
@@ -1685,6 +1780,8 @@ extension DependencyTreeGenerator {
 	///     of which is `public`, or another module, whose own run checks its constructions.
 	///   - builtInlineSeamComment: The comment the generated code ends each construction of a scope's type with
 	///     (`DependencyTreeGenerator.builtInlineSeamComment(for:)`).
+	///   - handsOnePlacePerCase: Whether each call holds one place per case of the seam's enums rather than one per path
+	///     (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`).
 	private static func createSeamScopeMapping(
 		in instantiables: [TypeDescription: Instantiable],
 		reachableTypeDescriptions: Set<TypeDescription>,
@@ -1694,6 +1791,7 @@ extension DependencyTreeGenerator {
 		seams: SeamResolution,
 		checkingModule: EmittingModule?,
 		builtInlineSeamComment: (Instantiable) -> String?,
+		handsOnePlacePerCase: Bool,
 	) -> [TypeDescription: Scope] {
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()
@@ -1732,7 +1830,7 @@ extension DependencyTreeGenerator {
 				// or a public mock; from outside that package the generated code does not compile (row 4b's B4.10b,
 				// M8.35b): a stated limit, never pinned.
 				let unreachableTierIsReported = reachedTier == nil && checkingModule != nil
-				let handed = signature.placesHandedToCallers
+				let handed = signature.placesHandedToCallers(onePlacePerCase: handsOnePlacePerCase)
 				scope = Scope(
 					instantiable: leafInstantiable,
 					builtInlineSeamComment: builtInlineSeamComment(leafInstantiable),

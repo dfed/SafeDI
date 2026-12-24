@@ -1092,36 +1092,32 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder_Feature_screen() -> any Screen {
-				            func __safeDI_screen() -> LiveScreen {
-				                let tag = Tag()
-				                func __safeDI_modelBuilder(tag: \(wrapper)<Tag>?) -> Model {
-				                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
-				                    return Model(tag: tag, yBuilder: yBuilder)
-				                }
-				                func __safeDI_yBuilder() -> Y {
-				                    \(sendable)func __safeDI_tag() -> Tag {
-				                        Tag()
-				                    }
-				                    let tag = \(wrapper)<Tag>(__safeDI_tag)
-				                    let model: Model = __safeDI_modelBuilder(tag: tag)
-				                    return Y(tag: tag, model: model)
-				                }
-				                let modelBuilder = Instantiator<Model> {
-				                    __safeDI_modelBuilder(tag: nil)
-				                }
-				                let model: Model = __safeDI_modelBuilder(tag: nil)
-				                return LiveScreen(tag: tag, modelBuilder: modelBuilder, model: model)
-				            }
-				            let screen: any Screen = __safeDI_screen()
-				            return screen
+				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				            .init(screen: { __safeDI_screen() })
 				        }
-				        func __safeDI_screenBuilder_Feature() -> Feature.__safeDI_ScreenCarrier<any Screen> {
-				            .init(screen: { __safeDI_screenBuilder_Feature_screen() })
+				        func __safeDI_screen() -> LiveScreen {
+				            let tag = Tag()
+				            let modelBuilder = Instantiator<Model> {
+				                __safeDI_modelBuilder(tag: nil)
+				            }
+				            let model: Model = __safeDI_modelBuilder(tag: nil)
+				            return LiveScreen(tag: tag, modelBuilder: modelBuilder, model: model)
+				        }
+				        func __safeDI_modelBuilder(tag: \(wrapper)<Tag>?) -> Model {
+				            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+				            return Model(tag: tag, yBuilder: yBuilder)
+				        }
+				        func __safeDI_yBuilder() -> Y {
+				            let tag = \(wrapper)<Tag>(__safeDI_tag)
+				            let model: Model = __safeDI_modelBuilder(tag: tag)
+				            return Y(tag: tag, model: model)
+				        }
+				        \(sendable)func __safeDI_tag() -> Tag {
+				            Tag()
 				        }
 				        func __safeDI_feature() -> Feature {
 				            _ = Feature.__safeDI_Feature_CC2962546C97639B.self // If this line does not compile, compile the code SafeDI generates for module FeatureModule into FeatureModule: under Bazel, add FeatureModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Feature(__safeDI_screenBuilder: __safeDI_screenBuilder_Feature())
+				            return Feature(__safeDI_screenBuilder: __safeDI_screenBuilder())
 				        }
 				        let feature: Feature = __safeDI_feature()
 				        self.init(feature: feature)
@@ -1134,36 +1130,32 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder_Feature_screen() -> any Screen {
-				            func __safeDI_screen() -> LiveScreen {
-				                func __safeDI_modelBuilder(tag: \(wrapper)<Tag>?) -> Model {
-				                    let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
-				                    return Model(tag: tag, yBuilder: yBuilder)
-				                }
-				                func __safeDI_yBuilder() -> Y {
-				                    \(sendable)func __safeDI_tag() -> Tag {
-				                        Tag()
-				                    }
-				                    let tag = \(wrapper)<Tag>(__safeDI_tag)
-				                    let model: Model = __safeDI_modelBuilder(tag: tag)
-				                    return Y(tag: tag, model: model)
-				                }
-				                let modelBuilder = Instantiator<Model> {
-				                    __safeDI_modelBuilder(tag: nil)
-				                }
-				                let model: Model = __safeDI_modelBuilder(tag: nil)
-				                let tag = Tag()
-				                return LiveScreen(modelBuilder: modelBuilder, model: model, tag: tag)
-				            }
-				            let screen: any Screen = __safeDI_screen()
-				            return screen
+				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				            .init(screen: { __safeDI_screen() })
 				        }
-				        func __safeDI_screenBuilder_Feature() -> Feature.__safeDI_ScreenCarrier<any Screen> {
-				            .init(screen: { __safeDI_screenBuilder_Feature_screen() })
+				        func __safeDI_screen() -> LiveScreen {
+				            let modelBuilder = Instantiator<Model> {
+				                __safeDI_modelBuilder(tag: nil)
+				            }
+				            let model: Model = __safeDI_modelBuilder(tag: nil)
+				            let tag = Tag()
+				            return LiveScreen(modelBuilder: modelBuilder, model: model, tag: tag)
+				        }
+				        func __safeDI_modelBuilder(tag: \(wrapper)<Tag>?) -> Model {
+				            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+				            return Model(tag: tag, yBuilder: yBuilder)
+				        }
+				        func __safeDI_yBuilder() -> Y {
+				            let tag = \(wrapper)<Tag>(__safeDI_tag)
+				            let model: Model = __safeDI_modelBuilder(tag: tag)
+				            return Y(tag: tag, model: model)
+				        }
+				        \(sendable)func __safeDI_tag() -> Tag {
+				            Tag()
 				        }
 				        func __safeDI_feature() -> Feature {
 				            _ = Feature.__safeDI_Feature_CC2962546C97639B.self // If this line does not compile, compile the code SafeDI generates for module FeatureModule into FeatureModule: under Bazel, add FeatureModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Feature(__safeDI_screenBuilder: __safeDI_screenBuilder_Feature())
+				            return Feature(__safeDI_screenBuilder: __safeDI_screenBuilder())
 				        }
 				        let feature: Feature = __safeDI_feature()
 				        self.init(feature: feature)

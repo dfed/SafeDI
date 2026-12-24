@@ -334,23 +334,18 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 	// MARK: Known issues
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Each is the fix's shape with
-	/// its types `Sendable`. Seed 17, where `Child` builds its own `screenBuilder`: the line refuses the fill's tree, with
-	/// the fix and without it, where release 2.4.5 generates it (`GraphFuzzerFindings.md`, the loop mates' `Sendable`
-	/// row); seeds 9 and 18 of that shape are generated and read 2.4.5's values since a `_received` function hands on a
-	/// mate its body's own function takes under a label the body does not declare. Seed 13, whose loop builders are received only if
-	/// available: `Child`'s `Screen` builds its `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Seed 13 is the fix's shape with
+	/// its types `Sendable` and its loop builders received only if available: `Child`'s `Screen` builds its `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where
 	/// 2.4.5 and 2.4.6 call `Host`'s `Panel` builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop
 	/// mates' builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub).
 	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
 		13: .readsOtherValues(causeLine: "S13_Root host screenBuilder childBuilder screenBuilder panelBuilder badge: reads String \"node3.badge\" where the draw reads node1.badge"),
-		17: .rejected(causeLine: "App.swift:17:1: error: SafeDI cannot yet generate code for `S17_Root`: seam-world root tree (kind notLaidOut). Please file an issue with this graph."),
 	]
 
 	/// The seeds of the floor, judged in one batch: 0 to 25, and 90, the first seed whose judged graph of the fix's shape
 	/// has the seam in the feature module under `.moduleInfo` (the first 26 draw it only under the SwiftPM plugin).
 	private static let floorSeeds: [UInt64] = Array(0..<26) + [90]
-	/// Half of the 27 seeds; 26 are accepted today (the refused known issue is the rest).
+	/// Half of the 27 seeds; every one is accepted today.
 	private static let acceptedSeedFloor = 14
 	/// The floor on the graphs whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the pins"), overall and
 	/// in the fix's shape.

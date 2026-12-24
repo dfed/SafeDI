@@ -140,25 +140,19 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 
 		extension Root {
 		    public init() {
+		        func __safeDI_p0Builder() -> S0.__safeDI_P0Carrier<any P0> {
+		            .init(p: { __safeDI_p() })
+		        }
+		        func __safeDI_p() -> S1 {
+		            _ = S1.__safeDI_S1_9C5AE37B60FDC075.self\(integration.seamCallComment(type: "S1", declaringModule: "M1"))
+		            return S1(__safeDI_p1OptionalBuilder: __safeDI_p1OptionalBuilder())
+		        }
+		        func __safeDI_p1OptionalBuilder() -> S1.__safeDI_P1OptionalCarrier<(any P1)?> {
+		            .init(p: { nil })
+		        }
 		        func __safeDI_s() -> S0 {
 		            _ = S0.__safeDI_S0_BF176DC076DC04EE.self\(integration.seamCallComment(type: "S0", declaringModule: "M0"))
-		            func __safeDI_p0Builder_S0_p() -> any P0 {
-		                func __safeDI_p() -> S1 {
-		                    _ = S1.__safeDI_S1_9C5AE37B60FDC075.self\(integration.seamCallComment(type: "S1", declaringModule: "M1"))
-		                    return S1(__safeDI_p1OptionalBuilder: {
-		                        @Sendable nonisolated func __safeDI_noScope_S1_SafeDICarrierScope_P1Optional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> S1.__safeDI_P1OptionalCarrier<__safeDI_Built> {
-		                            .init(p: { __safeDI_builder() })
-		                        }
-		                        return __safeDI_noScope_S1_SafeDICarrierScope_P1Optional({ nil })
-		                    }())
-		                }
-		                let p: any P0 = __safeDI_p()
-		                return p
-		            }
-		            func __safeDI_p0Builder_S0() -> S0.__safeDI_P0Carrier<any P0> {
-		                .init(p: { __safeDI_p0Builder_S0_p() })
-		            }
-		            return S0(__safeDI_p0Builder: __safeDI_p0Builder_S0())
+		            return S0(__safeDI_p0Builder: __safeDI_p0Builder())
 		        }
 		        let s: S0 = __safeDI_s()
 		        self.init(s: s)
@@ -211,23 +205,21 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		import Mid
 		#endif
 
+		nonisolated func __safeDI_level_S0_FE9139C1313DBBA7<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> S0.__safeDI_P0Carrier<__safeDI_Built> {
+		    .init(p: { __safeDI_placeBuilder() })
+		}
+
 		extension Root {
 		    public init() {
-		        func __safeDI_p1Builder_Host() -> Host.SafeDIScope_P1.__safeDI_Builder<any P1> {
-		            .init(s_p0Builder: { _ in __safeDI_p1Builder_S1_S0() })
+		        func __safeDI_p1Builder() -> Host.SafeDIScope_P1.__safeDI_Builder<any P1> {
+		            .init(s_p0Builder: { _ in __safeDI_level_S0_FE9139C1313DBBA7(__safeDI_placeBuilder: { __safeDI_s_p0Builder() }) })
 		        }
-		        func __safeDI_p1Builder_S1() -> S1.__safeDI_P1Carrier<any P1> {
-		            .init(p: {
-		                let p: any P1 = Impl()
-		                return p
-		            })
-		        }
-		        func __safeDI_p1Builder_S1_S0() -> S0.__safeDI_P0Carrier<S1.__safeDI_P1Carrier<any P1>> {
-		            .init(p: { __safeDI_p1Builder_S1() })
+		        func __safeDI_s_p0Builder() -> S1.__safeDI_P1Carrier<any P1> {
+		            .init(p: { Impl() })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_BCC4F392FD24940E.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_p1Builder: __safeDI_p1Builder_Host())
+		            return Host(__safeDI_p1Builder: __safeDI_p1Builder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -488,29 +480,19 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_aBuilder_S0_aBuilder() -> Instantiator<A>.Builder {
-		            func __safeDI_aBuilder() -> S1 {
-		                _ = S1.__safeDI_S1_97B8FCB68910DF92.self // If this line does not compile, compile the code SafeDI generates for module M1 into M1: under Bazel, add M1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return S1(__safeDI_bBuilder: __safeDI_bBuilder_S1())
-		            }
-		            return { _ in __safeDI_aBuilder() }
-		        }
-		        func __safeDI_bBuilder_S1_bBuilder() -> Instantiator<B>.Builder {
-		            func __safeDI_bBuilder() -> S0 {
-		                _ = S0.__safeDI_S0_FDC3835787986604.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return S0(__safeDI_aBuilder: __safeDI_aBuilder_S0())
-		            }
-		            return { _ in __safeDI_bBuilder() }
-		        }
-		        func __safeDI_bBuilder_S1() -> S1.__safeDI_BCarrier<B> {
-		            .init(bBuilder: { __safeDI_bBuilder_S1_bBuilder() })
-		        }
-		        func __safeDI_aBuilder_S0() -> S0.__safeDI_ACarrier<A> {
-		            .init(aBuilder: { __safeDI_aBuilder_S0_aBuilder() })
-		        }
 		        func __safeDI_s() -> S0 {
 		            _ = S0.__safeDI_S0_FDC3835787986604.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return S0(__safeDI_aBuilder: __safeDI_aBuilder_S0())
+		            return S0(__safeDI_aBuilder: __safeDI_aBuilder())
+		        }
+		        func __safeDI_aBuilder() -> S0.__safeDI_ACarrier<A> {
+		            .init(aBuilder: { { _ in __safeDI_aBuilder_() } })
+		        }
+		        func __safeDI_aBuilder_() -> S1 {
+		            _ = S1.__safeDI_S1_97B8FCB68910DF92.self // If this line does not compile, compile the code SafeDI generates for module M1 into M1: under Bazel, add M1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return S1(__safeDI_bBuilder: __safeDI_bBuilder())
+		        }
+		        func __safeDI_bBuilder() -> S1.__safeDI_BCarrier<B> {
+		            .init(bBuilder: { { _ in __safeDI_s() } })
 		        }
 		        let s: S0 = __safeDI_s()
 		        self.init(s: s)

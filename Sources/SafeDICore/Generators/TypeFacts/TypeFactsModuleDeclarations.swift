@@ -32,6 +32,7 @@ struct TypeFactsModuleDeclarations {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
+		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
 		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
@@ -43,6 +44,7 @@ struct TypeFactsModuleDeclarations {
 			forMockGeneration: false,
 			seeds: nil,
 			mockRootPins: nil,
+			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
@@ -64,6 +66,7 @@ struct TypeFactsModuleDeclarations {
 		)
 		positions = order.positions
 		loops = order.loops
+		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
 	}
 
@@ -72,20 +75,26 @@ struct TypeFactsModuleDeclarations {
 		let declaration: Int
 		/// The loop of builders the child is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
+		/// The place of a library call the child fills, `nil` for a child that is no fill.
+		let filledHole: SeamSignature.Hole?
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
+	/// The declarations as the fill judge reads them, made once from the same walk.
+	let fillJudgeWorld: ModuleFillJudgeWorld
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
 		graph.edgeIndices(from: declaration)
 			.sorted { (positions[$0], $0) < (positions[$1], $1) }
-			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0]) }
+			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]
+	/// The place each fill's edge fills, by the edge: asked by edge alone, never walked.
+	private let filledHoleByEdge: [Int32: SeamSignature.Hole]
 }
