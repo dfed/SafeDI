@@ -1059,6 +1059,14 @@ struct RootCode {
 	/// What the use `use` of a level by the body of `function` hands on: the level the body is handed, what the member of it
 	/// that the use names returns, or what the body makes of it.
 	private func levelRead(_ use: Int32, in function: Int) -> String {
+		let read = levelReadBeforeFillersMember(use, in: function)
+		let use = module.bodies[reads.functions[function].body].levelUses[Int(use)]
+		return use.memberOfFillersLevel.map { Self.source(readingMember: $0, of: read, isFunctionOfForwarded: use.isFunctionOfForwarded) } ?? read
+	}
+
+	/// What `levelRead(_:in:)` reads before the member of the level of a library that fills the use's place
+	/// (`TypeBody.LevelUse.memberOfFillersLevel`).
+	private func levelReadBeforeFillersMember(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
@@ -1082,8 +1090,7 @@ struct RootCode {
 		}
 		let fields = enumCase.values?.fields ?? []
 		guard !use.isFunctionOfForwarded else {
-			// The member of a carrier is the function; that of a builder struct takes the values in a struct.
-			return isCarrier ? member : "{ \(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: fields.enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }))) }"
+			return Self.source(readingMember: (scopeEnum, position), of: level, isFunctionOfForwarded: true)
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
@@ -1110,6 +1117,16 @@ struct RootCode {
 		} else {
 			return "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" })))"
 		}
+	}
+
+	/// What the member `step` of `level` returns, which takes no values, or, where the read `isFunctionOfForwarded`, the function
+	/// that hands the member what it takes.
+	private static func source(readingMember step: TypeBody.LevelStep, of level: String, isFunctionOfForwarded: Bool) -> String {
+		guard isFunctionOfForwarded else { return source(readingAlong: [step], from: level) }
+		let enumCase = step.scopeEnum.cases[step.position]
+		let member = "\(level).\(enumCase.name)"
+		// The member of a carrier is the function; that of a builder struct takes the values in a struct.
+		return ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil ? member : "{ \(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: (enumCase.values?.fields ?? []).enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }))) }"
 	}
 
 	/// The struct of the values that the member of `enumCase` takes, made of `arguments`.
@@ -1190,13 +1207,20 @@ struct RootCode {
 		guard nameInType.isEmpty else { return Source(expression: nameInType, form: form) }
 		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
+		let memberOfFillersLevel = body.levelUses[Int(use)].memberOfFillersLevel
 		let spot = Int(body.levelUses[Int(use)].spot)
 		guard case .level = body.kind, body.levelUses[Int(use)].member != nil, body.members[spot].place?.property.propertyType.isAnyInstantiator == true, case let .built(built, _, _) = body.items[spot].kind else {
 			return Source(expression: expression, form: form)
 		}
 		let forwarded = module.bodies[Int(built)].forwarded
 		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
-		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: forwarded.isEmpty ? "(())" : "($0)")
+		let level = forwarded.isEmpty ? "(())" : "($0)"
+		return Source(
+			expression: levelReadBeforeFillersMember(use, in: function),
+			form: form,
+			nameInsideClosure: name,
+			callInsideClosure: memberOfFillersLevel.map { Self.source(readingAlong: [$0], from: level) } ?? level,
+		)
 	}
 
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
