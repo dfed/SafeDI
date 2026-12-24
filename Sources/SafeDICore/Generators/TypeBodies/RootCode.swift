@@ -467,9 +467,9 @@ struct RootCode {
 		// takes its values one by one.
 		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
 			return [fields.isEmpty ? "_" : Self.valuesName]
-		}
-		guard !fields.isEmpty else { return [] }
-		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+		} else if fields.isEmpty {
+			return []
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			return use.parameterNames(of: fields, inPayloadNamed: Self.valuesName)
 		} else {
 			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: Self.valuesName) }
