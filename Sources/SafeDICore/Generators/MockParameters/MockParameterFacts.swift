@@ -132,9 +132,9 @@ struct MockParameterFacts {
 				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { _, _ in },
 			).rowsCountedForMockParameters
 		}
-		self.omittedProperties = omittedProperties.values
-		omittedPropertyRows = foldedOverEveryEdge { omittedByCall[$0] }
+		omittedReads = OmittedReads(properties: omittedProperties.values, columns: idByOmittedProperty, rows: foldedOverEveryEdge { omittedByCall[$0] })
 		readPropertyRows = foldedOverEveryEdge(ownPropertiesRead(of:))
+		rootsThatMayOmitProvidedValues = Self.rootsThatMayOmitProvidedValues(self.roots, in: graph, edgeIsFill: edgeIsFill, fillHoles: walk.fillHoles, omittedReads: omittedReads)
 
 		// The names each declaration's tree declares `@escaping`, in its fills too.
 		var typeIndices = TypeFactsInterner<TypeDescription>()
@@ -255,8 +255,9 @@ struct MockParameterFacts {
 	let fills: MockParameterFills
 	/// What a mock passes `nil` because a required receive of the same label needs another form.
 	let pins: MockParameterPins
-	private let omittedProperties: [Property]
-	private let omittedPropertyRows: BitRows
+	/// The positions of the roots that may leave out of a call a value their trees provide.
+	let rootsThatMayOmitProvidedValues: Set<Int>
+	private let omittedReads: OmittedReads
 	private let readPropertyRows: BitRows
 	private let typesDeclaredEscaping: [TypeDescription]
 	private let typesDeclaredEscapingRows: BitRows
@@ -269,6 +270,6 @@ struct MockParameterFacts {
 	/// What only calls of other modules' public mocks receive beneath `node`, each of which omits it, unwrapped. A type of
 	/// the module may read another value of the same label there.
 	func propertiesOmittedByEveryPublicMockCall(beneath node: Int) -> Set<Property> {
-		Set(omittedPropertyRows.columns(inRow: node)).subtracting(readPropertyRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedProperties[Int($1)]) }
+		Set(omittedReads.rows.columns(inRow: node)).subtracting(readPropertyRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedReads.properties[Int($1)]) }
 	}
 }

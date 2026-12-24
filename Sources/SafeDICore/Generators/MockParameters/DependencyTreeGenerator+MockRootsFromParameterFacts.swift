@@ -29,6 +29,8 @@ extension DependencyTreeGenerator {
 		var ownPublicMockPlans = [TypeDescription: OwnPublicMockPlan]()
 		/// The types another module declares a public mock of that the module's mocks build inline.
 		let foreignPublicMockTypesBuiltInline: Set<TypeDescription>
+		/// The values each mocked type's tree provides that a call of another module's public mock leaves out.
+		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 	}
 
 	/// The module's mock roots and what the bodies of its types bind for each (`MockTypeBodies`), or `nil` where the module
@@ -51,7 +53,7 @@ extension DependencyTreeGenerator {
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
-		let mayHoldFillFindings = facts.rootsThatMayHoldFillFindings(callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+		let mayHoldFillFindings = facts.rootsThatMayHoldFillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
 		// once for all of them.
@@ -103,6 +105,10 @@ extension DependencyTreeGenerator {
 						roots.ownPublicMockPlans[instantiable.concreteInstantiable] = publicFacts.ownPlan(ofRoot: position, instantiable: instantiable, plan: publicMock.plan, parameters: publicMock.parameters, receivers: receivers)
 					}
 				}
+				if facts.rootsThatMayOmitProvidedValues.contains(position) {
+					// Which value a call would be handed depends on the route to it, so the root's own world is asked.
+					roots.publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: UnbuiltMockRoot.worldBuiltWhole(of: root.promoted.worldRoot, recordFacts: &recordFacts)).omissions
+				}
 				roots.roots.append((instantiable: instantiable, unbuilt: named.unbuilt, promoted: root.promoted))
 			} catch let error as DependencyTreeGeneratorError {
 				roots.errors.append(error)
@@ -115,10 +121,10 @@ extension DependencyTreeGenerator {
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
 	/// caller answers a fill's read depends on the route to the call. Asked only of a root the module's declarations find
-	/// something of (`MockParameterFacts.rootsThatMayHoldFillFindings(callerModule:declaredTypeNames:)`).
+	/// something of (`MockParameterFacts.rootsThatMayHoldFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 	private func validateFills(ofMockRoot promoted: PromotedMockRoot, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
 		let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
-		if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+		if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
 			try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule)
 		}
 	}
