@@ -415,7 +415,7 @@ struct TypeBodies: Sendable {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
 				// The first is enough, whichever a walk of the calls meets first: no app and no library's source can lead here, only
 				// a fault of SafeDI's, which the message asks to be told of.
-				if !level.takesPlaceBuilder, isLeftUnfilled(enumCase, by: call, places: places) {
+				guard level.takesPlaceBuilder || !isLeftUnfilled(enumCase, by: call, places: places) else {
 					throw PlaceWithoutFillError(label: enumCase.name, library: declarations.graph.nodes[declaration].scope.instantiable)
 				}
 				for heldLevel in Self.levelsHeld(by: enumCase, of: level) {

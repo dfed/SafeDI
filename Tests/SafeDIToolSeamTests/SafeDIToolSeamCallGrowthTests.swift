@@ -86,6 +86,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for places in [50, 100, 200] {
 			try await work.append(countedWork(of: shape.modules(places: places))[.readingFillTrees, default: 0])
 		}
+		#expect(work[0] > 0)
 		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
 	}
 
@@ -295,6 +296,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
+		#expect(appWork[0][.readingFillTrees, default: 0] > 0)
 		withKnownIssue("A library’s `.safedi` file publishes a place once for each way there, and the app judges its fill at each, until the file publishes a place once.") {
 			#expect(stepsThatGrowFaster == [])
 		}
@@ -322,6 +324,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 				return counted.to * led.from * 10 > counted.from * led.to * 11
 			}
 		}
+		#expect(appWork[0][.readingFillTrees, default: 0] > 0)
 		#expect(stepsThatGrowFaster == [])
 	}
 
