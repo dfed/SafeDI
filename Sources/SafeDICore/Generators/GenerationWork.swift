@@ -582,12 +582,13 @@ public struct GenerationWork: Sendable {
 		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
 		case bindingTypeBodies
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
-		/// once for each call (`TypeBodies.groupLevels(of:at:in:places:)`): each case of each level the called library's file lists,
+		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
 		/// each value handed at it, and each value in reach of each of its places.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
-		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, and each call that is
-		/// handed a more explicit spelling of a row.
+		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
+		/// more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
+		/// (`TypeBodies.markRowsSentToActors()`).
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
