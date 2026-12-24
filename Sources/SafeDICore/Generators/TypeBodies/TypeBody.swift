@@ -102,7 +102,7 @@ struct TypeBody: Sendable {
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
-		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
+		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:for:onlyThroughSendable:)`).
 		var way = [LevelStep]()
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
@@ -385,8 +385,11 @@ struct TypeBody: Sendable {
 		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
 		/// where every way takes some.
 		///
+		/// Among equally short ways, one that starts at the property `label`, which the level is for, comes first. Otherwise the
+		/// order the library declares its properties in would decide whether a loop's first round is built around the loop.
+		///
 		/// Every level of one enum fills the same places, whichever way leads to it.
-		func way(to level: Level, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+		func way(to level: Level, for label: String, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
 			guard level.keys.count == 1 else { return nil }
 			let target = level.keys[0]
 			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
@@ -399,9 +402,10 @@ struct TypeBody: Sendable {
 				let (key, way) = ways[next]
 				next += 1
 				guard let scopeEnum = enumsByKey[key] else { continue }
-				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+				let positionsOfLabel = way.isEmpty ? casesByLabel[LabelInEnum(key: key, label: label), default: []] : []
+				for position in positionsOfLabel + Array(scopeEnum.cases.indices) where scopeEnum.cases[position].values?.fields.isEmpty ?? true {
 					let heldKey: SeamSignature.ScopeEnum.Key
-					switch enumCase.kind {
+					switch scopeEnum.cases[position].kind {
 					case let .nested(nestedKey, _, _):
 						heldKey = nestedKey
 					case let .fill(_, innerEnumType, nestedKey, _, _) where innerEnumType == nil:
