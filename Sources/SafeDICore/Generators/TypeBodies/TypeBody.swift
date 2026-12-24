@@ -178,6 +178,17 @@ struct TypeBody: Sendable {
 		var namesHandedOn = [Property: String]()
 		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
 		var handedOnFirst = Set<Property>()
+		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
+		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
+		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
+		var placesOfChildren = [Property: ChildPlace]()
+	}
+
+	/// Where a root builds one of its children.
+	struct ChildPlace: Sendable {
+		let position: Int
+		/// The loop of builders the child is a member of, or -1.
+		let loop: Int32
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
@@ -275,6 +286,7 @@ struct TypeBody: Sendable {
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		parametersOfItems = boundByRoot.parametersOfItems
+		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
@@ -291,7 +303,7 @@ struct TypeBody: Sendable {
 	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
 	/// any other body.
 	var namingType: TypeDescription
-	let kind: Kind
+	var kind: Kind
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
@@ -323,6 +335,8 @@ struct TypeBody: Sendable {
 	let valuesDeclaredByType: Set<Property>
 	/// Those of a root's `forwarded` that it takes for an item it otherwise builds (`RootBindings.parametersOfItems`).
 	let parametersOfItems: Set<Property>
+	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
+	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	private let namesHandedOn: [Property: String]

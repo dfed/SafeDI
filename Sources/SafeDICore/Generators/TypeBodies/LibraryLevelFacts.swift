@@ -105,19 +105,22 @@ struct CallsOfLibraryLevelGroup {
 	var narrowest: LibraryCallReach
 }
 
-/// A library's call, by how many levels it reaches, then by its library's type and its declaration.
-struct LibraryCallReach: Comparable {
+/// A library's call, by how many levels it reaches, then by where the module's declarations first reach it: what no type's
+/// name and no label decides (`TypeBodies.positionsAsFirstReached(in:)`).
+struct LibraryCallReach {
 	let levelCount: Int
 	let calledType: TypeDescription
 	let declaration: Int
+	/// The declaration's position as a walk from the module's roots first reaches it.
+	let position: Int
 
-	static func < (first: LibraryCallReach, second: LibraryCallReach) -> Bool {
-		if first.levelCount != second.levelCount {
-			first.levelCount < second.levelCount
-		} else if first.calledType != second.calledType {
-			first.calledType < second.calledType
-		} else {
-			first.declaration < second.declaration
-		}
+	/// Whether the call reaches more levels than `other`, or as many and is reached first.
+	func isWider(than other: LibraryCallReach) -> Bool {
+		(other.levelCount, position) < (levelCount, other.position)
+	}
+
+	/// Whether the call reaches fewer levels than `other`, or as many and is reached first.
+	func isNarrower(than other: LibraryCallReach) -> Bool {
+		(levelCount, position) < (other.levelCount, other.position)
 	}
 }

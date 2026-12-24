@@ -474,6 +474,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		.findingClosuresOfValues: Unit(of: .world, asserting: .boundedByOutput),
 		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		// Each mock reads what its own `mock()` takes.
+		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

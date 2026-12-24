@@ -234,6 +234,9 @@ struct MockTypeBodies: Sendable {
 				guard labelsOfWrappersTaken.contains(label) && bound.contains(wrapper) || bind(wrapper, as: name) else { return nil }
 			}
 		}
+		for (position, (property, loop)) in zip(root.childrenInBuildOrder, root.loopsOfChildren).enumerated() {
+			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: loop)
+		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {
 			for (type, name) in namesByType where !bound.contains(Property(label: label, typeDescription: type)) {

@@ -1435,7 +1435,7 @@ extension MockTreeNamesFromWorld {
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
 	///   own. `nil` for the comparison with the tree (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), which has no
 	///   plan: the world's `PublicMockCallReceiveRows` at the root's row answer it then.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -1496,8 +1496,8 @@ extension MockTreeNamesFromWorld {
 		var listed = Set<Property>()
 		let childrenInBuildOrder = world.edgeFacts(from: Int(declaration))
 			.sorted { $0.buildPosition < $1.buildPosition }
-			.compactMap { world.property(of: $0.child) }
-			.filter { listed.insert($0).inserted }
+			.compactMap { edge in world.property(of: edge.child).map { (property: $0, loop: edge.loop) } }
+			.filter { listed.insert($0.property).inserted }
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
 		// calls pass `nil` (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
@@ -1516,7 +1516,7 @@ extension MockTreeNamesFromWorld {
 			mockBuilders: nil,
 			offeredUnread: Set(receives.offeredUnread.map { world.propertyTable[Int($0)] }),
 		)
-		return (inputs, childrenInBuildOrder)
+		return (inputs, childrenInBuildOrder.map(\.property), childrenInBuildOrder.map(\.loop))
 	}
 
 	/// What the fills of `world`'s calls read from above `node` that the subtree of no other edge reads: each property
