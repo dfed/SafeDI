@@ -86,6 +86,8 @@ install_and_generate() {
 	"$tuist" generate --no-open >"$log.generate" 2>&1 || { tail -30 "$log.generate"; exit 1; }
 }
 build_count=0
+# The deployment target is the example app's own. Tuist 4.183.0 gives the packages' targets their old ones, which
+# Xcode 27 refuses.
 # Sets built (yes or no) and ran (the targets whose "Generate SafeDI" phase ran, sorted).
 build() {
 	build_count=$((build_count + 1))
@@ -93,7 +95,7 @@ build() {
 	built=yes
 	xcodebuild build -skipPackagePluginValidation -skipMacroValidation -workspace ExampleTuistIntegration.xcworkspace \
 		-scheme ExampleTuistIntegration -configuration Debug -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath DerivedData \
-		SWIFT_TREAT_WARNINGS_AS_ERRORS=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO >"$build_log" 2>&1 || built=no
+		MACOSX_DEPLOYMENT_TARGET=14.0 SWIFT_TREAT_WARNINGS_AS_ERRORS=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO >"$build_log" 2>&1 || built=no
 	ran=$({ grep -E '^PhaseScriptExecution Generate\\ SafeDI ' "$build_log" || true; } | sed -E "s/.*in target '([^']*)'.*/\1/" | sort -u | paste -sd ' ' -)
 	[ -n "$ran" ] || ran=none
 }
