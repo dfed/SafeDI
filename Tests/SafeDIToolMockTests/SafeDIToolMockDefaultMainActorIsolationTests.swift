@@ -155,7 +155,7 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        @Sendable nonisolated func __safeDI_screenBuilder(safeDIBuilder: (@Sendable () -> Screen)?) -> Screen {
+			        @Sendable nonisolated func __safeDI_screenBuilder(safeDIBuilder: (() -> Screen)?) -> Screen {
 			            if let safeDIBuilder { safeDIBuilder() } else { Screen() }
 			        }
 			        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder

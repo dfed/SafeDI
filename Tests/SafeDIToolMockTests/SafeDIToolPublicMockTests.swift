@@ -686,7 +686,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		            __safeDI_log(safeDIBuilder: safeDIOverrides.log_LazilyInstantiated__Log)
 		        } }
 		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(log_LazilyInstantiated__Log) } else { X(log: log_LazilyInstantiated__Log) }
-		        @Sendable nonisolated func __safeDI_log_(safeDIBuilder: (@Sendable () -> Log)?) -> Log {
+		        @Sendable nonisolated func __safeDI_log_(safeDIBuilder: (() -> Log)?) -> Log {
 		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
 		        }
 		        let __safeDI_log_SendableLazilyInstantiated__Log__overrides = safeDIOverrides.log_SendableLazilyInstantiated__Log
