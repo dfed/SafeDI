@@ -720,7 +720,7 @@ struct TypeBody: Sendable {
 	/// body.
 	var levelPosition: Int32 = -1
 	/// For a level with a `placeBuilder`, whether nothing the function writes is read from the code around it, by it or by a
-	/// function it calls: then the module's file scope declares it once, for every root.
+	/// function it calls: then the module's file scope declares it once, for every root. Never in the bodies of mocks.
 	var isDeclaredOncePerModule = false
 	let isSendable: Bool
 	let isRoot: Bool
