@@ -29,29 +29,28 @@ struct MockTypeBodies: Sendable {
 	///   records, all of them, since the mocks of a module share its types' configurations.
 	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, isDeclaredInModule: (Instantiable) -> Bool) throws {
 		var boundByRoots = [TypeBody.RootBindings]()
-		for (instantiable, unbuilt) in roots {
-			guard Self.supports(unbuilt, of: instantiable), let bound = Self.bindings(of: unbuilt, of: instantiable) else { return nil }
-			boundByRoots.append(bound)
-		}
+		var closuresOfValuesByRoot = [[ClosureOfValue]]()
+		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
 		var typeFacts = TypeFactsModuleSet()
 		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
 		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: [:])
+		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
+		for (instantiable, unbuilt) in roots {
+			let closuresOfValues = Self.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
+			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues) else { return nil }
+			boundByRoots.append(bound)
+			closuresOfValuesByRoot.append(closuresOfValues)
+		}
+		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: [:])
+		self.closuresOfValuesByRoot = closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
 			rootByMockedType[instantiable.concreteInstantiable] = position
 		}
-		// A read in a type's function finds the nearest declaration of its label and type, where a value only the mock takes
-		// is meant.
-		let valuesOfMocks = Set(roots.flatMap { $0.unbuilt.signature.uncoveredParameters.map(\.property) })
-		guard module.bodies.allSatisfy({ body in
-			body.isRoot || valuesOfMocks.isEmpty || !(body.items.map(\.property) + body.forwarded).contains(where: valuesOfMocks.contains)
-		}) else { return nil }
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
-		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty)
-		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false)
-		guard places.canBeHanded(in: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else { return nil }
-		homes = MockTypeHomes(of: module, roots: roots.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
+		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
@@ -69,6 +68,8 @@ struct MockTypeBodies: Sendable {
 	/// The types whose configurations store their members as `@Sendable` closures
 	/// (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`).
 	let sendableConfigurationTypeNames: Set<String>
+	/// The closures the mock of each root makes of values it takes plainly (`closuresOfValues(readBy:ofRoot:)`).
+	private let closuresOfValuesByRoot: [[ClosureOfValue]]
 	/// The position of each mocked type's root among the module's.
 	private var rootByMockedType = [TypeDescription: Int]()
 
@@ -91,17 +92,37 @@ struct MockTypeBodies: Sendable {
 		return types
 	}
 
+	/// What the mock at `root`, which writes the functions of `reads`, binds before them: each closure they evaluate that the
+	/// mock makes of a value it takes plainly. The work grows with the functions the mock itself writes.
+	func closuresOfValues(readBy reads: RootReads, ofRoot root: Int) -> [ClosureOfValue] {
+		let closuresOfValues = closuresOfValuesByRoot[root]
+		guard !closuresOfValues.isEmpty else { return [] }
+		GenerationWork.record(reads.functions.count, by: .findingClosuresOfValues)
+		var evaluated = Set<Property>()
+		for function in reads.functions {
+			for case let .evaluated(closure, _) in module.bodies[function.body].items.lazy.map(\.kind) {
+				evaluated.insert(closure)
+			}
+		}
+		return closuresOfValues.filter { evaluated.contains($0.closure) }
+	}
+
+	/// A closure `mock()` makes of a value it takes plainly.
+	struct ClosureOfValue {
+		let closure: Property
+		/// The closure's name in the mock.
+		let name: String
+		/// The name of the parameter that takes the value.
+		let valueName: String
+	}
+
 	// MARK: What the bodies build
 
-	private static func supports(_ root: UnbuiltMockRoot, of instantiable: Instantiable) -> Bool {
+	private static func supports(_ root: UnbuiltMockRoot) -> Bool {
 		let signature = root.signature
-		return instantiable.generateMock != .public
-			&& signature.passedUpBuilders.isEmpty
+		return signature.passedUpBuilders.isEmpty
 			&& signature.seamMockBuilders.isEmpty
-			&& signature.instancesReadThroughWrapperParameters.isEmpty
 			&& signature.labelsPassedNilByPublicMockCalls.isEmpty
-			&& !signature.parameters.contains(where: \.isSendableAutoclosure)
-			&& root.treeNames.names.unavailableDependencyPropertiesUncertainVisitsName.isEmpty
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
@@ -110,16 +131,60 @@ struct MockTypeBodies: Sendable {
 			&& !declaration.key.isFill
 			&& scope.seamCall == nil
 			&& scope.publicMockCall == nil
-			&& scope.builtInlineSeamComment == nil
+	}
+
+	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
+	/// clash binds it.
+	private static func closure(of property: Property) -> Property {
+		Property(label: MockLowering.sendableAutoclosureLocalName(of: property.label), typeDescription: MockLowering.closureTaken(forAutoclosureReturning: property.typeDescription, isSendable: true))
+	}
+
+	/// The closure of each value the mocks of `signatures` take for types that instantiate it, by its property, where the
+	/// function of such a type evaluates the closure instead of reading the value by its label and type. A read finds the
+	/// nearest declaration, so a value is read so only where every mock takes it as a value, no mock receives another of
+	/// the same label and type, and no type declares one, forwarded or renamed.
+	///
+	/// The work grows with the parameters of the mocks and the dependencies of the module's types.
+	private static func closuresOfTakenValues(of signatures: [MockLowering.RootSignature], in declarations: TypeFactsModuleDeclarations) -> [Property: Property] {
+		var taken = Set<Property>()
+		var evaluated = Set<Property>()
+		for signature in signatures where !signature.uncoveredRootParameters.isEmpty {
+			let received = Set((signature.forwardedParameters + signature.flatReceivedParameters).map(\.property))
+			for parameter in signature.uncoveredRootParameters {
+				taken.insert(parameter.property)
+				if parameter.isSendableAutoclosure || received.contains(parameter.property) {
+					evaluated.insert(parameter.property)
+				}
+			}
+		}
+		guard !taken.isEmpty else { return [:] }
+		for dependency in declarations.graph.nodes.lazy.flatMap(\.scope.instantiable.dependencies) where taken.contains(dependency.property) {
+			switch dependency.source {
+			case .forwarded, .aliased: evaluated.insert(dependency.property)
+			case .instantiated, .received: break
+			}
+		}
+		return evaluated.reduce(into: [:]) { closures, property in closures[property] = closure(of: property) }
+	}
+
+	/// The closures the mock of `signature` makes of the values it takes plainly and whose closure the functions of the
+	/// types that instantiate them evaluate in every mock (`closuresOfTakenValues(of:in:)`).
+	private static func closuresOfValues(takenBy signature: MockLowering.RootSignature, amongClosuresOfTakenValues closures: [Property: Property]) -> [ClosureOfValue] {
+		signature.uncoveredRootParameters.compactMap { parameter in
+			guard !parameter.isSendableAutoclosure, let closure = closures[parameter.property] else { return nil }
+			return ClosureOfValue(closure: closure, name: MockLowering.sendableAutoclosureLocalName(of: parameter.label), valueName: parameter.label)
+		}
 	}
 
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
 	/// values are of one label and type.
-	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable) -> TypeBody.RootBindings? {
-		let signature = root.signature.bindingOverridesReadByNoNestedFunction(of: instantiable)
+	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable, closuresOfValues: [ClosureOfValue]) -> TypeBody.RootBindings? {
+		let signature = root.signature.bindingOverridesAsTypeBodiesReadThem(of: instantiable)
 		var bindings = TypeBody.RootBindings()
 		var bound = Set<Property>()
 		func bind(_ property: Property, as name: String) -> Bool {
+			// What nothing reads needs no name, and what `mock()` takes for it reaches no type.
+			guard !root.inputs.offeredUnread.contains(property.asUnwrappedProperty) else { return true }
 			guard bound.insert(property).inserted else { return false }
 			bindings.values.append(property)
 			if name != property.label {
@@ -127,28 +192,63 @@ struct MockTypeBodies: Sendable {
 			}
 			return true
 		}
-		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters where !bind(parameter.property, as: parameter.name) {
-			return nil
+		let namesReadThroughClosures = Set(closuresOfValues.map(\.valueName))
+		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
+			// A value of the label and type of one the mocked type receives is read through its closure alone.
+			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
+		}
+		let instantiatedByType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
+		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {
+			// The locals `mock()` reads each closure, and the value of one its own type instantiates, into
+			// (`MockLowering.rootAutoclosureBindings(of:signature:)`).
+			guard bind(Self.closure(of: parameter.property), as: MockLowering.sendableAutoclosureLocalName(of: parameter.label)),
+			      !instantiatedByType.contains(parameter.property) || bind(parameter.property, as: parameter.label)
+			else { return nil }
+		}
+		for made in closuresOfValues {
+			guard bind(made.closure, as: made.name) else { return nil }
 		}
 		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
 		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
 		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
+		// The types beneath the mocked type read what `mock()` takes for them in front of the optional form it forwards.
+		let forwarded = Set(signature.forwardedParameters.map(\.property))
+		bindings.handedOnFirst = Set(signature.flatReceivedParameters.map(\.property).filter { !$0.typeDescription.isOptional && forwarded.contains($0.asOptionalProperty) })
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
+			if override.forwardedParameterName != nil {
+				bindings.namesHandedOn[property] = override.name
+				bindings.overridesOfOnlyIfAvailable.insert(property)
+				continue
+			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
 			// and those it builds read it, and every other type reads the override (`TypeBodies.nearestFirst`).
 			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
 			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
+		let labelsOfWrappersTaken = Set(signature.instancesReadThroughWrapperParameters.map(\.label))
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
-			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) where !bind(Property(label: label, typeDescription: type), as: name) {
-				return nil
+			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {
+				let wrapper = Property(label: label, typeDescription: type)
+				// A public mock takes the wrapper itself where its tree reads the instance through one, bound above.
+				guard labelsOfWrappersTaken.contains(label) && bound.contains(wrapper) || bind(wrapper, as: name) else { return nil }
 			}
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {
 			for (type, name) in namesByType where !bound.contains(Property(label: label, typeDescription: type)) {
 				bindings.namesApart[Property(label: label, typeDescription: type)] = name
+			}
+		}
+		if instantiable.generateMock == .public {
+			let promotedNodes = ScopeGenerator.publicMockPromotedNodes(of: instantiable, root: root)
+			for (property, name) in ScopeGenerator.publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(signature.parameters.map(\.name))) {
+				let parameter = ScopeGenerator.publicMockParameterProperty(of: property)
+				guard bind(parameter, as: name) else { return nil }
+				bindings.parametersOfItems.insert(parameter)
+				if declared.contains(property.asUnwrappedProperty) {
+					bindings.declaredByType.insert(parameter)
+				}
 			}
 		}
 		return bindings

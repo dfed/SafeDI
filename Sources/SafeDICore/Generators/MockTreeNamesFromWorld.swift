@@ -611,6 +611,23 @@ enum MockTreeNamesFromWorld {
 		}
 		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
+		if reach.holdsSendableWrapperOnCycle, !unavailableLabels.isEmpty {
+			// Whether every variant of a declaration on a mixed cycle is inside a `@Sendable` function hangs on the order the
+			// types declare in, so these are found by the wrappers alone.
+			func outsideWrappers(_ children: Children) -> [DeclarationID] {
+				children.built.filter { !$0.property.propertyType.isSendable && !reach.isInSendableCycle[Int($0.declaration)] }.map(\.declaration)
+			}
+			var visitedOutsideWrappers = [Bool](repeating: false, count: declarationCount)
+			var visitsOutsideWrappers = outsideWrappers(rootChildren)
+			while let declaration = visitsOutsideWrappers.popLast() {
+				guard !visitedOutsideWrappers[Int(declaration)] else { continue }
+				visitedOutsideWrappers[Int(declaration)] = true
+				generationOrderVisits += 1
+				names.unavailableDependencyPropertiesOutsideSendableWrappers.formUnion(childrenOf(declaration).unavailable)
+				visitsOutsideWrappers += outsideWrappers(childrenOf(declaration))
+			}
+			names.unavailableDependencyPropertiesOutsideSendableWrappers.subtract(unavailableProperties)
+		}
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
@@ -1448,6 +1465,14 @@ extension MockTreeNamesFromWorld {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
+		// An alias received only if available reads the optional form that the mocked type forwards, so promotion binds nothing
+		// for the property it names. The mock still offers an override of it, unless only such calls receive it.
+		let propertiesReceivedOnlyByCalls = forwardedProperties.isEmpty ? [] : Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] })
+		func isReadAsForwardedOptional(_ property: Property) -> Bool {
+			forwardedProperties.contains(property.asOptionalProperty) && !propertiesReceivedOnlyByCalls.contains(property)
+		}
 		// What the fills read only through calls of other modules' public mocks that each omit it is read by nothing: the calls
 		// pass `nil` (`FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath:in:)`).
 		let labelsOmittedInFills = leavesOutReceivesBoundNowhere && !readByFills.isEmpty && receives.publicMockCallRows != nil ? FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath: declaration, in: world) : []
@@ -1457,7 +1482,7 @@ extension MockTreeNamesFromWorld {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
-				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty), !isReadAsForwardedOptional(property) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
@@ -1473,8 +1498,6 @@ extension MockTreeNamesFromWorld {
 			.sorted { $0.buildPosition < $1.buildPosition }
 			.compactMap { world.property(of: $0.child) }
 			.filter { listed.insert($0).inserted }
-		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
-		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
 		// calls pass `nil` (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
@@ -1491,6 +1514,7 @@ extension MockTreeNamesFromWorld {
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
+			offeredUnread: Set(receives.offeredUnread.map { world.propertyTable[Int($0)] }),
 		)
 		return (inputs, childrenInBuildOrder)
 	}

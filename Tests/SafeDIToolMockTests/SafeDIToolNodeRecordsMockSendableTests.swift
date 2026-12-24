@@ -4436,7 +4436,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesEachSendableFunctionsOwnValueToLazyWrapper_whenMockTakesAutoclosureAndMakesWrapperOfItsLabel() async throws {
 		// `mock()` takes the `Token` it cannot build as a `@Sendable` autoclosure, binds its value as `token`, and makes
@@ -4692,7 +4692,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMock_whenSendableTypeBuildsItselfAndLeafWithDefault() async throws {
 		let fixture = [
@@ -4884,7 +4884,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLeftOutFlagToSendableBuilder_whenBuiltLeafHasNoConfigurationAndBuildsQuietDefault() async throws {
 		let fixture = [
@@ -5029,7 +5029,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNewConfiguration_whenNodeWithNoConfigurationBuildsSendableWrapperOfQuietDefaultLeaf() async throws {
 		let fixture = [
@@ -5177,7 +5177,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsNewConfigurationOfLeftOutPlace_whenSendableChildOfLeftOutMemberReadsFlagAsParameter() async throws {
 		let fixture = [
@@ -5664,7 +5664,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLeftOutFlagAndNewConfiguration_whenSendableWrapBeneathLeftOutEdgeHasNoConfigurationAndBuildsLeafWithDefault() async throws {
 		let fixture = [
@@ -5803,7 +5803,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNewConfiguration_whenSendableWrapBeneathLeftOutEdgeBuildsLeafWithSendableBuilder() async throws {
 		let fixture = [

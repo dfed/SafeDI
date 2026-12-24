@@ -353,6 +353,9 @@ public enum MockRootTreeChecksObservation {
 	/// Handed each mock root's world answers beside the module's fold's (`TypeFactsWorldAnswersFold`), each time the world
 	/// is asked: a cycle label the fold clears must be one the world answers no to, on every test graph.
 	@TaskLocal public static var comparesFold: TaskLocalFunction<@Sendable (MockRootWorldAnswersFoldComparison) -> Void>?
+	/// Handed each mocked type whose mock is written from the types' bodies (`MockTypeBodies`), which asks its world for no
+	/// `Sendable` capture.
+	@TaskLocal public static var observesMockFromTypeBodies: TaskLocalFunction<@Sendable (String) -> Void>?
 
 	/// Whether a test reads what a mock root's world answers (`reportsChecks` or `comparesFold`).
 	static var readsWorldAnswers: Bool {
