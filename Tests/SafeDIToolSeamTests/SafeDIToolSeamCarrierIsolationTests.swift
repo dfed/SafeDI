@@ -123,38 +123,36 @@ struct SafeDIToolSeamCarrierIsolationTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        let __safeDI_apiBuilder_screenBuilder = __safeDI_apiBuilder.screenBuilder
-		        @inline(never) func __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) func __safeDI_screenBuilder(id: Int) -> Screen {
+		        @inline(never) func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let model = Model(id: id)
-		            let api: any Api = __safeDI_apiBuilder_screenBuilder.api(id, model)
-		            let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder_screenBuilder.detailBuilder(id, model, api)
+		            let api: any Api = up.api(id, model)
+		            let up_detailBuilder = up.detailBuilder(id, model, api)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_apiBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, model: model, api: api, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiBuilder.screenBuilder)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_workBuilder(id: Int) -> Work {
-		            let __safeDI_apiSendableBuilder_workBuilder = __safeDI_apiSendableBuilder.workBuilder()
+		        @inline(never) @Sendable nonisolated func __safeDI_workBuilder(id: Int, up: __safeDI_ApiCarrier_Work<any Api>) -> Work {
 		            let model = Model(id: id)
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder_workBuilder.detailBuilder(id, model)
+		            let up_detailBuilder = up.detailBuilder(id, model)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder_(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_apiSendableBuilder_detailBuilder)
+		                __safeDI_detailBuilder_(up: up_detailBuilder)
 		            }
 		            return Work(id: id, model: model, detailBuilder: detailBuilder)
 		        }
 		        let workBuilder = SendableInstantiator<Work> {
-		            __safeDI_workBuilder(id: $0)
+		            __safeDI_workBuilder(id: $0, up: __safeDI_apiSendableBuilder.workBuilder())
 		        }
 		        self.init(screenBuilder: screenBuilder, workBuilder: workBuilder)
 		    }

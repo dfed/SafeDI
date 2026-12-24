@@ -143,7 +143,7 @@ extension TypeBodies {
 			.up(LevelRow(body: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), row: row))
 		case let .row(row):
 			bodies[index].formsLevel ? .up(LevelRow(body: index, row: row)) : .outside
-		case .field, .nothing, .notBoundYet, .item, .made, .forwarded:
+		case .field, .level, .nothing, .notBoundYet, .item, .made, .forwarded:
 			// A level binds no item, nor does the body of a library's call.
 			.found
 		}

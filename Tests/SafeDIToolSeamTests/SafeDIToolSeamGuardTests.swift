@@ -80,12 +80,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
 		        let navigator = Navigator()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, navigator)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, navigator)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, navigator: navigator, detailBuilder: detailBuilder)
 		    }
 		}
@@ -161,19 +163,20 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_stepBuilder = __safeDI_apiBuilder.stepBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) func __safeDI_stepBuilder() -> Step {
-		            let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder_stepBuilder.detailBuilder
+		        @inline(never) func __safeDI_stepBuilder(up: __safeDI_ApiCarrier_Step<any Api>) -> Step {
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_apiBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up.detailBuilder)
 		            }
 		            return Step(detailBuilder: detailBuilder)
 		        }
-		        let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+		        let __safeDI_apiBuilder_stepBuilder = __safeDI_apiBuilder.stepBuilder(logger)
+		        let stepBuilder = Instantiator<Step> {
+		            __safeDI_stepBuilder(up: __safeDI_apiBuilder_stepBuilder)
+		        }
 		        self.init(logger: logger, stepBuilder: stepBuilder)
 		    }
 		}
@@ -245,13 +248,15 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
-		            let backupApi: any Api = __safeDI_apiBuilder_detailBuilder.backupApi(api)
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
+		            let backupApi: any Api = up.backupApi(api)
 		            return Detail(api: api, backupApi: backupApi)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -320,12 +325,13 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 		        let logger = Logger()
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder.detailBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = SendableInstantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiSendableBuilder.detailBuilder())
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -394,12 +400,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
 		        let tracker = Tracker()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tracker)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tracker)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder, tracker: tracker)
 		    }
 		}
@@ -477,12 +485,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -550,12 +560,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        let watcher = Watcher(detailBuilder: detailBuilder)
 		        self.init(logger: logger, detailBuilder: detailBuilder, watcher: watcher)
 		    }
@@ -623,12 +635,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -695,12 +709,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let logger = Logger()
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+		        }
 		        self.init(logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -766,12 +782,14 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 	    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 	        let logger = Logger()
-	        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
-	        @inline(never) func __safeDI_detailBuilder() -> Detail {
-	            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+	        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+	            let api: any Api = up.api()
 	            return Detail(api: api)
 	        }
-	        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+	        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger)
+	        let detailBuilder = Instantiator<Detail> {
+	            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+	        }
 	        self.init(logger: logger, detailBuilder: detailBuilder)
 	    }
 	}

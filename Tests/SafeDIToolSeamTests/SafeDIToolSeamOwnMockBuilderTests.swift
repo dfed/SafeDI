@@ -94,12 +94,13 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder
-		        @inline(never) func __safeDI_profileBuilder() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_profileBuilder.userService()
+		        @inline(never) func __safeDI_profileBuilder(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+		            let userService: any UserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        let profileBuilder = Instantiator<Profile> {
+		            __safeDI_profileBuilder(up: __safeDI_userServiceBuilder.profileBuilder)
+		        }
 		        self.init(profileBuilder: profileBuilder)
 		    }
 		}
@@ -226,18 +227,16 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile
-		        @inline(never) func __safeDI_profile() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+		        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+		            let userService: any UserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profile: Profile = __safeDI_profile()
-		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(profile)
-		        @inline(never) func __safeDI_settings() -> Settings {
-		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
+		        let profile: Profile = __safeDI_profile(up: __safeDI_userServiceBuilder.profile)
+		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
+		            let service: any UserService = up.service()
 		            return Settings(service: service)
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(up: __safeDI_userServiceBuilder.settings(profile))
 		        self.init(profile: profile, settings: settings)
 		    }
 		}
@@ -397,11 +396,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_UserServiceCarrier<any UserService>) -> Inner {
 		            _ = Inner.__safeDI_Inner_77377260EC17D5BB.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.inner)
+		            return Inner(__safeDI_userServiceBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_userServiceBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
@@ -519,12 +518,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_defaultUserService_AnyUserServiceBuilder: __safeDI_DefaultUserService_AnyUserServiceCarrier<AnyUserService>) {
-		        let __safeDI_defaultUserService_AnyUserServiceBuilder_profile = __safeDI_defaultUserService_AnyUserServiceBuilder.profile
-		        @inline(never) func __safeDI_profile() -> Profile {
-		            let userService: AnyUserService = __safeDI_defaultUserService_AnyUserServiceBuilder_profile.userService()
+		        @inline(never) func __safeDI_profile(up: __safeDI_DefaultUserService_AnyUserServiceCarrier_Profile<AnyUserService>) -> Profile {
+		            let userService: AnyUserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(up: __safeDI_defaultUserService_AnyUserServiceBuilder.profile)
 		        self.init(profile: profile)
 		    }
 		}
@@ -633,18 +631,16 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings
-		        @inline(never) func __safeDI_settings() -> Settings {
-		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
+		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
+		            let service: any UserService = up.service()
 		            return Settings(service: service)
 		        }
-		        let settings: Settings = __safeDI_settings()
-		        let __safeDI_userServiceBuilder_account = __safeDI_userServiceBuilder.account(settings)
-		        @inline(never) func __safeDI_account() -> Account {
-		            let service: any UserService = __safeDI_userServiceBuilder_account.service()
+		        let settings: Settings = __safeDI_settings(up: __safeDI_userServiceBuilder.settings)
+		        @inline(never) func __safeDI_account(up: __safeDI_UserServiceCarrier_Account<any UserService>) -> Account {
+		            let service: any UserService = up.service()
 		            return Account(service: service)
 		        }
-		        let account: Account = __safeDI_account()
+		        let account: Account = __safeDI_account(up: __safeDI_userServiceBuilder.account(settings))
 		        self.init(settings: settings, account: account)
 		    }
 		}
@@ -782,12 +778,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    public convenience init(__safeDI_service __safeDI_service_: @autoclosure @escaping () -> Clock, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
 		        let service = LazilyInstantiated<Clock>(__safeDI_service_)
 		        let reader = Reader(service: service.instance)
-		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(service, reader)
-		        @inline(never) func __safeDI_settings() -> Settings {
-		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
+		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
+		            let service: any UserService = up.service()
 		            return Settings(service: service)
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(up: __safeDI_userServiceBuilder.settings(service, reader))
 		        self.init(settings: settings, reader: reader)
 		    }
 		}
@@ -899,12 +894,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		            Analytics()
 		        }
 		        let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
-		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder_.profile(userServiceBuilder)
-		        @inline(never) func __safeDI_profile() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+		        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+		            let userService: any UserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(up: __safeDI_userServiceBuilder_.profile(userServiceBuilder))
 		        self.init(userServiceBuilder: userServiceBuilder, profile: profile)
 		    }
 		}
@@ -1028,16 +1022,15 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder __safeDI_userServiceBuilder_: __safeDI_UserServiceCarrier<any UserService>) {
-		        let __safeDI_userServiceBuilder_badge = __safeDI_userServiceBuilder_.badge
 		        @inline(never) func __safeDI_userServiceBuilder() -> Analytics {
 		            Analytics()
 		        }
-		        @inline(never) func __safeDI_badge() -> Badge {
+		        @inline(never) func __safeDI_badge(up: __safeDI_UserServiceCarrier_Badge<any UserService>) -> Badge {
 		            let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
-		            let userService: any UserService = __safeDI_userServiceBuilder_badge.userService(userServiceBuilder)
+		            let userService: any UserService = up.userService(userServiceBuilder)
 		            return Badge(userService: userService, userServiceBuilder: userServiceBuilder)
 		        }
-		        let badge: Badge = __safeDI_badge()
+		        let badge: Badge = __safeDI_badge(up: __safeDI_userServiceBuilder_.badge)
 		        self.init(badge: badge)
 		    }
 		}
@@ -1235,10 +1228,7 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        @inline(never) func __safeDI_userService() -> any UserService {
-		            __safeDI_userServiceBuilder.userService()
-		        }
-		        let userService = LazilyInstantiated<any UserService>(__safeDI_userService)
+		        let userService = LazilyInstantiated<any UserService> { __safeDI_userServiceBuilder.userService() }
 		        self.init(userService: userService)
 		    }
 		}
@@ -1303,12 +1293,13 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceSendableBuilder: __safeDI_UserServiceSendableCarrier<any UserService>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_profileBuilder() -> SendableProfile {
-		            let __safeDI_userServiceSendableBuilder_profileBuilder = __safeDI_userServiceSendableBuilder.profileBuilder()
-		            let userService: any UserService = __safeDI_userServiceSendableBuilder_profileBuilder.userService()
+		        @inline(never) @Sendable nonisolated func __safeDI_profileBuilder(up: __safeDI_UserServiceCarrier_SendableProfile<any UserService>) -> SendableProfile {
+		            let userService: any UserService = up.userService()
 		            return SendableProfile(userService: userService)
 		        }
-		        let profileBuilder = SendableInstantiator<SendableProfile>(__safeDI_profileBuilder)
+		        let profileBuilder = SendableInstantiator<SendableProfile> {
+		            __safeDI_profileBuilder(up: __safeDI_userServiceSendableBuilder.profileBuilder())
+		        }
 		        self.init(profileBuilder: profileBuilder)
 		    }
 		}
@@ -1484,12 +1475,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        let alarm = LazilyInstantiated<Clock>(__safeDI_alarm)
 		        let zone = LazilyInstantiated<Clock>(__safeDI_zone)
 		        let reader = Reader(alarm: alarm.instance, zone: zone.instance)
-		        let __safeDI_userServiceBuilder_settings = __safeDI_userServiceBuilder.settings(alarm, zone, reader)
-		        @inline(never) func __safeDI_settings() -> Settings {
-		            let service: any UserService = __safeDI_userServiceBuilder_settings.service()
+		        @inline(never) func __safeDI_settings(up: __safeDI_UserServiceCarrier_Settings<any UserService>) -> Settings {
+		            let service: any UserService = up.service()
 		            return Settings(service: service)
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(up: __safeDI_userServiceBuilder.settings(alarm, zone, reader))
 		        self.init(settings: settings, reader: reader)
 		    }
 		}
@@ -1729,11 +1719,11 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        @inline(never) func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel(up: Panel.__safeDI_UserServiceCarrier<any UserService>) -> Panel {
 		            _ = Panel.__safeDI_Panel_7286E80DE81EE22D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.panel)
+		            return Panel(__safeDI_userServiceBuilder: up)
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_userServiceBuilder.panel)
 		        self.init(panel: panel)
 		    }
 		}
@@ -1831,12 +1821,13 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile
-		        @inline(never) func __safeDI_profile() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+		        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+		            let userService: any UserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profile = LazilyInstantiated<Profile>(__safeDI_profile)
+		        let profile = LazilyInstantiated<Profile> {
+		            __safeDI_profile(up: __safeDI_userServiceBuilder.profile)
+		        }
 		        self.init(profile: profile)
 		    }
 		}
@@ -1927,17 +1918,16 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
-		        @inline(never) func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel(up: Panel.__safeDI_UserServiceCarrier<any UserService>) -> Panel {
 		            _ = Panel.__safeDI_Panel_7286E80DE81EE22D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder.panel)
+		            return Panel(__safeDI_userServiceBuilder: up)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile(panel)
-		        @inline(never) func __safeDI_profile() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_userServiceBuilder.panel)
+		        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+		            let userService: any UserService = up.userService()
 		            return Profile(userService: userService)
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(up: __safeDI_userServiceBuilder.profile(panel))
 		        self.init(profile: profile, panel: panel)
 		    }
 		}
@@ -2253,17 +2243,20 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_dBuilder() -> D {
+		        @inline(never) @Sendable nonisolated func __safeDI_dBuilder(up: D.__safeDI_ApiCarrier<any Api>) -> D {
 		            _ = D.__safeDI_D_D740AF79FDC059A7.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return D(__safeDI_apiBuilder: __safeDI_apiSendableBuilder.dBuilder())
+		            return D(__safeDI_apiBuilder: up)
 		        }
-		        let dBuilder = SendableInstantiator<D>(__safeDI_dBuilder)
-		        @inline(never) @Sendable nonisolated func __safeDI_gadgetBuilder() -> Gadget {
-		            let __safeDI_apiSendableBuilder_gadgetBuilder = __safeDI_apiSendableBuilder.gadgetBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_gadgetBuilder.api()
+		        let dBuilder = SendableInstantiator<D> {
+		            __safeDI_dBuilder(up: __safeDI_apiSendableBuilder.dBuilder())
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_gadgetBuilder(up: __safeDI_ApiCarrier_Gadget<any Api>) -> Gadget {
+		            let api: any Api = up.api()
 		            return Gadget(api: api)
 		        }
-		        let gadgetBuilder = SendableInstantiator<Gadget>(__safeDI_gadgetBuilder)
+		        let gadgetBuilder = SendableInstantiator<Gadget> {
+		            __safeDI_gadgetBuilder(up: __safeDI_apiSendableBuilder.gadgetBuilder())
+		        }
 		        self.init(dBuilder: dBuilder, gadgetBuilder: gadgetBuilder)
 		    }
 		}

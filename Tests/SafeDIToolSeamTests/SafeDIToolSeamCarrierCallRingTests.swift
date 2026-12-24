@@ -75,16 +75,17 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_mid = __safeDI_apiBuilder.mid()
-		        @inline(never) func __safeDI_mid() -> Mid {
-		            @inline(never) func __safeDI_secondBuilder() -> Second {
-		                _ = Second.__safeDI_Second_65EDB0DFB850B578.self
-		                return Second(__safeDI_apiBuilder: __safeDI_apiBuilder_mid.secondBuilder())
+		        @inline(never) func __safeDI_secondBuilder(up: Second.__safeDI_ApiCarrier<any Api>) -> Second {
+		            _ = Second.__safeDI_Second_65EDB0DFB850B578.self
+		            return Second(__safeDI_apiBuilder: up)
+		        }
+		        @inline(never) func __safeDI_mid(up: __safeDI_ApiCarrier_Mid<any Api>) -> Mid {
+		            let secondBuilder = Instantiator<Second> {
+		                __safeDI_secondBuilder(up: up.secondBuilder())
 		            }
-		            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
 		            return Mid(secondBuilder: secondBuilder)
 		        }
-		        let mid: Mid = __safeDI_mid()
+		        let mid: Mid = __safeDI_mid(up: __safeDI_apiBuilder.mid())
 		        self.init(mid: mid)
 		    }
 		}
@@ -108,11 +109,13 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_firstBuilder() -> First {
+		        @inline(never) func __safeDI_firstBuilder(up: First.__safeDI_ApiCarrier<any Api>) -> First {
 		            _ = First.__safeDI_First_65EDB0DFB850B578.self
-		            return First(__safeDI_apiBuilder: __safeDI_apiBuilder.firstBuilder())
+		            return First(__safeDI_apiBuilder: up)
 		        }
-		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
+		        let firstBuilder = Instantiator<First> {
+		            __safeDI_firstBuilder(up: __safeDI_apiBuilder.firstBuilder())
+		        }
 		        let api: any Api = __safeDI_apiBuilder.api(firstBuilder)
 		        self.init(api: api, firstBuilder: firstBuilder)
 		    }
@@ -158,16 +161,17 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        let __safeDI_apiSendableBuilder_mid_Sendable = __safeDI_apiSendableBuilder.mid_Sendable()
-		        @inline(never) func __safeDI_mid() -> Mid {
-		            @inline(never) @Sendable nonisolated func __safeDI_secondBuilder() -> Second {
-		                _ = Second.__safeDI_Second_3B1EC6CD5520D2F2.self
-		                return Second(__safeDI_apiBuilder: __safeDI_apiSendableBuilder_mid_Sendable.secondBuilder(), __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_mid_Sendable.secondBuilder_Sendable())
+		        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder(up: Second.__safeDI_ApiCarrier<any Api>, up_above: Second.__safeDI_ApiSendableCarrier<any Api>) -> Second {
+		            _ = Second.__safeDI_Second_3B1EC6CD5520D2F2.self
+		            return Second(__safeDI_apiBuilder: up, __safeDI_apiSendableBuilder: up_above)
+		        }
+		        @inline(never) func __safeDI_mid(up: __safeDI_ApiSendableCarrier_Mid<any Api>) -> Mid {
+		            let secondBuilder = SendableInstantiator<Second> {
+		                __safeDI_secondBuilder(up: up.secondBuilder(), up_above: up.secondBuilder_Sendable())
 		            }
-		            let secondBuilder = SendableInstantiator<Second>(__safeDI_secondBuilder)
 		            return Mid(secondBuilder: secondBuilder)
 		        }
-		        let mid: Mid = __safeDI_mid()
+		        let mid: Mid = __safeDI_mid(up: __safeDI_apiSendableBuilder.mid_Sendable())
 		        self.init(mid: mid)
 		    }
 		}
@@ -198,11 +202,13 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_firstBuilder() -> First {
+		        @inline(never) @Sendable nonisolated func __safeDI_firstBuilder(up: First.__safeDI_ApiSendableCarrier<any Api>) -> First {
 		            _ = First.__safeDI_First_DEFB40E03FD8B994.self
-		            return First(__safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder.firstBuilder_Sendable())
+		            return First(__safeDI_apiSendableBuilder: up)
 		        }
-		        let firstBuilder = SendableInstantiator<First>(__safeDI_firstBuilder)
+		        let firstBuilder = SendableInstantiator<First> {
+		            __safeDI_firstBuilder(up: __safeDI_apiSendableBuilder.firstBuilder_Sendable())
+		        }
 		        let api: any Api = __safeDI_apiBuilder.api(firstBuilder)
 		        self.init(api: api, firstBuilder: firstBuilder)
 		    }

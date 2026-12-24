@@ -67,11 +67,9 @@ struct DeclarationsAnsweringReads: Sendable {
 
 	/// - Parameters:
 	///   - world: A root's world: a production root's, a seam's own, or a mock root's.
-	///   - rootParameterLabels: The labels of everything the root is handed: a seam's own root's parameters. Empty unless
-	///     the root is a seam's own.
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a lazily
 	///     instantiated property or an omitted parameter, and each variant it visits; `nil` where it counts none.
-	init(world: some NodeRecordWholeWorld, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootParameterLabels: Set<String> = [], countingWorkAs step: GenerationWork.Step? = nil) {
+	init(world: some NodeRecordWholeWorld, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], countingWorkAs step: GenerationWork.Step? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, and whose seam calls omit no
 		// parameter reads no wrapper's instance and omits nothing.
 		var declarationsScanned = 0
@@ -93,11 +91,10 @@ struct DeclarationsAnsweringReads: Sendable {
 		var seamCallOmitsProvidedValue = false
 		let isMockWorld = world.isMockWorld
 		let root = world.rootDeclaration
-		// For each variant reached, the declaration that answers each of its reads, -1 where none does, and
-		// `rootParameter` where what the root is handed does: no node is above the root, so what the root is handed answers
-		// what its tree reads, and a read of any other label is answered by nothing.
+		// For each variant reached, the declaration that answers each of its reads, -1 where none does: no node is above the root,
+		// so nothing answers what the root itself reads from above.
 		var answeringDeclarations = [[DeclarationID]?](repeating: nil, count: world.variantCount)
-		answeringDeclarations[Int(world.rootVariant)] = world.reads(of: root).map { rootParameterLabels.contains(world.text(ofLabel: world.read($0).label)) ? Self.rootParameter : -1 }
+		answeringDeclarations[Int(world.rootVariant)] = [DeclarationID](repeating: -1, count: world.reads(of: root).count)
 		// Each variant's caller, the first call a walk from the root meets, -1 for the root.
 		var callerByVariant = [VariantID](repeating: -1, count: world.variantCount)
 		// A stack, since a tree can be as deep as the module has types.
@@ -157,11 +154,8 @@ struct DeclarationsAnsweringReads: Sendable {
 						}
 					}
 					if omittedLabels.contains(label) {
-						let isAnswered = if answeringDeclaration >= 0 {
-							!Self.isPassedNil(read.channel, of: label, answeredBy: answeringDeclaration, aboveCallOf: callee, by: caller, callerByVariant: callerByVariant, in: world)
-						} else {
-							answeringDeclaration == Self.rootParameter
-						}
+						let isAnswered = answeringDeclaration >= 0
+							&& !Self.isPassedNil(read.channel, of: label, answeredBy: answeringDeclaration, aboveCallOf: callee, by: caller, callerByVariant: callerByVariant, in: world)
 						seamCallOmitsProvidedValue = seamCallOmitsProvidedValue || isAnswered
 					}
 				}
@@ -185,9 +179,6 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// By variant; empty in a world that declares no lazily instantiated property, whose root is handed none, and that
 	/// opens no `@Sendable` function.
 	private let lazilyInstantiatedInstancePropertiesByVariant: [Set<Property>]
-
-	/// The answer of a read that what the root is handed answers: a seam's own root's parameter.
-	private static let rootParameter: DeclarationID = -2
 
 	/// Whether every read of `label` through `channel` that `callee`'s tree makes is passed `nil` where `answeringDeclaration`,
 	/// the scope that declares the label, answers it: a read only if available (`optional`, `optionalValue`) of the

@@ -7,7 +7,7 @@ paths:
 
 # Production and seam roots laid out from node records
 
-In a module that declares no seam, a root’s code is written from the bodies of the module’s types (`TypeBodies`), its calls of other modules’ seams included, and the rest of this file is about the other roots: “Roots of a module that declares no seam” says how. In a module that declares one, a production root’s code is written from the node records of its world, one record per type. The place tree is deleted: a root its records do not lay out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`), and nothing writes it another way. A change that makes the records refuse a root, or throw for it, where it generates today adds a refusal. Mock roots are in `mock-node-records-layout.md`.
+A root’s code, a seam’s own included, is written from the bodies of its module’s types (`TypeBodies`), its calls of seams included: “Roots written from the module’s bodies” says how. Node records lay out only mock roots (`mock-node-records-layout.md`), so what this file says of them is about those. The place tree is deleted: a root nothing lays out is refused with "SafeDI cannot yet generate code for …" (`DependencyTreeGeneratorError.notLaidOut`). A change that refuses a root, or throws for it, where it generates today adds a refusal.
 
 ## The byte rule
 
@@ -17,32 +17,28 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 
 | Root | Laid out by | Refused as |
 |---|---|---|
-| A root of a module that declares no seam, whether or not it calls one | `rootTrees`, from one `TypeBodies` for all the module’s roots | `TreeFallback.productionRootTree` |
-| A root of a module that declares a seam, itself none | `seamWorldRootLayout`, from `seamWorldRootScopeGenerators` | `TreeFallback.seamWorldRootTree` |
-| A seam’s own root | `ownSeamRootLayout` and `laidOutSeamRootCode` | `TreeFallback.seamOwnRootTree` |
-| A root whose seam call passes a fill | as its kind of root above; the call’s records are made (`NodeRecordsObservation.recordsFilledCalls`, which is on) | as its kind of root above |
+| A root of any module, a seam’s own included, whether or not it calls seams | `rootTrees`, from one `TypeBodies` for all the module’s roots | nothing refuses it; a seam whose signature is not read from facts is `TreeFallback.seamOwnRootTree` |
 
 `RootScopeInfo.Built` has the one case `nodeRecords`. `TreeFallback`, `TreeForcer` and `TreeReader` keep their names from the tree: each names why a root is refused, or what a run reads beside a root’s code, and none names a second way to write it.
 
-## Roots of a module that declares no seam
+## Roots written from the module’s bodies
 
 - **A type has one body per module** (`TypeBody`): what it binds in build order, what it reads and calls, and its rows, which are what it or a body it calls reads and nothing it binds answers. A second body is for the calls inside a `@Sendable` function. A body is made by the first root that reaches the type and never changes.
 - **A read is answered by the nearest declaration above it.** The body answers it where it binds the label in a type that gives the value; otherwise the read is a row, which every call of the body answers in turn. A declaration bound after the read hides the ones further out, so a read only if available gets `nil` there.
 - **Declarations alone order a function’s parameters** (`TypeBodies.orderRows`): what the type is forwarded and what it receives, as it declares them; then what each type it builds takes, in that type’s order; then what only its own loop of calls reads, the nearest reader’s values first and, of those equally far, by the order of its calls (`orderRows(ofLoop:)`, which meets each row a call hands on once). No label, no root and no place in the source decides any of it. No call reads a lazy wrapper’s instance to hand it on: a function that any call has a wrapper for takes a wrapper (`RootCode.arguments(of:calling:in:)`), so no order of parameters makes a value early.
 - **A plain lazy wrapper that a `@Sendable` function would capture is an error (`RootCaptures`), but not in a loop.** Where a call outside every `@Sendable` function hands the wrapper to a type in a loop of types, and what reads it reads the instance, the function takes and captures the wrapper (`RootReads.Row.isCapturedAsSendable`) and the compiler reports it: a warning in Swift 5, an error in Swift 6. SafeDI never makes the value early there, nor hides the capture. 2.4.6 builds some of those roots, which ones depends on what else the root builds, and SafeDI cannot tell which types are `Sendable`. The mocks written from the module's bodies (`MockTypeBodies`) follow the same check, asked of all of them in one walk first (`RootCaptures.captures(ofEveryRootOf:)`).
 - **A root adds what differs** (`RootReads`): which bodies it reaches, and for each row whether its calls have a value, in which form, and whether every call hands one item of the root’s own, which the function then captures. `RootCode` spells the functions, and `RootCaptures` finds the wrapper a `@Sendable` function would capture, for a root whose answers say there may be one.
-- **A call of a seam is a body too** (`TypeBody.Kind`), and so is each level of the seam’s enums that leads to a place the root fills: one per case, however many ways lead to it (`Hole.fillCaseKey`). A level’s function takes what the fills beneath it read, as a type’s does, so a seam called again inside its own fill hands on the nearest value, where a root laid out from node records reports `fieldOfReenteringPlace` or `declarationBoundOnPathToReenteringCall`. A level that opens another seam’s level is written once for the file, generic over what its places build, and takes that as a closure (`.placeBuilder`).
+- **A call of a seam is a body too** (`TypeBody.Kind`), and so is each level of the seam’s enums that leads to a place the root fills: one per case, however many ways lead to it (`Hole.fillCaseKey`). A level’s function takes what the fills beneath it read, as a type’s does, so a seam called again inside its own fill hands on the nearest value. A level that opens another seam’s level is written once for the file, generic over what its places build, and takes that as a closure (`.placeBuilder`).
 - **What a seam hands its places is read off its published levels** (`TypeBodies.lookUp(_:at:inLevel:fromHeldLevel:)`): a value the level hands comes before the root’s, and a lazy value follows `passesWrappers`.
+- **A seam’s own root is a body too.** Its open places are items that start after their siblings (`WaysToPlaces`), its levels (`TypeBody.LevelUse`) are rows like any value, and a seam of the same module it builds is a call (`TypeBody.Library`). A level is handed on in the family the body was entered with; the way into a loop ends at the first type of the loop it reaches.
+- **A level read in a wrapper’s closure is bound before the closure** (`RootCode.namesOfLevelsReadFirst(in:)`), so that the closure keeps only what the level holds, unless that would make a lazy value early.
+- **Values a level hands its members in run structs are bound once** (`RootCode.bindRuns(in:)`): `seam-carriers.md`.
 - **Fills are judged once per module**, over the module’s declarations (`ModuleFillJudgeWorld`), and over every published place of a case (`everyPlace`), not only the one the call was made with. A label a seam’s loop hands on in another form than a fill reads is found in the bodies (`LoopLabelsHandedInOneForm`).
 - **`query graph`** lays nothing out: it reads what each receive is handed from the module’s bodies (`ReceivedValues`).
 
 ## What refuses a root
 
-Each root’s forcers are a list of `TreeForcer`, in this order: the kind node records refused (`nodeRecordKind`: a `NodeRecordRefusal`’s raw value, `notLaidOut` where the engine cannot lay the records out), then the readers the run was given (`TreeReader`). A root with no forcer is laid out, except the root the next paragraph names that reports fill findings. A root with one is not, and is reported once the module’s checks of every root find nothing (`RootsNotLaidOut`), with its first forcer as the reason.
-
-Some roots that are not laid out report something else in place of the refusal; a mock root’s case is in `mock-node-records-layout.md`. A root whose world holds an erased instantiator that does not forward the properties of the type it builds reports that error (`erasedInstantiatorForwardedPropertiesMismatch(in:declaredTypeNames:)`). A root of a module with seams that is not laid out and whose world answers the fill findings (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), reports the world’s findings (`DependencyTreeGenerator.FillFindingsFromFactsRoot`) and generates nothing. In a module without seams a query reads the supplies of a root that is not laid out from its world, and needs no code; in a module with seams the query gets the refusal too.
-
-`generate --tree-forcers-output` writes a line per root and per mock root with its forcers, and two count lines. It sets `RootScopeInfo.keepsRootScopes` (`GenerationRequest.namesNodeRecordRefusals`), which in a seam’s world makes the records of a root a reader forces too, to name the kind they refuse. It is for measuring, not for builds.
+Nothing refuses a production root or a seam’s own root for how it is written, so each root’s forcers (`TreeForcer`) are empty and `generate --tree-forcers-output` says `none` for it; the option and its types go with the mocks’ node records. A mock root’s refusal is in `mock-node-records-layout.md`. A fill the judge finds findings of generates nothing for its root, and the run reports the findings (`DependencyTreeGenerator.FillFindingsFromFactsRoot`).
 
 ## A label received in several forms
 
@@ -63,7 +59,7 @@ An app’s type that fills a seam’s place can build that seam again, so a call
 
 ## A seam’s own root
 
-Every run asks the records of a seam’s own root (`ownSeamRootLayout`), and a root they do not lay out is refused with the reason they give (`SeamOwnRootTreeReason`). A layout the seam’s last signature pass made is used where it made one. A seam’s signature is read from the facts of its world; a seam whose signature they do not read reports an erased instantiator’s mismatch at one of its places or holes, or else the refusal.
+A seam’s signature is read from the facts of its world; a seam whose signature they do not read reports an erased instantiator’s mismatch at one of its places or holes, or else is refused with the reason (`SeamOwnRootTreeReason`).
 
 `generate_writesASeamsOwnRootAlike_whenATestObservesTheRunAndWhenNoneDoes` runs a seam’s module with and without an observer and requires the same text ("Observers record and never choose a path" in `test-design.md`).
 
