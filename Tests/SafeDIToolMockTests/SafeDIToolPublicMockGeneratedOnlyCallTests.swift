@@ -146,14 +146,18 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			        session: LazilyInstantiated<Session>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 			        }
-			        let session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session) }
-			        func __safeDI_detailBuilder() -> Detail {
-			            if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(session) } else { Detail(session: session) }
+			        let session = if let session { session } else { LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        } }
+			        func __safeDI_detailBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Detail)?) -> Detail {
+			            if let safeDIBuilder { safeDIBuilder(session) } else { Detail(session: session) }
 			        }
-			        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
+			        }
 			        return Screen(detailBuilder: detailBuilder)
 			    }
 			}
@@ -371,8 +375,8 @@ struct SafeDIToolPublicMockGeneratedOnlyCallTests: ~Copyable {
 			        session: Session? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        let analytics = if let analytics { analytics } else if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-			        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+			        let analytics = if let analytics { analytics } else { if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() } }
+			        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() } }
 			        return Service(analytics: analytics, session: session)
 			    }
 			}

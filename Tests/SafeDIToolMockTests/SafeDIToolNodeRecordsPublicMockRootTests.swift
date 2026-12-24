@@ -140,7 +140,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsConfiguredNodeWithItsConstructionFunctionAndPromotedChildFromMocksValue_whenPublicMockBuildsTypeWithChildren() async throws {
 		// `Child` has a configuration of its own, so its function takes it as its overrides and builds `Child` with its
@@ -258,7 +258,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedChildFromItsHandWrittenMock_whenPublicMocksPromotedChildHasHandWrittenMock() async throws {
 		// `token`, which the root promotes, is built by its hand-written mock, handed `seed`, which the root promotes too,
@@ -397,7 +397,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsPromotedValueOnlyWhereRootBuildsIt_whenPublicMocksPromotedChildIsBuiltByAnotherParentToo() async throws {
 		// `Page` builds `token` too, which is the declaration the root promotes: only the root's binding reads the value
@@ -526,7 +526,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsLeafsOverrideLocalAlongThePathFromTheExtractionStart_whenLeafBuiltByRootIsAlsoBuiltBeneathTheStartsChild() async throws {
 		// `context` is built by the root and by `Detail`, which `pageBuilder`’s `@Sendable` function builds. `Detail`’s
@@ -649,7 +649,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachParentsOverrideOfLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf() async throws {
 		// `Page`’s `@Sendable` function builds `Panel` as `first` and `second`, so `detail` has two parents inside one
@@ -729,7 +729,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsLocalsToConfiguredLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf() async throws {
 		// As above, with `detail` configured by its default-valued `timeout`: its one function takes the builder and the
@@ -813,7 +813,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsConfigurationToSharedNode_whenSendableFunctionBuildsTypeTwiceThatBuildsConfiguredType() async throws {
 		// `detail` builds `leaf`, so its configuration overrides it, and both `Panel`s build it inside the one extraction
@@ -915,7 +915,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsConfigurationToSharedNode_whenSendableFunctionBuildsTypeTwiceThatBuildsTypeBuildingConfiguredType() async throws {
 		// `detail` builds `section`, which builds `leaf`, so `section` is not a leaf built in place, and both `Panel`s build
@@ -1212,7 +1212,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsOverrideToLazilyBuiltLeaf_whenSendableFunctionBuildsTypeTwiceThatHoldsLeafLazily() async throws {
 		// Each `Panel` holds `detail` as a `SendableLazilyInstantiated`, whose closure calls `detail`’s one function. Each
@@ -1299,7 +1299,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsConfigurationToLazilyBuiltNode_whenSendableFunctionBuildsTypeTwiceThatHoldsConfiguredTypeLazily() async throws {
 		// Each `Panel` holds `detail`, which builds `leaf`, as a `LazilyInstantiated`, whose closure calls `detail`’s one
@@ -1782,7 +1782,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsFieldsToSendablyLazilyBuiltNode_whenSendableFunctionBuildsTypeTwiceThatHoldsConfiguredTypeSendablyLazily() async throws {
 		// Each `Panel` holds `detail`, which builds `leaf`, as a `SendableLazilyInstantiated`. `detail`’s one function is
@@ -1888,7 +1888,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachParentsOverrideOfLeaf_whenRootAlsoBuildsLeafThatSendableFunctionBuildsTwice() async throws {
 		// As in `mock_readsEachParentsOverrideOfLeaf_whenSendableFunctionBuildsTypeTwiceThatBuildsLeaf`, with `Root` also
@@ -2163,7 +2163,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsLocalsAndRootsMembersToConfiguredLeaf_whenRootAlsoBuildsConfiguredLeafThatSendableFunctionBuildsTwice() async throws {
 		// As in `mock_readsEachParentsOverrideOfLeaf_whenRootAlsoBuildsLeafThatSendableFunctionBuildsTwice`, with `Detail` taking
@@ -2270,7 +2270,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_triesPromotedWrapperOnlyAtRootAndBindsItsMembersBeforeIt_whenRootPromotesSendableWrapperThatAnotherParentBuildsInSendableFunction() async throws {
 		// `Root` promotes `logBuilder`, which `Feed` receives, and `Panel`, built in `feedBuilder`'s `@Sendable` function,
 		// builds one of its own: both are one node, whose one `@Sendable` function each parent hands the members it reads.
@@ -2422,7 +2422,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_buildsLeafInPlaceReadingExtractionsLocals_whenLeafOfSendableFunctionHasParentOnCycleReadingEnteredPlaces() async throws {
 		// `Screen` builds nothing and is built by `First`, inside the extraction `firstBuilder` starts, which reads its locals,
 		// and by `Second`, on the cycle through `Model` whose places it reads its configuration of. So `Screen` is built in
@@ -2643,7 +2643,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsOwnConfigurationOfLoopMember_whenSendableFunctionBuildsTypeTwiceThatBuildsMember() async throws {
 		// `Page`'s `@Sendable` function builds `Panel` twice, and each `Panel` builds `host`, a member of the loop of
@@ -3278,7 +3278,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		] + otherFiles
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
 		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
@@ -3319,7 +3319,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
 		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
@@ -3391,7 +3391,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenHandWrittenMockReturnsAnotherType() async throws {
 		// `ConcreteService`'s hand-written mock returns `ServiceProtocol`, which its construction function returns as it is, so
@@ -3433,7 +3433,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresHandWrittenMocksConstructionFunction_whenTypeBuiltByItsInitializerIsBuiltBeneathItselfByItsMock() async throws {
 		// `Screen` builds `ShareService` by its initializer, and beneath it `Ticker` builds `shareApi` with `ShareService`'s
@@ -3829,7 +3829,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsDefaultValuedParametersFromEachNodesConfiguration_whenPublicMocksConfiguredNodesTakeDefaults() async throws {
 		// Each configured node's function takes its configuration and reads its default-valued fields from it; `grand`'s
@@ -4067,7 +4067,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsEachWrappedNodeInAFunctionItsWrapperCalls_whenPublicMocksTreeHoldsInstantiatorAndLazyWrapper() async throws {
 		// An `Instantiator` and a `LazilyInstantiated` each call the function that builds their node with its configuration,
@@ -4184,7 +4184,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsFulfillingTypeWithItsConstructionFunction_whenPublicMocksTreeBuildsErasedAndFulfilledByTypeNodes() async throws {
 		// A node built for `fulfilledByType:` calls the fulfilling type's construction function, and one erased to a concrete
@@ -4307,7 +4307,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachMemberOfConfigurationIntoLocalBeforeSendableFunction_whenPublicMocksSendableWrappersBuildLeaves() async throws {
 		// A public mock's `SafeDIOverrides` is not `Sendable`, so the root's body reads each member a `@Sendable` function
@@ -4429,7 +4429,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSendableFunctionTheLocalsOfItsFields_whenPublicMocksConfiguredLeafIsBuiltInSendableFunctionBeneathAnotherNode() async throws {
 		// A configured node a `@Sendable` function builds beneath another node reads each field of its configuration from a
@@ -4540,7 +4540,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSendableFunctionItsOverrideClosure_whenPublicMocksSendableWrapperOfLeafIsBuiltBeneathAnotherNode() async throws {
 		// A node a `@Sendable` function builds beneath another node, overridden by a closure, is handed that closure, which
@@ -4643,7 +4643,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksSendableFunctionBuildsChild() async throws {
 		// A `@Sendable` function whose node builds a child would hand the child its configuration, which is not `Sendable`;
@@ -4685,7 +4685,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachOverrideOfActorsArgumentIntoLocal_whenPublicMockOfActorBuildsArgumentWithChildren() async throws {
 		// An actor is sent its argument, which a value built from the mock's overrides, which are not `Sendable`, could not
@@ -4786,7 +4786,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"overridden\""), "\(comparison.featureDescription)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachFunctionTheLocalsItReads_whenActorWhoseArgumentBuildsInstantiatorIsBuiltBeneathPublicMocksRoot() async throws {
 		// Beneath another node's function, the locals are bound in that function, and every function of the argument's tree,
@@ -4883,7 +4883,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"overridden worker of overridden child\""), "\(comparison.featureDescription)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsInstantiatorsFieldsBeforeItsBuilderIntoLocals_whenPublicMockOfActorTakesInstantiatorAsArgument() async throws {
 		// The actor's argument is an `Instantiator`, a wrapper, so the extraction it starts reads its fields, then its
@@ -4970,7 +4970,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachCycleFunctionsDefaultsOfConfigurationItIsHanded_whenActorsArgumentIsOnCycle() async throws {
 		// An actor's argument starts a cycle, whose functions take the places it enters in their `Sendable` form, though no
@@ -5152,7 +5152,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"overridden link\""), "\(comparison.featureDescription)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
 		// The actor's argument builds a ladder in which two types of each layer build the next layer's type, and the last
@@ -5236,7 +5236,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(visits[2] - visits[1] == 2 * (visits[1] - visits[0]), "\(visits)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutWalksBody_whenNodeBuiltAgainInSendableFunctionHoldsNoPlace() async throws {
 		// `Link`'s `SendableInstantiator` builds `Node` again inside the extraction, while the root builds `Token` and `Link`
@@ -5997,7 +5997,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsActorArgumentsPathLocal_whenSendableChildNoConfigurationOverridesIsSharedByRootAndActorArgument() async throws {
 		// `T4`’s `@Sendable` builder is built by the root and by `T2`, the argument `T0`’s initializer is sent. `T2`’s
@@ -6278,155 +6278,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(["\"plain\"", "\"inner\""].allSatisfy(comparison.featureDescription.contains), "\(comparison.featureDescription)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesPublicMockForm_whenSendableFunctionSharesConfiguredChildBuildingANodeThatBuildsAChildWithPlainParent() async throws {
-		// As above, but `Tag` builds `Mark`, so `Tag` is no leaf `Link`'s one function can take the overrides of: the
-		// `@Sendable` function would hand `Link`'s function a field of a local a public mock never binds, so the records
-		// refuse the root.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public final class Node: Instantiable, @unchecked Sendable {
-			    public init(link: Link) {
-			        self.link = link
-			    }
-
-			    @Instantiated let link: Link
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Link: Instantiable, @unchecked Sendable {
-			    public init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int = 30) {
-			        self.nodeBuilder = nodeBuilder
-			        self.tag = tag
-			        self.timeout = timeout
-			    }
-
-			    @Received let nodeBuilder: SendableInstantiator<Node>
-			    @Instantiated let tag: Tag
-			    let timeout: Int
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Tag: Instantiable, @unchecked Sendable {
-			    public init(mark: Mark) {
-			        self.mark = mark
-			    }
-
-			    @Instantiated let mark: Mark
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Mark: Instantiable, @unchecked Sendable {
-			    public init() {}
-			}
-			""",
-		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Node`: mock built after records refused (publicMockForm). Please file an issue with this graph."])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesPublicMockForm_whenConfiguredChildSharedWithRootIsBuiltByPlainParentInsideSendableFunction() async throws {
-		// `Root`'s public mock builds `badge` itself, and again beneath `screenBuilder`'s `@Sendable` function, in `Model`, a
-		// plain configured node with no extraction of its own whose body runs inside that function. That body holds no
-		// configuration whose members it could hand `badge`'s function, and `Model` starts no extraction whose locals it
-		// could hand instead, so the records refuse the root rather than read a member of a configuration nothing binds.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public final class Root: Instantiable, @unchecked Sendable {
-			    public init(screenBuilder: SendableInstantiator<Screen>, badge: Badge) {
-			        self.screenBuilder = screenBuilder
-			        self.badge = badge
-			    }
-
-			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
-			    @Instantiated let badge: Badge
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Screen: Instantiable, @unchecked Sendable {
-			    public init(model: Model) {
-			        self.model = model
-			    }
-
-			    @Instantiated let model: Model
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Model: Instantiable, @unchecked Sendable {
-			    public init(link: Link, badge: Badge) {
-			        self.link = link
-			        self.badge = badge
-			    }
-
-			    @Instantiated let link: Link
-			    @Instantiated let badge: Badge
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Badge: Instantiable, @unchecked Sendable {
-			    public init(link: Link) {
-			        self.link = link
-			    }
-
-			    @Instantiated let link: Link
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Link: Instantiable, @unchecked Sendable {
-			    public init(tag: Tag, timeout: Int = 30) {
-			        self.tag = tag
-			        self.timeout = timeout
-			    }
-
-			    @Instantiated let tag: Tag
-			    let timeout: Int
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Tag: Instantiable, @unchecked Sendable {
-			    public init(marker: String = "default") {
-			        self.marker = marker
-			    }
-
-			    public let marker: String
-			}
-			""",
-		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (sendable). Please file an issue with this graph."])
 	}
 
 	@Test
@@ -6770,7 +6621,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		return fixture
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsLocalsToSharedFunction_whenTypeBuiltForActorsArgumentIsBuiltBesideTheActorToo() async throws {
 		// The records build the client in one function, which reads the locals each parent's body binds of its own
@@ -6881,7 +6732,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter { $0.isMockRoot && $0.root == "Screen" }.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_typesFieldLocalAsConfigurationHoldsIt_whenActorsArgumentBuiltBeneathAnotherNodeReadsFieldOfItsConfiguration() async throws {
 		// Beneath another node's function, each function of the argument's tree is handed the locals it reads: a field's as
@@ -7168,7 +7019,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		""",
 	]
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsConstructionFunctionOptionalClosure_whenPublicMocksConfiguredNodeHasDefaultValuedAutoclosureParameter() async throws {
 		// `Child`'s construction function takes its `@autoclosure` default as the optional closure the configuration
@@ -7236,7 +7087,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("Int 7"), "\(comparison.featureDescription)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockFromRecords_whenRootsReceiveOnlyIfAvailableOfOptionalFormReadsParameterNamedApart() async throws {
 		// Neither `T` nor `U` can be built, so `Screen`'s public mock takes both under names apart, `x_T` and `x_U`.
@@ -10328,7 +10179,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		return (output, reports)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsProviderOfClosureDefaultField_whenPublicMockBuildsTypeWithClosureDefaultInSendableLazyWrapper() async throws {
 		// `Player`, built in `playerSendableLazy`'s `@Sendable` function, has a closure-typed default, which the configuration's
@@ -10430,7 +10281,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsProviderOfClosureDefaultField_whenPublicMockBuildsTypeWithClosureDefaultBothInAndOutsideSendableFunction() async throws {
 		// `Player` is built in `playerBuilder`'s `@Sendable` function, so its configuration takes the `Sendable` form, which

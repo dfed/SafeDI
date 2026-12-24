@@ -59,9 +59,9 @@ extension MockEnteredSlot {
 	///
 	/// The text follows the five arguments and nothing else, so it is one text on every run.
 	/// - Parameter form: Whether the places take their `Sendable` form, where a function that is handed them is `@Sendable`
-	///   or builds a value an actor is sent: the three types are then `Sendable`, a place holds `any Sendable`, and all are
-	///   `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations default to the
-	///   main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
+	///   or builds a value an actor is sent: the three types are then `Sendable`, and a place holds `any Sendable`. In either
+	///   form they are `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations
+	///   default to the main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
@@ -94,21 +94,30 @@ extension MockEnteredSlot {
 				"}",
 			]
 		} else {
+			// Each declaration is `nonisolated`, since a module may put what spells no isolation on the main actor while a mock
+			// of it is spelled `nonisolated`. Swift 6.2 refuses a lazy property there ("'nonisolated' is not supported on
+			// lazy properties"), so the class keeps what it made itself.
 			lines += [
-				"final class \(made)<Configuration> {",
+				"nonisolated final class \(made)<Configuration> {",
 				"\(indent)init(_ make: @escaping () -> Configuration) {",
 				"\(indent)\(indent)self.make = make",
 				"\(indent)}",
-				"\(indent)lazy var \(configuration): Configuration = make()",
+				"\(indent)var \(configuration): Configuration {",
+				"\(indent)\(indent)if let kept { return kept }",
+				"\(indent)\(indent)let made = make()",
+				"\(indent)\(indent)kept = made",
+				"\(indent)\(indent)return made",
+				"\(indent)}",
+				"\(indent)private var kept: Configuration?",
 				"\(indent)let make: () -> Configuration",
 				"}",
-				"struct \(configured)<Configuration> {",
+				"nonisolated struct \(configured)<Configuration> {",
 				"\(indent)let made: \(made)<Configuration>",
 				"}",
 			]
 		}
 		lines += [
-			isSendable ? "nonisolated final class \(place): Sendable {" : "final class \(place) {",
+			isSendable ? "nonisolated final class \(place): Sendable {" : "nonisolated final class \(place) {",
 			"\(indent)let slot: Int?",
 			"\(indent)let isNearestOfType: Bool",
 			"\(indent)let configured: \(anyValue)",
@@ -225,7 +234,7 @@ extension MockEnteredSlot {
 			// call hands along an edge the configurations leave out, whose defaults may have effects, is made only where
 			// a construction reads it, as the walk's construction evaluates its own defaults.
 			lines += [
-				"struct \(entered)<Configuration> {",
+				"nonisolated struct \(entered)<Configuration> {",
 				"\(indent)init(\(configuration): @autoclosure @escaping () -> Configuration, top: \(place)? = nil\(leavesOut ? ", \(isLeftOut): Bool = false" : "")) {",
 				"\(indent)\(indent)self.init(made: \(made)(\(configuration)), top: top\(carriedOn))",
 				"\(indent)}",
