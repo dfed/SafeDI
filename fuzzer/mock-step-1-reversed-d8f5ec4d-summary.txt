@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:16:35Z.
-Apps judged 650 of 1000.
-2.4.6 refuses or fails: needs no look: 163
-equal: 348
-head differs: 15
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:17:05Z.
+Apps judged 667 of 1000.
+2.4.6 refuses or fails: needs no look: 168
+equal: 354
+head differs: 16
 head no-compile: 9
-head refused: 115
+head refused: 120
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -145,3 +145,9 @@ head refused: 115
 200521	differs	release: KestrelSorter#70.title = 546 | here: KestrelSorter#70.title = 1846
 200524	refused	/reversed/200501/graphs/200524/mocks/Sources/Searching/Hazeling.swift:78:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/200501/graphs/200524/mocks/Sources/Searching/Hazeling.swift:126:1
 200548	refused	/reversed/200501/graphs/200548/mocks/Sources/Greeting/Models/MeadowCourier.swift:50:1: error: SafeDI cannot yet generate code for `NimbusIndex`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+200560	refused	/reversed/200551/graphs/200560/mocks/Sources/Foundry/Models/MeadowCoordinator.swift:5:1: error: SafeDI cannot yet generate code for `MeadowCoordinator`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.
+200566	differs	release: SaffronGateway#565.title = true | here: SaffronGateway#565.title = false
+200569	refused	/reversed/200551/graphs/200569/mocks/Sources/Calendar/Models/EmberScreen.swift:4:1: error: SafeDI cannot yet generate code for `EmberScreen`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/200551/graphs/200569/mocks/Sources/Calendar/YarrowRouter.swift:
+200575	refused	/reversed/200551/graphs/200575/mocks/Sources/Mapping/CedarOrder.swift:31:1: error: SafeDI cannot yet generate code for `IndigoPanel`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+200581	refused	/reversed/200551/graphs/200581/mocks/Sources/Foundry/QuartzQueue.swift:4:1: error: SafeDI cannot yet generate code for `QuartzQueue`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+200593	refused	/reversed/200551/graphs/200593/mocks/Sources/App/UplandParser.swift:5:1: error: SafeDI cannot yet generate code for `UplandParser`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.
