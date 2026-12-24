@@ -1242,4 +1242,51 @@ extension MockLibraryTypesApplication {
 		describe("Shelf.mock, both tags", Shelf.mock(tag_LabeledBuilder: { Note(text: "plain") }, tag_LabeledSendableBuilder: { Note(text: "sendable") }), rounds: 3)
 		"""# },
 	)
+
+	/// A module’s mock hands a public mock a sibling’s builder, in a loop that the called mock closes only where a caller
+	/// builds both, since its type receives its own builder only if available.
+	static let siblingBuilderReachesPublicMockThatReceivesItselfIfAvailable = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Feed: Instantiable {
+			    init(feedBuilder: Instantiator<Feed>?, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let feedBuilder: Instantiator<Feed>?
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable
+			public final class Sorter: Instantiable {
+			    public init(innerFeedBuilder: Instantiator<Feed>, name: String = "sorter") {
+			        self.innerFeedBuilder = innerFeedBuilder
+			        self.name = name
+			    }
+			    @Instantiated let innerFeedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let feedBuilder: Instantiator<Feed>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Cache.mock", Cache.mock(), rounds: 3)
+		describe("Cache.mock, entry of Cache", Cache.mock(safeDIOverrides: .init(sorterBuilder: .init(name: "cache"))), rounds: 3)
+		describe("Cache.mock, entry of Feed", Cache.mock(safeDIOverrides: .init(feedBuilder: .init(sorterBuilder: .init(name: "feed")))), rounds: 3)
+		describe("Cache.mock, both entries", Cache.mock(safeDIOverrides: .init(\#(order.arranged(#"feedBuilder: .init(sorterBuilder: .init(name: "feed"))"#, #"sorterBuilder: .init(name: "cache")"#)))), rounds: 3)
+		"""# },
+	)
 }
