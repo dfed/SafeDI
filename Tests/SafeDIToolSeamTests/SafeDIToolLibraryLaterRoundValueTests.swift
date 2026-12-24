@@ -175,10 +175,7 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		            return Panel(__safeDI_user: user, __safeDI_badgingSendableBuilder: __safeDI_badgingSendableBuilder_())
 		        }
 		        @Sendable nonisolated func __safeDI_badgingSendableBuilder_() -> Panel.__safeDI_BadgingSendableCarrier<any Badging> {
-		            .init(screenBuilder_Sendable: { values_user in __safeDI_screenBuilder_Sendable(user: values_user) })
-		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder_Sendable(user: User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging> {
-		            .init(badge: { __safeDI_badge(user: user) })
+		            .init(screenBuilder_Sendable: { values_user in __safeDI_badgingSendableBuilder(user: values_user) })
 		        }
 		        func __safeDI_screenBuilder(user: User) -> Screen {
 		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

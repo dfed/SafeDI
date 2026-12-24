@@ -89,7 +89,7 @@ struct TypeBodies: Sendable {
 					if case let .row(row) = answer, let level = levels[Int(row)] {
 						bodies[root].calls[call].answers[position] = .level(Int32(bodies[root].levelUses.count))
 						bodies[root].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
-						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, forwardedCount: level.forwarded.count, spot: bodies[root].calls[call].spot))
+						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, spot: bodies[root].calls[call].spot))
 					}
 				}
 			}
@@ -1077,7 +1077,7 @@ struct TypeBodies: Sendable {
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
-				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure, level.forwarded.isEmpty {
+				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
 				} else {
 					return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
@@ -1266,11 +1266,8 @@ struct TypeBodies: Sendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
 				}
 			}
-			if use == nil, !level.forwarded.isEmpty, bodies[index].positionByBuilder[level.keys[0]] != nil {
-				use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: bodies[index].library ?? level.keys[0].seamType), spot: made.spot)
-			}
 			if var use {
-				use.forwardedCount = level.forwarded.count
+				use.isFunctionOfForwarded = !level.forwarded.isEmpty
 				bodies[index].levelUses.append(use)
 				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)

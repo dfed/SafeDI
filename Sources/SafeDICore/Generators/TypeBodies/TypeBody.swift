@@ -107,8 +107,9 @@ struct TypeBody: Sendable {
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
-		/// How many values the function takes that the body hands on in the level's place (`Level.forwarded`).
-		var forwardedCount = 0
+		/// Whether the body hands on a function in the level's place, which takes what the library that the level is of is
+		/// forwarded and hands it to the member (`Level.forwarded`).
+		var isFunctionOfForwarded = false
 		/// Whether what the body is handed is a function that returns the level, which the body calls with what it is forwarded
 		/// itself (`Level.forwarded`).
 		var callsWithForwarded = false
@@ -126,7 +127,7 @@ struct TypeBody: Sendable {
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member, made == nil, !isMadeInClosure, forwardedCount == 0 {
+			if let member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -367,8 +368,8 @@ struct TypeBody: Sendable {
 			return position.map { (scopeEnum, $0) }
 		}
 
-		/// The shortest way from what the library is handed itself to `level`, through members that take no values, but for what
-		/// `level` is a function of: the first found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
+		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
+		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
 		/// where every way takes some.
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it.
@@ -385,7 +386,7 @@ struct TypeBody: Sendable {
 				let (key, way) = ways[next]
 				next += 1
 				guard let scopeEnum = enumsByKey[key] else { continue }
-				for (position, enumCase) in scopeEnum.cases.enumerated() {
+				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
 					let heldKey: SeamSignature.ScopeEnum.Key
 					switch enumCase.kind {
 					case let .nested(nestedKey, _, _):
@@ -395,9 +396,7 @@ struct TypeBody: Sendable {
 					case .place, .inner, .fill:
 						continue
 					}
-					// The function that takes what the level's library is forwarded hands it to the member that returns the level.
-					let takesNoValue = enumCase.values?.fields.isEmpty ?? true
-					guard takesNoValue || key.isSendable && heldKey == target && !level.forwarded.isEmpty, seen.insert(heldKey).inserted else { continue }
+					guard seen.insert(heldKey).inserted else { continue }
 					let wayToHeld = way + [(scopeEnum, position)]
 					guard heldKey != target else { return wayToHeld }
 					ways.append((heldKey, wayToHeld))

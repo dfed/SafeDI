@@ -34,7 +34,7 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What opens the next screen, in whose code, and an app without a loop: drawn (`Opener`).
-/// - How the place is held: drawn, lazily and through an instantiator, both `Sendable`.
+/// - How the place is held: drawn, lazily and through an erased instantiator, both `Sendable`.
 /// - How the opener holds `Screen`: drawn, through a plain and a `Sendable` instantiator.
 /// - How the value is read: drawn, required or only if available, by the type that fills the place or beneath it.
 /// - Where the value is declared: drawn, before or after the place.
@@ -124,7 +124,9 @@ enum GraphFuzzerLaterRoundValueDraw {
 			Member(attribute: "@Instantiated", label: label, type: type)
 		}
 		let user = Member(attribute: "@Forwarded", label: "user", type: "\(prefix)User")
-		let detail = instantiated("detail", "\(draw.detailIsLazy ? "SendableLazilyInstantiated" : "SendableInstantiator")<any \(prefix)Detail>")
+		let detail = draw.detailIsLazy
+			? instantiated("detail", "SendableLazilyInstantiated<any \(prefix)Detail>")
+			: Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Reader\")", label: "detail", type: "SendableErasedInstantiator<(), any \(prefix)Detail>")
 		let received = draw.readIsOnlyIfAvailable
 			? Member(attribute: "@Received(onlyIfAvailable: true)", label: "user", type: "\(prefix)User?")
 			: Member(attribute: "@Received", label: "user", type: "\(prefix)User")

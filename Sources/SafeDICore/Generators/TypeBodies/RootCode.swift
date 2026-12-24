@@ -1077,12 +1077,12 @@ struct RootCode {
 		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
 		guard let (scopeEnum, position) = use.member else {
-			return Self.function(ofForwarded: use.forwardedCount, returning: use.made.map { source(ofMade: $0, of: level, in: body) } ?? level)
+			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
 		}
 		let enumCase = scopeEnum.cases[position]
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
-		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return Self.function(ofForwarded: use.forwardedCount, returning: member) }
+		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return member }
 		let isInLevel = if case .level = body.kind {
 			true
 		} else {
@@ -1092,7 +1092,7 @@ struct RootCode {
 			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
 		}
 		let fields = enumCase.values?.fields ?? []
-		guard use.forwardedCount == 0 || fields.isEmpty else {
+		guard !use.isFunctionOfForwarded else {
 			// The member of a carrier is the function; that of a builder struct takes the values in a struct.
 			return isCarrier ? member : "{ \(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: fields.enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }))) }"
 		}
@@ -1119,7 +1119,7 @@ struct RootCode {
 			arguments += values[(use?.extras.lowerBound ?? 0)...].map(\.value)
 			return "\(member)(\(arguments.joined(separator: ", ")))"
 		} else {
-			return Self.function(ofForwarded: use.forwardedCount, returning: "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" })))")
+			return "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" })))"
 		}
 	}
 
@@ -1127,12 +1127,6 @@ struct RootCode {
 	private static func payload(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, holding arguments: [String]) -> String {
 		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
 		return "\(TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: []).asSource)(\(arguments.joined(separator: ", ")))"
-	}
-
-	/// The function that returns the level `level` whatever it is handed (`TypeBody.Level.forwarded`), or the level itself where
-	/// no function is handed on in its place.
-	private static func function(ofForwarded count: Int, returning level: String) -> String {
-		count == 0 ? level : "{ \(closureParameters([String](repeating: "_", count: count)))\(level) }"
 	}
 
 	/// What the function reads each value it is forwarded by.
