@@ -1,0 +1,21 @@
+Piece 2 head b6728c8472 vs 2.4.6, the 2,532 production apps as written and reversed, 5,064 runs, all parts ran.
+5064 runs 2532 apps
+Counter({('written', 'equal', 'ok'): 2412, ('reversed', 'equal', 'ok'): 2390, ('written', 'error', 'refused'): 60, ('reversed', 'error', 'refused'): 59, ('written', 'differs', 'differs'): 40, ('reversed', 'differs', 'differs'): 40, ('reversed', 'error', 'no-compile'): 22, ('reversed', '2.4.6 refused / head refused', 'refused'): 20, ('written', 'error', 'no-compile'): 19, ('written', '2.4.6 too much code / head no-record', 'no-record'): 1, ('reversed', '2.4.6 too much code / head no-record', 'no-record'): 1})
+apps with error in either order 90 written 79 reversed 81
+apps differing 40 deliberate 36 others 4 written 4 reversed 4
+state on 399 of errors Counter({'error': 79, 'right': 7, 'silent': 4})
+state on 399 of others differing Counter({'error': 2, 'silent': 1, 'deliberate': 1})
+states Counter({'right': 2301, 'error': 172, 'silent': 57, 'deliberate': 2})
+NEW ERROR (right on 399): 7 ['100545', '100627', '101210', '200657', '200696', '201044', '201259']
+   100545 reversed refused {} error: SafeDI cannot yet generate code for `HarborApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph. []
+   100627 reversed refused {} error: SafeDI cannot yet generate code for `SaffronMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph. []
+   101210 reversed refused {} error: SafeDI cannot yet generate code for `AlderSpace.LanternParser`: seam own root tree (not laid out). Please file an issue with this graph. []
+   200657 reversed no-compile {} error: cannot find '__safeDI_duneDetectingOptionalSendableBuilder_timberSessionBuilder_nectarMixer_IrisProvidingBuilder_Sendable_level' in scope []
+   200696 reversed refused {} error: SafeDI cannot yet generate code for `HazelCourier`: seam own root tree (notLaidOut). Please file an issue with this graph. []
+   201044 reversed refused {} error: SafeDI cannot yet generate code for `ZincMixer`: seam own root tree (not laid out). Please file an issue with this graph. []
+   201259 reversed refused {} error: SafeDI cannot yet generate code for `SaffronApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph. []
+NEW DIFFERS (right on 399): 0 []
+deliberate not differing ['200172', '200515', '201560', '201582']
+messages [('error: cannot find X in scope', 21), ('error: SafeDI cannot yet generate code for X: seam-world root tree (kind notLaidOut). Pl', 15), ('error: SafeDI cannot yet generate code for X: seam own root tree (not laid out). Ple', 13), ('error: SafeDI cannot yet generate code for X: seam-world root tree (kind notLaidOut). P', 12), ('error: SafeDI cannot yet generate code for X: seam-world root tree (kind notLaidOut). ', 10), ('error: SafeDI cannot yet generate code for X: seam own root tree (notLaidOut). Pleas', 7), ('error: closure captures X before it is declared', 5), ('error: SafeDI cannot yet generate code for X: seam-world root tree (kind fill). Please ', 4)]
+fault kinds Counter({'value': 8})
+notes Counter({('written', 'created later'): 3, ('reversed', 'created later'): 3, ('reversed', 'another order within a step'): 2, ('written', 'created less often'): 1, ('written', 'another order within a step'): 1, ('reversed', 'created less often'): 1})
