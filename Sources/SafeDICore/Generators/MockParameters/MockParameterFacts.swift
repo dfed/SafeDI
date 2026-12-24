@@ -89,7 +89,10 @@ struct MockParameterFacts {
 				}
 			}
 		}
-		let idByOmittedLabel = Dictionary(uniqueKeysWithValues: omittedLabels.values.enumerated().map { ($1, Int32($0)) })
+		var idByOmittedLabel = [String: Int32]()
+		for (id, label) in omittedLabels.values.enumerated() {
+			idByOmittedLabel[label] = Int32(id)
+		}
 		func ownLabelsRead(of node: Int) -> [Int32] {
 			let scope = graph.nodes[node].scope
 			var labels = scope.fillReceivedProperties.values.flatMap { $0.map(\.label) }
