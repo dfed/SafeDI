@@ -35,9 +35,14 @@ import Foundation
 /// receives from `Home`, and builds a `Row` that receives it and, in a loop, builds `Screen` again. A mock's code invents
 /// names of its own (`inventedMockNames`) where a loop enters a type again.
 ///
+/// From seed 140 on (`firstLoopSeed`), a graph is of one module's production code (`Loop`): `Root` declares a `Token` under
+/// the drawn label and holds a builder of `Screen`, whose `Row` reads the label and builds `Screen` again. A loop's functions
+/// take the values they hand from round to round as parameters, whose names a label can equal.
+///
 /// What each probe reads: in a library's graph, that `Fill` and `OtherFill` hold the `Token` and the first and last other
 /// value of their own `Holder`, and that `Fill` holds, under the drawn label, the value the library declares there; in a
-/// mock's, that `Row` holds its own `Screen`'s `Token` in each round, and which closure made it where the mock is given one.
+/// mock's, that `Row` holds its own `Screen`'s `Token` in each round, and which closure made it where the mock is given one;
+/// in a loop's, that `Row` and `Badge` hold the `Token` of the nearest type that declares the label, in three rounds.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - A production root above a library, and a mock: drawn. In a mock: a loop or none, a value the mocked type builds or
@@ -52,11 +57,13 @@ import Foundation
 /// - Integrations: both are drawn.
 /// - Two callers of one function: drawn (`holderIsBuiltTwice`), and `Fill` and `OtherFill` are two places of one type.
 /// - The wrapper of the place: drawn, by value and through an erased instantiator.
+/// - A loop in production: drawn, with each label a library's or a mock's code invents. `Screen` declares the label again or
+///   leaves it to `Root`, and the label is read by `Row` alone, as a required value or only if available, or by `Row` and a
+///   `Badge` beneath it, both only if available. The builders are plain or `Sendable`.
 ///
 /// Cells not drawn, each with its reason:
 /// - One module: a place is filled only where the library is another module.
 /// - A `Sendable` place: the names of a closure's parameters do not depend on its attributes.
-/// - A dependency loop: a loop's functions take values under the names the drawn labels already spell.
 /// - A public mock, and a mock of a library's type: they pass their places' values as a library does, which the production
 ///   graphs draw.
 /// - A name that starts with `__safeDI_`: the macro reserves the prefix.
@@ -78,6 +85,30 @@ enum GraphFuzzerInventedNameDraw {
 		"entered", "entering", "leavingOut", "isLeftOut", "passing", "noScope", "handedToChildrenByPlacingBody", "mockBuilder",
 		"values", "handed", "level",
 	]
+
+	/// The first seed whose graph is of a loop in production.
+	static let firstLoopSeed: UInt64 = 140
+
+	/// The labels of a loop's graph: every name a library's or a mock's code invents, each once.
+	static let inventedLoopNames = inventedNames + inventedMockNames.filter { !inventedNames.contains($0) }
+
+	/// The graph of a loop in production.
+	struct Loop: Equatable {
+		/// What reads the label beneath `Screen`.
+		enum Readers: CaseIterable, Equatable {
+			/// `Row`, which requires the value.
+			case required
+			/// `Row`, only if the value is available.
+			case onlyIfAvailable
+			/// `Row` and the `Badge` it builds, each only if the value is available.
+			case twoOnlyIfAvailable
+		}
+
+		/// Whether `Screen` declares the label again, so that each round has a `Token` of its own.
+		let screenDeclaresLabel: Bool
+		let readers: Readers
+		let buildersAreSendable: Bool
+	}
 
 	/// The graph of a mock.
 	struct Mock: Equatable {
@@ -122,6 +153,9 @@ enum GraphFuzzerInventedNameDraw {
 		/// The graph of a mock, which takes the place of the library's graph and reads only `label`, `propertiesAreReversed`
 		/// and `integration` of the rest, or `nil`.
 		let mock: Mock?
+		/// The graph of a loop in production, which takes the place of the library's graph and reads only `label`,
+		/// `propertiesAreReversed` and `integration` of the rest, or `nil`.
+		let loop: Loop?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -132,6 +166,7 @@ enum GraphFuzzerInventedNameDraw {
 		/// place's values, `values_token` for one of them or `values` where many come as one struct, or a mock's
 		/// loop whose label is `entered`, with a function that builds the value.
 		var isTheFixShape: Bool {
+			guard loop == nil else { return false }
 			guard mock == nil else { return label == "entered" && mock?.isInLoop == true && mock?.tokenHasDefaultValue == true }
 			return switch labelled {
 			case .valueAbove, .valueAboveHolderReceives:
@@ -144,6 +179,22 @@ enum GraphFuzzerInventedNameDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		guard seed < firstLoopSeed else {
+			let turn = Int(seed - firstLoopSeed)
+			let readers = Loop.Readers.allCases
+			return Draw(
+				seed: seed,
+				label: inventedLoopNames[turn % inventedLoopNames.count],
+				labelled: .valueAbove,
+				valueCount: 0,
+				holeIsErased: false,
+				holderIsBuiltTwice: false,
+				propertiesAreReversed: random.percentChance(50),
+				integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+				mock: nil,
+				loop: Loop(screenDeclaresLabel: random.percentChance(60), readers: random.element(of: readers), buildersAreSendable: random.percentChance(40)),
+			)
+		}
 		// The labels take turns over the seeds, so that a floor of few seeds holds each of them.
 		let tens = Int(seed / 10)
 		let ones = Int(seed % 10)
@@ -159,6 +210,7 @@ enum GraphFuzzerInventedNameDraw {
 				propertiesAreReversed: random.percentChance(50),
 				integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 				mock: Mock(isInLoop: turn % 4 != 3, screenReceivesToken: random.percentChance(40), tokenHasDefaultValue: random.percentChance(60)),
+				loop: nil,
 			)
 		}
 		let turn = tens * 7 + ones
@@ -182,6 +234,7 @@ enum GraphFuzzerInventedNameDraw {
 			propertiesAreReversed: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 			mock: nil,
+			loop: nil,
 		)
 	}
 
@@ -194,7 +247,9 @@ enum GraphFuzzerInventedNameDraw {
 	/// The modules of `draw`: `Feature`, which holds the library's types, and `App`, which depends on it, each in a package
 	/// of its own.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
-		if let mock = draw.mock {
+		if let loop = draw.loop {
+			modules(of: draw, loop: loop)
+		} else if let mock = draw.mock {
 			modules(of: draw, mock: mock)
 		} else {
 			libraryModules(of: draw)
@@ -279,6 +334,35 @@ enum GraphFuzzerInventedNameDraw {
 		return fixtures(feature: ["public enum \(prefix)Feature {}\n"], app: app)
 	}
 
+	private static func modules(of draw: Draw, loop: Loop) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", _ members: [Member] = []) -> String {
+			self.declaration(of: type, macro: macro, conformances: conformances, members: members, in: draw)
+		}
+		let sendable = loop.buildersAreSendable ? "Sendable" : ""
+		let conformances = loop.buildersAreSendable ? ", @unchecked Sendable" : ""
+		let token = Member(attribute: "@Instantiated", label: draw.label, type: "\(prefix)Token")
+		let screenBuilder = Member(attribute: "@Instantiated", label: "screenBuilder", type: "\(sendable)Instantiator<\(prefix)Screen>")
+		let onlyIfAvailable = Member(attribute: "@Received(onlyIfAvailable: true)", label: draw.label, type: "\(prefix)Token?")
+		let rowsReads = switch loop.readers {
+		case .required:
+			[Member(attribute: "@Received", label: draw.label, type: "\(prefix)Token")]
+		case .onlyIfAvailable:
+			[onlyIfAvailable]
+		case .twoOnlyIfAvailable:
+			[onlyIfAvailable, Member(attribute: "@Instantiated", label: "badge", type: "\(prefix)Badge")]
+		}
+		let app = [
+			"import Feature\nimport SafeDI\n",
+			declaration(of: "Token", conformances: conformances),
+			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", conformances: conformances, [token, screenBuilder]),
+			declaration(of: "Screen", conformances: conformances, (loop.screenDeclaresLabel ? [token] : []) + [Member(attribute: "@Instantiated", label: "rowBuilder", type: "\(sendable)Instantiator<\(prefix)Row>")]),
+			declaration(of: "Row", conformances: conformances, rowsReads + [screenBuilder]),
+		] + (loop.readers == .twoOnlyIfAvailable ? [declaration(of: "Badge", conformances: conformances, [onlyIfAvailable])] : [])
+		// `Feature` holds a declaration in every graph, so that one compile takes the graphs of every kind.
+		return fixtures(feature: ["public enum \(prefix)Feature {}\n"], app: app)
+	}
+
 	private static func fixtures(feature: [String], app: [String]) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature.joined(separator: "\n")]),
@@ -288,7 +372,9 @@ enum GraphFuzzerInventedNameDraw {
 
 	/// The probes of `draw`'s graph: whether each value a type holds is the one its label names there.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		if let mock = draw.mock {
+		if let loop = draw.loop {
+			probePaths(of: draw, loop: loop)
+		} else if let mock = draw.mock {
 			probePaths(of: draw, mock: mock)
 		} else {
 			libraryProbePaths(of: draw)
@@ -318,6 +404,21 @@ enum GraphFuzzerInventedNameDraw {
 					expected: isAgain ? again : first,
 				)
 			}
+		}
+	}
+
+	/// Whether each reader holds the `Token` of the nearest type that declares the label, in each of three rounds.
+	private static func probePaths(of draw: Draw, loop: Loop) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let label = draw.label
+		let nearest = "\(loop.screenDeclaresLabel ? "screen" : "root").\(label)"
+		let reads = ["row.\(label)"] + (loop.readers == .twoOnlyIfAvailable ? ["row.badge.\(label)"] : [])
+		return (0..<3).map { round in
+			let laterRounds = String(repeating: "screen = row.screenBuilder.instantiate(); row = screen.rowBuilder.instantiate(); ", count: round)
+			return GraphFuzzerTemplateDraw.ProbePath(
+				name: "\(label) in round \(round + 1)",
+				expression: "{ () -> String in let root = \(draw.typePrefix)Root(); var screen = root.screenBuilder.instantiate(); var row = screen.rowBuilder.instantiate(); \(laterRounds)return withExtendedLifetime((root, screen, row)) { \(reads.map { "\($0) === \(nearest)" }.joined(separator: " && ")) ? \"same\" : \"another\" } }()",
+				expected: "same",
+			)
 		}
 	}
 
