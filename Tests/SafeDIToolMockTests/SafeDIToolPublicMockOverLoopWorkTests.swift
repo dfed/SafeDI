@@ -74,24 +74,25 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsLabelsReceivedInLoopsInLineWithTypesAndMockRoots_whenLoopsGrow() async throws {
-		// Each declaration on a mock root's loop is read once, with the labels its subtree receives, whatever the routes.
+		// Each declaration on a loop is read once for all of the module’s public mocks, with the labels its subtree receives,
+		// whatever the routes.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
 			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, ringCount: rootCount)
 		}
-		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 16, 6: 22, 8: 28], 4: [4: 32, 6: 44, 8: 56]])
+		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 13, 6: 19, 8: 25], 4: [4: 23, 6: 35, 8: 47]])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsLabelsReceivedInSharedLoopOncePerMockRoot_whenMockRootsAboveLoopGrow() async throws {
-		// The loop's parameters are solved once for each mock root whose types hold it, and the loop's labels are read with
-		// them: never once per route, and not twice per root. One hole per case of a public mock removes the solve.
+	mutating func mock_findsLabelsReceivedInSharedLoopOnce_whenMockRootsAboveLoopGrow() async throws {
+		// The mocks read one world, so the loop’s parameters are solved once however many mocks stand above it, and the loop’s
+		// labels are read with them.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
 			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6], receivesMark: true, mockedRoots: .aboveEveryRing(count: rootCount))
 		}
-		#expect(workByRootCount == [1: [4: 8, 6: 11], 2: [4: 16, 6: 22], 4: [4: 32, 6: 44]])
+		#expect(workByRootCount == [1: [4: 8, 6: 11], 2: [4: 8, 6: 11], 4: [4: 8, 6: 11]])
 	}
 
 	@Test
@@ -116,7 +117,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(work == [4: 61, 6: 181])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksCycleFunctionBodies_whenOnlyFillThatCalledMockBindsReceivesLabelLoopDeclares() async throws {
 		// `Root`'s mock calls `Feed`'s public mock of `Screen`, whose `service` `DefaultService` fills. Beneath the fill are two

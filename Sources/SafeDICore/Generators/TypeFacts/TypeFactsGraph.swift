@@ -400,7 +400,8 @@ struct TypeFactsGraph: Sendable {
 			// (`TypeFactsRecordFacts`): every record of the world is its root's table's. A graph of no roots, the mock
 			// worlds' shared graph where every world is built whole, holds no
 			// record, and asks an empty table nothing.
-			let interner = graph.nodes.first?.scope.interner ?? .empty
+			// The snapshot of the module's IDs taken last names what every root's records hold.
+			let interner = graph.rootNodes.map { graph.nodes[$0].scope.interner }.max { $0.internedCount < $1.internedCount } ?? .empty
 			// The world numbers its labels in the tables of its store of record facts, which every world of the store numbers
 			// them in, and gives them back once built.
 			var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)

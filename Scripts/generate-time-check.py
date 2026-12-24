@@ -249,6 +249,15 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a public mock over a loop of types that each instantiate an `Engine` nothing
                                fulfills and hold an `Instantiator` of every other type of the loop.
   RP-public-mock-over-ring     the same, where each type holds an `Instantiator` of the next two of a ring.
+  SP-public-mocks-with-places-over-shared-chain
+                               one module: public mocks that each build the first of one chain of types, the last of
+                               which instantiates an `Engine` nothing fulfills.
+  CP-chain-of-public-mocks-with-places
+                               one module: a chain of public mocks, each of which builds the next and instantiates an
+                               `Engine` nothing fulfills.
+  LP-loop-of-public-mocks-with-places
+                               one module: a loop of public mocks, each of which holds an `Instantiator` of the next and
+                               instantiates an `Engine` nothing fulfills.
   Q-seam-own-module-paths      module `Feature`: layers of four screens, each receiving `service` and holding
                                `Instantiator`s of three screens of the next layer, every screen of the first layer a
                                seam, and no hole; module `App`: the root, which instantiates the first seam.
@@ -976,6 +985,27 @@ def shape_public_mocks_over_shared_chain(mocks, chain=60):
         feature += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", [("@Instantiated", "link0", "Link0")], initializer_access="")
     app = declaration("@Instantiable(generateMock: true)", "Home", [("@Instantiated", f"panel{mock}", f"Panel{mock}") for mock in range(mocks)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_public_mocks_with_places(mocks, shared=0, closes=False):
+    """One module: `mocks` public mocks whose builders have a place for every `Engine`, which nothing fulfills. With
+    `shared`, each builds the first of one chain of that many types, whose last instantiates an `Engine`. Without it, each
+    builds the next mocked type and instantiates an `Engine`; where `closes`, each holds an `Instantiator` of the next
+    instead, the last one of the first."""
+    module = "import SafeDI\n\npublic final class Engine {\n    public init() {}\n}\n\n"
+    for link in range(shared):
+        child = ("@Instantiated", f"link{link + 1}", f"Link{link + 1}") if link + 1 < shared else ("@Instantiated", "engine", "Engine")
+        module += declaration("@Instantiable", f"Link{link}", [child])
+    for mock in range(mocks):
+        following = (mock + 1) % mocks
+        if shared:
+            properties = [("@Instantiated", "link0", "Link0")]
+        elif closes:
+            properties = [("@Instantiated", "engine", "Engine"), ("@Instantiated", f"panel{following}Builder", f"Instantiator<Panel{following}>")]
+        else:
+            properties = [("@Instantiated", "engine", "Engine")] + ([("@Instantiated", f"panel{following}", f"Panel{following}")] if following else [])
+        module += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", properties)
+    return [("App", [], module)]
 
 
 def shape_nested_cycles(depth, receives_tag=False, mocks=None):

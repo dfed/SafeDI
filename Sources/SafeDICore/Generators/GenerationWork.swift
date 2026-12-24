@@ -408,6 +408,9 @@ public struct GenerationWork: Sendable {
 		/// Listing the declarations and calls each public mock with places of its own reaches of the module's joined world
 		/// (`TypeFactsGraph.trees(ofRootsOf:)`): each of them once per mock that writes it, never the world's others.
 		case listingTreesOfPublicMocks
+		/// Holding the bodies the module's public mocks with places of their own share (`PublicMockPlacesWorld`): each variant of
+		/// their joined world once, however many mocks write it.
+		case holdingBodiesPublicMocksShare
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

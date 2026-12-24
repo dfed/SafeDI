@@ -178,6 +178,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// laid out from its node records, which no seam shape here does.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
+		// Numbering, listing and sharing what public mocks build runs only in a module with a public mock that holds a place of
+		// its own, which no seam shape here has: `SafeDIToolPublicMockSharedWorldTests` counts it.
 		// Listing the places beneath types has no reader in `generate` yet: `SafeDIToolPlacesBeneathTypesTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
@@ -279,6 +281,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.handingOutMockWorldTopGraphs,
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
+			.holdingBodiesPublicMocksShare,
 			.holdingEdgeColumns,
 			.holdingReadColumns,
 			.holdingWorldFacts,
@@ -297,6 +300,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
 			.listingPlacesBeneathTypes,
+			.listingTreesOfPublicMocks,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
 			.makingFilledCallPlaceRecord,
@@ -312,6 +316,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.namingMockRoots,
 			.namingMockRootsLeftOutOfRows,
 			.namingValuesBindings,
+			.numberingFormsOfPublicMocks,
 			.orderingCycleParameters,
 			.orderingPromotedChildren,
 			.placingHolesOnSeveralPaths,

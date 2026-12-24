@@ -27,8 +27,8 @@ import Testing
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
 /// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
-/// promotes the mock's root and reads the plan from facts worked out once for the run, or from the root's world where the
-/// mock takes a builder for a place. Each test runs under both integrations that compute
+/// promotes the mock's root and reads the plan from facts worked out once for the run, its builders from the one world
+/// the run's mocks with a place share. Each test runs under both integrations that compute
 /// plans: module info whose stored plans are dropped, and the SwiftPM plugin's target graph, which stores none.
 struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	// MARK: Initialization
@@ -128,7 +128,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenPublicMocksRootHoldsHole(integration: MultiModuleIntegration) async throws {
 		// Nothing `Services` sees fulfills `Api`, so `Service`'s public mock takes a builder for its hole, on its root: the
-		// plan is read from its world, and the builder from its facts, as the tree shapes it.
+		// plan is read from the run's facts, and the builder from the world its mocks share, as the tree shapes it.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -159,7 +159,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -778,7 +778,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -897,7 +897,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1008,7 +1008,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1075,7 +1075,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideCycle(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree closes the cycle through `A` and `B` beside its hole, whose site the facts read beside a cycle as the
-		// tree does: the plan's builders are read from the root's world with no tree.
+		// tree does: the plan's builders are read from the run's joined world with no tree.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -1118,7 +1118,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1177,7 +1177,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsBesideTypeThatReceivesInstantiator(integration: MultiModuleIntegration) async throws {
 		// `User` receives the `Instantiator<Child>` `Service` builds beside its hole: the facts read the hole's site there as the
-		// tree does, so the plan's builders are read from the root's world with no tree.
+		// tree does, so the plan's builders are read from the run's joined world with no tree.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -1218,7 +1218,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1278,7 +1278,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_readsBuildersFromFacts_whenBuilderClosesCycleBackToHolesOwner(integration: MultiModuleIntegration) async throws {
 		// `Part`’s `stepBuilder` builds a `Step` whose `partBuilder` closes the cycle back on `Part`, which holds the hole
 		// `api`: the tree carries the hole’s place through those builders, and the facts read it there as the tree does, so
-		// the plan’s builders are read from the root’s world with no tree.
+		// the plan’s builders are read from the run’s joined world with no tree.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -1321,7 +1321,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1387,7 +1387,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleSitsInLoopMemberEveryReceiverReceivesOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
 		// `A`, which holds the hole `api`, receives `bBuilder` only if available, and `B` receives `aBuilder`: inside `Flow`’s
 		// loop the hole’s builder takes `bBuilder` in the optional form the tree gives `A`’s level, which the facts read from
-		// their receives, so the plan’s builders are read from the root’s world with no tree and match `Service`’s own mock.
+		// their receives, so the plan’s builders are read from the run’s joined world with no tree and match `Service`’s own mock.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -1464,7 +1464,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1533,7 +1533,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenHoleIsBesideCallOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree calls `Client`'s public mock beside its hole, a call that passes no builder up and fills none: the
-		// calls piece reads it, so the holes piece is asked, and the plan is named from the root's world.
+		// calls piece reads it, so the holes piece is asked, and the plan's builders are read from the run's joined world.
 		// `Client`'s mock takes no builder, so its plan is read from the facts.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
@@ -1570,7 +1570,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1651,7 +1651,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1709,7 +1709,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreePassesUpPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Services` sees nothing that fills `Client`'s place, so `Service`'s call of `Client`'s public mock passes it up to a
-		// builder of `Service`'s own, which the holes piece reads beside `Service`'s own sites, so the plan is named from its world.
+		// builder of `Service`'s own, which the holes piece reads beside `Service`'s own sites, so the plan's builders are read from the run's joined world.
 		let reads = try await planReads(of: [
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -1728,7 +1728,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1866,7 +1866,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsPublicMockBeneathCycle(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `LoopA` and `LoopB`, each through a builder of the other, and `LoopB` calls `Client`'s public
 		// mock, beside `Service`'s hole: the call passes no builder up, so it presents nothing beneath the cycle either, the
-		// calls piece reads it, and the plan is named from the root's world.
+		// calls piece reads it, and the plan's builders are read from the run's joined world.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
@@ -1920,7 +1920,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.plansNamedFromWorld == [])
 	}
 
 	@Test
@@ -1981,7 +1981,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	mutating func publicMockPlan_namesPlanFromWorld_whenFillOfPublicMocksCallHoldsCallBesideOwnSite() async throws {
 		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget` through `Gadget`'s public mock, and
 		// holds a site of its own, `widget`: the call inside the fill is read as any other call, and the fill's own places as
-		// own sites, so `Service`'s plan is named from its world.
+		// own sites, so the builders of `Service`'s plan are read from the run's joined world.
 		try await generateComputingPlans(of: [
 			Self.module(named: "Gadgets", declaringPublicMock: "Gadget"),
 			Self.clientsWithHole,

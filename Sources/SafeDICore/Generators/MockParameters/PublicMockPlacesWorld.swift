@@ -31,9 +31,18 @@ struct PublicMockPlacesWorld {
 		let forms = TypeFactsForms(roots: positions.map { promotedRoots[$0].worldRoot }, recordFacts: &recordFacts)
 		let walk = TypeFactsWalk(joining: forms, recordFacts: &recordFacts)
 		world = TypeFactsGraph(walk: walk, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+		GenerationWork.record(world.variantCount, by: .holdingBodiesPublicMocksShare)
 		cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
-		treesByRoot = Dictionary(uniqueKeysWithValues: zip(positions, world.trees(ofRootsOf: forms)))
-		startsAfterSiblingsByRoot = Dictionary(uniqueKeysWithValues: zip(positions, forms.startsAfterSiblingsAtRoots))
+		var treesByRoot = [Int: TypeFactsTree]()
+		for (position, tree) in zip(positions, world.trees(ofRootsOf: forms)) {
+			treesByRoot[position] = tree
+		}
+		self.treesByRoot = treesByRoot
+		var startsAfterSiblingsByRoot = [Int: [Bool]]()
+		for (position, startsAfterSiblings) in zip(positions, forms.startsAfterSiblingsAtRoots) {
+			startsAfterSiblingsByRoot[position] = startsAfterSiblings
+		}
+		self.startsAfterSiblingsByRoot = startsAfterSiblingsByRoot
 	}
 
 	let world: TypeFactsGraph
