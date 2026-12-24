@@ -89,12 +89,13 @@ extension SeamPlacesLevelAssembly {
 		let naming = SeamPlacesDrafts.namingRoutes(
 			// A case a `@Sendable` fill's root passes up is in that function on every route to the call, as one whose site opens one.
 			to: passedUp.map(\.draft).map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction || SeamPlacesDrafts.edgeFillsInSendableFunction(draftCase.owner, in: drafts.world) ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
-			in: drafts.world,
+			in: drafts.tree,
+			of: drafts.world,
 			buildsInLine: drafts.buildsInLine,
 			holdsPlace: drafts.holdsPlace,
 		)
 		let world = drafts.world
-		let seamType = world.graph.nodes[Int(world.declaration(of: world.rootVariant(0)))].scope.instantiable.concreteInstantiable
+		let seamType = world.graph.nodes[Int(world.declaration(of: drafts.tree.rootVariant))].scope.instantiable.concreteInstantiable
 		// The builders each passed-up case's call passes, by the case's index: where its reference leads.
 		var calledBuildersByCase = [Int: CalledBuilders]()
 		for (passedUpCase, route) in zip(passedUp, naming.routes) {

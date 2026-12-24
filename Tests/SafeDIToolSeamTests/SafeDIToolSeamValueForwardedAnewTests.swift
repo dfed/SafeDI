@@ -1,0 +1,247 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// `Room`, a library type, forwards `pass` and holds the place `guest` behind a `Sendable` form, which hands its fill no
+/// value. The app's `LiveGuest` fills it, reads `pass` and builds `Door`, a library type that builds `Room` again with a new
+/// `pass`. The library makes that call in code of its own and hands on the place as a function of the `pass` it forwards, so
+/// the guest of each round holds the `pass` of its own.
+struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: Loop.renaming)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillRenamesUnderItsLabelTheValueALibraryForwardsAnew(loop: Loop) async throws {
+		guard compileVerificationIsEnabled else { return }
+		try await Self.expectSeamBuildsInlineValues(loop.modules, probes: [Self.guestsOfTwoRounds(loop.place)], filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenTypeBetweenFillAndLibraryCallDeclaresTheLabel(place: Loop.Place, isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		// `LiveGuest` reads the round's `pass` and builds `Desk`, which makes a `pass` of its own and builds `Door`.
+		let loop = Loop(place: place, reader: .received, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
+		let modules = [loop.feature, Self.module("App", [
+			LibraryAppType("LiveGuest", .fulfilling("Guest"), ["@Instantiated public let desk: Desk", "@Received public let pass: Pass"]).source(reversed: isReversed, isInOneModule: false, isSendable: true),
+			Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let door: Door"], isReversed: isReversed),
+			Loop.root,
+		], importing: ["Feature"])]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place, doorOfGuest: "desk.door", passOfDoor: "secondGuest.desk.pass")], filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenNoTypeOfTheAppDeclaresTheValueTheLibraryForwardsAnew(place: Loop.Place, isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let modules = Loop(place: place, reader: .received, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed).modules
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [Loop.Place.plainLazy, .plainBuilder], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLibraryHandsTheValueItForwardsAnewAtItsPlace(place: Loop.Place, isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let modules = Loop(place: place, reader: .renamed, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed).modules
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenAppItselfForwardsTheValueAnewBeneathTheRename(place: Loop.Place, isReversed: Bool) async throws {
+		guard compileVerificationIsEnabled else { return }
+		// `Door` is the app's, so the app's code makes the call that builds `Room` again.
+		let loop = Loop(place: place, reader: .renamed, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
+		let modules = [
+			Self.module("Feature", Loop.values + [loop.room]),
+			Self.module("App", [loop.guest, loop.door(isSeam: false), Loop.root], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
+	}
+
+	// MARK: Fixtures
+
+	/// The library's loop with the app's type in it, each of the three types with its properties in either order.
+	struct Loop: CustomTestStringConvertible {
+		enum Place {
+			case lazy
+			case builder
+			case plainLazy
+			case plainBuilder
+
+			var declaration: String {
+				switch self {
+				case .lazy:
+					"@Instantiated public let guest: SendableLazilyInstantiated<any Guest>"
+				case .builder:
+					"@Instantiated(fulfilledByType: \"LiveGuest\") public let guestBuilder: SendableErasedInstantiator<(), any Guest>"
+				case .plainLazy:
+					"@Instantiated public let guest: LazilyInstantiated<any Guest>"
+				case .plainBuilder:
+					"@Instantiated(fulfilledByType: \"LiveGuest\") public let guestBuilder: ErasedInstantiator<(), any Guest>"
+				}
+			}
+
+			/// The expression that opens the place of a `Room`.
+			var opening: String {
+				switch self {
+				case .lazy, .plainLazy:
+					"guest.instance"
+				case .builder, .plainBuilder:
+					"guestBuilder.instantiate()"
+				}
+			}
+		}
+
+		enum Reader {
+			/// `LiveGuest` receives `pass` as `Room` forwards it.
+			case received
+			/// `LiveGuest` renames it under the same label, as the wrapper `AnyPass`, and `Door` receives that.
+			case renamed
+		}
+
+		let place: Place
+		let reader: Reader
+		let isOnlyIfAvailable: Bool
+		let reversesRoom: Bool
+		let reversesDoor: Bool
+		let reversesGuest: Bool
+
+		static var renaming: [Loop] {
+			[Place.lazy, .builder].flatMap { place in
+				[false, true].flatMap { isOnlyIfAvailable in
+					[false, true].map { isReversed in
+						Loop(place: place, reader: .renamed, isOnlyIfAvailable: isOnlyIfAvailable, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
+					}
+				}
+			}
+		}
+
+		var testDescription: String {
+			"\(place), \(reader)\(isOnlyIfAvailable ? ", only if available" : "")\(reversesRoom ? ", Room reversed" : "")\(reversesDoor ? ", Door reversed" : "")\(reversesGuest ? ", LiveGuest reversed" : "")"
+		}
+
+		var modules: [ModuleFixture] {
+			[feature, SafeDIToolSeamValueForwardedAnewTests.module("App", [guest, Loop.root], importing: ["Feature"])]
+		}
+
+		var feature: ModuleFixture {
+			SafeDIToolSeamValueForwardedAnewTests.module("Feature", Loop.values + [room, door(isSeam: true)])
+		}
+
+		var room: String {
+			SafeDIToolSeamValueForwardedAnewTests.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", place.declaration], isReversed: reversesRoom)
+		}
+
+		func door(isSeam: Bool) -> String {
+			let type = reader == .renamed ? "AnyPass" : "Pass"
+			return SafeDIToolSeamValueForwardedAnewTests.type("Door", isSeam: isSeam, [
+				"@Instantiated public let roomBuilder: Instantiator<Room>",
+				isOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let pass: \(type)?" : "@Received public let pass: \(type)",
+			], isReversed: reversesDoor)
+		}
+
+		var guest: String {
+			let pass = switch reader {
+			case .received:
+				isOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let pass: Pass?" : "@Received public let pass: Pass"
+			case .renamed:
+				"@Received(fulfilledByDependencyNamed: \"pass\", ofType: Pass.self, erasedToConcreteExistential: true\(isOnlyIfAvailable ? ", onlyIfAvailable: true" : "")) public let pass: AnyPass\(isOnlyIfAvailable ? "?" : "")"
+			}
+			return LibraryAppType("LiveGuest", .fulfilling("Guest"), ["@Instantiated public let door: Door", pass]).source(reversed: reversesGuest, isInOneModule: false, isSendable: true)
+		}
+
+		static let root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let roomBuilder: Instantiator<Room>"], conformances: ", @unchecked Sendable")
+
+		static let values = [
+			"public protocol Guest: AnyObject, Sendable {}",
+			"""
+			public final class AnyPass: @unchecked Sendable {
+			    public init(_ value: Pass) {
+			        self.value = value
+			    }
+
+			    public let value: Pass
+			}
+			""",
+			SafeDIToolSeamValueForwardedAnewTests.type("Pass"),
+		]
+	}
+
+	/// Whether the guests of two rounds of the loop, whose door is `doorOfGuest`, hold the `pass` of their own round, and the
+	/// second round's door `passOfDoor`.
+	private static func guestsOfTwoRounds(_ place: Loop.Place, doorOfGuest: String = "door", passOfDoor: String = "secondRoom.pass") -> DifferentialValueProbe {
+		DifferentialValueProbe("""
+		{ () -> [Bool] in
+			let firstRoom = Root().roomBuilder.instantiate(Pass())
+			let firstGuest = firstRoom.\(place.opening) as! LiveGuest
+			let secondRoom = firstGuest.\(doorOfGuest).roomBuilder.instantiate(Pass())
+			let secondGuest = secondRoom.\(place.opening) as! LiveGuest
+			func instance(_ pass: Any) -> Pass? { (pass as? AnyPass)?.value ?? pass as? Pass }
+			return [instance(firstGuest.pass) === firstRoom.pass, instance(secondGuest.pass) === secondRoom.pass, instance(secondGuest.\(doorOfGuest).pass) === \(passOfDoor)]
+		}()
+		""")
+	}
+
+	private static func type(_ name: String, isSeam: Bool = false, _ declarations: [String] = [], isReversed: Bool = false) -> String {
+		seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: isReversed ? declarations.reversed() : declarations, conformances: ", @unchecked Sendable")
+	}
+
+	private static func module(_ name: String, _ types: [String], importing dependencies: [String] = []) -> ModuleFixture {
+		let imports = dependencies.map { "import \($0)\n" }.joined()
+		return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { imports.isEmpty ? $0 : "\(imports)\n\($0)" }, dependencies: dependencies)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects `modules` to generate and compile, and their build to construct the values that `probes` describe as the same
+	/// modules do with no type of the library a seam.
+	private static func expectSeamBuildsInlineValues(_ modules: [ModuleFixture], probes: [DifferentialValueProbe], filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
+}

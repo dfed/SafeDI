@@ -202,10 +202,6 @@ struct TypeBodies: Sendable {
 		let filledHoleTypes: Set<SeamSignature.HoleType>
 		/// The hole types some fill of which leads to an open place of the library whose own tree makes the call.
 		let holeTypesLeadingToOpenPlaces: Set<SeamSignature.HoleType>
-		/// The places of each case beside the one the call holds, by the case as a place spells it
-		/// (`SeamSignature.Hole.fillCaseKey`), one for each path of the library's tree to it, in the library's order
-		/// (`SeamCall.EveryPlace`): empty where the call holds every place.
-		let everyPlaceByCase: [String: [SeamSignature.Hole]]
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
@@ -228,9 +224,9 @@ struct TypeBodies: Sendable {
 			enumCase.placeSites.lazy.compactMap { fillsBySite[$0] }.first
 		}
 
-		/// Every place of `enumCase` the call fills.
+		/// The places of `enumCase` the call fills, each once for every way it tells apart (`SeamSignature.Hole.ways`).
 		func everyPlace(of enumCase: SeamSignature.ScopeEnum.Case) -> [SeamSignature.Hole] {
-			enumCase.placeSites.compactMap { fillsBySite[$0]?.hole }.flatMap { everyPlaceByCase[$0.fillCaseKey] ?? [$0] }
+			enumCase.placeSites.compactMap { fillsBySite[$0]?.hole }.flatMap(\.ways)
 		}
 	}
 
@@ -477,7 +473,9 @@ struct TypeBodies: Sendable {
 			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: describedType)
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
-			for field in member.scopeEnum.cases[member.position].values?.fields ?? [] {
+			// A member of the `Sendable` family takes what the library it leads to is forwarded, which the call of that library hands
+			// it (`TypeBody.Level.forwarded`).
+			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
 				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency))
 			}
@@ -696,7 +694,8 @@ struct TypeBodies: Sendable {
 				// What this module fills with nothing, the library's own caller is handed the level of.
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
-				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey]), of: library), spot: spot))
+				let forwarded = builder.enumKey.isSendable ? body.forwarded.map { $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping) } : []
+				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, spot: spot))
 				continue
 			}
 			let level = self.index(ofLevel: LibraryLevel(key: builder.enumKey, takesPlaceBuilder: false), inCall: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, library: body.library, pending: &pending)
@@ -1054,10 +1053,6 @@ struct TypeBodies: Sendable {
 				fillsBySite[hole.site] = (child.declaration, hole)
 			}
 		}
-		var everyPlaceByCase = [String: [SeamSignature.Hole]]()
-		for hole in calledBuilders.everyPlace?.holes ?? [] {
-			everyPlaceByCase[hole.fillCaseKey, default: []].append(hole)
-		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 		for builder in calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
@@ -1079,7 +1074,6 @@ struct TypeBodies: Sendable {
 			fillsBySite: fillsBySite,
 			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
-			everyPlaceByCase: everyPlaceByCase,
 			builtTypeByHoleType: builtTypeByHoleType,
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
@@ -1131,7 +1125,7 @@ struct TypeBodies: Sendable {
 		var steps = 0
 		var positionByName = [SeamSignature.ScopeEnum.Key: [String: Int]]()
 		var firstPaths = fillCases.mapValues { _ in [Int: [Int]]() }
-		for hole in calledBuilders.everyPlace?.holes ?? calledBuilders.holes {
+		for hole in calledBuilders.holes.lazy.flatMap(\.ways) {
 			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
 			steps += path.count
 			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
@@ -1475,7 +1469,29 @@ struct TypeBodies: Sendable {
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
-				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.calledBuilders?.enumsByKey[key] else { break }
+				guard let library = bodies[index].library, let scopeEnum = bodies[index].scope.calledBuilders?.enumsByKey[key] else { break }
+				// What fills the place may be a library that is filled itself: the place then holds that library's own level.
+				let memberOfFillersLevel: TypeBody.LevelStep? = if case .libraryCall = bodies[body].kind, let place = bodies[index].members[Int(made.spot)].place {
+					libraries[library]?.member(ofLevelOf: bodies[body].scope.instantiable.concreteInstantiable, returning: TypeBody.Level(keys: level.keys), for: place.property.label)
+				} else {
+					nil
+				}
+				let isReturnedByClosure = level.isReturnedByClosure
+				var level = level
+				if let memberOfFillersLevel {
+					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded)
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
+				}
+				defer {
+					use?.memberOfFillersLevel = memberOfFillersLevel
+					use?.isMadeInClosure = memberOfFillersLevel != nil && isReturnedByClosure
+				}
+				guard !isReturnedByClosure else {
+					if memberOfFillersLevel != nil, !level.keys[0].isSendable {
+						use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
+					}
+					break
+				}
 				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
 				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
@@ -1500,7 +1516,8 @@ struct TypeBodies: Sendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
 				}
 			}
-			if let use {
+			if var use {
+				use.isFunctionOfForwarded = !level.forwarded.isEmpty
 				bodies[index].levelUses.append(use)
 				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)

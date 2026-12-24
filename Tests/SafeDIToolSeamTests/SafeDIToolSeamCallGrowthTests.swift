@@ -148,6 +148,26 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
+	/// or twice the values each is forwarded, may write twice the names and be twice the work.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsNoFasterThanTheForwardedValues_whenLibraryTypeOpensLibraryTypesThatForward(growsValues: Bool) async throws {
+		var counts = [AppCodeCount]()
+		var work = [Int]()
+		for size in [10, 20, 40] {
+			let modules = Self.libraryOpeningLibraryTypes(growsValues ? 10 : size, forwarding: growsValues ? size : 10)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await counts.append(appCodeCount(of: modules))
+			try await work.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
+		}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
+		}
+		#expect(work[0] >= 100)
+		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
+	}
+
 	/// A function that forms a level of a library another library calls reads nothing of a root, so roots share it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -562,6 +582,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int) -> [ModuleFixture] {
+		let library = (0..<values).map { finalClass("Value\($0)") } + (0..<count).flatMap { screen in
+			[placeProtocol("Place\(screen)"), seamFixtureType(named: "Screen\(screen)", isSeam: true, isFinalClass: true, declarations: (0..<values).map { "@Forwarded let value\($0): Value\($0)" } + ["@Instantiated let place\(screen): SendableLazilyInstantiated<any Place\(screen)>"])]
+		}
+		let panel = seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [module("Lib", library), module("App", [panel], importing: ["Lib"])]
 	}
 
 	private static func libraryWithUnrelatedTypes(_ count: Int) -> [ModuleFixture] {

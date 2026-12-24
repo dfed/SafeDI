@@ -138,8 +138,8 @@ public struct GenerationWork: Sendable {
 		/// each binding takes the names it must avoid.
 		case namingValuesBindings
 		/// Declaring the levels a seam's or a public mock's builders are handed (`ScopeGenerator.ownScopeTypeDeclarations`):
-		/// each level filed under its hole type, and each level of its hole type a root enum reads. It grows with the levels,
-		/// never with the levels times the hole types.
+		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
+		/// in a `@Sendable` level is forwarded. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
 		/// Reserving the names a seam call's fills and dispatchers avoid: the enclosing calls' fills and the names the seam
 		/// whose tree holds the call binds, which each call takes.
@@ -276,10 +276,11 @@ public struct GenerationWork: Sendable {
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
 		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
-		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
-		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the
-		/// library's world.
-		case findingPropertiesFillsBind
+		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
+		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
+		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
+		/// The labels a route brings are compared where several routes lead to one scope: as many as a place there lists.
+		case findingSeamWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -571,6 +572,13 @@ public struct GenerationWork: Sendable {
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
 		/// layers; visiting each build along every route to it, it grew with the routes.
 		case readingPlacesOfEveryHoleType
+		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
+		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
+		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
+		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
+		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
+		/// layers; visiting a scope along every way to it, they doubled with each layer.
+		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.

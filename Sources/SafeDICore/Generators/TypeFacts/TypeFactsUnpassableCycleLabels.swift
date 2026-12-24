@@ -214,7 +214,7 @@ extension TypeFactsGraph {
 	/// - Parameter root: The declaration the walk starts from, whose tree's declarations alone are read, where the graph joins
 	///   the worlds of several roots. `nil` for the one world of a graph, which starts from its root.
 	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts, beneath root: Int32? = nil) -> TypeFactsCycleFunctionParameters {
-		let dominators = Self.immediateDominators(of: graph, from: root.map(Int.init) ?? 0, followsEdge: { _ in true })
+		let dominators = Self.immediateDominators(of: graph, from: root.map(Int.init), followsEdge: { _ in true })
 		func isRead(_ declaration: Int) -> Bool {
 			root == nil || dominators[declaration] >= 0
 		}
@@ -345,16 +345,18 @@ extension TypeFactsGraph {
 			visitFrames.append((declaration, edges(from: declaration)))
 			visitPath.append(declaration)
 		}
-		enterVisit(root ?? 0)
-		while let frame = visitFrames.last {
-			guard let child = frame.children.first else {
-				visitFrames.removeLast()
-				visitPath.removeLast()
-				continue
-			}
-			visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
-			if !visitPath.contains(where: { closes(child, on: $0) }) {
-				enterVisit(child)
+		for start in root.map({ [$0] }) ?? graph.rootNodes.map(Int32.init) {
+			enterVisit(start)
+			while let frame = visitFrames.last {
+				guard let child = frame.children.first else {
+					visitFrames.removeLast()
+					visitPath.removeLast()
+					continue
+				}
+				visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
+				if !visitPath.contains(where: { closes(child, on: $0) }) {
+					enterVisit(child)
+				}
 			}
 		}
 		GenerationWork.record(visitedPlaces.count, by: .walkingCycleFunctionBodies)

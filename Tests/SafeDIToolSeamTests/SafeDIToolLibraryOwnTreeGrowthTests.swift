@@ -152,7 +152,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in libraryCounts {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
-		#expect(work[0][.findingPropertiesFillsBind, default: 0] > 0)
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts) == [])
 	}
 

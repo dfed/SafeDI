@@ -297,28 +297,14 @@ final class ScopeRecord: Sendable {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
 			if hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite
-		// A call that holds one place per case fills each case once, at its first place, but the case's fill binds what every
-		// place of the case carries, and reads of the caller what some place's levels leave out (`ScopeGenerator.caseFields(of:)`):
-		// so the case's fields are read over every place the seam publishes for it, in the seam's order, each place once.
-		var labelsSomeInnerRouteLacksByEverySite = labelsSomeInnerRouteLacksBySite
-		if let everyPlace = calledBuilders?.everyPlace {
-			var everyPlaceByCaseKey = [String: [SeamSignature.Hole]]()
-			for hole in everyPlace.holes where hole.enumPlace != nil {
-				let caseKey = ScopeGenerator.fillCaseKey(of: hole)
-				guard placesByCaseKey[caseKey] != nil else { continue }
-				everyPlaceByCaseKey[caseKey, default: []].append(hole)
-				if let labels = calledBuilders?.innerScopeReaders.labelsSomeInnerRouteLacks(of: hole), !labels.isEmpty {
-					labelsSomeInnerRouteLacksByEverySite[hole.site] = labels
-				}
-			}
-			placesByCaseKey = everyPlaceByCaseKey
-		}
+		// A call that holds one place per case fills each case once, but the case's fill binds what every place of the case
+		// carries on every way to it, and reads of the caller what some way's levels leave out (`ScopeGenerator.caseFields(of:)`).
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
-			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksByEverySite)
+			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {

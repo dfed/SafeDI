@@ -47,6 +47,10 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		let leaf: Leaf
 		/// A leaf's position among its record's properties to generate, or -1.
 		let leafIndex: Int32
+		/// Which of the trees a graph holds side by side the declaration is of (`TypeFactsTree`): 0 for the declaration of a
+		/// graph of one tree, and of one whose roots share what they build. Two trees share no declaration, so what each
+		/// says of its own is what a graph of it alone says.
+		var tree: Int32 = 0
 	}
 
 	/// - Parameters:
@@ -73,13 +77,22 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	func reached(from parent: TypeFactsDeclaration) -> TypeFactsDeclaration {
 		let isBeneathFill = parent.key.isFill || parent.isBeneathFill
 		let fillCopies = parent.payload.fillCopies
-		guard isBeneathFill || fillCopies != nil else { return self }
+		let tree = parent.key.tree
+		guard isBeneathFill || fillCopies != nil else { return inTree(tree) }
 		// A call of another module's public mock beneath a copy is a copy only where a route outside the fills reaches it
 		// too (`isCopiedBeneathFill(_:)`): elsewhere it is the call itself, built again, whose fill re-enters the call's
 		// functions, as 2.4.5 builds it.
-		let isFillCopy = (scope.publicMockCall == nil && parent.key.isFillCopy) || (isBeneathFill && fillCopies?.keys.contains(key) == true)
-		let key = Key(record: key.record, property: key.property, erasedToConcreteExistential: key.erasedToConcreteExistential, isFill: key.isFill, isFillCopy: isFillCopy, leaf: key.leaf, leafIndex: key.leafIndex)
+		let isFillCopy = (scope.publicMockCall == nil && parent.key.isFillCopy) || (isBeneathFill && fillCopies?.keys.contains(inTree(tree).key) == true)
+		let key = Key(record: key.record, property: key.property, erasedToConcreteExistential: key.erasedToConcreteExistential, isFill: key.isFill, isFillCopy: isFillCopy, leaf: key.leaf, leafIndex: key.leafIndex, tree: tree)
 		return TypeFactsDeclaration(key: key, payload: Payload(scope: scope, property: property, propertyID: propertyID, alias: alias, isOnlyIfAvailableAlias: isOnlyIfAvailableAlias, moduleID: moduleID, baseRecordIndex: baseRecordIndex, isBeneathFill: isBeneathFill, fillCopies: fillCopies))
+	}
+
+	/// This declaration as one of the tree numbered `tree` (`Key.tree`).
+	func inTree(_ tree: Int32) -> TypeFactsDeclaration {
+		guard tree != key.tree else { return self }
+		var key = key
+		key.tree = tree
+		return TypeFactsDeclaration(key: key, payload: payload)
 	}
 
 	/// This root declaration, whose walk makes a copy of each of `fillCopies` beneath a fill.
@@ -267,11 +280,9 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
 	///     module's type facts hand one to every world they build (`TypeFactsModuleSet`).
-	///   - fillSendability: Whether each fill and node of `walk` builds in a `@Sendable` function, where a fold of `walk`
-	///     already found it (`SeamSignatureFolds.fillSendability`); `nil` folds it.
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, fillSendability: TypeFactsFillSendability.Columns? = nil, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
 		var discarded = SeedInputs.empty
-		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, fillSendability: fillSendability, inlinePlaceBuilderReads: inlinePlaceBuilderReads)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, inlinePlaceBuilderReads: inlinePlaceBuilderReads)
 	}
 
 	/// - Parameters:
@@ -377,7 +388,7 @@ struct TypeFactsGraph: Sendable {
 		/// The dispatchers of each call that passes fills, as the walk's store made them for its record.
 		let callDispatchers: TypeFactsCallDispatchers
 
-		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns?, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads?) {
+		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads?) {
 			let graph = walk.graph
 			GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 			let edgeEntries = walk.edgeEntries
@@ -453,7 +464,7 @@ struct TypeFactsGraph: Sendable {
 			let parentOffsets = edgeColumns.parentOffsets
 			let parents = edgeColumns.parents
 
-			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids, fillSendability: fillSendability)
+			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids)
 			let fills = fillColumns.fills
 			let fillFields = fillColumns.fillFields
 			let sendability = fillColumns.sendability
@@ -702,8 +713,8 @@ struct TypeFactsGraph: Sendable {
 		storage = Storage(fields)
 	}
 
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns? = nil, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
-		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs, fillSendability: fillSendability, inlinePlaceBuilderReads: inlinePlaceBuilderReads))
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
+		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs, inlinePlaceBuilderReads: inlinePlaceBuilderReads))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 		GenerationWork.record(storage.fields.edgeRows.ownElementCount, by: .holdingEdgeColumns)
@@ -1452,7 +1463,7 @@ struct TypeFactsGraph: Sendable {
 			inlinePlaceBuilderAnswersByBinder: inlinePlaceBuilderAnswersByBinder,
 			forMockGeneration: forMockGeneration,
 		)
-		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], forMockGeneration: forMockGeneration, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
+		let joined = Self.joinedFacts(of: variants, seeds: seeds, forMockGeneration: forMockGeneration, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
 		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && seeds == nil), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
 			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
 		})
@@ -1485,15 +1496,15 @@ struct TypeFactsGraph: Sendable {
 	/// The facts joined over every call into a variant, which only the final set of seeds decides: the twin groups and,
 	/// over them, the `@Sendable` marks, each seed's variant marked where its caller builds it in a `@Sendable` function,
 	/// the marks of the closing calls, and the set each node makes again.
-	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed], forMockGeneration: Bool, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
+	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed]?, forMockGeneration: Bool, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: readRow)
 		var initiallyMarked = [Int]()
-		for (seed, variant) in zip(seeds, variants.seedVariants) where seed.buildsInSendableFunction {
+		for (seed, variant) in zip(seeds ?? [], variants.seedVariants) where seed.buildsInSendableFunction {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0], graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -1865,9 +1876,9 @@ struct TypeFactsGraph: Sendable {
 			// mock root's world, whose root binds a value for each of them (`rootHandsValues`). The
 			// shared graph has no root: its seeds' reads are answered by the calls into it, and the table shares nothing whose
 			// `nil` keys apart (`MockWorldsTable`).
-			if hasRoot {
-				for read in reads.columns(inRow: 0) {
-					guard let slot = optionalSlot(of: read, in: 0) else { continue }
+			for root in hasRoot ? graph.rootNodes : [] {
+				for read in reads.columns(inRow: root) {
+					guard let slot = optionalSlot(of: read, in: root) else { continue }
 					reaching[slot] = if let bound = rootAnswer(of: read) {
 						bit(of: bound.answer)
 					} else if rootHandsValues {
@@ -2746,6 +2757,11 @@ struct TypeFactsGraph: Sendable {
 		return types
 	}
 
+	/// The names the construction of `node` declares `@escaping`, by the world's type ID.
+	func ownEscapingTypes(ofNode node: Int) -> ArraySlice<Int32> {
+		ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])]
+	}
+
 	/// What `unionFacts()` folds, from the graph's parts, for a top graph's build, which reads them before the graph is
 	/// whole. A frontier of a top graph (one `frontierTypesBeneath` gives rows of) builds the types its shared subtree
 	/// builds, which the shared graph's rows hold.
@@ -3230,12 +3246,15 @@ struct TypeFactsGraph: Sendable {
 	private struct CycleIdentity: Hashable, Sendable {
 		let property: Int32
 		let concreteType: Int32
+		/// The node's tree (`TypeFactsDeclaration.Key.tree`): a cycle closes in one tree.
+		let tree: Int32
 
 		/// The identity of `node`, `nil` for a leaf, which builds no scope and closes no cycle.
 		init?(of node: TypeFactsDeclaration) {
 			guard node.key.leaf == .none else { return nil }
 			property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
 			concreteType = node.scope.concreteTypeID.raw
+			tree = node.key.tree
 		}
 
 		/// The identity a cycle repeats `node` by, `nil` for a leaf: its property and concrete type by class, as
@@ -3245,11 +3264,13 @@ struct TypeFactsGraph: Sendable {
 			let interner = node.scope.interner
 			property = node.propertyID.map { interner.classID(of: interner.asValidatedForDependencyCycles($0)).raw } ?? -1
 			concreteType = interner.classID(of: node.scope.concreteTypeID).raw
+			tree = node.key.tree
 		}
 
 		init(property: Int32, concreteType: Int32) {
 			self.property = property
 			self.concreteType = concreteType
+			tree = 0
 		}
 	}
 
@@ -3576,16 +3597,20 @@ struct TypeFactsGraph: Sendable {
 		return declarationsByValue
 	}
 
-	/// Each node's immediate dominator from `root` along the edges `followsEdge` keeps (Cooper, Harvey and
-	/// Kennedy's iteration over reverse postorder): the root's is itself, and a node those edges do not reach has -1.
-	static func immediateDominators(of graph: OrderedGraph<some Any>, from root: Int = 0, followsEdge: (Int) -> Bool) -> [Int] {
+	/// Each node's immediate dominator from `root`, or, where that is `nil`, from its tree's root, along the edges
+	/// `followsEdge` keeps (Cooper, Harvey and Kennedy's iteration over reverse postorder): a root's is itself, and a node
+	/// those edges do not reach has -1. The graph's roots share no node.
+	static func immediateDominators(of graph: OrderedGraph<some Any>, from root: Int? = nil, followsEdge: (Int) -> Bool) -> [Int] {
+		let roots = root.map { [$0] } ?? graph.rootNodes
 		let count = graph.nodes.count
 		// Postorder by an explicit stack, each node's edges in order.
 		var postorderNumber = [Int](repeating: -1, count: count)
 		var postorder = [Int]()
 		var isVisited = [Bool](repeating: false, count: count)
-		var frames = [(node: root, edges: Array(graph.edgeIndices(from: root)), next: 0)]
-		isVisited[root] = true
+		var frames = roots.reversed().map { (node: $0, edges: Array(graph.edgeIndices(from: $0)), next: 0) }
+		for root in roots {
+			isVisited[root] = true
+		}
 		var predecessors = [[Int]](repeating: [], count: count)
 		while var frame = frames.popLast() {
 			if frame.next < frame.edges.count {
@@ -3605,7 +3630,9 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		var dominators = [Int](repeating: -1, count: count)
-		dominators[root] = root
+		for root in roots {
+			dominators[root] = root
+		}
 		func intersect(_ first: Int, _ second: Int) -> Int {
 			var first = first
 			var second = second
@@ -3622,7 +3649,7 @@ struct TypeFactsGraph: Sendable {
 		var changed = true
 		while changed {
 			changed = false
-			for node in postorder.reversed() where node != root {
+			for node in postorder.reversed() where root.map({ $0 != node }) ?? !graph.isRoot(node) {
 				var newDominator = -1
 				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
 					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)
@@ -3736,7 +3763,7 @@ struct TypeFactsGraph: Sendable {
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], isLibrarysOwnTree: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, rootVariants: [Int], graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], isLibrarysOwnTree: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
 		guard variants.count >= 1 else { return (marks, false) }
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
@@ -3885,100 +3912,102 @@ struct TypeFactsGraph: Sendable {
 				guard !loopsWalkedAgain.contains(index) else { return nil }
 				return (index, foundLoops.variants[index])
 			}
-			push(0, opensSendableFunction: false)
-			while let frame = frames.last {
-				let callees = variants.callees(of: frame.variant)
-				if frame.nextEdge < callees.count {
-					frames[frames.count - 1].nextEdge += 1
-					let callee = Int(callees[callees.startIndex + frame.nextEdge])
-					let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
-					someCallOpensSendableFunction = someCallOpensSendableFunction || opens
-					let calleeDepth = frames.count
-					let fillDepth = isFill(callee) ? calleeDepth : frame.fillDepth
-					let closedOnDepth = depthClosedOn(by: identity(of: callee), beneathFillAt: fillDepth)
-					if closedOnDepth >= 0 {
-						close(on: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth, fillDepth: fillDepth)
-					} else if state[callee] == 0 {
-						push(callee, opensSendableFunction: opens)
-					} else if state[callee] == 1 {
-						// A library called again beneath its own fill, whose tree is being walked: the call hands on that tree's fills.
-						continue
-					} else if someCallOpensSendableFunction, let loop = loopToWalkAgain(at: callee) {
-						// This path builds again a node that the variant's first walk closed on, so the loop beneath it closes
-						// elsewhere here: the loop is walked on this path, once more at most.
-						dropsClosingOfVariantMetAgain = true
-						loopsWalkedAgain.insert(loop.index)
-						for variant in loop.variants where state[variant] == 2 {
-							state[variant] = 0
-						}
-						push(callee, opensSendableFunction: opens)
-					} else {
-						// Met again: its subtree's closings that leave it close on this path's stack.
-						let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
-						// An escape whose identity this path's stack lacks builds its node again here (the drop above).
-						if buildsNodeClosedOnBefore(at: callee) {
+			for rootVariant in rootVariants {
+				push(rootVariant, opensSendableFunction: false)
+				while let frame = frames.last {
+					let callees = variants.callees(of: frame.variant)
+					if frame.nextEdge < callees.count {
+						frames[frames.count - 1].nextEdge += 1
+						let callee = Int(callees[callees.startIndex + frame.nextEdge])
+						let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+						someCallOpensSendableFunction = someCallOpensSendableFunction || opens
+						let calleeDepth = frames.count
+						let fillDepth = isFill(callee) ? calleeDepth : frame.fillDepth
+						let closedOnDepth = depthClosedOn(by: identity(of: callee), beneathFillAt: fillDepth)
+						if closedOnDepth >= 0 {
+							close(on: closedOnDepth, sendableDepth: opens ? calleeDepth : frame.sendableDepth, fillDepth: fillDepth)
+						} else if state[callee] == 0 {
+							push(callee, opensSendableFunction: opens)
+						} else if state[callee] == 1 {
+							// A library called again beneath its own fill, whose tree is being walked: the call hands on that tree's fills.
+							continue
+						} else if someCallOpensSendableFunction, let loop = loopToWalkAgain(at: callee) {
+							// This path builds again a node that the variant's first walk closed on, so the loop beneath it closes
+							// elsewhere here: the loop is walked on this path, once more at most.
 							dropsClosingOfVariantMetAgain = true
-						}
-						for walk in finishedWalksByVariant[callee] {
-							for escape in walk.escapes {
-								let closedOnDepth = depthClosedOn(by: escape)
-								guard closedOnDepth >= 0 else { continue }
-								close(on: closedOnDepth, sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: escape.passesFill ? calleeDepth : fillDepth)
+							loopsWalkedAgain.insert(loop.index)
+							for variant in loop.variants where state[variant] == 2 {
+								state[variant] = 0
 							}
-							// A variant this walk built beneath it, first of its identity there, closes instead on this path's
-							// innermost variant of that identity.
-							for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth || innermostFillDepthByIdentity[frame.identity] == depth {
-								let pushed = pushedByIdentity[frame.identity]
-								var low = 0
-								var high = pushed.count
-								while low < high {
-									let middle = (low + high) / 2
-									if pushed[middle].preorder < walk.preorder {
-										low = middle + 1
-									} else {
-										high = middle
+							push(callee, opensSendableFunction: opens)
+						} else {
+							// Met again: its subtree's closings that leave it close on this path's stack.
+							let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
+							// An escape whose identity this path's stack lacks builds its node again here (the drop above).
+							if buildsNodeClosedOnBefore(at: callee) {
+								dropsClosingOfVariantMetAgain = true
+							}
+							for walk in finishedWalksByVariant[callee] {
+								for escape in walk.escapes {
+									let closedOnDepth = depthClosedOn(by: escape)
+									guard closedOnDepth >= 0 else { continue }
+									close(on: closedOnDepth, sendableDepth: escape.passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: escape.passesFill ? calleeDepth : fillDepth)
+								}
+								// A variant this walk built beneath it, first of its identity there, closes instead on this path's
+								// innermost variant of that identity.
+								for (depth, frame) in frames.enumerated() where innermostDepthByIdentity[frame.identity] == depth || innermostFillDepthByIdentity[frame.identity] == depth {
+									let pushed = pushedByIdentity[frame.identity]
+									var low = 0
+									var high = pushed.count
+									while low < high {
+										let middle = (low + high) / 2
+										if pushed[middle].preorder < walk.preorder {
+											low = middle + 1
+										} else {
+											high = middle
+										}
+									}
+									var reaches = false
+									var passesSendableFunction = false
+									var passesFill = true
+									for builtBeneath in pushed[low...] {
+										guard builtBeneath.preorder <= walk.lastPreorderInSubtree else { break }
+										guard builtBeneath.hiddenDepth < walk.depth, depthClosedOn(by: frame.identity, beneathFillAt: builtBeneath.fillDepth >= walk.depth ? calleeDepth : fillDepth) == depth else { continue }
+										reaches = true
+										passesFill = passesFill && builtBeneath.fillDepth >= walk.depth
+										passesSendableFunction = passesSendableFunction || builtBeneath.callSendableDepth >= walk.depth
+									}
+									if reaches {
+										close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: passesFill ? calleeDepth : fillDepth)
 									}
 								}
-								var reaches = false
-								var passesSendableFunction = false
-								var passesFill = true
-								for builtBeneath in pushed[low...] {
-									guard builtBeneath.preorder <= walk.lastPreorderInSubtree else { break }
-									guard builtBeneath.hiddenDepth < walk.depth, depthClosedOn(by: frame.identity, beneathFillAt: builtBeneath.fillDepth >= walk.depth ? calleeDepth : fillDepth) == depth else { continue }
-									reaches = true
-									passesFill = passesFill && builtBeneath.fillDepth >= walk.depth
-									passesSendableFunction = passesSendableFunction || builtBeneath.callSendableDepth >= walk.depth
-								}
-								if reaches {
-									close(on: depth, sendableDepth: passesSendableFunction ? calleeDepth : calleeSendableDepth, fillDepth: passesFill ? calleeDepth : fillDepth)
-								}
 							}
 						}
+						continue
 					}
-					continue
-				}
-				let finished = frames.removeLast()
-				let depth = frames.count
-				state[finished.variant] = 2
-				var escapes = [Escape]()
-				innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
-				if let hiddenFillDepth = finished.hiddenFillDepth {
-					innermostFillDepthByIdentity[finished.identity] = hiddenFillDepth
-				}
-				// In identity order, so the escapes a body is met again with never follow a dictionary's order.
-				for key in finished.closingsByIdentity.keys.sorted() {
-					guard let closing = finished.closingsByIdentity[key], closing.closedOnDepth < depth else { continue }
-					escapes.append(Escape(identity: key / 2, passesSendableFunction: closing.sendableDepth >= depth, passesFill: closing.fillDepth >= depth))
-					if let parent = frames.indices.last {
-						record(closing, by: key, inBodyAt: parent)
+					let finished = frames.removeLast()
+					let depth = frames.count
+					state[finished.variant] = 2
+					var escapes = [Escape]()
+					innermostDepthByIdentity[finished.identity] = finished.hiddenDepth
+					if let hiddenFillDepth = finished.hiddenFillDepth {
+						innermostFillDepthByIdentity[finished.identity] = hiddenFillDepth
 					}
+					// In identity order, so the escapes a body is met again with never follow a dictionary's order.
+					for key in finished.closingsByIdentity.keys.sorted() {
+						guard let closing = finished.closingsByIdentity[key], closing.closedOnDepth < depth else { continue }
+						escapes.append(Escape(identity: key / 2, passesSendableFunction: closing.sendableDepth >= depth, passesFill: closing.fillDepth >= depth))
+						if let parent = frames.indices.last {
+							record(closing, by: key, inBodyAt: parent)
+						}
+					}
+					finishedWalksByVariant[finished.variant].append(FinishedWalk(
+						preorder: finished.preorder,
+						lastPreorderInSubtree: nextPreorder - 1,
+						depth: depth,
+						escapes: escapes,
+					))
 				}
-				finishedWalksByVariant[finished.variant].append(FinishedWalk(
-					preorder: finished.preorder,
-					lastPreorderInSubtree: nextPreorder - 1,
-					depth: depth,
-					escapes: escapes,
-				))
 			}
 			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
 				for member in members {
@@ -4228,7 +4257,7 @@ struct FillsOfCall {
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
 			var placesByCaseKey = [String: [SeamSignature.Hole]]()
 			for (_, hole) in fillEdges where hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
 			}
 			var emittedCaseKeys = Set<String>()
 			for (edge, hole) in fillEdges {

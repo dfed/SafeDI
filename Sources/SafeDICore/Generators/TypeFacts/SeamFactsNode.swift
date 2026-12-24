@@ -171,7 +171,7 @@ final class SeamFactsNode: SeamShapingNode {
 			}
 			let declaration = world.declaration(of: key.variant)
 			let scope = world.graph.nodes[Int(declaration)].scope
-			let edgeFacts = world.edgeFacts(from: Int(declaration))
+			let edgeFacts = walk.tree.edgeFacts(from: declaration, in: world)
 			let passedUpHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 				switch argument {
 				case let .passUp(hole):

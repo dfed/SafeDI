@@ -34,7 +34,7 @@ enum FillFindingFacts {
 		var fieldFormsByCaseAndLabel = [String: Set<TypeDescription>]()
 		for fill in facts {
 			let hole = fill.hole
-			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
+			guard hole.ways.allSatisfy({ $0.reenteringCallDeclarations.isEmpty && $0.reenteringPlaceFields.isEmpty }) else { return true }
 			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), in: world)
 			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
 			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a
@@ -53,7 +53,7 @@ enum FillFindingFacts {
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
-			for field in hole.fields where readLabels.contains(field.property.label) {
+			for field in hole.fieldsOfEveryWay where readLabels.contains(field.property.label) {
 				let label = field.property.label
 				fieldFormsByCaseAndLabel["\(caseKey)\u{0}\(label)", default: []].insert(field.property.typeDescription.unwrapped)
 				// A field is as visible as its type's proof (`TypeAccessProof`), and no field's type is `fileprivate` or `private`:
@@ -118,14 +118,14 @@ enum FillFindingFacts {
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator
 	/// that path is building (`receivesInstantiatorBuildingSite`), which the guess of `mayBeReported(_:in:)` does not judge
 	/// in a world that holds a cycle: only a fill beneath which the world holds a cycle (a closer on the path is an edge
-	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.fillPropertyStack`) or of
+	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.declarationsAboveFill`) or of
 	/// the place itself, can, and there the world's answer judges it. Whether the world holds a cycle is read
 	/// from its cycle facts, never a scan of its declarations, which for each filled call cost the many-seams row 2%; each
 	/// fill's subtree is walked once.
 	private static func mayCloseCycleInSeamTree(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		guard world.cycleFacts != nil else { return false }
 		return facts.contains { fill in
-			let pathLabels = Set(fill.hole.fillPropertyStack.map(\.label) + [fill.hole.property.label])
+			let pathLabels = Set(fill.hole.declarationsAboveFill.map(\.property.label) + [fill.hole.property.label])
 			var pending = [fill.declaration]
 			var visited: Set = [fill.declaration]
 			while let declaration = pending.popLast() {

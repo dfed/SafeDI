@@ -24,9 +24,11 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
-	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
+	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
+	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
+	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
-		var walk = SeamSiteWalk(view: view)
+		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
 			let route: [SeamSiteWalkStep]
@@ -46,7 +48,7 @@ extension SeamSiteWalk {
 				calls.append(MetCall(call: call, route: walk.route))
 			case let .reenteringCall(call, reusedFill):
 				reentries.append(MetReentry(call: call, reusedFill: reusedFill, reenteredHole: walk.reenteredHole, route: walk.route))
-			case .place, .enter, .leave:
+			case .place, .enter, .leave, .visitedBefore:
 				break
 			}
 		}
@@ -341,6 +343,29 @@ extension SeamSiteWalk {
 				))
 			}
 
+			// What a library that fills a place on the path, and is filled itself, is forwarded: the case of its level that leads
+			// on (`SeamDeclarationGraph.FulfillingCall`) carries it, unless a `@Sendable` function follows. Of each label only the
+			// nearest declaration on the path, which the type built inline reads.
+			var handedOn = [DependencyTreeGenerator.CallPassingUpPlaces.HandedOn]()
+			if fulfillersHaveLevels {
+				var stepAfter: SeamSiteWalkStep?
+				for step in met.route.reversed() {
+					if step.kind == .filled, case .fill = stepAfter?.kind {
+						let library = instantiable(of: step.callee)
+						for dependency in library.dependencies where dependency.source == .forwarded {
+							guard let nearest = pathDeclarations.last(where: { $0.property.label == dependency.property.label }),
+							      nearest.property == dependency.property,
+							      nearest.declaringType == library.concreteInstantiable,
+							      !handedOn.contains(where: { $0.dependency.property.label == dependency.property.label })
+							else { continue }
+							handedOn.append(DependencyTreeGenerator.CallPassingUpPlaces.HandedOn(dependency: dependency, library: library))
+						}
+					}
+					guard !step.opensSendableFunction else { break }
+					stepAfter = step
+				}
+			}
+
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
 				isPublicMockCall: node.scope.publicMockCall != nil,
@@ -352,6 +377,7 @@ extension SeamSiteWalk {
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,
 				closedOnScopes: closedOnScopes,
+				handedOn: handedOn,
 			))
 		}
 		return passingUp

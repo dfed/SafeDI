@@ -175,7 +175,7 @@ extension NodeRecords {
 		// that binds other names than the first route's does not: 2.4.6 places the node once for each route there.
 		guard !routesReadOtherStructs || parentRoutes.allSatisfy({ $0.names == names }) else { throw .fillHoldsCall }
 		// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
-		// reached it: its cases carry no values. A member that hands values reads them as its own route binds them.
+		// reached it, where its cases carry no values. A member that hands values reads them as its own route binds them.
 		guard bindings.allSatisfy(\.fields.isEmpty) else { throw .fillHoldsCall }
 		let namesBoundHere = Set(bindings.map(\.bindingName))
 		let places = bindings.map { binding in
@@ -316,7 +316,7 @@ extension NodeRecords {
 			let bindings = seamHoles.memberCallsInsideFunction(at: pathFacts(of: node, in: world, heldInstanceProperties: heldInstanceProperties).path)
 			let namesBoundHere = Set(bindings.map(\.bindingName))
 			// Every struct of one level of the `@Sendable` family is the same to the member calls made on it, whatever route
-			// reached it: its cases carry no values (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`).
+			// reached it, where its cases carry no values (`memberCallPlaces(of:in:seamHoles:heldInstanceProperties:)`).
 			guard bindings.contains(where: { !namesBoundHere.contains($0.memberCall.parentName) }), bindings.allSatisfy(\.fields.isEmpty) else { continue }
 			// The functions that hand the places on to the node, each with the parents from the node's up to it, and the parents
 			// outside them, each of which enters one of them, with the parents from the node's up to it.
