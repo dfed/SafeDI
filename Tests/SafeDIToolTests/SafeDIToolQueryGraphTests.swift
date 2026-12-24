@@ -3630,40 +3630,21 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func graph_marksReceiveOfOptionalWithoutNamingDeclaration_whenOnlyItsNonOptionalPropertyIsDeclaredAbove() async throws {
+	mutating func graph_namesForwardedOptionalBesideUnfulfilled_whenReceiveOfTheOptionalIsAlsoBuiltWhereNothingProvidesIt() async throws {
 		let report = try await graph(of: ["App.swift": [
-			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "x", "X"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "screenBuilder", "Instantiator<Screen>"), FixtureProperty("@Instantiated", "child", "Child")]),
+			Self.fixtureType(named: "Screen", properties: [FixtureProperty("@Forwarded", "x", "X?"), FixtureProperty("@Instantiated", "child", "Child")]),
 			Self.fixtureType(named: "Child", properties: [FixtureProperty("@Received", "x", "X?")]),
 			Self.fixtureType(named: "X", properties: []),
 		].joined(separator: "\n\n")])
 
-		// `generate` reports `Child.x`, as a required receive requires exactly its property above it.
+		// `generate` reports `Child.x` directly beneath `Root`. Beneath `Screen` it does not, as `Screen` forwards exactly the
+		// property `Child.x` requires.
 		#expect(report.completeness == .partialTrees)
 		#expect(report.errors.count == 1)
 		#expect(Self.unfulfilledDependencies(in: report) == ["App.Child.x"])
 		#expect(Self.supplies(in: report) == [
-			"App.Child.x": "unfulfilled",
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func graph_namesDeclarationAbove_whenReceiveOnlyIfAvailableOfTheOptionalIsBetweenThem() async throws {
-		let report = try await graph(of: ["App.swift": [
-			Self.fixtureType(named: "Root", isRoot: true, properties: [FixtureProperty("@Instantiated", "x", "X"), FixtureProperty("@Instantiated", "screen", "Screen"), FixtureProperty("@Instantiated", "child", "Child")]),
-			Self.fixtureType(named: "Screen", properties: [FixtureProperty("@Received(onlyIfAvailable: true)", "x", "X?"), FixtureProperty("@Instantiated", "child", "Child")]),
-			Self.fixtureType(named: "Child", properties: [FixtureProperty("@Received", "x", "X?")]),
-			Self.fixtureType(named: "X", properties: []),
-		].joined(separator: "\n\n")])
-
-		// `generate` reports `Child.x` directly beneath `Root`. Beneath `Screen` it does not, as `Screen.x` is exactly the property
-		// `Child.x` requires, and hands on what `Root` declares.
-		#expect(report.completeness == .partialTrees)
-		#expect(report.errors.count == 1)
-		#expect(Self.unfulfilledDependencies(in: report) == ["App.Child.x"])
-		#expect(Self.supplies(in: report) == [
-			"App.Screen.x": "App.Root.x",
-			"App.Child.x": "App.Root.x, unfulfilled",
+			"App.Child.x": "App.Screen.x, unfulfilled",
 		])
 	}
 
