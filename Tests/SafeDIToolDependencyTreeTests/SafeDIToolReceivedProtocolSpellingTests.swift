@@ -44,7 +44,7 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 	// MARK: Fixtures
 
 	private static let readable = """
-	public protocol Readable {}
+	public protocol Readable: Sendable {}
 
 	@Instantiable(fulfillingAdditionalTypes: [Readable.self])
 	public struct Book: Readable, Instantiable {
@@ -158,7 +158,7 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
-		        func __safeDI_item() -> Book {
+		        \(wrapper == "LazilyInstantiated" ? "" : "@Sendable nonisolated ")func __safeDI_item() -> Book {
 		            Book()
 		        }
 		        func __safeDI_branch(item: \(wrapper)<any Readable>) -> Branch {
