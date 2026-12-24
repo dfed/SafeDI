@@ -30,7 +30,7 @@ struct RootCode {
 		self.reads = reads
 		self.module = module
 		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
-		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(library?.parameterNames ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -42,17 +42,17 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(InventedName(.function, of: function.label))
+				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
-		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
+		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(functionNames).union(makerNames.joined())
@@ -75,6 +75,9 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name the closures of each level's function take their cases' values under, by function
+	/// (`valuesNames(of:in:amongRowsNamed:)`).
+	private let valuesNames: [String]
 	/// Whether anything reads the constant that binds each of the root's items.
 	private let areRootItemsReadByName: [Bool]
 
@@ -92,9 +95,6 @@ struct RootCode {
 		return areRead
 	}
 
-	/// The name the closures of each level's function take their cases' values under, by function
-	/// (`valuesNames(of:in:amongRowsNamed:)`).
-	private let valuesNames: [String]
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
 
@@ -123,7 +123,9 @@ struct RootCode {
 	}
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
-	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. A builder that
+	/// isn't `Sendable` reads every member before it, once, however often it is called: the member is a closure the library's
+	/// caller wrote. What an actor's initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -140,8 +142,9 @@ struct RootCode {
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty,
-			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
+			let wrapperType = body.items[Int(use.spot)].property.propertyType
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || !use.isOfLevelItself && !wrapperType.isSendable,
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
@@ -163,9 +166,10 @@ struct RootCode {
 	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
 		if case .made = read.answer {
 			return false
+		} else {
+			let source = source(of: read.answer, given: read.form, in: function)
+			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 		}
-		let source = source(of: read.answer, given: read.form, in: function)
-		return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 	}
 
 	/// Binds the struct of each run of the values that the members of `function`'s levels are handed, once, just before the
@@ -990,7 +994,15 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: type)
+		let property = Property(label: rowNames[index], typeDescription: type)
+		// What an actor’s initializer takes holds the level its places are read from. The calls read the level from a member of
+		// their own, which makes it for the call.
+		let isSending = property.propertyType.isNonSendableWrapper ? taken.isSending : taken.isSentToActor && module.values[Int(body.rows[row].value)].level != nil
+		return if isSending {
+			Property(label: property.label, typeDescription: .attributed(type, specifiers: ["sending"], attributes: []))
+		} else {
+			property
+		}
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
@@ -1061,7 +1073,8 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
-		let handed = source(of: use.answer, given: [.exists], in: function).expression + (use.callsClosure ? "()" : "")
+		let found = source(of: use.answer, given: [.exists], in: function)
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
@@ -1070,7 +1083,12 @@ struct RootCode {
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return member }
-		if case .level = body.kind {
+		let isInLevel = if case .level = body.kind {
+			true
+		} else {
+			false
+		}
+		guard !isInLevel else {
 			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
 		}
 		let fields = enumCase.values?.fields ?? []
@@ -1113,6 +1131,21 @@ struct RootCode {
 		}
 	}
 
+	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
+	/// once declares.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, in body: TypeBody) -> String {
+		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
+		// The level itself is what its library's own root is handed.
+		let keys = held == nil ? level.keys : level.keys.dropLast()
+		let value = keys.reversed().reduce(held) { held, key in
+			levelsWithoutScope.call(ofLevel: key, handing: levelsWithoutScope.builder(ofLevel: key, returning: held ?? "nil"))
+		} ?? "nil"
+		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
+		let functions = levelsWithoutScope.functionDeclarations(reachedFrom: Array(keys), indent: bodyIndent).joined(separator: "\n")
+		let made = "{\n\(functions)\n\(bodyIndent)return \(value)\n\(ScopeGenerator.standardIndent)}()"
+		return level.isReturnedByClosure ? "{ \(made) }" : made
+	}
+
 	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
 	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
 		let library = body.library.flatMap { module.libraries[$0] }
@@ -1152,9 +1185,12 @@ struct RootCode {
 	/// the closure that builds the fill hands the fill: that closure captures the builder.
 	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
-		if case .type = body.kind, !levelNames[function][Int(use)].isEmpty {
-			return Source(expression: levelNames[function][Int(use)], form: form)
+		let nameInType = if case .type = body.kind {
+			levelNames[function][Int(use)]
+		} else {
+			""
 		}
+		guard nameInType.isEmpty else { return Source(expression: nameInType, form: form) }
 		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)
@@ -1202,4 +1238,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
+	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+	}
 }

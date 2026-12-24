@@ -1381,7 +1381,7 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (@Sendable () -> \(spellings.mockedType))?) -> \(spellings.mockedType) {
+			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (() -> \(spellings.mockedType))?) -> \(spellings.mockedType) {
 			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
 			        let __safeDI_shared__overrides = safeDIOverrides.shared
@@ -2080,7 +2080,7 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (@Sendable () -> any Service)?) -> any Service {
+			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (() -> any Service)?) -> any Service {
 			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
 			        let __safeDI_shared__overrides = safeDIOverrides.shared

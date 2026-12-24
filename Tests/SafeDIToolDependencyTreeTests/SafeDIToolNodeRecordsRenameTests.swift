@@ -1896,7 +1896,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
 		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
-		        @Sendable nonisolated func __safeDI_cache_(safeDIBuilder: (@Sendable (Store?) -> Cache)?) -> Cache {
+		        @Sendable nonisolated func __safeDI_cache_(safeDIBuilder: ((Store?) -> Cache)?) -> Cache {
 		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
 		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
