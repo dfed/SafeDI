@@ -190,7 +190,7 @@ struct MockTypeBodies: Sendable {
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
 	/// values are of one label and type.
 	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable, closuresOfValues: [ClosureOfValue]) -> TypeBody.RootBindings? {
-		let signature = root.signature.bindingOverridesReadByNoNestedFunction(of: instantiable)
+		let signature = root.signature.bindingOverridesAsTypeBodiesReadThem(of: instantiable)
 		var bindings = TypeBody.RootBindings()
 		var bound = Set<Property>()
 		func bind(_ property: Property, as name: String) -> Bool {
@@ -222,8 +222,16 @@ struct MockTypeBodies: Sendable {
 		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
 		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
 		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
+		// The types beneath the mocked type read what `mock()` takes for them in front of the optional form it forwards.
+		let forwarded = Set(signature.forwardedParameters.map(\.property))
+		bindings.handedOnFirst = Set(signature.flatReceivedParameters.map(\.property).filter { !$0.typeDescription.isOptional && forwarded.contains($0.asOptionalProperty) })
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
+			if override.forwardedParameterName != nil {
+				bindings.namesHandedOn[property] = override.name
+				bindings.overridesOfOnlyIfAvailable.insert(property)
+				continue
+			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
 			// and those it builds read it, and every other type reads the override (`TypeBodies.nearestFirst`).
 			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }

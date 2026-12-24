@@ -147,8 +147,7 @@ struct TypeBody: Sendable {
 	/// What the body, or a body it calls, reads and no item of the body answers.
 	struct Row: Sendable {
 		let value: Int32
-		/// The most explicit spelling of the value among the reads beneath the row and the declarations that answer it
-		/// (`TypeBodies.spellings`).
+		/// The most explicit spelling of the value among the reads beneath the row (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
 		var readers: Readers
@@ -174,6 +173,11 @@ struct TypeBody: Sendable {
 		/// builds reads in its place (`TypeBodies.readParametersOfItemsBoundLater()`).
 		var parametersOfItems = Set<Property>()
 		var namesApart = [Property: String]()
+		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
+		/// hands on an override that stands in front of a value its type is forwarded.
+		var namesHandedOn = [Property: String]()
+		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
+		var handedOnFirst = Set<Property>()
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
@@ -236,7 +240,7 @@ struct TypeBody: Sendable {
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
-		let declarationsOfFields: [[FieldDeclaration]]
+		var declarationsOfFields = [[FieldDeclaration]]()
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
@@ -263,8 +267,11 @@ struct TypeBody: Sendable {
 		self.isSendable = isSendable
 		self.isRoot = isRoot
 		self.kind = kind
+		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
+		namesHandedOn = boundByRoot.namesHandedOn
+		valuesHandedOnFirst = boundByRoot.handedOnFirst
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		parametersOfItems = boundByRoot.parametersOfItems
@@ -278,7 +285,12 @@ struct TypeBody: Sendable {
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
 	}
 
-	let scope: ConstructionScope
+	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
+	/// the level's function (`CallsOfLibraryLevelGroup.widest`).
+	var scope: ConstructionScope
+	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
+	/// any other body.
+	var namingType: TypeDescription
 	let kind: Kind
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
@@ -289,8 +301,10 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
-	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders); -1 for any other
-	/// body.
+	/// The group of a level, by its index in `TypeBodies`; -1 for any other body.
+	var levelGroup = -1
+	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders), after those of
+	/// each call that reaches more levels; -1 for any other body.
 	var levelPosition: Int32 = -1
 	/// For a level with a `placeBuilder`, whether nothing the function writes is read from the code around it, by it or by a
 	/// function it calls: then the module's file scope declares it once, for every root.
@@ -311,6 +325,9 @@ struct TypeBody: Sendable {
 	let parametersOfItems: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
+	private let namesHandedOn: [Property: String]
+	/// The values that what a mock root builds reads before any other of their label (`RootBindings`).
+	let valuesHandedOnFirst: Set<Property>
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -398,6 +415,11 @@ struct TypeBody: Sendable {
 	/// The name the body binds `property` under.
 	func name(of property: Property) -> String {
 		namesApart[property] ?? property.label
+	}
+
+	/// The name what the body builds reads `property` under.
+	func nameHandedOn(of property: Property) -> String {
+		namesHandedOn[property] ?? name(of: property)
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

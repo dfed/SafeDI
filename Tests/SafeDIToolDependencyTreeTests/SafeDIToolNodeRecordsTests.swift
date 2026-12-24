@@ -580,7 +580,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return ViewModel4(id: id, repository: repository)
 		        }
 		        func __safeDI_screen8Builder(id: Int) -> Screen8 {
-		            let viewModel: ViewModel8 = __safeDI_viewModel__(id: id)
+		            let viewModel: ViewModel8 = __safeDI_viewModel_3(id: id)
 		            let screen12Builder = Instantiator<Screen12> {
 		                __safeDI_screen12Builder(id: $0)
 		            }
@@ -589,12 +589,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen8(id: id, viewModel: viewModel, screen12Builder: screen12Builder, screen13Builder: screen13Builder)
 		        }
-		        func __safeDI_viewModel__(id: Int) -> ViewModel8 {
+		        func __safeDI_viewModel_3(id: Int) -> ViewModel8 {
 		            let repository = Repository8(database: database, network: network)
 		            return ViewModel8(id: id, repository: repository)
 		        }
 		        func __safeDI_screen12Builder(id: Int) -> Screen12 {
-		            let viewModel: ViewModel12 = __safeDI_viewModel___(id: id)
+		            let viewModel: ViewModel12 = __safeDI_viewModel_4(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen16Builder = Instantiator<Screen16> {
 		                __safeDI_screen16Builder(id: $0)
@@ -604,12 +604,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen12(id: id, viewModel: viewModel, avatar: avatar, screen16Builder: screen16Builder, screen17Builder: screen17Builder)
 		        }
-		        func __safeDI_viewModel___(id: Int) -> ViewModel12 {
+		        func __safeDI_viewModel_4(id: Int) -> ViewModel12 {
 		            let repository = Repository12(database: database, network: network)
 		            return ViewModel12(id: id, repository: repository)
 		        }
 		        func __safeDI_screen16Builder(id: Int) -> Screen16 {
-		            let viewModel: ViewModel16 = __safeDI_viewModel____(id: id)
+		            let viewModel: ViewModel16 = __safeDI_viewModel_5(id: id)
 		            let screen20Builder = Instantiator<Screen20> {
 		                __safeDI_screen20Builder(id: $0)
 		            }
@@ -618,12 +618,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen16(id: id, viewModel: viewModel, screen20Builder: screen20Builder, screen21Builder: screen21Builder)
 		        }
-		        func __safeDI_viewModel____(id: Int) -> ViewModel16 {
+		        func __safeDI_viewModel_5(id: Int) -> ViewModel16 {
 		            let repository = Repository16(database: database, network: network)
 		            return ViewModel16(id: id, repository: repository)
 		        }
 		        func __safeDI_screen20Builder(id: Int) -> Screen20 {
-		            let viewModel: ViewModel20 = __safeDI_viewModel_____(id: id)
+		            let viewModel: ViewModel20 = __safeDI_viewModel_6(id: id)
 		            let screen24Builder = Instantiator<Screen24> {
 		                __safeDI_screen24Builder(id: $0)
 		            }
@@ -632,12 +632,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen20(id: id, viewModel: viewModel, screen24Builder: screen24Builder, screen25Builder: screen25Builder)
 		        }
-		        func __safeDI_viewModel_____(id: Int) -> ViewModel20 {
+		        func __safeDI_viewModel_6(id: Int) -> ViewModel20 {
 		            let repository = Repository20(database: database, network: network)
 		            return ViewModel20(id: id, repository: repository)
 		        }
 		        func __safeDI_screen24Builder(id: Int) -> Screen24 {
-		            let viewModel: ViewModel24 = __safeDI_viewModel______(id: id)
+		            let viewModel: ViewModel24 = __safeDI_viewModel_7(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen28Builder = Instantiator<Screen28> {
 		                __safeDI_screen28Builder(id: $0)
@@ -647,12 +647,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen24(id: id, viewModel: viewModel, avatar: avatar, screen28Builder: screen28Builder, screen29Builder: screen29Builder)
 		        }
-		        func __safeDI_viewModel______(id: Int) -> ViewModel24 {
+		        func __safeDI_viewModel_7(id: Int) -> ViewModel24 {
 		            let repository = Repository24(database: database, network: network)
 		            return ViewModel24(id: id, repository: repository)
 		        }
 		        func __safeDI_screen28Builder(id: Int) -> Screen28 {
-		            let viewModel: ViewModel28 = __safeDI_viewModel_______(id: id)
+		            let viewModel: ViewModel28 = __safeDI_viewModel_8(id: id)
 		            let screen32Builder = Instantiator<Screen32> {
 		                __safeDI_screen32Builder(id: $0)
 		            }
@@ -661,12 +661,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen28(id: id, viewModel: viewModel, screen32Builder: screen32Builder, screen33Builder: screen33Builder)
 		        }
-		        func __safeDI_viewModel_______(id: Int) -> ViewModel28 {
+		        func __safeDI_viewModel_8(id: Int) -> ViewModel28 {
 		            let repository = Repository28(database: database, network: network)
 		            return ViewModel28(id: id, repository: repository)
 		        }
 		        func __safeDI_screen32Builder(id: Int) -> Screen32 {
-		            let viewModel: ViewModel32 = __safeDI_viewModel________(id: id)
+		            let viewModel: ViewModel32 = __safeDI_viewModel_9(id: id)
 		            let screen36Builder = Instantiator<Screen36> {
 		                __safeDI_screen36Builder(id: $0)
 		            }
@@ -675,29 +675,29 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen32(id: id, viewModel: viewModel, screen36Builder: screen36Builder, screen37Builder: screen37Builder)
 		        }
-		        func __safeDI_viewModel________(id: Int) -> ViewModel32 {
+		        func __safeDI_viewModel_9(id: Int) -> ViewModel32 {
 		            let repository = Repository32(database: database, network: network)
 		            return ViewModel32(id: id, repository: repository)
 		        }
 		        func __safeDI_screen36Builder(id: Int) -> Screen36 {
-		            let viewModel: ViewModel36 = __safeDI_viewModel_________(id: id)
+		            let viewModel: ViewModel36 = __safeDI_viewModel_10(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            return Screen36(id: id, viewModel: viewModel, avatar: avatar)
 		        }
-		        func __safeDI_viewModel_________(id: Int) -> ViewModel36 {
+		        func __safeDI_viewModel_10(id: Int) -> ViewModel36 {
 		            let repository = Repository36(database: database, network: network)
 		            return ViewModel36(id: id, repository: repository)
 		        }
 		        func __safeDI_screen37Builder(id: Int) -> Screen37 {
-		            let viewModel: ViewModel37 = __safeDI_viewModel__________(id: id)
+		            let viewModel: ViewModel37 = __safeDI_viewModel_11(id: id)
 		            return Screen37(id: id, viewModel: viewModel)
 		        }
-		        func __safeDI_viewModel__________(id: Int) -> ViewModel37 {
+		        func __safeDI_viewModel_11(id: Int) -> ViewModel37 {
 		            let repository = Repository37(database: database, network: network)
 		            return ViewModel37(id: id, repository: repository)
 		        }
 		        func __safeDI_screen33Builder(id: Int) -> Screen33 {
-		            let viewModel: ViewModel33 = __safeDI_viewModel___________(id: id)
+		            let viewModel: ViewModel33 = __safeDI_viewModel_12(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen37Builder = Instantiator<Screen37> {
 		                __safeDI_screen37Builder(id: $0)
@@ -710,29 +710,29 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen33(id: id, viewModel: viewModel, avatar: avatar, screen37Builder: screen37Builder, screen38Builder: screen38Builder, screen39Builder: screen39Builder)
 		        }
-		        func __safeDI_viewModel___________(id: Int) -> ViewModel33 {
+		        func __safeDI_viewModel_12(id: Int) -> ViewModel33 {
 		            let repository = Repository33(database: database, network: network)
 		            return ViewModel33(id: id, repository: repository)
 		        }
 		        func __safeDI_screen38Builder(id: Int) -> Screen38 {
-		            let viewModel: ViewModel38 = __safeDI_viewModel____________(id: id)
+		            let viewModel: ViewModel38 = __safeDI_viewModel_13(id: id)
 		            return Screen38(id: id, viewModel: viewModel)
 		        }
-		        func __safeDI_viewModel____________(id: Int) -> ViewModel38 {
+		        func __safeDI_viewModel_13(id: Int) -> ViewModel38 {
 		            let repository = Repository38(database: database, network: network)
 		            return ViewModel38(id: id, repository: repository)
 		        }
 		        func __safeDI_screen39Builder(id: Int) -> Screen39 {
-		            let viewModel: ViewModel39 = __safeDI_viewModel_____________(id: id)
+		            let viewModel: ViewModel39 = __safeDI_viewModel_14(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            return Screen39(id: id, viewModel: viewModel, avatar: avatar)
 		        }
-		        func __safeDI_viewModel_____________(id: Int) -> ViewModel39 {
+		        func __safeDI_viewModel_14(id: Int) -> ViewModel39 {
 		            let repository = Repository39(database: database, network: network)
 		            return ViewModel39(id: id, repository: repository)
 		        }
 		        func __safeDI_screen29Builder(id: Int) -> Screen29 {
-		            let viewModel: ViewModel29 = __safeDI_viewModel______________(id: id)
+		            let viewModel: ViewModel29 = __safeDI_viewModel_15(id: id)
 		            let screen33Builder = Instantiator<Screen33> {
 		                __safeDI_screen33Builder(id: $0)
 		            }
@@ -744,12 +744,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen29(id: id, viewModel: viewModel, screen33Builder: screen33Builder, screen34Builder: screen34Builder, screen35Builder: screen35Builder)
 		        }
-		        func __safeDI_viewModel______________(id: Int) -> ViewModel29 {
+		        func __safeDI_viewModel_15(id: Int) -> ViewModel29 {
 		            let repository = Repository29(database: database, network: network)
 		            return ViewModel29(id: id, repository: repository)
 		        }
 		        func __safeDI_screen34Builder(id: Int) -> Screen34 {
-		            let viewModel: ViewModel34 = __safeDI_viewModel_______________(id: id)
+		            let viewModel: ViewModel34 = __safeDI_viewModel_16(id: id)
 		            let screen38Builder = Instantiator<Screen38> {
 		                __safeDI_screen38Builder(id: $0)
 		            }
@@ -758,12 +758,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen34(id: id, viewModel: viewModel, screen38Builder: screen38Builder, screen39Builder: screen39Builder)
 		        }
-		        func __safeDI_viewModel_______________(id: Int) -> ViewModel34 {
+		        func __safeDI_viewModel_16(id: Int) -> ViewModel34 {
 		            let repository = Repository34(database: database, network: network)
 		            return ViewModel34(id: id, repository: repository)
 		        }
 		        func __safeDI_screen35Builder(id: Int) -> Screen35 {
-		            let viewModel: ViewModel35 = __safeDI_viewModel________________(id: id)
+		            let viewModel: ViewModel35 = __safeDI_viewModel_17(id: id)
 		            let screen36Builder = Instantiator<Screen36> {
 		                __safeDI_screen36Builder(id: $0)
 		            }
@@ -775,12 +775,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen35(id: id, viewModel: viewModel, screen36Builder: screen36Builder, screen37Builder: screen37Builder, screen39Builder: screen39Builder)
 		        }
-		        func __safeDI_viewModel________________(id: Int) -> ViewModel35 {
+		        func __safeDI_viewModel_17(id: Int) -> ViewModel35 {
 		            let repository = Repository35(database: database, network: network)
 		            return ViewModel35(id: id, repository: repository)
 		        }
 		        func __safeDI_screen25Builder(id: Int) -> Screen25 {
-		            let viewModel: ViewModel25 = __safeDI_viewModel_________________(id: id)
+		            let viewModel: ViewModel25 = __safeDI_viewModel_18(id: id)
 		            let screen29Builder = Instantiator<Screen29> {
 		                __safeDI_screen29Builder(id: $0)
 		            }
@@ -792,12 +792,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen25(id: id, viewModel: viewModel, screen29Builder: screen29Builder, screen30Builder: screen30Builder, screen31Builder: screen31Builder)
 		        }
-		        func __safeDI_viewModel_________________(id: Int) -> ViewModel25 {
+		        func __safeDI_viewModel_18(id: Int) -> ViewModel25 {
 		            let repository = Repository25(database: database, network: network)
 		            return ViewModel25(id: id, repository: repository)
 		        }
 		        func __safeDI_screen30Builder(id: Int) -> Screen30 {
-		            let viewModel: ViewModel30 = __safeDI_viewModel__________________(id: id)
+		            let viewModel: ViewModel30 = __safeDI_viewModel_19(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen34Builder = Instantiator<Screen34> {
 		                __safeDI_screen34Builder(id: $0)
@@ -807,12 +807,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen30(id: id, viewModel: viewModel, avatar: avatar, screen34Builder: screen34Builder, screen35Builder: screen35Builder)
 		        }
-		        func __safeDI_viewModel__________________(id: Int) -> ViewModel30 {
+		        func __safeDI_viewModel_19(id: Int) -> ViewModel30 {
 		            let repository = Repository30(database: database, network: network)
 		            return ViewModel30(id: id, repository: repository)
 		        }
 		        func __safeDI_screen31Builder(id: Int) -> Screen31 {
-		            let viewModel: ViewModel31 = __safeDI_viewModel___________________(id: id)
+		            let viewModel: ViewModel31 = __safeDI_viewModel_20(id: id)
 		            let screen32Builder = Instantiator<Screen32> {
 		                __safeDI_screen32Builder(id: $0)
 		            }
@@ -824,12 +824,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen31(id: id, viewModel: viewModel, screen32Builder: screen32Builder, screen33Builder: screen33Builder, screen35Builder: screen35Builder)
 		        }
-		        func __safeDI_viewModel___________________(id: Int) -> ViewModel31 {
+		        func __safeDI_viewModel_20(id: Int) -> ViewModel31 {
 		            let repository = Repository31(database: database, network: network)
 		            return ViewModel31(id: id, repository: repository)
 		        }
 		        func __safeDI_screen21Builder(id: Int) -> Screen21 {
-		            let viewModel: ViewModel21 = __safeDI_viewModel____________________(id: id)
+		            let viewModel: ViewModel21 = __safeDI_viewModel_21(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen25Builder = Instantiator<Screen25> {
 		                __safeDI_screen25Builder(id: $0)
@@ -842,12 +842,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen21(id: id, viewModel: viewModel, avatar: avatar, screen25Builder: screen25Builder, screen26Builder: screen26Builder, screen27Builder: screen27Builder)
 		        }
-		        func __safeDI_viewModel____________________(id: Int) -> ViewModel21 {
+		        func __safeDI_viewModel_21(id: Int) -> ViewModel21 {
 		            let repository = Repository21(database: database, network: network)
 		            return ViewModel21(id: id, repository: repository)
 		        }
 		        func __safeDI_screen26Builder(id: Int) -> Screen26 {
-		            let viewModel: ViewModel26 = __safeDI_viewModel_____________________(id: id)
+		            let viewModel: ViewModel26 = __safeDI_viewModel_22(id: id)
 		            let screen30Builder = Instantiator<Screen30> {
 		                __safeDI_screen30Builder(id: $0)
 		            }
@@ -856,12 +856,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen26(id: id, viewModel: viewModel, screen30Builder: screen30Builder, screen31Builder: screen31Builder)
 		        }
-		        func __safeDI_viewModel_____________________(id: Int) -> ViewModel26 {
+		        func __safeDI_viewModel_22(id: Int) -> ViewModel26 {
 		            let repository = Repository26(database: database, network: network)
 		            return ViewModel26(id: id, repository: repository)
 		        }
 		        func __safeDI_screen27Builder(id: Int) -> Screen27 {
-		            let viewModel: ViewModel27 = __safeDI_viewModel______________________(id: id)
+		            let viewModel: ViewModel27 = __safeDI_viewModel_23(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen28Builder = Instantiator<Screen28> {
 		                __safeDI_screen28Builder(id: $0)
@@ -874,12 +874,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen27(id: id, viewModel: viewModel, avatar: avatar, screen28Builder: screen28Builder, screen29Builder: screen29Builder, screen31Builder: screen31Builder)
 		        }
-		        func __safeDI_viewModel______________________(id: Int) -> ViewModel27 {
+		        func __safeDI_viewModel_23(id: Int) -> ViewModel27 {
 		            let repository = Repository27(database: database, network: network)
 		            return ViewModel27(id: id, repository: repository)
 		        }
 		        func __safeDI_screen17Builder(id: Int) -> Screen17 {
-		            let viewModel: ViewModel17 = __safeDI_viewModel_______________________(id: id)
+		            let viewModel: ViewModel17 = __safeDI_viewModel_24(id: id)
 		            let screen21Builder = Instantiator<Screen21> {
 		                __safeDI_screen21Builder(id: $0)
 		            }
@@ -891,12 +891,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen17(id: id, viewModel: viewModel, screen21Builder: screen21Builder, screen22Builder: screen22Builder, screen23Builder: screen23Builder)
 		        }
-		        func __safeDI_viewModel_______________________(id: Int) -> ViewModel17 {
+		        func __safeDI_viewModel_24(id: Int) -> ViewModel17 {
 		            let repository = Repository17(database: database, network: network)
 		            return ViewModel17(id: id, repository: repository)
 		        }
 		        func __safeDI_screen22Builder(id: Int) -> Screen22 {
-		            let viewModel: ViewModel22 = __safeDI_viewModel________________________(id: id)
+		            let viewModel: ViewModel22 = __safeDI_viewModel_25(id: id)
 		            let screen26Builder = Instantiator<Screen26> {
 		                __safeDI_screen26Builder(id: $0)
 		            }
@@ -905,12 +905,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen22(id: id, viewModel: viewModel, screen26Builder: screen26Builder, screen27Builder: screen27Builder)
 		        }
-		        func __safeDI_viewModel________________________(id: Int) -> ViewModel22 {
+		        func __safeDI_viewModel_25(id: Int) -> ViewModel22 {
 		            let repository = Repository22(database: database, network: network)
 		            return ViewModel22(id: id, repository: repository)
 		        }
 		        func __safeDI_screen23Builder(id: Int) -> Screen23 {
-		            let viewModel: ViewModel23 = __safeDI_viewModel_________________________(id: id)
+		            let viewModel: ViewModel23 = __safeDI_viewModel_26(id: id)
 		            let screen24Builder = Instantiator<Screen24> {
 		                __safeDI_screen24Builder(id: $0)
 		            }
@@ -922,12 +922,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen23(id: id, viewModel: viewModel, screen24Builder: screen24Builder, screen25Builder: screen25Builder, screen27Builder: screen27Builder)
 		        }
-		        func __safeDI_viewModel_________________________(id: Int) -> ViewModel23 {
+		        func __safeDI_viewModel_26(id: Int) -> ViewModel23 {
 		            let repository = Repository23(database: database, network: network)
 		            return ViewModel23(id: id, repository: repository)
 		        }
 		        func __safeDI_screen13Builder(id: Int) -> Screen13 {
-		            let viewModel: ViewModel13 = __safeDI_viewModel__________________________(id: id)
+		            let viewModel: ViewModel13 = __safeDI_viewModel_27(id: id)
 		            let screen17Builder = Instantiator<Screen17> {
 		                __safeDI_screen17Builder(id: $0)
 		            }
@@ -939,12 +939,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen13(id: id, viewModel: viewModel, screen17Builder: screen17Builder, screen18Builder: screen18Builder, screen19Builder: screen19Builder)
 		        }
-		        func __safeDI_viewModel__________________________(id: Int) -> ViewModel13 {
+		        func __safeDI_viewModel_27(id: Int) -> ViewModel13 {
 		            let repository = Repository13(database: database, network: network)
 		            return ViewModel13(id: id, repository: repository)
 		        }
 		        func __safeDI_screen18Builder(id: Int) -> Screen18 {
-		            let viewModel: ViewModel18 = __safeDI_viewModel___________________________(id: id)
+		            let viewModel: ViewModel18 = __safeDI_viewModel_28(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen22Builder = Instantiator<Screen22> {
 		                __safeDI_screen22Builder(id: $0)
@@ -954,12 +954,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen18(id: id, viewModel: viewModel, avatar: avatar, screen22Builder: screen22Builder, screen23Builder: screen23Builder)
 		        }
-		        func __safeDI_viewModel___________________________(id: Int) -> ViewModel18 {
+		        func __safeDI_viewModel_28(id: Int) -> ViewModel18 {
 		            let repository = Repository18(database: database, network: network)
 		            return ViewModel18(id: id, repository: repository)
 		        }
 		        func __safeDI_screen19Builder(id: Int) -> Screen19 {
-		            let viewModel: ViewModel19 = __safeDI_viewModel____________________________(id: id)
+		            let viewModel: ViewModel19 = __safeDI_viewModel_29(id: id)
 		            let screen20Builder = Instantiator<Screen20> {
 		                __safeDI_screen20Builder(id: $0)
 		            }
@@ -971,12 +971,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen19(id: id, viewModel: viewModel, screen20Builder: screen20Builder, screen21Builder: screen21Builder, screen23Builder: screen23Builder)
 		        }
-		        func __safeDI_viewModel____________________________(id: Int) -> ViewModel19 {
+		        func __safeDI_viewModel_29(id: Int) -> ViewModel19 {
 		            let repository = Repository19(database: database, network: network)
 		            return ViewModel19(id: id, repository: repository)
 		        }
 		        func __safeDI_screen9Builder(id: Int) -> Screen9 {
-		            let viewModel: ViewModel9 = __safeDI_viewModel_____________________________(id: id)
+		            let viewModel: ViewModel9 = __safeDI_viewModel_30(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen13Builder = Instantiator<Screen13> {
 		                __safeDI_screen13Builder(id: $0)
@@ -989,12 +989,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen9(id: id, viewModel: viewModel, avatar: avatar, screen13Builder: screen13Builder, screen14Builder: screen14Builder, screen15Builder: screen15Builder)
 		        }
-		        func __safeDI_viewModel_____________________________(id: Int) -> ViewModel9 {
+		        func __safeDI_viewModel_30(id: Int) -> ViewModel9 {
 		            let repository = Repository9(database: database, network: network)
 		            return ViewModel9(id: id, repository: repository)
 		        }
 		        func __safeDI_screen14Builder(id: Int) -> Screen14 {
-		            let viewModel: ViewModel14 = __safeDI_viewModel______________________________(id: id)
+		            let viewModel: ViewModel14 = __safeDI_viewModel_31(id: id)
 		            let screen18Builder = Instantiator<Screen18> {
 		                __safeDI_screen18Builder(id: $0)
 		            }
@@ -1003,12 +1003,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen14(id: id, viewModel: viewModel, screen18Builder: screen18Builder, screen19Builder: screen19Builder)
 		        }
-		        func __safeDI_viewModel______________________________(id: Int) -> ViewModel14 {
+		        func __safeDI_viewModel_31(id: Int) -> ViewModel14 {
 		            let repository = Repository14(database: database, network: network)
 		            return ViewModel14(id: id, repository: repository)
 		        }
 		        func __safeDI_screen15Builder(id: Int) -> Screen15 {
-		            let viewModel: ViewModel15 = __safeDI_viewModel_______________________________(id: id)
+		            let viewModel: ViewModel15 = __safeDI_viewModel_32(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen16Builder = Instantiator<Screen16> {
 		                __safeDI_screen16Builder(id: $0)
@@ -1021,12 +1021,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen15(id: id, viewModel: viewModel, avatar: avatar, screen16Builder: screen16Builder, screen17Builder: screen17Builder, screen19Builder: screen19Builder)
 		        }
-		        func __safeDI_viewModel_______________________________(id: Int) -> ViewModel15 {
+		        func __safeDI_viewModel_32(id: Int) -> ViewModel15 {
 		            let repository = Repository15(database: database, network: network)
 		            return ViewModel15(id: id, repository: repository)
 		        }
 		        func __safeDI_screen5Builder(id: Int) -> Screen5 {
-		            let viewModel: ViewModel5 = __safeDI_viewModel________________________________(id: id)
+		            let viewModel: ViewModel5 = __safeDI_viewModel_33(id: id)
 		            let screen9Builder = Instantiator<Screen9> {
 		                __safeDI_screen9Builder(id: $0)
 		            }
@@ -1038,12 +1038,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen5(id: id, viewModel: viewModel, screen9Builder: screen9Builder, screen10Builder: screen10Builder, screen11Builder: screen11Builder)
 		        }
-		        func __safeDI_viewModel________________________________(id: Int) -> ViewModel5 {
+		        func __safeDI_viewModel_33(id: Int) -> ViewModel5 {
 		            let repository = Repository5(database: database, network: network)
 		            return ViewModel5(id: id, repository: repository)
 		        }
 		        func __safeDI_screen10Builder(id: Int) -> Screen10 {
-		            let viewModel: ViewModel10 = __safeDI_viewModel_________________________________(id: id)
+		            let viewModel: ViewModel10 = __safeDI_viewModel_34(id: id)
 		            let screen14Builder = Instantiator<Screen14> {
 		                __safeDI_screen14Builder(id: $0)
 		            }
@@ -1052,12 +1052,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen10(id: id, viewModel: viewModel, screen14Builder: screen14Builder, screen15Builder: screen15Builder)
 		        }
-		        func __safeDI_viewModel_________________________________(id: Int) -> ViewModel10 {
+		        func __safeDI_viewModel_34(id: Int) -> ViewModel10 {
 		            let repository = Repository10(database: database, network: network)
 		            return ViewModel10(id: id, repository: repository)
 		        }
 		        func __safeDI_screen11Builder(id: Int) -> Screen11 {
-		            let viewModel: ViewModel11 = __safeDI_viewModel__________________________________(id: id)
+		            let viewModel: ViewModel11 = __safeDI_viewModel_35(id: id)
 		            let screen12Builder = Instantiator<Screen12> {
 		                __safeDI_screen12Builder(id: $0)
 		            }
@@ -1069,7 +1069,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen11(id: id, viewModel: viewModel, screen12Builder: screen12Builder, screen13Builder: screen13Builder, screen15Builder: screen15Builder)
 		        }
-		        func __safeDI_viewModel__________________________________(id: Int) -> ViewModel11 {
+		        func __safeDI_viewModel_35(id: Int) -> ViewModel11 {
 		            let repository = Repository11(database: database, network: network)
 		            return ViewModel11(id: id, repository: repository)
 		        }
@@ -1087,12 +1087,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let screen0Builder = Instantiator<Screen0> {
 		            __safeDI_screen0Builder(id: $0)
 		        }
-		        func __safeDI_viewModel___________________________________(id: Int) -> ViewModel1 {
+		        func __safeDI_viewModel_36(id: Int) -> ViewModel1 {
 		            let repository = Repository1(database: database, network: network)
 		            return ViewModel1(id: id, repository: repository)
 		        }
 		        func __safeDI_screen6Builder(id: Int) -> Screen6 {
-		            let viewModel: ViewModel6 = __safeDI_viewModel____________________________________(id: id)
+		            let viewModel: ViewModel6 = __safeDI_viewModel_37(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen10Builder = Instantiator<Screen10> {
 		                __safeDI_screen10Builder(id: $0)
@@ -1102,12 +1102,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen6(id: id, viewModel: viewModel, avatar: avatar, screen10Builder: screen10Builder, screen11Builder: screen11Builder)
 		        }
-		        func __safeDI_viewModel____________________________________(id: Int) -> ViewModel6 {
+		        func __safeDI_viewModel_37(id: Int) -> ViewModel6 {
 		            let repository = Repository6(database: database, network: network)
 		            return ViewModel6(id: id, repository: repository)
 		        }
 		        func __safeDI_screen7Builder(id: Int) -> Screen7 {
-		            let viewModel: ViewModel7 = __safeDI_viewModel_____________________________________(id: id)
+		            let viewModel: ViewModel7 = __safeDI_viewModel_38(id: id)
 		            let screen8Builder = Instantiator<Screen8> {
 		                __safeDI_screen8Builder(id: $0)
 		            }
@@ -1119,12 +1119,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            return Screen7(id: id, viewModel: viewModel, screen8Builder: screen8Builder, screen9Builder: screen9Builder, screen11Builder: screen11Builder)
 		        }
-		        func __safeDI_viewModel_____________________________________(id: Int) -> ViewModel7 {
+		        func __safeDI_viewModel_38(id: Int) -> ViewModel7 {
 		            let repository = Repository7(database: database, network: network)
 		            return ViewModel7(id: id, repository: repository)
 		        }
 		        func __safeDI_screen1Builder(id: Int) -> Screen1 {
-		            let viewModel: ViewModel1 = __safeDI_viewModel___________________________________(id: id)
+		            let viewModel: ViewModel1 = __safeDI_viewModel_36(id: id)
 		            let screen5Builder = Instantiator<Screen5> {
 		                __safeDI_screen5Builder(id: $0)
 		            }
@@ -1139,12 +1139,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let screen1Builder = Instantiator<Screen1> {
 		            __safeDI_screen1Builder(id: $0)
 		        }
-		        func __safeDI_viewModel______________________________________(id: Int) -> ViewModel2 {
+		        func __safeDI_viewModel_39(id: Int) -> ViewModel2 {
 		            let repository = Repository2(database: database, network: network)
 		            return ViewModel2(id: id, repository: repository)
 		        }
 		        func __safeDI_screen2Builder(id: Int) -> Screen2 {
-		            let viewModel: ViewModel2 = __safeDI_viewModel______________________________________(id: id)
+		            let viewModel: ViewModel2 = __safeDI_viewModel_39(id: id)
 		            let screen6Builder = Instantiator<Screen6> {
 		                __safeDI_screen6Builder(id: $0)
 		            }
@@ -1156,12 +1156,12 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        let screen2Builder = Instantiator<Screen2> {
 		            __safeDI_screen2Builder(id: $0)
 		        }
-		        func __safeDI_viewModel_______________________________________(id: Int) -> ViewModel3 {
+		        func __safeDI_viewModel_40(id: Int) -> ViewModel3 {
 		            let repository = Repository3(database: database, network: network)
 		            return ViewModel3(id: id, repository: repository)
 		        }
 		        func __safeDI_screen3Builder(id: Int) -> Screen3 {
-		            let viewModel: ViewModel3 = __safeDI_viewModel_______________________________________(id: id)
+		            let viewModel: ViewModel3 = __safeDI_viewModel_40(id: id)
 		            let avatar: Avatar = __safeDI_avatar()
 		            let screen4Builder = Instantiator<Screen4> {
 		                __safeDI_screen4Builder(id: $0)
