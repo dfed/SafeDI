@@ -1240,26 +1240,28 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesOptionalOverrideOnlyAboveTypeThatRequiresOtherForm_whenLoopBuildsReceiverOnBothSides() async throws {
-		// `B` requires `token` as a builder, so an app that builds `B` has no plain `token` to give to the `Leaf` beneath it:
-		// the second round of the loop passes `nil`, as the same tree written out without the loop does. In the first round
-		// `Leaf` stands beside `B`, and gets the override.
+	mutating func mock_passesOptionalOverrideInEveryRound_whenLoopBuildsReceiverOnBothSidesOfTypeThatRequiresOtherForm() async throws {
+		// `B` requires `token` as a builder, so an app that builds `B` has no plain `token` to give to the `Leaf` beneath it.
+		// The override that a test sets reaches the `Leaf` of every round all the same, as in 2.4.6, and without it each
+		// `Leaf` gets `nil`.
 		let shape = Self.requiredReceiveOnSecondLap
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("""
-			{ let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token == nil] }()
+			{ let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); let unset = Root.mock().aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token === token, unset.leaf.token == nil, unset.b.aBuilder.instantiate().leaf.token == nil] }()
 			""")],
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		#expect(description == """
-		probe { let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token == nil] }()
+		probe { let token = Token(); let a = Root.mock(safeDIOverrides: .init(token_Token: token)).aBuilder.instantiate(); let unset = Root.mock().aBuilder.instantiate(); return [a.leaf.token === token, a.b.aBuilder.instantiate().leaf.token === token, unset.leaf.token == nil, unset.b.aBuilder.instantiate().leaf.token == nil] }()
 		Array<Bool>
 		  0: Bool true
 		  1: Bool true
+		  2: Bool true
+		  3: Bool true
 
 		""")
 	}
