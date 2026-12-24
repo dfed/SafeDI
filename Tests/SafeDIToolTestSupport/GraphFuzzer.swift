@@ -265,7 +265,7 @@ struct GraphFuzzerFixture: Equatable {
 			if declaration.contains("ForwardedProperties = Int\n") {
 				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "7"))
 			} else if declaration.contains("ForwardedProperties = (holeHandedId: Int, holeHandedName: String)") {
-				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "(holeHandedId: 7, holeHandedName: \"7\")"))
+				samples.append(DifferentialValueSample(type: "\(handedName).ForwardedProperties", expression: "(holeHandedId: differentialValueNumberedSample { (number: Int) -> Int in Int(1_000_000 + number) }, holeHandedName: differentialValueNumberedSample { (number: Int) -> String in \"sample \\(number)\" })"))
 			}
 		}
 		let tagScreenName = typeNamePrefix + "HoleScreen"
