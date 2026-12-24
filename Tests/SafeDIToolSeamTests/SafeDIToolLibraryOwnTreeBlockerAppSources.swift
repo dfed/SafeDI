@@ -3484,6 +3484,55 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let parser: Parser
 	}
 	"""#,
+	"fill-in-sendable-loop-reads-value-only-if-available": #"""
+	// module: Base package: shop
+	public protocol CP: Sendable {}
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(c: LazilyInstantiated<any CP>) {
+	        self.c = c
+	    }
+	    @Instantiated public let c: LazilyInstantiated<any CP>
+	}
+	// module: Middle package: shop
+	import Base
+	public protocol AP: Sendable {}
+	public protocol XP: Sendable {}
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any CP).self])
+	public final class C: Instantiable, CP, @unchecked Sendable {
+	    public init(aBuilder: SendableErasedInstantiator<(), any AP>, x: (any XP)?, r: (any XP)?) {
+	        self.aBuilder = aBuilder
+	        self.x = x
+	        self.r = r
+	    }
+	    @Instantiated(fulfilledByType: "A") public let aBuilder: SendableErasedInstantiator<(), any AP>
+	    @Instantiated(onlyIfAvailable: true) public let x: (any XP)?
+	    @Received(onlyIfAvailable: true) public let r: (any XP)?
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any AP).self])
+	public final class A: Instantiable, AP, @unchecked Sendable {
+	    public init(b: B) {
+	        self.b = b
+	    }
+	    @Instantiated public let b: B
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A, r: (any XP)?) {
+	        self.a = a
+	        self.r = r
+	    }
+	    @Instantiated public let a: A
+	    @Instantiated(onlyIfAvailable: true) public let r: (any XP)?
+	}
+	"""#,
 	"loop-value-declared-under-second-name": #"""
 	// module: App package: shop
 	@Instantiable

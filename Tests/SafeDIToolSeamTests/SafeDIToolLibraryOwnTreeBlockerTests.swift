@@ -217,6 +217,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 			return [screen, screen.parser.presenterBuilder.instantiate().parserBuilder.instantiate()]
 		}()
 		"""),
+		app("fill-in-sendable-loop-reads-value-only-if-available"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own
