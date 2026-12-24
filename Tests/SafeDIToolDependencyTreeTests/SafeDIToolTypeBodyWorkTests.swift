@@ -134,6 +134,27 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_handsADeclarationsSpellingToEachFunctionOnce_whenChainReadsOneProtocolWithoutAny() async throws {
+		// `Left` and `Right` each declare the value the last type of the chain reads. Where that type names the protocol
+		// without `any`, the declarations’ spelling goes down the chain once, whichever declares it: a step for each type
+		// that hands the value to the next.
+		func chain(typeCount: Int, reading declaration: String) -> [String] {
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+				"public protocol Readable {}",
+				seamFixtureType(named: "Book", isFinalClass: true, declarations: [], conformances: ", Readable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Readable.self])"),
+			] + ["Left", "Right"].map { seamFixtureType(named: $0, isFinalClass: true, declarations: ["@Instantiated let item: any Readable", "@Instantiated let link0: Link0"]) }
+				+ (0..<typeCount).map { link in
+					seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < typeCount ? "@Instantiated let link\(link + 1): Link\(link + 1)" : declaration])
+				}
+		}
+		let bare = try await work(ofSizes: [50, 100, 200]) { chain(typeCount: $0, reading: "@Received let item: Readable") }
+		let spelled = try await work(ofSizes: [50, 100, 200]) { chain(typeCount: $0, reading: "@Received let item: any Readable") }
+		#expect([50, 100, 200].map { bare[$0][.answeringReadsFromAbove] - spelled[$0][.answeringReadsFromAbove] } == [49, 99, 199])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoop_whenLoopOfBuildersReadingOneValueDoubles() async throws {
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
 			[
