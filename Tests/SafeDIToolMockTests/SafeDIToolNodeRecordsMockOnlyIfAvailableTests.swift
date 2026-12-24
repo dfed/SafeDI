@@ -2696,10 +2696,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        }
 		        let r0: R0 = __safeDI_r0(safeDIBuilder: safeDIOverrides.r0)
 		        let r2 = if let safeDIBuilder = safeDIOverrides.r2 { safeDIBuilder(x0) } else { R2(x0: x0) }
-		        @Sendable nonisolated func __safeDI_x0(safeDIBuilder: (@Sendable () -> Q0)?) -> Q0 {
+		        @Sendable nonisolated func __safeDI_x0(safeDIBuilder: (() -> Q0)?) -> Q0 {
 		            if let safeDIBuilder { safeDIBuilder() } else { X0() }
 		        }
-		        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableLazilyInstantiated<Q0>, safeDIBuilder: (@Sendable (Q0?) -> R0)?) -> R0 {
+		        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableLazilyInstantiated<Q0>, safeDIBuilder: ((Q0?) -> R0)?) -> R0 {
 		            let r0x0: Q0? = x0.instance // Declared as R0.r0x0
 		            return if let safeDIBuilder { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
 		        }
@@ -2821,10 +2821,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            return if let safeDIBuilder { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
 		        }
 		        let r0: R0 = __safeDI_r0(safeDIBuilder: safeDIOverrides.r0)
-		        @Sendable nonisolated func __safeDI_x0(safeDIBuilder: (@Sendable () -> Q0)?) -> Q0 {
+		        @Sendable nonisolated func __safeDI_x0(safeDIBuilder: (() -> Q0)?) -> Q0 {
 		            if let safeDIBuilder { safeDIBuilder() } else { X0() }
 		        }
-		        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableLazilyInstantiated<Q0>, safeDIBuilder: (@Sendable (Q0?) -> R0)?) -> R0 {
+		        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableLazilyInstantiated<Q0>, safeDIBuilder: ((Q0?) -> R0)?) -> R0 {
 		            let r0x0: Q0? = x0.instance // Declared as R0.r0x0
 		            return if let safeDIBuilder { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
 		        }
