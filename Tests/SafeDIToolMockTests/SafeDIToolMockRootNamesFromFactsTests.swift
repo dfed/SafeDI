@@ -1704,6 +1704,64 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponentInsideSendableScope_whenRingBuildsPlainFormOfSendableLazyValueItIsEnteredBy() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(van: SendableLazilyInstantiated<Van>) {
+				        self.van = van
+				    }
+
+				    @Instantiated let van: SendableLazilyInstantiated<Van>
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(van: SendableLazilyInstantiated<Van>) {
+				        self.van = van
+				    }
+
+				    @Instantiated let van: SendableLazilyInstantiated<Van>
+				}
+
+				@Instantiable
+				public final class Van: Instantiable, @unchecked Sendable {
+				    public init(bikeBuilder: Instantiator<Bike>) {
+				        self.bikeBuilder = bikeBuilder
+				    }
+
+				    @Instantiated let bikeBuilder: Instantiator<Bike>
+				}
+
+				@Instantiable
+				public final class Bike: Instantiable, @unchecked Sendable {
+				    public init(van: LazilyInstantiated<Van>) {
+				        self.van = van
+				    }
+
+				    @Instantiated let van: LazilyInstantiated<Van>
+				}
+
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The screens' `van` is built in a `@Sendable` function, so every place of the ring beneath it is inside a
+		// `Sendable` scope, though the ring itself builds `van`, one key with the screens', for a plain wrapper.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Bike", "Van"])
+		#expect(report.sendableConfigurationsDifference == nil)
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
