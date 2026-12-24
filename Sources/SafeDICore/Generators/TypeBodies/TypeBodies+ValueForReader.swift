@@ -146,7 +146,9 @@ extension TypeBodies {
 		let optionalRowsByBody = bodies.map { body in
 			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter(\.isRequired).map { values[Int($0.value)] }, by: \.property.label)
 			steps += body.rows.count
-			return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
+			return body.rows.indices.filter { row in
+				!body.rows[row].isRequired && !body.rows[row].readers.contains(.declaring) && !Self.isRequired(values[Int(body.rows[row].value)], among: needed)
+			}.map { row in
 				(row: row, isHidden: Self.isHidden(values[Int(body.rows[row].value)], by: needed))
 			}
 		}
@@ -196,6 +198,12 @@ extension TypeBodies {
 	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
 	private static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
 		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
+	}
+
+	/// Whether a type that a body builds requires `value` itself from above. What the body hands that type is the value for
+	/// every read of it in the body, whatever else the label is needed as.
+	private static func isRequired(_ value: TypeBody.ReadValue, among needed: [String: [TypeBody.ReadValue]]) -> Bool {
+		needed[value.property.label, default: []].contains { $0.property == value.property }
 	}
 
 	/// What the type of `body` itself needs from above, by label.
