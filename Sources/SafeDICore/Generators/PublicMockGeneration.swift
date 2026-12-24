@@ -1300,14 +1300,21 @@ extension ScopeGenerator {
 		for uncovered in parameters.flatUncoveredParameters {
 			check(uncovered.property, kind: .instantiated)
 		}
-		// A builder is as visible as the places it builds, proven as a seam's builder is, and reported once per declaration
-		// of a place's property, however many places build it.
+		omittedParameters += omittedBuilders(of: parameters.mockBuilders)
+		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
+	}
+
+	/// The builders among `builders` that no `public` tier of a public mock can take: a builder is as visible as the places
+	/// it builds, proven as a seam's builder is, and reported once per declaration of a place's property, however many places
+	/// build it.
+	static func omittedBuilders(of builders: DependencyTreeGenerator.ShapedBuilders?) -> [PublicMockFinding.OmittedRequiredParameter] {
+		var omittedBuilders = [PublicMockFinding.OmittedRequiredParameter]()
 		var reportedDeclarations = Set<String>()
-		for hole in parameters.mockBuilders?.holes ?? [] where hole.tierAccess < .public {
+		for hole in builders?.holes ?? [] where hole.tierAccess < .public {
 			guard let cause = hole.accessCause,
 			      reportedDeclarations.insert("\(hole.ownerType.asSource) \(hole.property.asSource)").inserted
 			else { continue }
-			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
+			omittedBuilders.append(PublicMockFinding.OmittedRequiredParameter(
 				property: hole.property,
 				kind: .builder(hole),
 				level: hole.tierAccess,
@@ -1315,7 +1322,7 @@ extension ScopeGenerator {
 				receivers: [(declaringType: hole.ownerType, dependency: Dependency(property: hole.property, source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: hole.erasedToConcreteExistential), declarationLocation: hole.declarationLocation))],
 			))
 		}
-		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
+		return omittedBuilders
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
