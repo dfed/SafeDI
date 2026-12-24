@@ -49,9 +49,10 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			#expect(work[5][step] > 0, "\(step)")
 			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
 		}
-		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
-		// it builds reads nothing from it.
-		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 2)
+		// Another root adds its own body and the one property it binds, and three steps of the walk that finds where each
+		// declaration is first reached: itself, its one edge, and the look at the type at its end. It never adds the bodies of
+		// the types beneath, and the type it builds reads nothing from it.
+		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * (2 + 3))
 		#expect(work[10][.answeringReadsFromAbove] - work[5][.answeringReadsFromAbove] == 0)
 	}
 
