@@ -24,7 +24,7 @@ extension PublicMockParameterFacts {
 	typealias OmittedParameter = PublicMockFinding.OmittedRequiredParameter
 
 	/// Each required parameter of the public mock of `instantiable`, the root at `index` of the facts' roots, that no `public`
-	/// tier can take, `parameters` the mock's: each with no receivers but a builder's own place.
+	/// tier can take, `parameters` the mock's: each with no receivers.
 	func omittedRequiredParameters(ofRoot index: Int, instantiable: Instantiable, parameters: MockRootParameters) -> [OmittedParameter] {
 		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
 		let receiverModulesByLabel = receiverModulesByLabel(ofRoot: index)
@@ -44,21 +44,6 @@ extension PublicMockParameterFacts {
 		}
 		for uncovered in parameters.flatUncoveredParameters {
 			check(uncovered.property, kind: .instantiated, admitting: receiverModulesByLabel[uncovered.property.label, default: []])
-		}
-		// A builder is as visible as the places it builds, and reported once per declaration of a place's property.
-		var reportedDeclarations = Set<String>()
-		for hole in parameters.mockBuilders?.holes ?? [] where hole.tierAccess < .public {
-			guard let cause = hole.accessCause,
-			      reportedDeclarations.insert("\(hole.ownerType.asSource) \(hole.property.asSource)").inserted
-			else { continue }
-			let source = Dependency.Source.instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: hole.erasedToConcreteExistential)
-			omittedParameters.append(OmittedParameter(
-				property: hole.property,
-				kind: .builder(hole),
-				level: hole.tierAccess,
-				cause: cause,
-				receivers: [(declaringType: hole.ownerType, dependency: Dependency(property: hole.property, source: source, declarationLocation: hole.declarationLocation))],
-			))
 		}
 		return omittedParameters
 	}
