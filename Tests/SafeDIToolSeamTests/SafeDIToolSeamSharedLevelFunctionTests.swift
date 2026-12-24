@@ -117,6 +117,36 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(files.count == 1)
 	}
 
+	/// `Desk` holds two places whose fills open `HomeA` and `HomeB`, which open `F` and `G` in either order, and the module
+	/// that declares it keeps it. The app declares a `Desk` of its own, so the app's run knows where the library's type
+	/// declares its places only where it has the other name, and takes them as the library's file lists them otherwise. Only
+	/// the name that holds the hash of the library's signature differs.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenAppDeclaresTypeOfTheNameOfOneTheLibraryKeeps() async throws {
+		var files = [String]()
+		for nameInLibrary in ["Desk", "Shelf"] {
+			let keptType = Self.keptType(nameInLibrary, ["@Instantiated let first: any PlaceAlpha", "@Instantiated let second: any PlaceBeta"])
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + [
+				Self.module("Lib3", [
+					"public protocol PlaceAlpha: AnyObject {}",
+					"public protocol PlaceBeta: AnyObject {}",
+					keptType,
+					seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let desk: \(nameInLibrary)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: []),
+				Self.module("App", [
+					Self.type("Desk"),
+					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					LibraryAppType("FirstFill", .fulfilling("PlaceAlpha"), ["@Instantiated let homeA: HomeA"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					LibraryAppType("SecondFill", .fulfilling("PlaceBeta"), ["@Instantiated let homeB: HomeB"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					Self.root("Root", ["@Instantiated let desk: Desk", "@Instantiated let outer: Outer"]),
+				], importing: ["Lib0", "Lib1", "Lib2", "Lib3"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try files.append(#require(output.modules["App"]?.generatedFiles["App.swift"]).replacing(#/__safeDI_Outer_[0-9A-F]{16}/#, with: "__safeDI_Outer").replacing(nameInLibrary, with: "Desk"))
+		}
+		#expect(files[0] == files[1])
+	}
+
 	/// The roots of a module are generated beside one another and end in any order. Each of these calls a library type of its
 	/// own, whose level is a function that the file declares once for all roots.
 	@Test
@@ -655,6 +685,32 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		let fills = (0..<places).map { LibraryAppType("Fill\($0)", .fulfilling("Place\(levels - 1)x\($0)"), reads).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
 		return module("App", fills + types + roots, importing: (0..<levels).map { "Lib\($0)" })
 	}
+
+	/// A type that only its own module names, with its initializer.
+	private static func keptType(_ name: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations).replacingOccurrences(of: "public ", with: "")
+	}
+
+	/// `HomeA` opens `G`, then `F`, which opens `G` too, and `HomeB` opens them the other way round.
+	private static let homesOpeningEachOther = [
+		module("Lib0", [
+			"public protocol PlaceOfG: AnyObject {}",
+			type("Y"),
+			seamFixtureType(named: "G", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let y: Y", "@Instantiated public let placeOfG: any PlaceOfG"]),
+		], importing: []),
+		module("Lib1", [
+			"public protocol PlaceOfF: AnyObject {}",
+			type("X"),
+			LibraryAppType("PartOfG", .fulfilling("PlaceOfG"), ["@Instantiated public let placeOfF: any PlaceOfF"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			seamFixtureType(named: "F", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let x: X", "@Instantiated public let g: G"]),
+		], importing: ["Lib0"]),
+		module("Lib2", [
+			"public protocol PlaceOfHome: AnyObject {}",
+			LibraryAppType("PartOfF", .fulfilling("PlaceOfF"), ["@Instantiated public let placeOfHome: any PlaceOfHome"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			seamFixtureType(named: "HomeA", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let g: G", "@Instantiated public let f: F"]),
+			seamFixtureType(named: "HomeB", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
+		], importing: ["Lib0", "Lib1"]),
+	]
 
 	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
 	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with
