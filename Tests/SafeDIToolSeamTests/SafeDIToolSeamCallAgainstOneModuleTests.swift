@@ -584,20 +584,21 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 	}
 
 	/// `Holder` declares `token` at its place, and `Screen`, above it, declares `values_token`, the name the place's closure
-	/// would take `token` under, or that name and the same with one underscore more. All are of one type, so a closure that
-	/// hides one of them hands on the wrong instance.
-	private static let labelsOfClosureParameters: [LibraryApp] = [["values_token"], ["values_token", "values__token"]].map { labels in
-		LibraryApp(
-			name: labels.joined(separator: ", "),
+	/// would take `token` under, or that name and the same with one underscore more, or the app's root declares them. All
+	/// are of one type, so a closure that hides one of them hands on the wrong instance.
+	private static let labelsOfClosureParameters: [LibraryApp] = [(["values_token"], false), (["values_token", "values__token"], false), (["values_token", "values__token"], true)].map { labels, isDeclaredByRoot in
+		let declarations = labels.map { "@Instantiated let \($0): Token" }
+		return LibraryApp(
+			name: "\(labels.joined(separator: ", ")), declared by \(isDeclaredByRoot ? "the root" : "the library")",
 			protocols: ["Place"],
 			library: [
 				LibraryAppType("Token"),
 				LibraryAppType("Holder", .plain, ["@Instantiated let token: Token", "@Instantiated let place: any Place"]),
-				LibraryAppType("Screen", .seam, labels.map { "@Instantiated let \($0): Token" } + ["@Instantiated let holder: Holder"]),
+				LibraryAppType("Screen", .seam, (isDeclaredByRoot ? [] : declarations) + ["@Instantiated let holder: Holder"]),
 			],
 			app: [
 				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let token: Token"] + labels.map { "@Received let \($0): Token" }),
-				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+				LibraryAppType("Root", .root, (isDeclaredByRoot ? declarations : []) + ["@Instantiated let screen: Screen"]),
 			],
 		)
 	}
