@@ -68,10 +68,12 @@ enum MockLayout: CaseIterable, Sendable {
 	func generating<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		switch self {
 		case .byTheWalk:
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-						try await body()
+			try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+						try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+							try await body()
+						}
 					}
 				}
 			}
