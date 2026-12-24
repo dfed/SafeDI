@@ -58,6 +58,17 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsTheSameWorkForEachRoot_whenTypesBeneathTheRootsDouble() async throws {
+		var bindingStepsOfFiveRoots = [Int]()
+		for typeCount in [40, 80] {
+			let work = try await work(ofSizes: [5, 10]) { Self.chain(typeCount: typeCount, rootCount: $0) }
+			bindingStepsOfFiveRoots.append(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies])
+		}
+		#expect(bindingStepsOfFiveRoots == [5 * 5, 5 * 5])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_buildsNoWorldOfFacts_whenModuleGeneratesNoLibraryType() async throws {
 		// A world hashes the values of its declarations as it is built, one world for each root: only a module that
 		// generates a library type builds them.
