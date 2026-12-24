@@ -107,13 +107,12 @@ struct SafeDIToolSeamScopeByTypeForwardedValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget>) {
-		        let __safeDI_namedGadget_AnyGadgetBuilder_panel = __safeDI_namedGadget_AnyGadgetBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
+		        @inline(never) func __safeDI_panel(up: __safeDI_NamedGadget_AnyGadgetCarrier_Panel<AnyGadget>) -> Panel {
 		            let scope = Value()
-		            let maker = ErasedInstantiator<Name, AnyGadget>(__safeDI_namedGadget_AnyGadgetBuilder_panel.maker(scope))
+		            let maker = ErasedInstantiator<Name, AnyGadget>(up.maker(scope))
 		            return Panel(scope: scope, maker: maker)
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_namedGadget_AnyGadgetBuilder.panel)
 		        self.init(panel: panel)
 		    }
 		}

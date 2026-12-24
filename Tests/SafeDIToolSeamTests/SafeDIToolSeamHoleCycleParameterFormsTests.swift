@@ -374,22 +374,24 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?) -> A {
+				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 				            let reader = Reader(tag: tag)
-				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+				            let bBuilder = Instantiator<B> {
+				                __safeDI_bBuilder(up: up)
+				            }
+				            let api: any Api = up.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
 				        }
-				        @inline(never) func __safeDI_bBuilder() -> B {
+				        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 				            let aBuilder = Instantiator<A> {
-				                __safeDI_aBuilder(tag: tag)
+				                __safeDI_aBuilder(tag: tag, up: up)
 				            }
 				            return B(tag: tag, aBuilder: aBuilder)
 				        }
+				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        let aBuilder = Instantiator<A> {
-				            __safeDI_aBuilder(tag: tag)
+				            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 				        }
 				        self.init(tag: tag, aBuilder: aBuilder)
 				    }
@@ -463,22 +465,24 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>) -> A {
+				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 				            let reader = Reader(tag: tag)
-				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+				            let bBuilder = Instantiator<B> {
+				                __safeDI_bBuilder(up: up)
+				            }
+				            let api: any Api = up.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
 				        }
-				        @inline(never) func __safeDI_bBuilder() -> B {
+				        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 				            let aBuilder = Instantiator<A> {
-				                __safeDI_aBuilder(tag: tag)
+				                __safeDI_aBuilder(tag: tag, up: up)
 				            }
 				            return B(tag: tag, aBuilder: aBuilder)
 				        }
+				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        let aBuilder = Instantiator<A> {
-				            __safeDI_aBuilder(tag: tag)
+				            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 				        }
 				        self.init(tag: tag, aBuilder: aBuilder)
 				    }

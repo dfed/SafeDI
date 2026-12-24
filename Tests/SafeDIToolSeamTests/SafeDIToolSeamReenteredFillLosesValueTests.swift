@@ -422,25 +422,19 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_cart: @autoclosure @escaping () -> Cart?) {
 				        let cart = LazilyInstantiated<Cart?>(__safeDI_cart)
-				        @inline(never) func __safeDI_payments() -> LivePayments {
-				            @inline(never) func __safeDI_retryBuilder() -> Checkout {
-				                _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				                return Checkout(__safeDI_cart: cart.instance)
+				        @inline(never) func __safeDI_payments(cart: LazilyInstantiated<Cart?>) -> LivePayments {
+				            let retryBuilder = Instantiator<Checkout> {
+				                __safeDI_retryBuilder(cart: cart)
 				            }
-				            let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
 				            return LivePayments(cart: cart.instance, retryBuilder: retryBuilder)
 				        }
-				        let payments: any Payments = __safeDI_payments()
-				        @inline(never) func __safeDI_payments_(cart: Cart) -> LivePayments {
-				            @inline(never) func __safeDI_retryBuilder() -> Checkout {
-				                _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				                return Checkout(__safeDI_cart: cart)
-				            }
-				            let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-				            return LivePayments(cart: cart, retryBuilder: retryBuilder)
+				        @inline(never) func __safeDI_retryBuilder(cart: LazilyInstantiated<Cart?>) -> Checkout {
+				            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
+				            return Checkout(__safeDI_cart: cart.instance)
 				        }
+				        let payments: any Payments = __safeDI_payments(cart: cart)
 				        @inline(never) func __safeDI_cartScreenBuilder(cart: Cart) -> CartScreen {
-				            let payments: any Payments = __safeDI_payments_(cart: cart)
+				            let payments: any Payments = __safeDI_payments(cart: LazilyInstantiated<Cart?> { cart })
 				            return CartScreen(cart: cart, payments: payments)
 				        }
 				        let cartScreenBuilder = Instantiator<CartScreen> {

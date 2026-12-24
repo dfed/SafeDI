@@ -79,18 +79,19 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(panel)
-		        @inline(never) func __safeDI_panelBuilder() -> Other {
-		            let api: any Api = __safeDI_apiBuilder_panelBuilder.api()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Other<any Api>) -> Other {
+		            let api: any Api = up.api()
 		            return Other(api: api)
 		        }
-		        let panelBuilder = Instantiator<Other>(__safeDI_panelBuilder)
+		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(panel)
+		        let panelBuilder = Instantiator<Other> {
+		            __safeDI_panelBuilder(up: __safeDI_apiBuilder_panelBuilder)
+		        }
 		        self.init(panel: panel, panelBuilder: panelBuilder)
 		    }
 		}
@@ -278,12 +279,13 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel = LazilyInstantiated<Panel>(__safeDI_panel)
+		        let panel = LazilyInstantiated<Panel> {
+		            __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        }
 		        self.init(panel: panel)
 		    }
 		}
@@ -321,12 +323,13 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-		            let __safeDI_apiSendableBuilder_panelBuilder = __safeDI_apiSendableBuilder.panelBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_panelBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+		        let panelBuilder = SendableInstantiator<Panel> {
+		            __safeDI_panelBuilder(up: __safeDI_apiSendableBuilder.panelBuilder())
+		        }
 		        self.init(panelBuilder: panelBuilder)
 		    }
 		}
@@ -375,19 +378,19 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(__safeDI_apiSendableBuilder_holder_Sendable: __safeDI_ApiSendableCarrier_SendableHolder<any Api>) -> Panel {
-		            let __safeDI_apiSendableBuilder_panelBuilder = __safeDI_apiSendableBuilder_holder_Sendable.panelBuilder()
-		            let api: any Api = __safeDI_apiSendableBuilder_panelBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_holder() -> SendableHolder {
-		            let __safeDI_apiSendableBuilder_holder_Sendable = __safeDI_apiSendableBuilder.holder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_holder(up: __safeDI_ApiSendableCarrier_SendableHolder<any Api>) -> SendableHolder {
 		            let panelBuilder = SendableInstantiator<Panel> {
-		                __safeDI_panelBuilder(__safeDI_apiSendableBuilder_holder_Sendable: __safeDI_apiSendableBuilder_holder_Sendable)
+		                __safeDI_panelBuilder(up: up.panelBuilder())
 		            }
 		            return SendableHolder(panelBuilder: panelBuilder)
 		        }
-		        let holder = SendableLazilyInstantiated<SendableHolder>(__safeDI_holder)
+		        let holder = SendableLazilyInstantiated<SendableHolder> {
+		            __safeDI_holder(up: __safeDI_apiSendableBuilder.holder_Sendable)
+		        }
 		        self.init(holder: holder)
 		    }
 		}
@@ -426,15 +429,11 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_lazyPanel = __safeDI_apiBuilder.lazyPanel
-		        @inline(never) func __safeDI_lazyPanel() -> LazyPanel {
-		            @inline(never) func __safeDI_api() -> any Api {
-		                __safeDI_apiBuilder_lazyPanel.api()
-		            }
-		            let api = LazilyInstantiated<any Api>(__safeDI_api)
+		        @inline(never) func __safeDI_lazyPanel(up: __safeDI_ApiCarrier_LazyPanel<any Api>) -> LazyPanel {
+		            let api = LazilyInstantiated<any Api> { up.api() }
 		            return LazyPanel(api: api)
 		        }
-		        let lazyPanel: LazyPanel = __safeDI_lazyPanel()
+		        let lazyPanel: LazyPanel = __safeDI_lazyPanel(up: __safeDI_apiBuilder.lazyPanel)
 		        self.init(lazyPanel: lazyPanel)
 		    }
 		}
@@ -484,18 +483,16 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_watcher = __safeDI_apiBuilder.watcher(panel)
-		        @inline(never) func __safeDI_watcher() -> Watcher {
-		            let api: any Api = __safeDI_apiBuilder_watcher.api()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_watcher(up: __safeDI_ApiCarrier_Watcher<any Api>) -> Watcher {
+		            let api: any Api = up.api()
 		            return Watcher(panel: panel, api: api)
 		        }
-		        let watcher: Watcher = __safeDI_watcher()
+		        let watcher: Watcher = __safeDI_watcher(up: __safeDI_apiBuilder.watcher(panel))
 		        self.init(panel: panel, watcher: watcher)
 		    }
 		}
@@ -545,19 +542,17 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_apiBuilder_renamer = __safeDI_apiBuilder.renamer(panel)
-		        @inline(never) func __safeDI_renamer() -> Renamer {
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
+		        @inline(never) func __safeDI_renamer(up: __safeDI_ApiCarrier_Renamer<any Api>) -> Renamer {
 		            let renamedPanel: Panel = panel // Declared as Renamer.renamedPanel
-		            let api: any Api = __safeDI_apiBuilder_renamer.api(renamedPanel)
+		            let api: any Api = up.api(renamedPanel)
 		            return Renamer(renamedPanel: renamedPanel, api: api)
 		        }
-		        let renamer: Renamer = __safeDI_renamer()
+		        let renamer: Renamer = __safeDI_renamer(up: __safeDI_apiBuilder.renamer(panel))
 		        self.init(panel: panel, renamer: renamer)
 		    }
 		}

@@ -206,34 +206,31 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_badge, values_token, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension Hub {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_badge badge: SendableLazilyInstantiated<Badge>) {
+		        @inline(never) func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
+		        }
+		        @inline(never) func __safeDI_inner_serviceBuilder(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(gizmo: { _ in __safeDI_gizmo(token: token) })
+		        }
+		        @inline(never) func __safeDI_gizmo(token: LazilyInstantiated<Token>) -> GizmoImpl {
+		            let sendReader: SendReader = __safeDI_sendReader()
+		            return GizmoImpl(token: token, sendReader: sendReader)
+		        }
+		        @inline(never) func __safeDI_sendReader() -> SendReader {
+		            let other: SendableLazilyInstantiated<Badge> = badge // Declared as SendReader.other
+		            return SendReader(other: other)
+		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_EEE17B52C16B84A6.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: LazilyInstantiated<Token>) -> any Gizmo {
-		                @inline(never) func __safeDI_gizmo() -> GizmoImpl {
-		                    @inline(never) func __safeDI_sendReader() -> SendReader {
-		                        let other: SendableLazilyInstantiated<Badge> = badge // Declared as SendReader.other
-		                        return SendReader(other: other)
-		                    }
-		                    let sendReader: SendReader = __safeDI_sendReader()
-		                    return GizmoImpl(token: token, sendReader: sendReader)
-		                }
-		                let gizmo: any Gizmo = __safeDI_gizmo()
-		                return gizmo
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		                .init(inner_serviceBuilder: { values in __safeDI_gizmoBuilder_Outer_Inner(token: values.token) })
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
-		                .init(gizmo: { scope in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(scope, token: token) })
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_Inner(token: LazilyInstantiated<Token>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		                .init(service: { values_badge, values_token, values_leafBuilder in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: token) })
-		            }
-		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Outer())
+		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
