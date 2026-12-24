@@ -62,8 +62,8 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
 /// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family, and the
 /// `cross-module-connect`, `cross-module-above`, `cross-module-openapp`, `cross-module-types`, `cross-module-manual`,
-/// `cross-module-closures`, `cross-module-reentry`, `cross-module-recv`, `cross-module-formmock` and
-/// `cross-module-landings` corpora's the apps
+/// `cross-module-closures`, `cross-module-reentry`, `cross-module-recv`, `cross-module-formmock`, `cross-module-landings`
+/// and `cross-module-former-tests` corpora's the apps
 /// `GraphFuzzerCrossModuleListedSet` lists of its set.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
@@ -83,6 +83,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case crossModuleReceived = "cross-module-recv"
 	case crossModuleFormMock = "cross-module-formmock"
 	case crossModuleLandings = "cross-module-landings"
+	case crossModuleFormerTests = "cross-module-former-tests"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -90,7 +91,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -110,7 +111,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			nil
 		case .loopMatrix:
 			5
-		case .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			6
 		}
 	}
@@ -132,7 +133,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			.loopsOfBuildersFuzzerGraph
 		case .seam, .publicMock:
 			.isolatedFuzzerGraph.tellingContextsApart(byCalls: DifferentialValueLimits.loopsOfBuildersFuzzerGraph.traversalContextLength)
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			nil
 		}
 	}
@@ -142,7 +143,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			false
 		}
 	}
@@ -156,7 +157,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: seed).fixture(seed: seed)
 		}
 	}
@@ -172,12 +173,11 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		}
 	}
 
-	/// The samples each instantiator with forwarded properties is called with in `fixture`, a graph of the corpus drawn
 	/// How many mocks of `fixture`'s generated files have a required parameter of a type without a sample, so that no probe
 	/// calls them. The listed corpora's own probes leave such an entry out without counting it.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -185,11 +185,12 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).mocksWithoutSamples.count
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			0
 		}
 	}
 
+	/// The samples each instantiator with forwarded properties is called with in `fixture`, a graph of the corpus drawn
 	/// storing every parameter: the base corpus value oracle's, or those the seam and public mock corpora's value
 	/// oracles register for the draws whose instantiators forward a value.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -205,7 +206,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
 			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			try listedSource(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
 		}
 	}
@@ -213,7 +214,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
 	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			nil
 		case .crossModuleFilled:
 			.filled
@@ -232,7 +233,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .filled)
 		case .crossModuleFills:
 			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .fills)
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
 			listedSet?.seedsTrappingThisTree ?? []
 		}
 	}
@@ -262,6 +263,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			.formMock
 		case .crossModuleLandings:
 			.landings
+		case .crossModuleFormerTests:
+			.formerTests
 		}
 	}
 
@@ -392,11 +395,11 @@ enum GraphFuzzerReleaseProbeSkip: String, CaseIterable, Comparable, Sendable {
 	case onlyCurrentGenerates = "only-current"
 	/// Only the older release generates the probe.
 	case onlyOlderReleaseGenerates = "only-older-release"
+	/// A mock this tree generates requires a parameter of a type without a sample (`GraphFuzzerSampleValues`).
+	case requiresParameterWithoutSample = "no-sample"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
-	/// A mock this tree generates requires a parameter of a type without a sample (`GraphFuzzerSampleValues`).
-	case requiresParameterWithoutSample = "no-sample"
 	}
 }
 
@@ -496,16 +499,16 @@ enum GraphFuzzerReleaseAcceptance {
 	///     values compared, so that a wrong value is F rather than hidden behind E. The cross-module matrix's listed sets
 	///     compare them, as the test matrix does: the warning about a builder generated and never called comes with wrong
 	///     values in many of its apps.
+	///   - mocksWithoutSamples: How many mocks of this tree's generated files no probe can call.
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
-	///   - mocksWithoutSamples: How many mocks of this tree's generated files no probe can call.
 		current: GraphFuzzerReleaseRun,
 		comparesValuesPastNewGeneratedWarnings: Bool = false,
+		mocksWithoutSamples: (_ generatedFiles: [String: String]) -> Int = { _ in 0 },
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
-		mocksWithoutSamples: (_ generatedFiles: [String: String]) -> Int = { _ in 0 },
 		let olderToolWarnings: [String]
 		let olderCompilation: GraphFuzzerReleaseCompilation
 		switch older.outcome {
@@ -575,11 +578,11 @@ enum GraphFuzzerReleaseAcceptance {
 					currentProbeNames.subtracting(olderProbeNames).count
 				case .onlyOlderReleaseGenerates:
 					olderProbeNames.subtracting(currentProbeNames).count
+				case .requiresParameterWithoutSample:
+					mocksWithoutSamples(generatedFiles)
 				}
 				if count > 0 {
 					verdict.skippedProbeCounts[skip] = count
-				case .requiresParameterWithoutSample:
-					mocksWithoutSamples(generatedFiles)
 				}
 			}
 			verdict.mockProbeCount = comparedProbes.count(where: isMockProbe)

@@ -537,6 +537,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				178, 184, 189, 192, 210, 927,
 			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+				3,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
@@ -947,9 +950,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func verdict_reportsValuesAgree_whenComparisonFindsNoDifference() {
-		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
-	@Test
 	func classify_countsMocksWithoutSamples_whenNoProbeCanCallThem() {
 		let probes = [DifferentialValueProbe("S0_Root0()")]
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .cleanRun(), mocksWithoutSamples: { _ in 2 }) { _ in probes }
@@ -959,6 +959,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 		))
 	}
 
+	@Test
+	func verdict_reportsValuesAgree_whenComparisonFindsNoDifference() {
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
 		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree))
 	}
 
@@ -1040,7 +1043,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings])
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
@@ -1051,9 +1054,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdict_reportsTheOneDifferentValue_whenGeneratedFilesPassAnotherValue() async throws {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func requiredParameterMockProbes_nameEachSampleByItsParameter_whenTwoParametersShareAType() {
@@ -1153,6 +1153,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 		))
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdict_reportsTheOneDifferentValue_whenGeneratedFilesPassAnotherValue() async throws {
 		guard compileVerificationIsEnabled else { return }
 		let fixture = GraphFuzzerFixture(seed: 9_000, swiftFileContent: [
 			"""
@@ -1341,9 +1344,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	// MARK: Helpers
 
-	/// Seeds of the seam and public mock corpora whose graphs are split across modules and accepted, so that a
-	/// self-comparison runs every module's tool, compile and probes.
-	private static let splitSeeds: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64]] = [
 	/// A type whose mock requires two values of one type.
 	private static let fixtureOfMockWithTwoRequiredValues = GraphFuzzerFixture(seed: 9_001, swiftFileContent: [
 		"""
@@ -1374,6 +1374,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"""]
 	}
 
+	/// Seeds of the seam and public mock corpora whose graphs are split across modules and accepted, so that a
+	/// self-comparison runs every module's tool, compile and probes.
+	private static let splitSeeds: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64]] = [
 		.seam: [18, 24],
 		.publicMock: [0, 2],
 		.loopMatrix: [187, 452],
@@ -1387,6 +1390,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		.crossModuleReceived: [3, 4],
 		.crossModuleFormMock: [0, 1],
 		.crossModuleLandings: [124, 125],
+		.crossModuleFormerTests: [0, 1],
 	]
 
 	/// The listed issues of the generator's own checks that a run records.
@@ -1577,6 +1581,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			GraphFuzzerCrossModuleListedSet.formMock.graphCount
 		case .crossModuleLandings:
 			GraphFuzzerCrossModuleListedSet.landings.graphCount
+		case .crossModuleFormerTests:
+			GraphFuzzerCrossModuleListedSet.formerTests.graphCount
 		}
 	}
 }

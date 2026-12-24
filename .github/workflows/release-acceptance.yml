@@ -218,6 +218,8 @@ jobs:
   # and formmock apps take one shard each: the 115, 250 and 120 that hold every
   # pair of values and most triples, or all 676, 1,499 and 591. Its landings apps
   # take one shard: the 240 that hold every value and most pairs, or all 1,281.
+  # Its former tests' apps take one shard: the 150 that hold every value and most
+  # pairs, or all 522.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
@@ -260,6 +262,7 @@ jobs:
           - { corpus: cross-module-recv, shard: 0, shards: 1 }
           - { corpus: cross-module-formmock, shard: 0, shards: 1 }
           - { corpus: cross-module-landings, shard: 0, shards: 1 }
+          - { corpus: cross-module-former-tests, shard: 0, shards: 1 }
     defaults:
       run:
         shell: bash
@@ -430,4 +433,4 @@ jobs:
         # through the API, which serves no step summary.
         env:
           SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
-        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=2 cross-module-filled=1 cross-module-fills=1 cross-module-connect=2 cross-module-above=2 cross-module-openapp=1 cross-module-types=1 cross-module-manual=1 cross-module-closures=1 cross-module-reentry=1 cross-module-recv=1 cross-module-formmock=1 cross-module-landings=1 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=2 cross-module-filled=1 cross-module-fills=1 cross-module-connect=2 cross-module-above=2 cross-module-openapp=1 cross-module-types=1 cross-module-manual=1 cross-module-closures=1 cross-module-reentry=1 cross-module-recv=1 cross-module-formmock=1 cross-module-landings=1 cross-module-former-tests=1 | tee -a "$GITHUB_STEP_SUMMARY"
