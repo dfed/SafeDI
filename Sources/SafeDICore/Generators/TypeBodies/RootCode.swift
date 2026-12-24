@@ -123,7 +123,9 @@ struct RootCode {
 	}
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
-	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. A builder that
+	/// isn't `Sendable` reads every member before it, once, however often it is called: the member is a closure the library's
+	/// caller wrote. What an actor's initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -140,8 +142,9 @@ struct RootCode {
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || use.isReadBeforeItem,
-			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
+			let wrapperType = body.items[Int(use.spot)].property.propertyType
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || !use.isOfLevelItself && !wrapperType.isSendable,
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
@@ -1070,7 +1073,8 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
-		let handed = source(of: use.answer, given: [.exists], in: function).expression + (use.callsClosure ? "()" : "")
+		let found = source(of: use.answer, given: [.exists], in: function)
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
@@ -1125,6 +1129,21 @@ struct RootCode {
 			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
 			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum)))")
 		}
+	}
+
+	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
+	/// once declares.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, in body: TypeBody) -> String {
+		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
+		// The level itself is what its library's own root is handed.
+		let keys = held == nil ? level.keys : level.keys.dropLast()
+		let value = keys.reversed().reduce(held) { held, key in
+			levelsWithoutScope.call(ofLevel: key, handing: levelsWithoutScope.builder(ofLevel: key, returning: held ?? "nil"))
+		} ?? "nil"
+		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
+		let functions = levelsWithoutScope.functionDeclarations(reachedFrom: Array(keys), indent: bodyIndent).joined(separator: "\n")
+		let made = "{\n\(functions)\n\(bodyIndent)return \(value)\n\(ScopeGenerator.standardIndent)}()"
+		return level.isReturnedByClosure ? "{ \(made) }" : made
 	}
 
 	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
