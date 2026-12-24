@@ -1604,12 +1604,14 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_logger logger: Logger, __safeDI_routerBuilder: __safeDI_RouterCarrier<any Router>) {
-		        let __safeDI_routerBuilder_profileBuilder = __safeDI_routerBuilder.profileBuilder(logger)
-		        @inline(never) func __safeDI_profileBuilder() -> Profile {
-		            let router: any Router = __safeDI_routerBuilder_profileBuilder.router()
+		        @inline(never) func __safeDI_profileBuilder(up: __safeDI_RouterCarrier_Profile<any Router>) -> Profile {
+		            let router: any Router = up.router()
 		            return Profile(router: router)
 		        }
-		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        let __safeDI_routerBuilder_profileBuilder = __safeDI_routerBuilder.profileBuilder(logger)
+		        let profileBuilder = Instantiator<Profile> {
+		            __safeDI_profileBuilder(up: __safeDI_routerBuilder_profileBuilder)
+		        }
 		        self.init(logger: logger, profileBuilder: profileBuilder)
 		    }
 		}

@@ -1654,11 +1654,11 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
-			            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder.inner_Sendable)
+			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
-			        let inner: Inner = __safeDI_inner()
+			        let inner: Inner = __safeDI_inner(up: __safeDI_serviceSendableBuilder.inner_Sendable)
 			        self.init(inner: inner)
 			    }
 			}
@@ -1677,11 +1677,13 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_held() -> Inner {
+			        @inline(never) @Sendable nonisolated func __safeDI_held(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
-			            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder.held_Sendable)
+			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
-			        let held = SendableInstantiator<Inner>(__safeDI_held)
+			        let held = SendableInstantiator<Inner> {
+			            __safeDI_held(up: __safeDI_serviceSendableBuilder.held_Sendable)
+			        }
 			        self.init(held: held)
 			    }
 			}
@@ -1702,16 +1704,18 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
-			            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder.inner_Sendable)
+			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
-			        let inner: Inner = __safeDI_inner()
-			        @inline(never) @Sendable nonisolated func __safeDI_held() -> Inner {
+			        let inner: Inner = __safeDI_inner(up: __safeDI_serviceSendableBuilder.inner_Sendable)
+			        @inline(never) @Sendable nonisolated func __safeDI_held(up: Inner.__safeDI_ServiceSendableCarrier<any Service>) -> Inner {
 			            _ = Inner.__safeDI_Inner_307337C475868692.self
-			            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder.held_Sendable)
+			            return Inner(__safeDI_serviceSendableBuilder: up)
 			        }
-			        let held = SendableInstantiator<Inner>(__safeDI_held)
+			        let held = SendableInstantiator<Inner> {
+			            __safeDI_held(up: __safeDI_serviceSendableBuilder.held_Sendable)
+			        }
 			        self.init(inner: inner, held: held)
 			    }
 			}

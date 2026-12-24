@@ -175,19 +175,17 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 		)
 
 		#expect(output.modules["App"]?.generatedFiles == [
-			"Screen.swift": generatedFileHeader + """
+			"App.swift": generatedFileHeader + """
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
 			#if canImport(Session)
 			import Session
 			#endif
 
 			extension Screen {
-			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
-			    public convenience init(token: SendableLazilyInstantiated<Token>) {
-			        self.init(__safeDI_token: token)
-			    }
-
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
-			    /// From code you write, call the initializer above instead.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: SendableLazilyInstantiated<Token>) {
 			        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
 			            .init(shelf: __safeDI_shelf())
@@ -211,7 +209,6 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 			extension Screen {
 			    public enum __safeDI_Screen_FDB7D2DCBDCAFE2D {}
 			}
-
 			""",
 		])
 	}
