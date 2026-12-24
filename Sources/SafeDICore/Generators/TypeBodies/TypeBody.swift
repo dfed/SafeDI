@@ -85,6 +85,9 @@ struct TypeBody: Sendable {
 			/// Another property under a new name, by the read of the given index, or, in a mock, what nothing in the module
 			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
+			/// What a mock takes as a `@Sendable` autoclosure, evaluated once by each function of a type that instantiates it:
+			/// the closure `mock()` holds, by the read of the given index.
+			case evaluated(of: Property, read: Int32)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
@@ -103,7 +106,7 @@ struct TypeBody: Sendable {
 	}
 
 	/// What a read finds where it is made.
-	enum Answer: Equatable, Sendable {
+	enum Answer: Hashable, Sendable {
 		/// The body's item of the index, bound before the read.
 		case item(Int32)
 		/// The loop member of the index, made again at the read.
@@ -211,6 +214,9 @@ struct TypeBody: Sendable {
 		var overridesOfOnlyIfAvailable = Set<Property>()
 		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
 		var declaredByType = Set<Property>()
+		/// Those of `values` that the root takes for an item it otherwise builds, which what an item bound before that one
+		/// builds reads in its place (`TypeBodies.readParametersOfItemsBoundLater()`).
+		var parametersOfItems = Set<Property>()
 		var namesApart = [Property: String]()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
@@ -426,6 +432,7 @@ struct TypeBody: Sendable {
 		namesApart = boundByRoot.namesApart
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
+		parametersOfItems = boundByRoot.parametersOfItems
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
@@ -477,6 +484,8 @@ struct TypeBody: Sendable {
 	let overridesOfOnlyIfAvailable: Set<Property>
 	/// The values a mock root takes that its type declares itself (`RootBindings`).
 	let valuesDeclaredByType: Set<Property>
+	/// Those of a root's `forwarded` that it takes for an item it otherwise builds (`RootBindings.parametersOfItems`).
+	let parametersOfItems: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	var items = [Item]()

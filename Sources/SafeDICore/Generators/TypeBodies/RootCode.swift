@@ -664,7 +664,7 @@ struct RootCode {
 		return switch body.items[spot].kind {
 		case let .built(built, _, _):
 			built
-		case .alias, .unavailable, .place:
+		case .alias, .evaluated, .unavailable, .place:
 			-1
 		}
 	}
@@ -871,7 +871,7 @@ struct RootCode {
 		let caller = reads.functions[function].body
 		return switch module.bodies[caller].items[spot].kind {
 		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
-		case .alias, .unavailable, .place: []
+		case .alias, .evaluated, .unavailable, .place: []
 		}
 	}
 
@@ -892,6 +892,8 @@ struct RootCode {
 				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 				: "let \(property.asSource) = nil"
 			return ScopeGenerator.referencingDeclaration(of: code, by: reference)
+		case .evaluated:
+			return "let \(property.label) = \(value(at: spot, in: function))"
 		case let .built(built, call, isErased):
 			let instantiable = module.bodies[Int(built)].scope.instantiable
 			let isExtension = instantiable.declarationType == .extensionType
@@ -931,6 +933,8 @@ struct RootCode {
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
+		case let .evaluated(_, read):
+			return "\(source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value)()"
 		case let .built(built, call, isErased):
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			let call = body.calls[Int(call)]

@@ -523,7 +523,7 @@ extension ScopeGenerator {
 		// receive the wrapper, the mocked type included, are passed by name (`mockRootTopLevelNames`).
 		let topLevelNames = Self.mockRootTopLevelNames(of: parameters, parameterNames: parameterNames)
 		var lazilyInstantiatedBindings = [(name: String, value: String, boundType: TypeDescription)]()
-		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) {
+		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) && !inputs.offeredUnread.contains(property.asUnwrappedProperty) {
 			let instanceProperty = property.asValidatedForDependencyCycles
 			let wrapperTypeSource = property.typeDescription.asSource
 			// The parameter may be named apart from its label; an optional instance, or an override, is mapped.
@@ -632,4 +632,15 @@ struct MockRootParameterInputs {
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
 	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads (`TypeFactsReceives.offeredUnread`).
+	var offeredUnread: Set<Property> = []
+
+	/// Whether something in the tree reads `override`, as itself or through a wrapper of it. `mock()` binds no other, since
+	/// the compiler warns of a value nothing reads.
+	func reads(_ override: ScopeGenerator.OnlyIfAvailableOverride) -> Bool {
+		guard !offeredUnread.isEmpty else { return true }
+		let instance = override.receivedProperty.asUnwrappedProperty.asValidatedForDependencyCycles
+		let receives = receivedProperties.filter { $0.asUnwrappedProperty.asValidatedForDependencyCycles == instance }
+		return receives.isEmpty || receives.contains { !offeredUnread.contains($0.asUnwrappedProperty) }
+	}
 }

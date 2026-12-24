@@ -146,6 +146,26 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each pair of mocks takes a value that nothing builds, one plainly and one as a `@Sendable` autoclosure, so each mock
+	/// that takes it plainly asks which closures its functions evaluate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheMocks_whenOneOfEachPairOfMocksTakesValueAsSendableAutoclosure() async throws {
+		var steps = [Int]()
+		for pairCount in [5, 10, 20] {
+			let types = ["public final class Outside {}\n"] + (0..<pairCount).flatMap { pair in
+				[
+					Self.type("Plain\(pair)", ["@Instantiated leaf: Leaf\(pair)"], hasMock: true),
+					Self.type("ThreadSafe\(pair)", ["@Instantiated leafBuilder: SendableInstantiator<Leaf\(pair)>"], hasMock: true),
+					Self.type("Leaf\(pair)", ["@Instantiated outside: Outside"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Pairs.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	// MARK: Private
 
 	struct Text: Equatable, Sendable {
