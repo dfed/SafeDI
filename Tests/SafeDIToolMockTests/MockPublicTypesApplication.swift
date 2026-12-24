@@ -1077,4 +1077,37 @@ extension MockLibraryTypesApplication {
 		describe("Pot.mock, leaf Fern passed", Pot.mock(safeDIOverrides: .init(leaf_Fern: passed)), rounds: 2)
 		"""# },
 	)
+
+	/// An ordinary mock's type builds itself again through a thread-safe builder and holds a value nothing provides, beside
+	/// an unrelated public mock.
+	static let ownThreadSafeLoopBesideUnrelatedPublicMock = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Tag: Sendable {}
+
+			public struct Ribbon: Tag {
+			    let color: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Page: Instantiable {
+			    public init(tag: (any Tag)?, pageBuilder: SendableInstantiator<Page>) {
+			        self.tag = tag
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let tag: (any Tag)?
+			    @Received let pageBuilder: SendableInstantiator<Page>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Clock: Instantiable {
+			    public init() {}
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Page.mock", Page.mock())
+		describe("Page.mock, tag red", Page.mock(safeDIOverrides: .init(tag: Ribbon(color: "red"))))
+		"""# },
+	)
 }
