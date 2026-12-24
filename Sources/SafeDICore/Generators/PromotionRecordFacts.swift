@@ -78,6 +78,10 @@ struct PromotionRecordFacts: Sendable {
 			!calledTypeByPassedUpHoleType.isEmpty
 		}
 
+		/// Whether a call in the tree, or inside a fill a record of it passes, at any depth, passes a builder up
+		/// (`foldTreeOrders(of:table:into:)`): a place of the public mock whose tree holds it, as a site inside a fill is.
+		var passesBuilderUpAtAnyDepth = false
+
 		/// The called type whose call passes up each hole type the tree's calls pass up places of, the first one read.
 		private var calledTypeByPassedUpHoleType = [SeamSignature.HoleType: TypeDescription]()
 		/// Whether the tree's calls of two types pass up places of one hole type. The places of one hole type merge into one
@@ -127,6 +131,7 @@ struct PromotionRecordFacts: Sendable {
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
+			passesBuilderUpAtAnyDepth = passesBuilderUpAtAnyDepth || other.passesBuilderUpAtAnyDepth
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || other.passesUpHoleTypeOfTwoCalledTypes
 			for (holeType, calledType) in other.calledTypeByPassedUpHoleType {
@@ -576,9 +581,12 @@ extension DependencyTreeGenerator {
 		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
 		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is.
 		let reachesHoleSite = reaching(ownHoldings.map(\.holeSite))
+		// So is a place that a call inside a fill passes up.
+		let reachesPassedUpBuilder = reaching(ownHoldings.map(\.passesBuilderUp))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
 			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
+			holdingsByIndex[index].passesBuilderUpAtAnyDepth = reachesPassedUpBuilder[index]
 			holdingsByIndex[index].holeSite = holdingsByIndex[index].holeSite || reachesHoleSite[index]
 		}
 

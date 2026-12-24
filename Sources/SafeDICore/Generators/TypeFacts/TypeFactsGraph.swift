@@ -3458,11 +3458,18 @@ struct TypeFactsGraph: Sendable {
 			return .seamCall
 		} else if scope.publicMockCall != nil {
 			return .publicMockCall
-		} else if forMockGeneration, scope.instantiable.mockInitializer != nil, let property = node.property, scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType) {
+		} else if forMockGeneration, isBuiltByHandWrittenMock(node) {
 			return .handWrittenMock
 		} else {
 			return .initializer
 		}
+	}
+
+	/// Whether a mock builds the type of `node`, no leaf and no call, with the type's hand-written mock, also where the node
+	/// is a fill, whose construction is `fill`.
+	static func isBuiltByHandWrittenMock(_ node: TypeFactsDeclaration) -> Bool {
+		guard node.scope.instantiable.mockInitializer != nil, let property = node.property else { return false }
+		return node.scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
 	}
 
 	/// The edges whose children start after their siblings that hold no place (`ScopeGenerator.startsAsCarrier(_:)`), as

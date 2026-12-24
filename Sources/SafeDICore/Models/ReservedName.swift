@@ -81,6 +81,11 @@ public enum ReservedName: Hashable, Sendable {
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
 	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
 	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
+	/// Makes the configuration that a public mock's overrides hold where a test sets none, for a type whose override comes
+	/// before the value the mock is passed.
+	public static let mockConfigurationUnsetFunctionName = "__safeDI_unset"
+	/// Whether a configuration is the one `mockConfigurationUnsetFunctionName` makes.
+	public static let mockConfigurationIsUnsetPropertyName = "__safeDI_isUnset"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
 	public static let mockIsBeneathPublicMockParameterName = "__safeDI_isBeneathPublicMock"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its

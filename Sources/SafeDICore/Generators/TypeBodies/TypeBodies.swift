@@ -220,7 +220,7 @@ struct TypeBodies: Sendable {
 		let node = declarations.graph.nodes[declaration]
 		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
 		var mockConstruction = TypeBody.MockConstruction()
-		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
+		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock || construction == .fill && TypeFactsGraph.isBuiltByHandWrittenMock(node)
 		if let call = node.scope.publicMockCall {
 			guard !isBuiltInFill else { return mockConstruction }
 			mockConstruction.override = call.takesOverrides ? .overridesOfCalledMock : .closureInPlaceOfCall

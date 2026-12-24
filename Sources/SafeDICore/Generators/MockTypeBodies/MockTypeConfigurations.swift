@@ -24,7 +24,8 @@
 /// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks. The
 /// module's public mocks share configurations of their own, so their walks visit a body as often again.
 struct MockTypeConfigurations: Sendable {
-	init(of module: TypeBodies, places: MockTypePlaces, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+	init(of module: TypeBodies, places: MockTypePlaces, overridesBeforePassedValues: MockOverridesBeforePassedValues, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+		self.overridesBeforePassedValues = overridesBeforePassedValues
 		// By body, then by whether a call the configurations leave out is above it and whether a public mock reaches it.
 		var isVisited = [[Bool]](repeating: [Bool](repeating: false, count: 4), count: module.bodies.count)
 		var visitCount = 0
@@ -64,6 +65,7 @@ struct MockTypeConfigurations: Sendable {
 							describesConfiguration: !visit.isBeneathCut && !places.readsNoConfiguration[visit.body],
 							in: module,
 							places: places,
+							tellsWhetherSet: overridesBeforePassedValues.configuredTypes.contains(body.scope.instantiable.concreteInstantiable),
 						)
 					}
 					records.append(record)
@@ -74,6 +76,7 @@ struct MockTypeConfigurations: Sendable {
 		GenerationWork.record(visitCount, by: .recordingConfigurationsOfMockTypes)
 	}
 
+	private let overridesBeforePassedValues: MockOverridesBeforePassedValues
 	/// By the root's position among the module's.
 	private(set) var recordsByRoot = [[MockLowering.ConfigurationRecord]]()
 
@@ -88,7 +91,7 @@ struct MockTypeConfigurations: Sendable {
 			configurations: recordsByRoot[position],
 		)
 		if body.isPublicMockRoot {
-			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places)
+			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places, tellingWhetherSet: overridesBeforePassedValues)
 		}
 		return surface
 	}
