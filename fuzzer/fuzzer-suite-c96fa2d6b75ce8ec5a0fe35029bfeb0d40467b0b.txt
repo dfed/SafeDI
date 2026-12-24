@@ -1,0 +1,34 @@
+fuzzer suite on c96fa2d6b75ce8ec5a0fe35029bfeb0d40467b0b: not run (the test build failed)
+Building for production...
+[Computing dependencies]
+[Pre-planning 1 / 1319]
+[Planning deferred tasks]
+[1 / 1]
+[1 / 91] SwiftCompilerPluginMessageHandling
+[33 / 82] SwiftDiagnostics
+[42 / 83] SwiftSyntaxMacroExpansion
+[47 / 82] SafeDICore
+[50 / 84] SafeDIGeneratorPluginTests-product
+[52 / 84] SafeDIGeneratorPluginTests-product
+[52 / 84] SafeDIMacros
+[56 / 84] SafeDIMacros
+[57 / 84] SafeDIMacros
+[66 / 96] SafeDIMacrosTests-product
+[67 / 97] SafeDI
+[72 / 98] SafeDIMacrosTests-product
+[74 / 98] SafeDIMacrosTests-product
+[74 / 98] SafeDICore
+[80 / 104] SafeDICore
+[82 / 105] SafeDIToolLibrary
+[84 / 106] SafeDITests-product
+[86 / 108] SafeDITests-product
+[88 / 108] SafeDITests-product
+[88 / 108] SafeDICoreTests-product
+[90 / 109] SafeDICoreTests-product
+[90 / 109] SafeDIToolLibrary
+[97 / 115] SafeDIToolLibrary
+[97 / 116] SafeDITool-product
+[98 / 117] SafeDITool-product
+[100 / 117] SafeDIToolTestSupport
+[102 / 118] SafeDITool-product
+[103 / 118] SafeDITool-product
