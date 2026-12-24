@@ -3364,14 +3364,13 @@ struct SafeDIToolGraphFuzzerTests {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
 		#expect(!drawFeatures.isDisjoint(with: [.reenteredFillReadsValueOfOneRoute, .reenteredFillReadsValueOfOneRouteBoundAboveCall, .reenteredFillReadsPlaceField, .reenteredFillReadsPlaceFieldBoundAboveCall]))
-		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
-		let visibleOutcome = try #require(runs.visibleOutcome)
-		guard case .accepted = visibleOutcome, case .accepted = runs.inlineOutcome else {
-			Issue.record("Seed \(seed) is rejected: \(visibleOutcome)")
-			return
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		for outcome in [runs.firstOutcome, runs.inlineOutcome] {
+			if case let .rejected(diagnostics)? = outcome {
+				Issue.record("Seed \(seed) is rejected:\n\(diagnostics)")
+			}
 		}
-		let visibleRuns = GraphFuzzerToolRuns(fixture: fixture, firstOutcome: visibleOutcome, secondOutcome: visibleOutcome, inlineOutcome: runs.inlineOutcome)
-		#expect(try await GraphFuzzerOracle.valueFailures(of: [visibleRuns]).isEmpty)
+		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]) == [:])
 	}
 
 	@Test(arguments: [

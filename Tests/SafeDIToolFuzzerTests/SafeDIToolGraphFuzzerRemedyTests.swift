@@ -2436,9 +2436,10 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 	func remedyRuns_receiveTheValueOnlyIfAvailableOnTheSeamAndTheFillAndLeaveNoErrorAtTheReceive_whenTheFillsCallOfTheSeamIsBeneathADeclarationOfIt() async throws {
 		// `S1_Impl`, which `S1_Host`'s module fills `S1_Seam`'s place with, holds a place `S1_Host` passes up, and builds
 		// `S1_Seam` again beneath `S1_Middle`'s `logger`. The place's fill, in the root's module, cannot be handed that one.
+		// The root's name has the module list every module beneath it (`modulesListingEveryModuleBeneath`).
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
-			// module: FuzzCore
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2452,7 +2453,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			public protocol S1_Service {}
 			""",
 			"""
-			// module: FuzzCore
+			// module: FuzzSession
 
 			@Instantiable
 			public final class S1_Owner: Instantiable {
@@ -2463,10 +2464,10 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let service: any S1_Service
 			}
 			""",
-			Self.leaf("S1_Logger", module: "FuzzCore"),
+			Self.leaf("S1_Logger", module: "FuzzSession"),
 			"""
 			// module: FuzzFeature
-			import FuzzCore
+			import FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Host: Instantiable {
@@ -2483,8 +2484,8 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			""",
 			"""
 			// module: FuzzApp, fills a hole
-			import FuzzCore
 			import FuzzFeature
+			import FuzzSession
 
 			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
 			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
@@ -2497,7 +2498,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			""",
 			"""
 			// module: FuzzFeature
-			import FuzzCore
+			import FuzzSession
 
 			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
 			public final class S1_Impl: Instantiable, S1_Service {
@@ -2512,7 +2513,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			""",
 			"""
 			// module: FuzzFeature
-			import FuzzCore
+			import FuzzSession
 
 			@Instantiable
 			public final class S1_Middle: Instantiable {
@@ -2530,7 +2531,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			import FuzzFeature
 
 			@Instantiable(isRoot: true)
-			public final class S1_Root0: Instantiable {
+			public final class S1_ReenteredRoot: Instantiable {
 				public init(host: S1_Host) {
 					self.host = host
 				}
@@ -2547,7 +2548,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		#expect(runs.map(\.remedy.kind) == [.receiveOnlyIfAvailableOnSeamAndReader])
 		#expect(runs.first.map { [$0.remedy.fixture.swiftFileContent[0], $0.remedy.fixture.swiftFileContent[4]] } == [
 			"""
-			// module: FuzzCore
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2564,8 +2565,8 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			""",
 			"""
 			// module: FuzzApp, fills a hole
-			import FuzzCore
 			import FuzzFeature
+			import FuzzSession
 
 			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
 			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
