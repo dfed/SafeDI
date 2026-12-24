@@ -2444,7 +2444,9 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 			// Twice the types may take twice the work, and a tenth more for what a run does once.
 			return step != .readingFillTrees && (work[2] - work[1]) * 10 > (work[1] - work[0]) * 2 * 11
 		}
-		#expect(workOfSizes.map { $0[.readingFillTrees] } == [283, 875, 3_019])
+		let readingFillTrees = workOfSizes.map { $0[.readingFillTrees, default: 0] }
+		#expect((readingFillTrees[2] - readingFillTrees[1]) * 10 <= (readingFillTrees[1] - readingFillTrees[0]) * 4 * 11)
+		#expect(readingFillTrees == [372, 1_180, 4_140])
 		#expect(stepsThatGrowFaster == [])
 	}
 

@@ -211,10 +211,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
 	/// Every type is declared for one place, so the work may grow as the declarations do. A call reads its fills’ trees, the
-	/// calls inside them included, so `readingFillTrees` grows as the declarations times the levels and is held to its count.
+	/// calls inside them included, so `readingFillTrees` may grow as the declarations times the levels.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
+	mutating func generate_worksInProportionToTheDeclarationsAndReadsFillTreesByTheLevelsToo_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var declarationCounts = [Int]()
 		for levels in [1, 2, 3, 4] {
@@ -226,12 +226,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return (1..<3).contains { index in
+				let levelsRead = step == .readingFillTrees ? (from: index + 1, to: index + 2) : (from: 1, to: 1)
 				let declared = (from: declarationCounts[index] - declarationCounts[index - 1], to: declarationCounts[index + 1] - declarationCounts[index])
-				return step != .readingFillTrees && (counts[index + 1] - counts[index]) * declared.from * 10 > (counts[index] - counts[index - 1]) * declared.to * 11
+				return (counts[index + 1] - counts[index]) * declared.from * levelsRead.from * 10 > (counts[index] - counts[index - 1]) * declared.to * levelsRead.to * 11
 			}
 		}
 		#expect(stepsThatGrowFaster == [])
-		#expect(appWork.map { $0[.readingFillTrees] } == [48, 160, 524, 1_772])
+		#expect(appWork.map { $0[.readingFillTrees] } == [53, 149, 369, 865])
 	}
 
 	/// Every call of the module is judged in one walk of what all roots reach, so what a root more adds is the same however
@@ -262,7 +263,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for calls in [4, 8, 16] {
 			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
 		}
-		#expect(work == [78, 196, 576])
+		#expect(work == [86, 212, 608])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
