@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:05:33Z.
-Apps judged 300 of 1000.
-2.4.6 refuses or fails: needs no look: 70
-equal: 174
-head differs: 3
-head no-compile: 4
-head refused: 49
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:07:05Z.
+Apps judged 350 of 1000.
+2.4.6 refuses or fails: needs no look: 84
+equal: 198
+head differs: 5
+head no-compile: 5
+head refused: 58
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -62,3 +62,15 @@ head refused: 49
 100826	refused	/reversed/100801/graphs/100826/mocks/Sources/Commons/Types.swift:30:1: error: SafeDI cannot yet generate code for `EchoTracker`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 100850	refused	/reversed/100801/graphs/100850/mocks/Sources/Messaging/Views/AmberClient.swift:220:1: error: SafeDI cannot yet generate code for `SaffronRoot`: mock built after records refused (cycleMemberBuiltTwoWays). Please file an issue with this graph. /reversed/100801/graphs/100850/mocks/Sources/Messaging/Vie
 100877	no-compile	/tool/App/SafeDIOutput/EmberManager+SafeDIMock.swift:209:218: error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be unwrapped to a value of type 'LazilyInstantiated<AnySaffronProviding>' | |- error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be 
+100910	refused	/reversed/100901/graphs/100910/mocks/Sources/Tallying/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `KestrelGateway`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100934	refused	/reversed/100901/graphs/100934/mocks/Sources/Tallying/MapleBadge.swift:24:1: error: SafeDI cannot yet generate code for `JuniperEngine`: mock built after records refused (sendable). Please file an issue with this graph.
+101006	refused	/reversed/101001/graphs/101006/mocks/Sources/App/Views/ZephyrLoader.swift:5:1: error: SafeDI cannot yet generate code for `ZephyrLoader`: mock built after records refused (sendable). Please file an issue with this graph.
+101027	differs	release: CedarLedger#1.cedarLedgerBuilder() = CedarLedger#2 from cedarLedgerBuilder() | here: CedarLedger#1.cedarLedgerBuilder() = CedarLedger#2 from safeDIOverrides.cedarLedgerBuilder.itself
+101039	refused	/reversed/101001/graphs/101039/mocks/Sources/Messaging/Views/FlintVault.swift:121:1: error: SafeDI cannot yet generate code for `EmberClient`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/101001/graphs/101039/mocks/Sources/Messaging/Views/FlintVa
+101048	refused	/reversed/101001/graphs/101048/mocks/Sources/Checkout/FakeBirchVending.swift:19:1: error: SafeDI cannot yet generate code for `IrisLedger`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+101057	refused	/reversed/101051/graphs/101057/mocks/Sources/Mapping/KelpProviding.swift:6:1: error: SafeDI cannot yet generate code for `ZephyrCourier`: mock built after records refused (cycleMemberBuiltTwoWays). Please file an issue with this graph. /reversed/101051/graphs/101057/mocks/Sources/Mapping/KelpProvidi
+101063	refused	/reversed/101051/graphs/101063/mocks/Sources/Foundry/ZephyrMain.swift:4:1: error: SafeDI cannot yet generate code for `ZephyrMain`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/101051/graphs/101063/mocks/Sources/Foundry/ZephyrMain.swift:52:1: error: Sa
+101072	no-compile	/tool/App/SafeDIOutput/OrchidCache+SafeDIMock.swift:166:139: error: missing argument for parameter '__safeDI_OrchidCache_loopConfiguration' in call | `- error: missing argument for parameter '__safeDI_OrchidCache_loopConfiguration' in call /tool/App/SafeDIOutput/OrchidCache+SafeDIMock.swift:274:139:
+101084	refused	/reversed/101051/graphs/101084/mocks/Sources/Payments/DriftMonitor.swift:4:1: error: SafeDI cannot yet generate code for `DriftMonitor`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/101051/graphs/101084/mocks/Sources/Payments/Views/Types.swift:4:1: e
+101096	differs	release: JadeFeed#3.argument2 = nil | here: JadeFeed#3.argument2 = AlderDetectingStandIn from safeDIOverrides.alderDetecting@0
+101099	refused	/reversed/101051/graphs/101099/mocks/Sources/App/MapleEngine.swift:7:1: error: SafeDI cannot yet generate code for `MapleEngine`: mock built after records refused (builderLoop). Please file an issue with this graph.
