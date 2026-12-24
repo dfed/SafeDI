@@ -339,7 +339,8 @@ extension DependencyTreeGenerator {
 					levels: &levels,
 				)
 				// Every hole type of a seam and of a public mock takes a builder struct, whatever places it reaches: the seam's tree
-				// calls a member per level, bound under names of their own, and binds no payload. A seam's own internal mock takes
+				// calls a member per level, bound under names of their own, and binds no payload. Only a public mock's body reads the
+				// member calls of its routes; a seam's is written from its type's bodies (`TypeBodies`). A seam's own internal mock takes
 				// builders of its own (`ScopeGenerator.seamMockBuilders`), whatever this gives the seam's builder.
 				for isSendable in [false, true] {
 					memberBindingNodesByLabel[label(of: holeType, isSendable: isSendable), default: [:]].merge(byType.memberBindingKeysByFamily[isSendable, default: [:]]) { $0.union($1) }
@@ -730,12 +731,17 @@ extension DependencyTreeGenerator {
 
 	/// The form of the builder a person writes for places whose properties are `properties`, as `builderForm(ofPlaces:)`.
 	static func builderForm(ofPlaceProperties properties: [Property]) -> BuilderForm {
-		guard !properties.isEmpty, properties.allSatisfy(\.propertyType.isAnyInstantiator) else { return .value }
+		builderForm(ofPlacesTyped: properties.map(\.typeDescription))
+	}
+
+	/// The form of the builder a person writes for places held in properties of `types`, as `builderForm(ofPlaces:)`.
+	static func builderForm(ofPlacesTyped types: [TypeDescription]) -> BuilderForm {
+		guard !types.isEmpty, types.allSatisfy(\.propertyType.isAnyInstantiator) else { return .value }
 		// A place that forwards nothing makes the builder take nothing: the places forward the same value, so each other place
 		// forwards nothing too, or `T.ForwardedProperties`, which beside it is nothing.
-		let forwardedTypes = properties.compactMap { $0.typeDescription.forwardedTypeOfWrapper?.strippingEscaping }
-		guard forwardedTypes.count == properties.count, let firstForwardedType = forwardedTypes.first else { return .value }
-		let wrapperTypes = properties.map(\.typeDescription.unwrapped.strippingEscaping)
+		let forwardedTypes = types.compactMap { $0.forwardedTypeOfWrapper?.strippingEscaping }
+		guard forwardedTypes.count == types.count, let firstForwardedType = forwardedTypes.first else { return .value }
+		let wrapperTypes = types.map(\.unwrapped.strippingEscaping)
 		if Set(wrapperTypes.map(\.asSource)).count == 1 {
 			return .wrapper(wrapperTypes[0])
 		}
@@ -846,7 +852,7 @@ extension DependencyTreeGenerator {
 	/// that takes it, give their builders, widest first: `widestTier`, then each narrower access among `parameters`, each
 	/// tier's labels computed from the labels it takes alone, so they never depend on the order the parameters are
 	/// declared in.
-	private static func tierNames(
+	static func tierNames(
 		of holeTypes: [SeamSignature.HoleType],
 		parameters: [(label: String, access: AccessLevel)],
 		widestTier: AccessLevel,
@@ -1138,9 +1144,7 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
-			return marked
+			return ScopeGenerator.SeamRoot(signature: signature, unreadTypeComment: seamRoot.unreadTypeComment)
 		}
 	}
 

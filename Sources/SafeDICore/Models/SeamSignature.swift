@@ -1398,7 +1398,7 @@ public struct SeamSignature: Sendable {
 			/// which that function could not capture. The next step's call, or the place's, is made on its result.
 			/// Only the generation of the seam's own tree reads a member call, never a call of the seam, so it is no field of a
 			/// step, which a module info file stores: the root of the seam's tree holds each route's member calls beside the
-			/// route (`ScopeGenerator.SeamRoot.routeMembersBySite`, `CallRoute.routeMembers`), one per step, `nil` for a step
+			/// route (`ShapedBuilders.routeMembersBySite`, `CallRoute.routeMembers`), one per step, `nil` for a step
 			/// that makes none.
 			public struct Member: Sendable {
 				public init(bindingName: String, valuesType: TypeDescription, fields: [Field], levelType: TypeDescription, bindingPathLength: Int, isCalledInsideFunction: Bool) {
@@ -1604,7 +1604,7 @@ public struct SeamSignature: Sendable {
 	/// the inner enum, the cases that lead from the root enum to the call's case, and the values the call's owner binds
 	/// before it, which the closure the call passes builds. Only the seam's own generation reads a route, never a call, so
 	/// it is no field of a signature, which a module info file stores: the root of the seam's tree holds the seam's routes
-	/// (`ScopeGenerator.SeamRoot.callRoutes`), and neither the call shape nor the guard covers them.
+	/// (`ShapedBuilders.callRoutes`), and neither the call shape nor the guard covers them.
 	public struct CallRoute: Sendable {
 		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false) {
 			self.sitePath = sitePath

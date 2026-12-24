@@ -634,14 +634,22 @@ actor ScopeGenerator: Sendable {
 		// Each level's form is computed once per hole type: the builder structs ask for the form of a level once for every case
 		// that holds it.
 		var levelFormsByHoleType = [SeamSignature.HoleType: LevelBuilderForms]()
+		// Each level is filed under its hole type once, so a root enum reads the levels of its own hole type alone.
+		var enumsByHoleType = [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]()
+		for scopeEnum in scopeEnums {
+			enumsByHoleType[scopeEnum.key.holeType, default: []].append(scopeEnum)
+		}
+		GenerationWork.record(scopeEnums.count, by: .declaringLevelsOfHoleTypes)
 		let ownEnums = scopeEnums.filter { $0.key.seamType == ownType }
 		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums, ofSeam: nil)
 		let valuesStructs = carrierValues.declarations(fieldsByLevel: SeamCarrierValues.fieldsByLevel(of: ownEnums), typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
-		return valuesStructs + scopeEnums.filter { $0.rootTypeName == nil && $0.key.seamType == ownType }.map { scopeEnum in
+		return valuesStructs + ownEnums.filter { $0.rootTypeName == nil }.map { scopeEnum in
 			let key = scopeEnum.key
 			// A root enum declares the enums of its family's types other than the seam's own, nested inside it; a case spells the
 			// enum it holds as its kind gives it, a root or a nested enum of either family.
-			let nestedEnums = scopeEnums.filter { $0.key.describedType != nil && $0.key.seamType == key.seamType && $0.key.holeType == key.holeType && $0.key.isSendable == key.isSendable }
+			let enumsOfHoleType = enumsByHoleType[key.holeType] ?? []
+			GenerationWork.record(enumsOfHoleType.count, by: .declaringLevelsOfHoleTypes)
+			let nestedEnums = enumsOfHoleType.filter { $0.key.describedType != nil && $0.key.seamType == ownType && $0.key.isSendable == key.isSendable }
 			var namedTypes = [TypeDescription]()
 			for enumCase in ([scopeEnum] + nestedEnums).flatMap(\.cases) {
 				namedTypes += enumCase.values?.fields.filter { $0.access == .public }.map(\.property.typeDescription) ?? []
@@ -654,7 +662,7 @@ actor ScopeGenerator: Sendable {
 					break
 				}
 			}
-			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == key.holeType })
+			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsOfHoleType)
 			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues)
 			levelFormsByHoleType[key.holeType] = levelForms
 			guard let marker = unreadTypeComment?.markerLine(namedBy: namedTypes, indent: standardIndent) else { return declaration }

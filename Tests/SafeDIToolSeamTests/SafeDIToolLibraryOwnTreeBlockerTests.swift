@@ -153,6 +153,28 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app("fill-behind-sendable-builder-builds-its-library-again"), reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesOwnLazyValueNil_whenNothingHandsItToTheLibraryBuiltAgainBehindSendableBuilder(reversed: Bool) async throws {
+		// `Top` holds `S` as the lazy `x`, and `S` receives `x` only if available, which is `nil` while `x` itself is built.
+		// `Fill` builds `S` again in a `@Sendable` function, where it can’t capture `x`, and needn’t.
+		try await expectSameValuesAsOneModule(
+			Self.app(
+				"library-receives-its-own-lazy-value",
+				openUntil: "SafeDI takes what a library receives only if available for a value, also where no call in the module hands it one, and refuses to capture it.",
+				root: "TopApp",
+				opening: """
+				{
+					let library = TopApp().topTop.x.instance
+					let next = [(library.hole.instance as! Fill).sBuilder.instantiate(), (library.other.instantiate() as! Fill2).sBuilder.instantiate()]
+					return ([library] + next).map { ($0.x == nil, $0.gone) }
+				}()
+				""",
+			),
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {
@@ -167,8 +189,6 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	// MARK: Apps
 
-	private static let pieceThreeHeadThree = "A library type’s own tree is written from the module’s bodies in piece 3’s head 3 of the generator’s rewrite."
-
 	/// A frozen app of the closing run and its smallest form.
 	private static let loopsWhoseTypesHoldEachOthersBuilder = ["200605", "loop-mates-hold-each-others-builder"]
 
@@ -176,7 +196,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	private static let loops = [
 		app("ring-of-received-builders-through-library-type"),
 		app("two-builders-of-one-loop", root: "Shop"),
-		app("library-builds-type-in-ordinary-tree", openUntil: pieceThreeHeadThree, root: "T0"),
+		app("library-builds-type-in-ordinary-tree", root: "T0", splitProbe: "T0(__safeDI_v0: nil)"),
 		app("filler-loop-below-library", root: "RavenRoot"),
 		app("sendable-builder-closes-loop-through-library"),
 		app("loop-reads-its-own-builder-renamed"),
@@ -191,7 +211,13 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("three-builders-into-one-loop", root: "Shop"),
 		app("lazy-row-builds-panel-and-screen-again"),
 		app("loop-value-declared-under-second-name", root: "Shop"),
-		app("fill-in-sendable-loop-reads-library-value", openUntil: pieceThreeHeadThree),
+		app("fill-in-sendable-loop-reads-library-value", opening: """
+		{
+			let screen = Root().library.carrierBuilder.instantiate().screenBuilder.instantiate() as! Screen
+			return [screen, screen.parser.presenterBuilder.instantiate().parserBuilder.instantiate()]
+		}()
+		"""),
+		app("fill-in-sendable-loop-reads-value-only-if-available"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own
@@ -246,8 +272,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		return (written + filledByTheRootsModule).sorted().map { name in
 			let screens = name.contains("-t1-") ? 1 : name.contains("-t2-") ? 2 : 3
 			let shellUser = name.contains("-forwarded-") ? "User(name: \"Shell\")" : ""
-			// A fill read through a builder that forwards the user works today and guards the rewrite.
-			return app(name, openUntil: name.hasSuffix("-plain") ? pieceThreeHeadThree : nil, opening: """
+			return app(name, opening: """
 			{
 				let screenBuilder = Root().shellBuilder.instantiate(\(shellUser)).outer\(String(repeating: ".opened", count: screens))
 				return [screenBuilder.instantiate(User(name: "A")), screenBuilder.instantiate(User(name: "B"))]
@@ -258,7 +283,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// Lazy values a library type’s tree declares, hands on or reads under another name.
 	private static let lazyValues = [
-		app("wrapper-read-only-if-available", openUntil: pieceThreeHeadThree),
+		app("wrapper-read-only-if-available", splitProbe: "Root(__safeDI_leaf: nil)"),
 		app("erased-rename-of-lazy-value"),
 		app("wrapping-rename-of-lazy-value"),
 		app("renamed-only-if-available-value"),
@@ -278,7 +303,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	/// `Sendable`.
 	private static let placesInsideFills = [
 		app("place-inside-fill-of-both-roots", opening: "Root().outer.inner.screenBuilder.instantiate(1)"),
-		app("place-inside-fill-reads-outer-value", openUntil: pieceThreeHeadThree, opening: """
+		app("place-inside-fill-reads-outer-value", opening: """
 		{
 			let screenBuilder = Root().shellBuilder.instantiate(User(name: "Shell")).outer.screenBuilder
 			return [screenBuilder.instantiate(User(name: "A")), screenBuilder.instantiate(User(name: "B"))]
@@ -324,20 +349,21 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// - Parameters:
 	///   - openUntil: Why the app fails today in both orders, and what makes it work.
-	///   - openAsWrittenUntil: The same for an app that fails only with its properties as written.
 	///   - root: The type the app starts from.
 	///   - opening: What to build instead of the root alone.
-	private static func app(_ name: String, openUntil: String? = nil, openAsWrittenUntil: String? = nil, root: String = "Root", stampsCreation: Bool = false, opening openedValues: String? = nil) -> LibraryOwnTreeApp {
+	///   - splitProbe: What the split app builds instead, where the library’s initializer takes values.
+	private static func app(_ name: String, openUntil: String? = nil, root: String = "Root", stampsCreation: Bool = false, opening openedValues: String? = nil, splitProbe: String? = nil) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(
 			name: name,
 			text: libraryOwnTreeBlockerSources[name] ?? libraryOwnTreeAppSources[name]!,
-			openAsWrittenUntil: openAsWrittenUntil ?? openUntil,
+			openAsWrittenUntil: openUntil,
 			openReversedUntil: openUntil,
 			rejection: nil,
 			reversedRejection: nil,
 			root: root,
 			stampsCreation: stampsCreation,
 			openedValues: openedValues,
+			splitProbe: splitProbe,
 		)
 	}
 
@@ -351,7 +377,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await Self.expectingKnownIssue(app.openUntil(reversed: reversed)) {
-			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, splitProbe: app.splitProbe, filesToDelete: &files)
 		}
 	}
 

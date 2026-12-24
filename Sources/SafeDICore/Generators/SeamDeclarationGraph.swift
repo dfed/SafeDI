@@ -44,8 +44,8 @@
 /// their children in their types' order too.
 ///
 /// A call of an inner seam that passes a place up is a place of the enums' graph (`PlacesOfEveryHoleType`), so the call
-/// has a case, which holds the inner seam's enum and no value of the calling type: a fill that would read what the
-/// passing-up seam binds before the call is reported (`boundByPassingUpSeam`).
+/// has a case, which holds the inner seam's enum and, in a seam's plain enum, what the calling type binds before the
+/// call.
 enum SeamDeclarationGraph {
 	/// What the graph of one hole type's places says of the types of the tree it was read from, for both of its enums: the
 	/// plain enum, whose places are built in plain code, and the `@Sendable` enum, whose places are built inside a `@Sendable`
