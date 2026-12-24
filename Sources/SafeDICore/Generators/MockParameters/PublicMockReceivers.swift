@@ -57,15 +57,19 @@ struct PublicMockReceivers {
 			children[node].compactMap { stateByNode[Int($0)][label] }
 		}
 		// A walk reads one label, so the receivers of each are numbered from zero, and the rows are no wider than the longest list.
-		var declarationsByLabel = [TypeFactsInterner<Declaration>](repeating: TypeFactsInterner(), count: labels.count)
+		// Those of one type are told apart one by one, since few of a type's dependencies read one label.
+		var receiversByTypeAndLabel = [[TypeDescription: [Int32]]](repeating: [:], count: labels.count)
 		var receiversByLabel = [[Receiver]](repeating: [], count: labels.count)
 		let ownItems = nodeAndLabelByState.map { node, label -> [Int32] in
 			let instantiable = nodes[node].scope.instantiable
 			return instantiable.dependencies.filter { $0.labelsRead.contains(labelIDs.values[Int(label)]) }.map { dependency in
 				let receiver = Receiver(declaringType: instantiable.concreteInstantiable, dependency: dependency)
-				let (id, isNew) = declarationsByLabel[Int(label)].insertingID(of: Declaration(receiver))
-				if isNew {
+				let ofType = receiversByTypeAndLabel[Int(label)][receiver.declaringType] ?? []
+				guard let id = ofType.first(where: { Declaration(receiversByLabel[Int(label)][Int($0)]) == Declaration(receiver) }) else {
+					let id = Int32(receiversByLabel[Int(label)].count)
 					receiversByLabel[Int(label)].append(receiver)
+					receiversByTypeAndLabel[Int(label)][receiver.declaringType, default: []].append(id)
+					return id
 				}
 				return id
 			}
@@ -83,25 +87,25 @@ struct PublicMockReceivers {
 	/// the tree first builds its type.
 	func receivers(ofRoot index: Int, instantiable: Instantiable, label: String) -> [Receiver] {
 		guard let labelID = labelIDs.existingID(of: label) else { return [] }
-		var receivers = [Receiver]()
-		var isListed = Set<Declaration>()
-		func list(_ receiver: Receiver) {
-			if isListed.insert(Declaration(receiver)).inserted {
-				receivers.append(receiver)
-			}
+		// The walk lists each receiver once, so only the mocked type's own can come a second time.
+		var ownReceivers = [Receiver]()
+		func isOwn(_ receiver: Receiver) -> Bool {
+			ownReceivers.contains { Declaration($0) == Declaration(receiver) }
 		}
 		for dependency in instantiable.dependencies where dependency.labelsRead.contains(label) {
-			list(Receiver(declaringType: instantiable.concreteInstantiable, dependency: dependency))
+			let receiver = Receiver(declaringType: instantiable.concreteInstantiable, dependency: dependency)
+			if !isOwn(receiver) {
+				ownReceivers.append(receiver)
+			}
 		}
-		for item in lists.items(from: facts.children[facts.roots[index]].built.compactMap { stateByNode[$0.node][labelID] }) {
-			list(receiversByLabel[Int(labelID)][Int(item)])
-		}
-		return receivers
+		return ownReceivers + lists.items(from: facts.children[facts.roots[index]].built.compactMap { stateByNode[$0.node][labelID] })
+			.map { receiversByLabel[Int(labelID)][Int($0)] }
+			.filter { !isOwn($0) }
 	}
 
 	/// What tells two receivers apart. One read from another module's info has no location, so two that differ only in how the
 	/// value reaches them stay two.
-	private struct Declaration: Hashable, Sendable {
+	private struct Declaration: Equatable {
 		init(_ receiver: Receiver) {
 			declaringType = receiver.declaringType
 			property = receiver.dependency.property

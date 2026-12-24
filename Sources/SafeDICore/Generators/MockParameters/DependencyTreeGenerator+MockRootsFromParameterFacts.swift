@@ -122,12 +122,12 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Throws the error of the first of `nodes`, the nodes a mock's tree builds in order, that `errors` holds one for.
+	/// Throws the error of the first of `nodes`, the nodes a mock's tree builds in order, that `errors` holds one for by its `Edge.key`.
 	static func validateErasedInstantiators(
 		amongNodes nodes: @autoclosure () -> [MockParameterFacts.BuiltNode],
-		errors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
+		errors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 	) throws {
-		guard !errors.isEmpty, let error = nodes().lazy.compactMap({ errors[$0.edge] }).first else { return }
+		guard !errors.isEmpty, let error = nodes().lazy.compactMap({ errors[$0.edge.key] }).first else { return }
 		throw error
 	}
 
@@ -138,7 +138,7 @@ extension DependencyTreeGenerator {
 		facts: MockParameterFacts,
 		publicFacts: PublicMockParameterFacts?,
 		mayHoldUnpassableCycleLabel: Bool,
-		erasedInstantiatorErrors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
+		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> NamedMockRoot {

@@ -37,24 +37,44 @@ struct MockParameterPins {
 		}
 
 		// The required read sets and the receives only if available of each label, each once.
-		var required = TypeFactsInterner<RequiredReceive>()
-		var receives = TypeFactsInterner<Receive>()
-		var ownRequired = reads.map { $0.required.map { required.id(of: RequiredReceive(label: $0.label, propertiesRead: $0.propertiesRead)) } }
-		var ownReceives = reads.map { $0.onlyIfAvailable.map { receives.id(of: Receive(property: $0.property, propertiesRead: DependencyTreeGenerator.propertiesRead(byReceiveOf: $0.dependency))) } }
-		let requiredByLabel = Dictionary(grouping: required.values.indices.map(Int32.init)) { required.values[Int($0)].label }
+		var required = [RequiredReceive]()
+		var requiredByLabel = [String: [Int32]]()
+		var receives = [Receive]()
 		var receivesByLabel = [String: [Int32]]()
+		var ownRequired = reads.map { read in
+			read.required.map { receive -> Int32 in
+				guard let id = requiredByLabel[receive.label]?.first(where: { required[Int($0)].propertiesRead == receive.propertiesRead }) else {
+					let id = Int32(required.count)
+					required.append(RequiredReceive(label: receive.label, propertiesRead: receive.propertiesRead))
+					requiredByLabel[receive.label, default: []].append(id)
+					return id
+				}
+				return id
+			}
+		}
+		var ownReceives = reads.map { read in
+			read.onlyIfAvailable.map { receive -> Int32 in
+				let propertiesRead = DependencyTreeGenerator.propertiesRead(byReceiveOf: receive.dependency)
+				guard let id = receivesByLabel[receive.property.label]?.first(where: { receives[Int($0)].property == receive.property && receives[Int($0)].propertiesRead == propertiesRead }) else {
+					let id = Int32(receives.count)
+					receives.append(Receive(property: receive.property, propertiesRead: propertiesRead))
+					receivesByLabel[receive.property.label, default: []].append(id)
+					return id
+				}
+				return id
+			}
+		}
 		var pinnedBy = [Int32: Set<Int32>]()
-		for (index, receive) in receives.values.enumerated() {
-			receivesByLabel[receive.property.label, default: []].append(Int32(index))
+		for (index, receive) in receives.enumerated() {
 			for requiredReceive in requiredByLabel[receive.property.label] ?? []
-				where !DependencyTreeGenerator.oneDeclarationFulfills(receive.propertiesRead, and: required.values[Int(requiredReceive)].propertiesRead)
+				where !DependencyTreeGenerator.oneDeclarationFulfills(receive.propertiesRead, and: required[Int(requiredReceive)].propertiesRead)
 			{
 				pinnedBy[requiredReceive, default: []].insert(Int32(index))
 			}
 		}
-		let pinnableLabels = Set(pinnedBy.keys.map { required.values[Int($0)].label })
+		let pinnableLabels = Set(pinnedBy.keys.map { required[Int($0)].label })
 		ownRequired = ownRequired.map { $0.filter { pinnedBy[$0] != nil } }
-		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives.values[Int($0)].property.label) } }
+		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives[Int($0)].property.label) } }
 
 		// The children a root promotes are built above the mocked type, so nothing of the mocked type pins in their trees.
 		var promotedChildren = [Int: [Int]]()
@@ -75,8 +95,8 @@ struct MockParameterPins {
 		// What each declaration's tree requires, back to a declaration of each label.
 		let requiredRows = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: required.values.count) { node, insert in ownRequired[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: required.values.count) { node, insert in
+			own: BitRows(rowCount: nodes.count, columnCount: required.count) { node, insert in ownRequired[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, columnCount: required.count) { node, insert in
 				for label in reads[node].declaredLabels where pinnableLabels.contains(label) {
 					requiredByLabel[label]?.forEach(insert)
 				}
@@ -97,8 +117,8 @@ struct MockParameterPins {
 		// The same, back to the root.
 		let unpinnedRows = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: receives.values.count) { node, insert in unpinnedOwnReceives(of: node).forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: receives.values.count) { node, insert in
+			own: BitRows(rowCount: nodes.count, columnCount: receives.count) { node, insert in unpinnedOwnReceives(of: node).forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, columnCount: receives.count) { node, insert in
 				for label in reads[node].declaredLabels where pinnableLabels.contains(label) {
 					receivesByLabel[label]?.forEach(insert)
 				}
@@ -158,7 +178,7 @@ struct MockParameterPins {
 				GenerationWork.record(received.count, by: .workingOutMockParameters)
 				return received.filter { labels.contains(properties[Int($0)].label) && !receivesFromAbove.required.contains($0, inRow: node) }
 			}
-			let ownReceivesRead = Set(unpinnedOwnReceives(of: root).map { receives.values[Int($0)].property })
+			let ownReceivesRead = Set(unpinnedOwnReceives(of: root).map { receives[Int($0)].property })
 			let pinnedByRoot = ownRequired[root].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
 			let declaredByRoot = Set(declaredProperties(nodes[root]))
 			var level = RootLevel()
@@ -170,7 +190,7 @@ struct MockParameterPins {
 				let isPromoted = promotedChildren[root]?.contains(child) == true
 				let unpinned = nodes[child].key.leaf == .alias
 					? ownReceivesRead
-					: Set(unpinnedRows.columns(inRow: child).filter { isPromoted || !pinnedByRoot.contains($0) }.map { receives.values[Int($0)].property })
+					: Set(unpinnedRows.columns(inRow: child).filter { isPromoted || !pinnedByRoot.contains($0) }.map { receives[Int($0)].property })
 				let beneathOwnLabel = Set(beneathOwnLabelRows?.columns(inRow: child) ?? [])
 				for column in receivedByChild {
 					let property = properties[Int(column)]
@@ -240,13 +260,13 @@ struct MockParameterPins {
 	}
 
 	/// A required receive as a pin reads it: its label, and the properties it reads.
-	private struct RequiredReceive: Hashable {
+	private struct RequiredReceive {
 		let label: String
 		let propertiesRead: Set<Property>
 	}
 
 	/// A receive only if available: the property it receives from above, and the properties it reads.
-	private struct Receive: Hashable {
+	private struct Receive {
 		let property: Property
 		let propertiesRead: Set<Property>
 	}

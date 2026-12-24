@@ -26,13 +26,17 @@
 /// with no number of public mocks.
 struct PublicMockParameterFacts {
 	/// A label, and a module that declares a type that receives it: `nil` for a type no module's info names.
-	private struct Receiver: Hashable {
+	private struct Receiver {
 		let label: String
 		let moduleName: String?
 	}
 
 	init(facts: MockParameterFacts, context: PublicMockContext) {
-		var receivers = TypeFactsInterner<Receiver>()
+		// Each receiver once: its label's ID, and above it the ID of its module, or of no module.
+		var receiverKeys = TypeFactsInterner<Int64>()
+		var labelIDs = TypeFactsInterner<String>()
+		var moduleIDs = TypeFactsInterner<String>()
+		var receivers = [Receiver]()
 		let ownReceivers = facts.graph.nodes.map { node -> [Int32] in
 			// A mock root's own type is of the module that generates the mock, which every tier admits.
 			guard node.property != nil, node.key.leaf == .none else { return [] }
@@ -48,11 +52,18 @@ struct PublicMockParameterFacts {
 					break
 				}
 			}
-			return labels.map { receivers.id(of: Receiver(label: $0, moduleName: moduleName)) }
+			let moduleID = moduleName.map { Int64(moduleIDs.id(of: $0)) + 1 } ?? 0
+			return labels.map { label in
+				let (id, isNew) = receiverKeys.insertingID(of: moduleID << 32 | Int64(labelIDs.id(of: label)))
+				if isNew {
+					receivers.append(Receiver(label: label, moduleName: moduleName))
+				}
+				return id
+			}
 		}
 		let states = MockParameterStates(targets: facts.children.map { children in children.built.map { Int32($0.node) } })
-		receiverRows = states.folded(columnCount: receivers.values.count, ownReceivers)
-		self.receivers = receivers.values
+		receiverRows = states.folded(columnCount: receivers.count, ownReceivers)
+		self.receivers = receivers
 
 		self.facts = facts
 		self.context = context

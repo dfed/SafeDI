@@ -33,9 +33,14 @@ extension MockParameterFacts {
 	}
 
 	/// A declaration and one it builds, by their positions in `graph`.
-	struct Edge: Hashable {
+	struct Edge {
 		let parent: Int
 		let child: Int
+
+		/// Both positions in one number.
+		var key: Int64 {
+			Int64(parent) << 32 | Int64(child)
+		}
 	}
 
 	/// What the tree of the root at `index` of `roots` builds beneath it: each before its children, depth first in build
@@ -59,14 +64,14 @@ extension MockParameterFacts {
 	}
 
 	/// The error of each declaration built as an erased instantiator whose first generic argument is not the `@Forwarded`
-	/// properties of the type it builds.
-	func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Edge: ErasedInstantiatorForwardedPropertiesMismatchError] {
-		var errors = [Edge: ErasedInstantiatorForwardedPropertiesMismatchError]()
+	/// properties of the type it builds, by the declaration's `Edge.key`.
+	func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Int64: ErasedInstantiatorForwardedPropertiesMismatchError] {
+		var errors = [Int64: ErasedInstantiatorForwardedPropertiesMismatchError]()
 		for (node, declaration) in graph.nodes.enumerated() {
 			let parent = declaration.scope.instantiable
 			for child in children[node].built {
 				// A declaration that builds a type as several properties reports the first, in build order.
-				let edge = Edge(parent: node, child: child.node)
+				let edge = Edge(parent: node, child: child.node).key
 				errors[edge] = errors[edge] ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: child.property,
 					declarationLocation: parent.dependencies.first { $0.property == child.property }?.declarationLocation,

@@ -24,13 +24,13 @@
 /// A walk for a root is bounded by what it lists (`MockParameterLists`), which `mock()` declares, never by the root's tree.
 struct MockParameterReach {
 	/// A type that instantiates a value nothing fulfills.
-	struct Creation: Hashable, Sendable {
+	struct Creation: Sendable {
 		let property: Int32
 		let creatingType: TypeDescription
 	}
 
 	/// What a state adds to a list.
-	enum Item: Hashable, Sendable {
+	enum Item: Sendable {
 		/// A value a type instantiates and nothing fulfills.
 		case creation(Creation)
 		/// A value a type instantiates only if available and nothing fulfills, outside every `@Sendable` function.
@@ -40,6 +40,7 @@ struct MockParameterReach {
 	init(graph: OrderedGraph<TypeFactsDeclaration>, children: [MockParameterFacts.Children]) {
 		let nodeCount = graph.nodes.count
 		var propertyIDs = TypeFactsInterner<Property>()
+		var labelIDs = TypeFactsInterner<String>()
 		var dependencyByProperty = [Dependency]()
 
 		// A build that enters a loop holding a `Sendable` wrapper builds the member it enters by in a `@Sendable` function,
@@ -85,9 +86,9 @@ struct MockParameterReach {
 					ownUncovered.append((id, dependency.property.label))
 				} else {
 					let label = dependency.property.label
-					labels.insert(MockParameterHiding.Label(label, isOfOverride: false))
+					labels.insert(MockParameterHiding.label(labelIDs.id(of: label), isOfOverride: false))
 					if !labelsOfOverrides.contains(label) {
-						labels.insert(MockParameterHiding.Label(label, isOfOverride: true))
+						labels.insert(MockParameterHiding.label(labelIDs.id(of: label), isOfOverride: true))
 					}
 				}
 			}
@@ -95,7 +96,24 @@ struct MockParameterReach {
 			declaredLabels.append(labels)
 		}
 
-		var items = TypeFactsInterner<Item>()
+		// Each item once: a value's ID, and above it one more than the ID of the type that instantiates it, or zero for a value
+		// instantiated only if available.
+		var itemKeys = TypeFactsInterner<Int64>()
+		var items = [Item]()
+		var typeIDs = TypeFactsInterner<TypeDescription>()
+		func id(of item: Item) -> Int32 {
+			let key = switch item {
+			case let .creation(creation):
+				(Int64(typeIDs.id(of: creation.creatingType)) + 1) << 32 | Int64(creation.property)
+			case let .unavailable(property):
+				Int64(property)
+			}
+			let (id, isNew) = itemKeys.insertingID(of: key)
+			if isNew {
+				items.append(item)
+			}
+			return id
+		}
 		var ownItems = [[Int32]](repeating: [], count: 2 * nodeCount)
 		var ownInside = [[Int32]](repeating: [], count: 2 * nodeCount)
 		for node in 0..<nodeCount where graph.nodes[node].key.leaf == .none && graph.nodes[node].property != nil {
@@ -104,10 +122,10 @@ struct MockParameterReach {
 			for isInside in [false, true] {
 				let state = 2 * node + (isInside ? 1 : 0)
 				if !isInside {
-					ownItems[state] += children[node].unavailable.map { items.id(of: .unavailable(propertyIDs.id(of: $0))) }
+					ownItems[state] += children[node].unavailable.map { id(of: .unavailable(propertyIDs.id(of: $0))) }
 				}
 				for dependency in uncovered[node] {
-					ownItems[state].append(items.id(of: .creation(Creation(property: dependency.property, creatingType: type))))
+					ownItems[state].append(id(of: .creation(Creation(property: dependency.property, creatingType: type))))
 					if isInside {
 						ownInside[state].append(dependency.property)
 					}
@@ -152,7 +170,7 @@ struct MockParameterReach {
 			guard graph.nodes[node].key.leaf == .none, graph.nodes[node].property != nil else { return [] }
 			return children[node].unavailable.map { propertyIDs.id(of: $0) }
 		}) : nil
-		let itemRows = states.folded(columnCount: items.values.count, ownItems)
+		let itemRows = states.folded(columnCount: items.count, ownItems)
 		let propertyCount = propertyIDs.values.count
 		let insideRows = states.folded(columnCount: propertyCount, ownInside)
 
@@ -177,9 +195,9 @@ struct MockParameterReach {
 
 		// A value is hidden where it is instantiated if a declaration between the root and there declares its label. Beneath
 		// a declaration on no cycle, every path to a creator beneath it is one.
-		var itemProperty = [Int32](repeating: -1, count: items.values.count)
-		var itemIsUnavailable = [Bool](repeating: false, count: items.values.count)
-		for (index, item) in items.values.enumerated() {
+		var itemProperty = [Int32](repeating: -1, count: items.count)
+		var itemIsUnavailable = [Bool](repeating: false, count: items.count)
+		for (index, item) in items.enumerated() {
 			switch item {
 			case let .creation(creation):
 				itemProperty[index] = creation.property
@@ -203,7 +221,7 @@ struct MockParameterReach {
 			states: states,
 			instantiated: instantiated,
 			reached: states.folded(columnCount: 2 * propertyCount, instantiated),
-			labelByColumn: [false, true].flatMap { isOfOverride in propertyIDs.values.map { MockParameterHiding.Label($0.label, isOfOverride: isOfOverride) } },
+			labelByColumn: [false, true].flatMap { isOfOverride in propertyIDs.values.map { MockParameterHiding.label(labelIDs.id(of: $0.label), isOfOverride: isOfOverride) } },
 			declaredLabels: (0..<2 * nodeCount).map { declaredLabels[$0 / 2] },
 		)
 
@@ -211,8 +229,8 @@ struct MockParameterReach {
 		propertyValues = propertyIDs.values
 		self.dependencyByProperty = dependencyByProperty
 		self.isBuiltInside = isBuiltInside
-		inBuildOrder = MockParameterLists(states: states, items: items.values, ownItems: ownItems, rows: itemRows, children: targets)
-		asDeclared = MockParameterLists(states: states, items: items.values, ownItems: ownItems, rows: itemRows, children: targetsAsDeclared)
+		inBuildOrder = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targets)
+		asDeclared = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targetsAsDeclared)
 	}
 
 	/// Whether a name `mock()` gives can equal `label`: a name apart joins a label and a type's name with an underscore,

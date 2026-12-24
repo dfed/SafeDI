@@ -80,7 +80,7 @@ struct MockParameterStates {
 /// A walk enters a state only where its row holds an item the walk has not listed, and goes straight past every state that
 /// lists nothing itself and whose first child that lists anything lists all of it (`next`), so its work is bounded by what
 /// it lists.
-struct MockParameterLists<Item: Hashable & Sendable> {
+struct MockParameterLists<Item: Sendable> {
 	/// - Parameters:
 	///   - ownItems: What each state lists itself, as positions in `items`.
 	///   - children: The states each state's walk goes on to, in the walk's order.
