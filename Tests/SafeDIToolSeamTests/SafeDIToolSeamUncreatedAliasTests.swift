@@ -4688,14 +4688,14 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_screenBuilder screenBuilder: Instantiator<Screen>?) {
-			        @inline(never) func __safeDI_screenBuilder(screenBuilder: Instantiator<Screen>?) -> Screen {
+			        @inline(never) func __safeDI_screenBuilder_(screenBuilder: Instantiator<Screen>?) -> Screen {
 			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
 			            return Screen(__safeDI_screenBuilder: screenBuilder)
 			        }
 			        @inline(never) func __safeDI_middleBuilder() -> Middle {
 			            @inline(never) func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+			                    __safeDI_screenBuilder_(screenBuilder: __safeDI_make_screenBuilder())
 			                }
 			            }
 			            let screenBuilder = __safeDI_make_screenBuilder()

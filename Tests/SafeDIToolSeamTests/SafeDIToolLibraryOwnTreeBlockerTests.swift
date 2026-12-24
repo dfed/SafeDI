@@ -217,6 +217,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 			return [screen, screen.parser.presenterBuilder.instantiate().parserBuilder.instantiate()]
 		}()
 		"""),
+		app("fill-in-sendable-loop-reads-value-only-if-available"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own
@@ -332,8 +333,9 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// `Shelf` builds both types of a loop, and only `Album` leads to the place: `Page`, which builds `Album` again, is handed a
 	/// level of its own by one way in and not by the other.
-	/// The last two enter the loop at a type first met where it closes the loop: the levels the library publishes hold that
-	/// type’s as well.
+	/// The two apps before the last enter the loop at a type first met where it closes the loop: the levels the library publishes
+	/// hold that type’s as well. In the last, fills of two places of `Stand` enter one loop, and only one of them is handed the
+	/// plain level that both could read.
 	private static let loopsEnteredAtTwoTypes = [
 		app("loop-entered-at-two-types"),
 		app("loop-entered-at-two-types-with-values-before-the-builder"),
@@ -342,6 +344,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("library-loops-through-fills-behind-a-sendable-builder"),
 		app("loop-entered-at-both-types-with-a-lazy-value"),
 		app("loop-entered-through-a-fill-and-at-another-type"),
+		app("loop-entered-by-the-fills-of-two-places"),
 	]
 
 	/// - Parameters:
