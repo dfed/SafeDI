@@ -430,6 +430,36 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(valueCosts == [Cost(steps: 570, names: 554), Cost(steps: 1_018, names: 739), Cost(steps: 1_914, names: 1_099)])
 	}
 
+	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
+	/// through every feature above it. Before one function formed a level for every library call that gives it the same facts,
+	/// each call wrote its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsWithTheFeatures_whenRootOpensEachFeatureOfAStack() async throws {
+		var costs = [Cost]()
+		var bytes = [Int]()
+		for features in [4, 8, 16, 32] {
+			let (cost, file) = try await cost(of: Self.stackedFeatures(features))
+			costs.append(cost)
+			bytes.append(file.utf8.count)
+		}
+		#expect(costs == [Cost(steps: 148, names: 495), Cost(steps: 292, names: 955), Cost(steps: 580, names: 1_875), Cost(steps: 1_156, names: 3_715)])
+		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
+			#expect(Double(larger) <= Double(smaller) * 2.1)
+		}
+	}
+
+	/// The levels a library's file lists grow with the libraries beneath it, and each call looks at each of them once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack() async throws {
+		var steps = [Int]()
+		for features in [4, 8, 16, 32] {
+			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
+		}
+		#expect(steps == [64, 266, 1_102, 4_502])
+	}
+
 	// MARK: Fixtures
 
 	/// What an app's module costs: the steps its bodies and roots take, and the names its file holds.
@@ -448,17 +478,23 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			types: [],
 			roots: [Self.root("Root", ["@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
 		)]
+		return try await cost(of: modules).cost
+	}
+
+	/// The cost of the module `App` of `modules`, with the file it is the cost of.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func cost(of modules: [ModuleFixture], steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]) async throws -> (cost: Cost, file: String) {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let output = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
-		let steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
-		return try Cost(
+		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		return (Cost(
 			steps: work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount },
-			names: #require(output.modules["App"]?.generatedFiles["App.swift"]).split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
-		)
+			names: file.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
+		), file)
 	}
 
 	/// The files generated for an app of one place on each of two libraries, whose `roots` each build `Page1` where they are
@@ -503,6 +539,25 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	private static func app(levels: Int, places: Int = 1, isSendable: Bool = false, reads: [String], types: [String], roots: [String]) -> ModuleFixture {
 		let fills = (0..<places).map { LibraryAppType("Fill\($0)", .fulfilling("Place\(levels - 1)x\($0)"), reads).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
 		return module("App", fills + types + roots, importing: (0..<levels).map { "Lib\($0)" })
+	}
+
+	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
+	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with
+	/// one type.
+	private static func stackedFeatures(_ count: Int) -> [ModuleFixture] {
+		let core = module("Core", ["public protocol Client: AnyObject {}", type("Network")], importing: [])
+		let features = (0..<count).map { number in
+			let below = [number - 1, number - 3].filter { $0 >= 0 }
+			return module("Lib\(number)", [
+				type("State\(number)"),
+				seamFixtureType(named: "Screen\(number)", isFinalClass: true, declarations: ["@Forwarded public let id: Int", "@Received public let state: State\(number)", "@Instantiated public let client: any Client"]),
+				seamFixtureType(named: "Feature\(number)", isSeam: true, isFinalClass: true, declarations: ["@Received public let network: Network", "@Instantiated public let state: State\(number)", "@Instantiated public let screenBuilder: Instantiator<Screen\(number)>"] + below.map { "@Instantiated public let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+			], importing: ["Core"] + (0..<number).map { "Lib\($0)" })
+		}
+		return [core] + features + [module("App", [
+			LibraryAppType("LiveClient", .fulfilling("Client"), ["@Received let network: Network", "@Received let id: Int"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			root("Root", ["@Instantiated let network: Network"] + (0..<count).map { "@Instantiated let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+		], importing: ["Core"] + (0..<count).map { "Lib\($0)" })]
 	}
 
 	private static func type(_ name: String, isSendable: Bool = false) -> String {
