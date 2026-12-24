@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:18:19Z.
-Apps judged 700 of 1000.
-2.4.6 refuses or fails: needs no look: 176
-equal: 367
-head differs: 17
-head no-compile: 9
-head refused: 131
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:19:37Z.
+Apps judged 767 of 1000.
+2.4.6 refuses or fails: needs no look: 204
+equal: 398
+head differs: 19
+head no-compile: 10
+head refused: 136
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -151,6 +151,9 @@ head refused: 131
 200575	refused	/reversed/200551/graphs/200575/mocks/Sources/Mapping/CedarOrder.swift:31:1: error: SafeDI cannot yet generate code for `IndigoPanel`: mock built after records refused (publicMockForm). Please file an issue with this graph.
 200581	refused	/reversed/200551/graphs/200581/mocks/Sources/Foundry/QuartzQueue.swift:4:1: error: SafeDI cannot yet generate code for `QuartzQueue`: mock built after records refused (publicMockForm). Please file an issue with this graph.
 200593	refused	/reversed/200551/graphs/200593/mocks/Sources/App/UplandParser.swift:5:1: error: SafeDI cannot yet generate code for `UplandParser`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.
+200605	no-compile	/tool/App/SafeDIOutput/UplandClient+SafeDI.swift:209:17: error: cannot find '__safeDI_wharfTrackerBuilder' in scope | `- error: cannot find '__safeDI_wharfTrackerBuilder' in scope
+200611	refused	/reversed/200601/graphs/200611/mocks/Sources/Sharing/PebbleIndex.swift:4:1: error: SafeDI cannot yet generate code for `PebbleIndex`: mock built after records refused (sendable). Please file an issue with this graph.
+200638	refused	/reversed/200601/graphs/200638/mocks/Sources/Payments/JadeScreen.swift:16:1: error: SafeDI cannot yet generate code for `ZephyrPresenter`: mock built after records refused (publicMockForm). Please file an issue with this graph.
 200662	differs	release: PebbleBadge#163.fernHandler{} = 1029 | here: PebbleBadge#163.fernHandler{} = 7529
 200668	refused	/reversed/200651/graphs/200668/mocks/Sources/App/Views/QuartzMain.swift:6:1: error: SafeDI cannot yet generate code for `QuartzMain`: mock keeps tree (treeNames). Please file an issue with this graph.
 200674	refused	/reversed/200651/graphs/200674/mocks/Sources/App/JuniperApp.swift:6:1: error: SafeDI cannot yet generate code for `JuniperApp`: mock built after records refused (publicMockCallFills). Please file an issue with this graph. /reversed/200651/graphs/200674/mocks/Sources/App/JuniperApp.swift:21:1: error:
@@ -163,3 +166,8 @@ head refused: 131
 200728	refused	/reversed/200701/graphs/200728/mocks/Sources/Netting/BirchMixer.swift:4:1: error: SafeDI cannot yet generate code for `BirchMixer`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/200701/graphs/200728/mocks/Sources/Netting/ThistleGateway.swift:17:1:
 200734	refused	/reversed/200701/graphs/200734/mocks/Sources/Messaging/Views/VesperProviding.swift:147:1: error: SafeDI cannot yet generate code for `UmberPlanner`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/200701/graphs/200734/mocks/Sources/Messaging/Views/V
 200737	refused	/reversed/200701/graphs/200737/mocks/Sources/App/Types.swift:105:1: error: SafeDI cannot yet generate code for `RippleEngine`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+200797	refused	/reversed/200751/graphs/200797/mocks/Sources/Billing/Models/Types.swift:54:1: error: SafeDI cannot yet generate code for `QuartzTracker`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+200803	differs	release: KestrelPresenter#211.vesperFeed = VesperFeed#2 | here: KestrelPresenter#211.vesperFeed = nil
+200806	refused	/reversed/200801/graphs/200806/mocks/Sources/Storing/Models/WillowRoot.swift:4:1: error: SafeDI cannot yet generate code for `WillowRoot`: mock built after records refused (builderLoop). Please file an issue with this graph.
+200839	differs	release: DuneManager#6.cedarProviding = FakeCedarProviding#7 | here: DuneManager#6.cedarProviding = FernScreen#7
+200848	refused	/reversed/200801/graphs/200848/mocks/Sources/Storing/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `UplandMain`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/200801/graphs/200848/mocks/Sources/Storing/VesperTracker.swift:4:1: error: 
