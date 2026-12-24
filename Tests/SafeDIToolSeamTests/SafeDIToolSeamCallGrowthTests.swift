@@ -148,6 +148,26 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
+	/// or twice the values each is forwarded, may write twice the names and be twice the work.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsNoFasterThanTheForwardedValues_whenLibraryTypeOpensLibraryTypesThatForward(growsValues: Bool) async throws {
+		var counts = [AppCodeCount]()
+		var work = [Int]()
+		for size in [10, 20, 40] {
+			let modules = Self.libraryOpeningLibraryTypes(growsValues ? 10 : size, forwarding: growsValues ? size : 10)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await counts.append(appCodeCount(of: modules))
+			try await work.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
+		}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
+		}
+		#expect(work[0] >= 100)
+		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
+	}
+
 	/// A function that forms a level of a library another library calls reads nothing of a root, so roots share it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -210,8 +230,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
-	/// Every type is declared for one place, so the work may grow as the declarations do. What a fill reads from above is
-	/// judged at each library around it, so `readingFillTrees` may grow as the declarations times the levels.
+	/// Every type is declared for one place, so the work may grow as the declarations do. A call reads its fills’ trees, the
+	/// calls inside them included, so `readingFillTrees` grows as the declarations times the levels and is held to its count.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
@@ -226,12 +246,43 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return (1..<3).contains { index in
-				let levelsRead = step == .readingFillTrees ? (from: index + 1, to: index + 2) : (from: 1, to: 1)
 				let declared = (from: declarationCounts[index] - declarationCounts[index - 1], to: declarationCounts[index + 1] - declarationCounts[index])
-				return (counts[index + 1] - counts[index]) * declared.from * levelsRead.from * 10 > (counts[index] - counts[index - 1]) * declared.to * levelsRead.to * 11
+				return step != .readingFillTrees && (counts[index + 1] - counts[index]) * declared.from * 10 > (counts[index] - counts[index - 1]) * declared.to * 11
 			}
 		}
 		#expect(stepsThatGrowFaster == [])
+		#expect(appWork.map { $0[.readingFillTrees] } == [48, 160, 524, 1_772])
+	}
+
+	/// Every call of the module is judged in one walk of what all roots reach, so what a root more adds is the same however
+	/// many library calls the roots share, one beside another or one inside another.
+	@Test(arguments: SharedCalls.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsSharedFillsOnce_whenMoreRootsAndMoreLibraryCallsAreAdded(shape: SharedCalls) async throws {
+		var addedByRoots = [Int]()
+		for calls in [4, 8] {
+			var work = [Int]()
+			for roots in [2, 9, 16] {
+				try await work.append(countedWork(of: shape.modules(calls: calls, roots: roots))[.readingFillTrees, default: 0])
+			}
+			#expect(work[0] > calls)
+			#expect(work[2] - work[1] == work[1] - work[0])
+			addedByRoots.append(work[1] - work[0])
+		}
+		#expect(addedByRoots[0] == addedByRoots[1])
+	}
+
+	/// Each library type opens the next in its one fill. A nested call holds no copy of the keys of the fills around it, and
+	/// what grows with the square of the calls is that each reads its fills’ trees, the calls inside them included. So the
+	/// work is held to its count.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsFillTreesInHeldWork_whenLibraryCallsAreNestedDeeper() async throws {
+		var work = [Int]()
+		for calls in [4, 8, 16] {
+			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
+		}
+		#expect(work == [94, 228, 640])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
@@ -316,6 +367,38 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 						+ [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"]),
 				]
 			}
+		}
+	}
+
+	/// Library calls that every root of an app reaches through one builder of `Hall`.
+	enum SharedCalls: CaseIterable {
+		/// `Hall` holds every call.
+		case besideOneAnother
+		/// The fill of each call holds the next.
+		case oneInsideAnother
+
+		func modules(calls: Int, roots: Int) -> [ModuleFixture] {
+			var library = [String]()
+			var app = [String]()
+			for call in 0..<calls {
+				library.append(placeProtocol("Place\(call)"))
+				library.append(seamFixtureType(named: "Page\(call)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let place\(call): any Place\(call)"]))
+				switch self {
+				case .besideOneAnother:
+					app.append(fill("Fill\(call)", of: "Place\(call)", []))
+				case .oneInsideAnother:
+					app.append(fill("Fill\(call)", of: "Place\(call)", call + 1 < calls ? ["@Instantiated let page\(call + 1): Page\(call + 1)"] : []))
+				}
+			}
+			let callsOfHall = switch self {
+			case .besideOneAnother:
+				(0..<calls).map { "@Instantiated let page\($0): Page\($0)" }
+			case .oneInsideAnother:
+				["@Instantiated let page0: Page0"]
+			}
+			app.append(finalClass("Hall", callsOfHall))
+			app += (0..<roots).map { root("Root\($0)", ["@Instantiated let hallBuilder: Instantiator<Hall>"]) }
+			return [module("Lib", library), module("App", app, importing: ["Lib"])]
 		}
 	}
 
@@ -497,6 +580,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int) -> [ModuleFixture] {
+		let library = (0..<values).map { finalClass("Value\($0)") } + (0..<count).flatMap { screen in
+			[placeProtocol("Place\(screen)"), seamFixtureType(named: "Screen\(screen)", isSeam: true, isFinalClass: true, declarations: (0..<values).map { "@Forwarded let value\($0): Value\($0)" } + ["@Instantiated let place\(screen): SendableLazilyInstantiated<any Place\(screen)>"])]
+		}
+		let panel = seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [module("Lib", library), module("App", [panel], importing: ["Lib"])]
 	}
 
 	private static func libraryWithUnrelatedTypes(_ count: Int) -> [ModuleFixture] {

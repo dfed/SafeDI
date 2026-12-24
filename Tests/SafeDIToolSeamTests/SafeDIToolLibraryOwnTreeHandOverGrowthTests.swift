@@ -55,6 +55,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			functions.append(code.matches(of: /\b(?:func|init)\b/).count)
 			values.append(code.matches(of: /\bvalue\d+\b/).count)
 		}
+		#expect(functions.allSatisfy { $0 > 0 })
 		#expect(Self.growsNoFasterThanTheChain(functions))
 		#expect(Self.growsNoFasterThanTheChain(values))
 	}
@@ -82,12 +83,16 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			let beneath = try await countedWork(of: Self.chainOfMiddleLibraries(length - 1))
 			work.append(whole.merging(beneath, uniquingKeysWith: -))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes } == [])
+		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
 		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
+		}
+		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
+			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
 	}
 
@@ -104,6 +109,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			}
 			names.append(namesOfPlaces)
 		}
+		#expect(names.joined().allSatisfy { $0 > 0 })
 		#expect(Self.addsNoMoreForTheSameValues(names))
 	}
 

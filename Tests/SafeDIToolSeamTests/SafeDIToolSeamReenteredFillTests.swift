@@ -144,10 +144,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subBBuilder: __safeDI_subBBuilder_(up: up.subBBuilder))
-		        }
-		        @inline(never) func __safeDI_subBBuilder_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { values_x in __safeDI_second(up: up.second(values_x)) })
+		            .init(subBBuilder: __safeDI_secondBuilder(up: up.subBBuilder))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_B6A79FB2B35A6BBA.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -238,10 +235,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_subBBuilder(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB {
 		            _ = SubB.__safeDI_SubB_3200C917631BE20F.self\(seamCallComment(seam: "Top", module: "Feature"))
-		            return SubB(__safeDI_secondBuilder: __safeDI_secondBuilder_(up: up))
-		        }
-		        @inline(never) func __safeDI_secondBuilder_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            return SubB(__safeDI_secondBuilder: __safeDI_subB(up: up))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -475,10 +469,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -582,10 +573,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { values_label in __safeDI_second(up: up.second(values_label)) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_EB6A236832228D10.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -730,10 +718,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -1182,10 +1167,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadgetBuilder: gadgetBuilder)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_DefaultGadget_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -1708,10 +1690,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gear.DefaultFirst_Scope.__safeDI_Builder<any Gear>>, up_above: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above2: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -1775,10 +1754,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { DefaultSecond() })
 		        }
 		        @inline(never) func __safeDI_secondBuilder_() -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_())
-		        }
-		        @inline(never) func __safeDI_subB_() -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { DefaultSecond() })
+		            .init(subB: __safeDI_secondBuilder())
 		        }
 		        @inline(never) func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -2370,10 +2346,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { values_x in __safeDI_second(up: up.second(values_x)) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_E14200E0531FC9C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3724,10 +3697,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { values_x in __safeDI_second(up: up.second(values_x)) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_20018567BD221129.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -4171,10 +4141,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -4332,10 +4299,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -4494,10 +4458,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -4657,10 +4618,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -5596,10 +5554,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return Inner(__safeDI_gizmoBuilder: up)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB, up_above: up_above.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above: SubB.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second(), up_above: up_above.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB, up_above: up_above.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_FirstCarrier<SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>>, up_above2: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above3: Top.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -5710,10 +5665,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultSecond(gadget: gadget)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -5919,10 +5871,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return Inner(__safeDI_gizmoBuilder: up)
 		        }
 		        @inline(never) func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB_(up: up.subB, up_above: up_above.subB))
-		        }
-		        @inline(never) func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above: SubB.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second(), up_above: up_above.second()) })
+		            .init(subB: __safeDI_secondBuilder(up: up.subB, up_above: up_above.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_FirstCarrier<SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>>, up_above2: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>, up_above3: Top.__safeDI_SecondCarrier<SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -6070,15 +6019,12 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values())
 		            return DefaultSecond(gadget: gadget)
 		        }
-		        @inline(never) func __safeDI_secondBuilder__(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-		            .init(subB: __safeDI_subB__(up: up.subB))
-		        }
-		        @inline(never) func __safeDI_subB__(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-		            .init(second: { __safeDI_second(up: up.second()) })
+		        @inline(never) func __safeDI_secondBuilder_3(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
+		            .init(subB: __safeDI_subB(up: up.subB))
 		        }
 		        @inline(never) func __safeDI_top(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: SafeDISendableScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, up_above2: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 		            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
-		            return Top(__safeDI_firstBuilder: __safeDI_firstBuilder(up: up, up_above: up_above), __safeDI_secondBuilder: __safeDI_secondBuilder__(up: up_above2))
+		            return Top(__safeDI_firstBuilder: __safeDI_firstBuilder(up: up, up_above: up_above), __safeDI_secondBuilder: __safeDI_secondBuilder_3(up: up_above2))
 		        }
 		        let top: Top = __safeDI_top(up: __safeDI_gadgetBuilder.top_firstBuilder(SafeDIScope_Gadget.top_firstBuilder_Values()), up_above: __safeDI_gadgetSendableBuilder.top_firstBuilder_Sendable(SafeDISendableScope_Gadget.top_firstBuilder_Sendable_Values()), up_above2: __safeDI_gadgetSendableBuilder.top_secondBuilder(SafeDISendableScope_Gadget.top_secondBuilder_Values()))
 		        self.init(top: top)

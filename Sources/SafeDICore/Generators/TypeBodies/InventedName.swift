@@ -66,16 +66,17 @@ struct InventedName {
 
 	/// The name's spelling after `attempt` spellings were taken.
 	func spelling(_ attempt: Int) -> String {
-		let underscores = String(repeating: "_", count: attempt)
 		let number = attempt == 0 ? "" : "\(attempt + 1)"
+		// A root may hold any number of functions for one label, so what tells them apart can't grow by a character with each.
+		let copy = attempt < 2 ? String(repeating: "_", count: attempt) : "_\(number)"
 		return switch kind {
-		case .function: "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))\(underscores)".spelledAsJoinedIdentifier
-		case .maker: "\(ReservedName.builderFunctionNamePrefix)make_\(label)\(underscores)".spelledAsJoinedIdentifier
+		case .function: "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))\(copy)".spelledAsJoinedIdentifier
+		case .maker: "\(ReservedName.builderFunctionNamePrefix)make_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
-		case .values: "values\(underscores)"
+		case .values: "values\(String(repeating: "_", count: attempt))"
 		case .level: "\(label)\(number)".spelledAsJoinedIdentifier
-		case .run: "\(label)\(underscores)"
+		case .run: "\(label)\(String(repeating: "_", count: attempt))"
 		}
 	}
 
@@ -92,8 +93,8 @@ struct InventedName {
 }
 
 extension GeneratedNameAllocator {
-	/// Claims the first free spelling of `name`, which takes an underscore more for each that is taken.
+	/// Claims the first free spelling of `name`.
 	mutating func claim(_ name: InventedName) -> String {
-		claim(name.spelling(0))
+		claim(name.spelling(0), spelling: name.spelling)
 	}
 }

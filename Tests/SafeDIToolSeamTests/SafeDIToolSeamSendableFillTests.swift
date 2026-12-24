@@ -1352,15 +1352,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			        func __safeDI_thirdBuilder_() -> SubC.__safeDI_ThirdCarrier<any Third> {
 			            .init(third: { DefaultThird() })
 			        }
-			        func __safeDI_thirdBuilder__() -> Top.__safeDI_ThirdCarrier<any Third> {
-			            .init(subC: __safeDI_subC__())
-			        }
-			        func __safeDI_subC__() -> SubC.__safeDI_ThirdCarrier<any Third> {
-			            .init(third: { DefaultThird() })
+			        func __safeDI_thirdBuilder_3() -> Top.__safeDI_ThirdCarrier<any Third> {
+			            .init(subC: __safeDI_thirdBuilder_())
 			        }
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_2C9038B6F47B5DFF.self\(seamCallComment(seam: "Top", module: "Feature"))
-			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder__())
+			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder_3())
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)
@@ -2504,10 +2501,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            return DefaultSecond(gadget: gadget)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-			            .init(subB: __safeDI_subB_(up: up.subB))
-			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-			            .init(second: { __safeDI_second(up: up.second()) })
+			            .init(subB: __safeDI_secondBuilder(up: up.subB))
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_topBuilder(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 			            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
