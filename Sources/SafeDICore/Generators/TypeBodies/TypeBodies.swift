@@ -206,6 +206,7 @@ struct TypeBodies: Sendable {
 			hideValuesOfOtherForms()
 		} else {
 			handNothingToNextRoundBeneathActors()
+			handNothingToActorsFilledInsideFills()
 		}
 		listUsesOfHandedValues()
 		orderRowsOfPlaceBuilders()
@@ -1514,6 +1515,13 @@ struct TypeBodies: Sendable {
 					use?.isMadeInClosure = level.isReturnedByClosure
 				} else if bodies[index].isRoot, let library = bodies[index].library, let ownLevel = libraries[library]?.ownLevel(heldAtPlacesOf: level), ownLevel.keys[0].isSendable || !item.property.propertyType.isSendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: ownLevel, of: library), levelMadeAround: level, spot: made.spot)
+				} else if bodies[index].isRoot, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let library = bodies[index].library,
+				          let way = libraries[library]?.wayThroughFills(to: level, for: item.property.label, onlyThroughSendable: item.property.propertyType.isSendable || level.isReturnedByClosure)
+				{
+					// The first round of a loop reads a place of a library that the loop begins with, and the later ones the level that
+					// this library's own hold.
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library), way: way, spot: made.spot)
+					use?.isMadeInClosure = level.isReturnedByClosure
 				}
 			case .libraryCall, .placeBuilder:
 				break
@@ -2437,6 +2445,87 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Makes a level of places built only if available, which hold `nil`, where the initializer of an `actor` can’t take the one
+	/// that the library’s caller hands for a fill inside a fill.
+	///
+	/// A level read from a member may refer to every value the member is handed. Swift 6.2 lets an actor’s initializer take it
+	/// only if each of those values is `Sendable` (“sending value of non-Sendable type … risks causing data races”), and SafeDI
+	/// knows that only of a type that says so itself. 2.4.6 never lists such a place among those that the caller fills: it hands
+	/// `nil`. A place that a call outside every fill leads to is listed there too, so the compiler refuses it as before.
+	///
+	/// It visits each answer of the module’s calls once, and each row at most once for each call of its body, and nothing in a
+	/// module that builds no actor.
+	private mutating func handNothingToActorsFilledInsideFills() {
+		let actors = bodies.indices.filter { bodies[$0].constructsActor && bodies[$0].isLibraryCall }
+		guard !actors.isEmpty else { return }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		var steps = 0
+		for index in bodies.indices {
+			steps += 1 + bodies[index].calls.count
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		var toVisit = actors.flatMap { index in
+			bodies[index].rows.indices.filter { row in
+				let value = values[Int(bodies[index].rows[row].value)]
+				return value.holdsPlainLevel && value.level?.keys.last?.holeType.builtType.isOptional == true
+			}.map { RowOfBody(body: index, row: $0) }
+		}
+		var visited = Set(toVisit)
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				let made = bodies[caller].calls[call]
+				if case let .level(use) = made.answers[taken.row], let member = bodies[caller].levelUses[Int(use)].member {
+					let value = bodies[taken.body].rows[taken.row].value
+					guard let level = values[Int(value)].level,
+					      isLevelOfFillInsideFill(level, handedBy: caller, calledBy: callers, countingStepsIn: &steps),
+					      !(member.scopeEnum.cases[member.position].values?.fields ?? []).allSatisfy(isKnownToBeSendable)
+					else { continue }
+					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
+					bodies[caller].levelUses.append(TypeBody.LevelUse(level: value, levelMadeAround: level, spot: made.spot))
+				} else if let row = row(answering: bodies[caller].handedOn(made.answers[taken.row]), in: caller), visited.insert(row).inserted {
+					toVisit.append(row)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether the library whose tree reads `level` lists its places only for a fill inside a fill: `level` ends in that of a
+	/// library that fills a place and is filled itself, or `index` is a function of such a library’s levels.
+	private func isLevelOfFillInsideFill(_ level: TypeBody.Level, handedBy index: Int, calledBy callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Bool {
+		guard level.keys.last?.describedType == nil else { return true }
+		var visited = Set([index])
+		var toVisit = [index]
+		while let body = toVisit.popLast() {
+			// Only a library's call, which a level's function builds where it fills a place, calls the function of a level.
+			guard bodies[body].formsLevel else { return false }
+			for caller in callers[body] where visited.insert(caller.body).inserted {
+				steps += 1
+				if bodies[caller.body].formsLevel {
+					toVisit.append(caller.body)
+				} else if !callers[caller.body].allSatisfy({ bodies[$0.body].formsLevel }) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	/// Whether SafeDI knows that what a member is handed for `field` is `Sendable`: a `Sendable` wrapper, or a type whose own
+	/// declaration says so.
+	private func isKnownToBeSendable(_ field: SeamSignature.Hole.Field) -> Bool {
+		let type = field.memoType ?? field.property.typeDescription
+		let propertyType = Property(label: field.property.label, typeDescription: type).propertyType
+		return if let instantiable = instantiables[type.unwrapped], propertyType.isConstant {
+			instantiable.concreteInstantiable == type.unwrapped && (instantiable.isDeclaredSendable || instantiable.attributesNameMainActor)
+		} else {
+			propertyType.isSendable
+		}
 	}
 
 	/// How the caller of a library’s initializer reaches a row: what is so on some way to it.

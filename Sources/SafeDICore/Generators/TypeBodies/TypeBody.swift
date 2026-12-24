@@ -463,6 +463,36 @@ struct TypeBody: Sendable {
 			return nil
 		}
 
+		/// The shortest way from what the library is handed itself to `level`, of another library whose places the library fills,
+		/// through members that take no values, those of that library's levels included: the first found in the order of the
+		/// enums' cases, where those of the property `label`, which the level is for, come first, and those of the plain enum
+		/// before the `Sendable` one's, which `onlyThroughSendable` leaves out. `nil` where every way takes some.
+		///
+		/// Every level of one enum fills the same places, whichever way leads to it.
+		func wayThroughFills(to level: Level, for label: String, onlyThroughSendable: Bool) -> [LevelStep]? {
+			let holeType = level.keys[level.keys.count - 1].holeType
+			var ways: [(levels: [SeamSignature.ScopeEnum.Key], way: [LevelStep])] = (onlyThroughSendable ? [true] : [false, true]).map { isSendable in
+				([SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: nil)], [])
+			}
+			var seen = Set(ways.map(\.levels))
+			var next = 0
+			defer { GenerationWork.record(ways.count, by: .answeringReadsFromAbove) }
+			while next < ways.count {
+				let (levels, way) = ways[next]
+				next += 1
+				guard levels != level.keys else { return way }
+				guard let scopeEnum = enumsByKey[levels[0]] else { continue }
+				let positionsOfLabel = way.isEmpty ? casesByLabel[LabelInEnum(key: levels[0], label: label), default: []] : []
+				for position in positionsOfLabel + Array(scopeEnum.cases.indices) where scopeEnum.cases[position].values?.fields.isEmpty ?? true {
+					let levelsHeld = scopeEnum.cases[position].levelsHeld
+					let levels = levelsHeld + levels.dropFirst()
+					guard !levelsHeld.isEmpty, Set(levels).count == levels.count, seen.insert(levels).inserted else { continue }
+					ways.append((levels, way + [(scopeEnum, position)]))
+				}
+			}
+			return nil
+		}
+
 		/// The shortest way from the level `key` to each level that it leads to through members that take no values: the first
 		/// found in the order of the enums' cases.
 		func ways(from key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum.Key: [LevelStep]] {
@@ -783,6 +813,14 @@ struct TypeBody: Sendable {
 		switch kind {
 		case .level, .placeBuilder: true
 		case .type, .libraryCall: false
+		}
+	}
+
+	/// Whether the body calls another module's library type, or one of its own module's as another module would.
+	var isLibraryCall: Bool {
+		switch kind {
+		case .libraryCall: true
+		case .type, .level, .placeBuilder: false
 		}
 	}
 
