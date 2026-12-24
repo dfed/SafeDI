@@ -224,6 +224,8 @@ extension UnbuiltMockRoot {
 			inputs: names.inputs,
 			childrenInBuildOrder: children.map(\.property),
 			loopsOfChildren: children.map(\.loop),
+			// A root named here publishes no place, so its order is that of a tree without places.
+			inlinePositionsOfChildren: children.indices.map(Int32.init),
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names.treeNames, inputs: names.inputs),
 			rootLevelNodes: rootLevelNodes,
 			loopMembersBoundNowhere: [],

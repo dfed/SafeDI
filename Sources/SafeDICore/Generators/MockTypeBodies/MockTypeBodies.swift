@@ -369,8 +369,8 @@ struct MockTypeBodies: Sendable {
 				}
 			}
 		}
-		for (position, (property, loop)) in zip(root.childrenInBuildOrder, root.loopsOfChildren).enumerated() {
-			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: loop)
+		for (position, (property, place)) in zip(root.childrenInBuildOrder, zip(root.loopsOfChildren, root.inlinePositionsOfChildren)).enumerated() {
+			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: place.0, inlinePosition: place.1)
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {

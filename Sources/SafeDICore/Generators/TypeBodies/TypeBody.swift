@@ -304,6 +304,8 @@ struct TypeBody: Sendable {
 		let position: Int
 		/// The loop of builders the child is a member of, or -1.
 		let loop: Int32
+		/// Its position in a tree without places, in which `SafeDIOverrides` lists it.
+		let inlinePosition: Int32
 	}
 
 	/// A library type whose own tree a root builds, as its signature describes it.

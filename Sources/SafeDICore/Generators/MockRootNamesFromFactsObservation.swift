@@ -466,7 +466,7 @@ extension MockRootNamesFromFactsReport {
 	}
 
 	/// The projection of `root`'s names lowered from `topGraph`'s `treeNames` and `rootInputs`.
-	private static func projection(ofRoot root: UnbuiltMockRoot, of instantiable: Instantiable, fromTopGraph topGraph: TypeFactsGraph, treeNames: ScopeGenerator.TreeNames, rootInputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32]), naming: TopGraphNaming) -> MockRootNamesProjection {
+	private static func projection(ofRoot root: UnbuiltMockRoot, of instantiable: Instantiable, fromTopGraph topGraph: TypeFactsGraph, treeNames: ScopeGenerator.TreeNames, rootInputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32], inlinePositionsOfChildren: [Int32]), naming: TopGraphNaming) -> MockRootNamesProjection {
 		let signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: naming.flatParameterMockDefaults, tree: treeNames, inputs: rootInputs.inputs)
 		let rootLevelNodes = MockLowering.rootLevelNodes(ofWorld: topGraph)
 		let loopMembersBoundNowhere = UnbuiltMockRoot.loopMembersBoundNowhere(of: instantiable, inWorld: topGraph)
