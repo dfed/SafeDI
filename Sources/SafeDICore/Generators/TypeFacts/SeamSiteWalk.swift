@@ -195,7 +195,7 @@ struct SeamSiteWalk {
 			fillByEdge[fill.edge] = Int32(index)
 		}
 		self.fillByEdge = fillByEdge
-		leadsOn = Self.variantsLeadingOn(world: world, buildsInLine: buildsInLine)
+		leadsOn = Self.variantsLeadingOn(world: world)
 		reach = Self.reachSets(of: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
@@ -950,8 +950,6 @@ struct SeamSiteWalk {
 		return facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }.map { Int32($0 - facts.startIndex) }
 	}
 
-	/// Whether each variant's tree holds a hole or a call that passes builders up on a route built in line: a fold up the
-	/// calls that build in line.
 	/// `ReachSets` of `world`: each variant's own bits, joined into every variant that reaches it along a call some route
 	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
 	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
@@ -1020,7 +1018,8 @@ struct SeamSiteWalk {
 		return ReachSets(bitByCycle: bitByCycle, bitByFillTarget: bitByFillTarget, wordCount: wordCount, words: words)
 	}
 
-	private static func variantsLeadingOn(world: TypeFactsGraph, buildsInLine: [Bool]) -> [Bool] {
+	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call.
+	private static func variantsLeadingOn(world: TypeFactsGraph) -> [Bool] {
 		var leadsOn = [Bool](repeating: false, count: world.variantCount)
 		var callers = [[VariantID]](repeating: [], count: world.variantCount)
 		// A fill edge reaches a variant of the fill's declaration that no route may build, where the call passes a fill an
@@ -1029,7 +1028,6 @@ struct SeamSiteWalk {
 		var fillCallersByDeclaration = [DeclarationID: [VariantID]]()
 		for variant in 0..<VariantID(world.variantCount) {
 			let declaration = world.declaration(of: variant)
-			let callOffset = world.variants.callOffset(of: Int(variant))
 			if world.graph.nodes[Int(declaration)].scope.holeArguments.contains(where: {
 				if case .passUp = $0 {
 					true
@@ -1039,12 +1037,13 @@ struct SeamSiteWalk {
 			}) {
 				leadsOn[Int(variant)] = true
 			}
-			// A fill edge links even where no route builds it in line: a call that passes a fill an enclosing call built enters
+			// Every edge links, also where no route builds it in line: a call that passes a fill an enclosing call built enters
 			// that fill again, and leads on where it does. So does a call that closes a cycle: the builders that lead to it carry
 			// the place it re-enters, as the tree's do through its cycle-closing scope (`SeamDeclarationGraph`'s plain edge into
-			// the scope a cycle closes on).
+			// the scope a cycle closes on). The variant such a call names may be one that no route builds, so its own places and
+			// values count like a built variant's.
 			let facts = world.edgeFacts(from: declaration)
-			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] || facts[facts.startIndex + index].isFill || facts[facts.startIndex + index].isCallEdge {
+			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() {
 				if world.graph.nodes[Int(target)].key.leaf == .hole {
 					leadsOn[Int(variant)] = true
 				}
