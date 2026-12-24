@@ -73,23 +73,116 @@ struct TypeBodies: Sendable {
 		settleReads(handsOverridesInLoops: declarations.forMockGeneration)
 	}
 
-	/// Hands a level whose places all hold `nil` where nothing hands a library's own root the level of places built only if
+	/// Fills the places of a level with `nil` where nothing hands a library's own tree the level of places built only if
 	/// available, as the library's initializer, which its caller's code relies on, asks for none.
-	/// Only a call hands such a level on: what the root reads of a level itself is a member of one its initializer takes.
+	///
+	/// The call whose places they are makes the level, as nothing else reads it. So a function that no caller hands such a level
+	/// takes none, and one that only some callers do is handed one by the others that they make for the call: the initializer
+	/// of an `actor` takes no level that a closure captured. Where a type of the tree reads a place from the level itself, its
+	/// root makes the level, and the functions between hand it on.
+	///
+	/// It visits each answer of the module's calls once, and what each hands on once more for each of the two walks.
 	private mutating func handNothingForOptionalLevels() {
-		for root in roots where bodies[root].library != nil {
-			let levels = bodies[root].rows.map { row in values[Int(row.value)].level.flatMap { $0.isOfLibraryPlacesBuiltOnlyIfAvailable ? $0 : nil } }
-			guard levels.contains(where: { $0 != nil }) else { continue }
-			for call in bodies[root].calls.indices {
-				for (position, answer) in bodies[root].calls[call].answers.enumerated() {
-					if case let .row(row) = answer, let level = levels[Int(row)] {
-						bodies[root].calls[call].answers[position] = .level(Int32(bodies[root].levelUses.count))
-						bodies[root].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
-						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, spot: bodies[root].calls[call].spot))
+		func isOptionalLevel(_ row: RowOfBody) -> Bool {
+			values[Int(bodies[row.body].rows[row.row].value)].level?.isOfLibraryPlacesBuiltOnlyIfAvailable == true
+		}
+		/// The row of the body `index` that `answer` takes a level from, and whether it takes one at all.
+		func source(of answer: TypeBody.Answer, in index: Int) -> (row: RowOfBody?, exists: Bool) {
+			let handed = if case let .level(use) = answer {
+				bodies[index].levelUses[Int(use)].answer
+			} else {
+				answer
+			}
+			switch handed {
+			case let .row(row):
+				let row = RowOfBody(body: index, row: Int(row))
+				return (isOptionalLevel(row) ? row : nil, true)
+			case .nothing:
+				return (nil, false)
+			case .item, .made, .forwarded, .field, .handed, .level, .notBoundYet:
+				return (nil, true)
+			}
+		}
+		var steps = 0
+		var readers = [RowOfBody: [RowOfBody]]()
+		var sources = [RowOfBody: [RowOfBody]]()
+		var handedRows = Set<RowOfBody>()
+		var rowsReadByTypes = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		var typesToVisit = [RowOfBody]()
+		for index in bodies.indices where bodies[index].library != nil {
+			for call in bodies[index].calls {
+				steps += 1 + call.answers.count
+				for (position, answer) in call.answers.enumerated() {
+					let called = RowOfBody(body: Int(call.body), row: position)
+					guard isOptionalLevel(called) else { continue }
+					let source = source(of: answer, in: index)
+					if let row = source.row {
+						readers[row, default: []].append(called)
+						sources[called, default: []].append(row)
+					} else if source.exists, handedRows.insert(called).inserted {
+						toVisit.append(called)
 					}
 				}
 			}
+			guard case .type = bodies[index].kind else { continue }
+			for item in bodies[index].items {
+				if case let .place(use) = item.kind, let row = source(of: .level(use), in: index).row, rowsReadByTypes.insert(row).inserted {
+					typesToVisit.append(row)
+				}
+			}
 		}
+		while let row = toVisit.popLast() {
+			for reader in readers[row, default: []] {
+				steps += 1
+				if handedRows.insert(reader).inserted {
+					toVisit.append(reader)
+				}
+			}
+		}
+		while let row = typesToVisit.popLast() {
+			for source in sources[row, default: []] {
+				steps += 1
+				if rowsReadByTypes.insert(source).inserted {
+					typesToVisit.append(source)
+				}
+			}
+		}
+		/// Whether what `answer` takes a level from is handed one.
+		func isHanded(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+			let source = source(of: answer, in: index)
+			return source.row.map { handedRows.contains($0) || !bodies[index].isRoot && rowsReadByTypes.contains($0) } ?? source.exists
+		}
+		for index in bodies.indices where bodies[index].library != nil {
+			for call in bodies[index].calls.indices {
+				let made = bodies[index].calls[call]
+				for (position, answer) in made.answers.enumerated() {
+					let called = RowOfBody(body: Int(made.body), row: position)
+					guard isOptionalLevel(called), !isHanded(answer, in: index) else { continue }
+					if case let .level(use) = answer {
+						// Nothing reads the level any more.
+						bodies[index].levelUses[Int(use)] = TypeBody.LevelUse(level: bodies[index].levelUses[Int(use)].level, spot: made.spot)
+					}
+					if handedRows.contains(called) || rowsReadByTypes.contains(called) {
+						let level = bodies[called.body].rows[position].value
+						bodies[index].calls[call].answers[position] = .level(Int32(bodies[index].levelUses.count))
+						bodies[index].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
+						bodies[index].levelUses.append(TypeBody.LevelUse(level: level, levelMadeAround: values[Int(level)].level, spot: made.spot))
+					} else {
+						bodies[index].calls[call].answers[position] = .nothing
+						bodies[index].calls[call].forms[position] = []
+					}
+				}
+			}
+			guard case .libraryCall = bodies[index].kind else { continue }
+			for item in bodies[index].items {
+				if case let .place(use) = item.kind, !isHanded(.level(use), in: index), let level = values[Int(bodies[index].levelUses[Int(use)].level)].level, level.isOfLibraryPlacesBuiltOnlyIfAvailable {
+					bodies[index].levelUses[Int(use)].levelMadeAround = level
+					bodies[index].levelUses[Int(use)].answer = .nothing
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// The levels that a library's own root reads from above, where nothing hands it any.
@@ -590,6 +683,8 @@ struct TypeBodies: Sendable {
 		for builder in places.builders {
 			if let library = body.library, !places.filledHoleTypes.contains(builder.enumKey.holeType) {
 				// What this module fills with nothing, the library's own caller is handed the level of.
+				libraries[library]?.read(call.calledBuilders.scopeEnums, ofCalledLibrary: builder.enumKey.seamType)
+				libraries[library]?.read(builtTypeOf: builder)
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
 				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey]), of: library), spot: spot))

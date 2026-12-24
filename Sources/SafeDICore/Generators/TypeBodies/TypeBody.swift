@@ -333,11 +333,11 @@ struct TypeBody: Sendable {
 				chainsToVisit += (enumsByKey[chain[0]]?.cases ?? []).lazy.map(\.levelsHeld).filter { !$0.isEmpty }.map { $0 + chain.dropFirst() }
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
-			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
-				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
-			}
 			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
 			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
+			for builder in signature.builders {
+				read(builtTypeOf: builder)
+			}
 		}
 
 		let type: TypeDescription
@@ -500,6 +500,12 @@ struct TypeBody: Sendable {
 			}
 		}
 
+		/// Notes how `builder`, the library's own or one that a library the tree calls takes, spells what its places build.
+		mutating func read(builtTypeOf builder: SeamSignature.Builder) {
+			guard builtTypeByHoleType[builder.enumKey.holeType] == nil else { return }
+			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
+		}
+
 		/// The library's enums and those of each library the tree calls, for the levels of `keys`.
 		func scopeEnums(for keys: [SeamSignature.ScopeEnum.Key]) -> [SeamSignature.ScopeEnum] {
 			var seen = Set<TypeDescription>()
@@ -515,8 +521,8 @@ struct TypeBody: Sendable {
 		}
 
 		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
-			let builtType = level.keys[0].holeType.builtType
-			return level.keys.reversed().reduce(level.keys.last.flatMap { builtTypeByHoleType[$0.holeType] } ?? builtType) { built, key in
+			let holeType = level.keys[level.keys.count - 1].holeType
+			return level.keys.reversed().reduce(builtTypeByHoleType[holeType] ?? holeType.builtType) { built, key in
 				guard let scopeEnum = enumsByKey[key] else { return typeOfEnumOfCalledLibrary[key].map { ReservedName.levelType(ofEnum: $0, built: built) } ?? built }
 				let enumType = key.seamType == type ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
 				return ReservedName.levelType(ofEnum: enumType, built: built)

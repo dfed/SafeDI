@@ -595,11 +595,14 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
+			// Where the level is made of one that this function is handed, its member returns a builder of that one too, which
+			// the closure calls with what the library forwards.
 			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
-				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
+				let opensHandedLevel = body.levelUses.contains { $0.spot == Int32(spot) && $0.member != nil }
+				let formsLevelFirst = !opensHandedLevel && ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
-					: "{ \(Self.closureParameters(["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
+					: "{ \(Self.closureParameters(opensHandedLevel && enumCase.isHandedValueByInstantiator ? [] : ["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
 			} else {
 				value = try memberValue(at: spot, in: index)
 			}
@@ -1185,12 +1188,13 @@ struct RootCode {
 		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)
-		guard case .level = body.kind, body.levelUses[Int(use)].member != nil, body.members[spot].place?.property.propertyType.isAnyInstantiator == true, case let .built(built, _, _) = body.items[spot].kind else {
+		guard case .level = body.kind, let (scopeEnum, position) = body.levelUses[Int(use)].member, scopeEnum.cases[position].isHeldInInstantiator, case let .built(built, _, _) = body.items[spot].kind else {
 			return Source(expression: expression, form: form)
 		}
-		let forwarded = module.bodies[Int(built)].forwarded
+		let called = module.bodies[Int(built)]
+		let takesValue = called.formsLevel ? scopeEnum.cases[position].isHandedValueByInstantiator : !called.forwarded.isEmpty
 		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
-		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: forwarded.isEmpty ? "(())" : "($0)")
+		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: takesValue ? "($0)" : "(())")
 	}
 
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
