@@ -72,6 +72,11 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// or built other values than 2.4.6 on the line before one of those fixes, in its written or its reversed property order
 	/// (which the other listed sets don't run), so that a repaired fault that comes back fails here.
 	case landings
+	/// The apps of SafeDI's own tests that only compared the 2.4.6 generator's mocks and roots with the ones that replaced
+	/// them, and that no other test of the generator reads: once the old generator is gone, comparing them with the last
+	/// release is what checks them. The set's script writes each fixture's declarations, gives an initializer that traps
+	/// an assignment for each property, and leaves out apps of more than 50 types.
+	case formerTests = "former-tests"
 
 	/// The modules an app of up to five modules is written in, in dependency order. An app of six modules also has
 	/// `GraphFuzzerModule.topCaller` above them.
@@ -114,6 +119,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			GraphFuzzerCrossModuleFormMock.tables
 		case .landings:
 			GraphFuzzerCrossModuleLandings.tables
+		case .formerTests:
+			GraphFuzzerCrossModuleFormerTests.tables
 		}
 	}
 
@@ -128,7 +135,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
 	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
 	/// apps that hold the most triples; for `landings`, every value, the fix and the fault it repaired among them, and then
-	/// the most pairs. A release judges every app.
+	/// the most pairs; for `formerTests`, every value and then the most pairs. A release judges every app.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -151,6 +158,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 			120
 		case .landings:
 			240
+		case .formerTests:
+			150
 		}
 	}
 
@@ -158,7 +167,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// says. 2.4.6’s code for three of them doesn’t compile, so they are class A and are listed here alone.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
-		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings:
+		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings, .formerTests:
 			[]
 		case .received:
 			[
@@ -223,6 +232,11 @@ enum GraphFuzzerCrossModuleFormMock {
 
 /// The tables of the `landings` set (`GraphFuzzerCrossModuleLandingsGraphs.swift`).
 enum GraphFuzzerCrossModuleLandings {
+	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
+}
+
+/// The tables of the `former-tests` set (`GraphFuzzerCrossModuleFormerTestsGraphs.swift`).
+enum GraphFuzzerCrossModuleFormerTests {
 	static let tables = GraphFuzzerCrossModuleListedTables(propertyTable: propertyTable, declarationTable: declarationTable, list: list)
 }
 
@@ -481,13 +495,22 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	/// The class that fulfills each protocol a probe passes a value of: an `@Instantiable` class that conforms to it, or a
-	/// stand-in class SafeDI doesn't read, declared beside the protocol.
+	/// stand-in class SafeDI doesn't read, declared beside a protocol without requirements.
 	private var fulfillingTypeNames: [String: String] {
 		var fulfilling = [String: String]()
 		for declared in protocols {
-			fulfilling[declared.name] = instantiableTypes.first { $0.protocolNames.contains(declared.name) }?.name ?? standInName(of: declared.name)
+			if let conformingType = instantiableTypes.first(where: { $0.protocolNames.contains(declared.name) }) {
+				fulfilling[declared.name] = conformingType.name
+			} else if !namesOfProtocolsWithRequirements.contains(declared.name) {
+				fulfilling[declared.name] = standInName(of: declared.name)
+			}
 		}
 		return fulfilling
+	}
+
+	/// The protocols the app's texts declare with a body of more than `{}`, which a stand-in class doesn't meet.
+	private var namesOfProtocolsWithRequirements: Set<String> {
+		Set(texts.flatMap { _, text in Self.matches(of: #"(?m)^(?:public )?protocol (\w+)[^{\n]*\{$"#, in: text) })
 	}
 
 	private func standInName(of protocolName: String) -> String {
@@ -495,7 +518,10 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	private var standInNames: [String] {
-		protocols.map(\.name).filter { name in !instantiableTypes.contains { $0.protocolNames.contains(name) } }.map(standInName(of:))
+		let namesOfProtocolsWithRequirements = namesOfProtocolsWithRequirements
+		return protocols.map(\.name).filter { name in
+			!namesOfProtocolsWithRequirements.contains(name) && !instantiableTypes.contains { $0.protocolNames.contains(name) }
+		}.map(standInName(of:))
 	}
 
 	/// The type aliases the app's texts declare, each with the type it names.
