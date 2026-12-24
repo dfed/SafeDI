@@ -2872,8 +2872,7 @@ extension GraphFuzzerFixture {
 	/// A probe constructing each root of the graph, in declaration order, then one calling the generated `mock()` of
 	/// each mocked type whose parameters, if it has any, all have default values, in file name order, followed, for a
 	/// `.public` type that takes `name: String? = …`, by one passing it a value (`publicMockTypesTakingOwnOptionalName`).
-	/// A mock with a required parameter has no probe: the comparator has no value to pass it, and a feature that needs
-	/// one judged passes probes of its own.
+	/// A mock with a required parameter has no probe here: `requiredParameterMockProbes(generatedFiles:)` has them.
 	/// A root's `spellSeamBuilder`, `spellHostBuilder` and `aliasSeamBuilder`, instantiators whose types forward a value,
 	/// each get a probe calling it with a sample value of its own, so that the seam's tree beneath, and the seam call's
 	/// arguments, are judged too.
@@ -2946,6 +2945,34 @@ extension GraphFuzzerFixture {
 			}
 		}
 		return probes
+	}
+
+	/// The probes that call each generated mock with a required parameter, each required parameter a sample of its type
+	/// (`GraphFuzzerSampleValues`) named by the parameter, and the mocks that require a parameter of a type without a
+	/// sample, which nothing calls.
+	/// `differentialValueProbes(generatedFiles:)` leaves both out, since the corpora's own oracles pair such a mock with a
+	/// mirror; release acceptance has two releases to compare and calls them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func requiredParameterMockProbes(generatedFiles: [String: String]) -> (probes: [DifferentialValueProbe], mocksWithoutSamples: [String]) {
+		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self, readsExistentialAndQualifiedSpellings: true), includesGraphsSplitAcrossModules: true)
+		let mockFileSuffix = "+SafeDIMock.swift"
+		var probes = [DifferentialValueProbe]()
+		var mocksWithoutSamples = [String]()
+		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where fileName.hasSuffix(mockFileSuffix) && !GraphFuzzerMockOverrides.takesNoRequiredParameter(contents) {
+			// A split graph's generated files are keyed by their module's name.
+			let mockedType = String(fileName.dropLast(mockFileSuffix.count).split(separator: "/").last ?? "")
+			let arguments = GraphFuzzerMockOverrides.requiredParameters(contents).map { parameter in
+				// An `@autoclosure` parameter takes what its function returns.
+				let returnType = parameter.type.contains("@autoclosure") ? GraphFuzzerSampleValues.functionSignature(of: parameter.type)?.returnType : nil
+				return samples.expression(ofType: returnType ?? parameter.type, named: parameter.label).map { "\(parameter.label): \($0)" }
+			}
+			if arguments.allSatisfy({ $0 != nil }) {
+				probes.append(DifferentialValueProbe("\(mockedType).mock(\(arguments.compactMap(\.self).joined(separator: ", ")))"))
+			} else {
+				mocksWithoutSamples.append(mockedType)
+			}
+		}
+		return (probes, mocksWithoutSamples)
 	}
 
 	/// What the name of the probe that builds the seam corpus's `RetainHome` through a hand-written builder ends with,

@@ -29,7 +29,7 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     rejections tool=<n> macro=<n> compile=<n>
     annotations new-source-diagnostic=<n> shared-generated-warning=<n>
     probes roots=<n> mocks=<n>
-    skips only-current=<n> only-older-release=<n>
+    skips only-current=<n> only-older-release=<n> no-sample=<n>
     compared count=<n> sum=<seed-set sum>
     cpu wall=<seconds>
     completed <seeds judged>
