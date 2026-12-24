@@ -760,9 +760,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 
 		#expect(answers.parameters == [
 			"Home": [
-				"labeledBuilder: (() -> any Labeled)? = nil",
 				"shinyBuilder: @escaping () -> any Shiny",
-				"safeDIOverrides: SafeDIOverrides = .init()",
 			],
 		])
 	}
@@ -801,9 +799,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		""")
 
 		#expect(answers.parameters == [
-			"Home": [
-				"safeDIOverrides: SafeDIOverrides = .init()",
-			],
+			"Home": [],
 			"Yard": [
 				"volume: Volume? = nil",
 				"safeDIOverrides: SafeDIOverrides = .init()",
@@ -854,10 +850,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		""")
 
 		#expect(answers.parameters == [
-			"Home": [
-				"labeledBuilder: (() -> any Labeled)? = nil",
-				"safeDIOverrides: SafeDIOverrides = .init()",
-			],
+			"Home": [],
 		])
 	}
 
@@ -915,9 +908,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 
 		#expect(answers.parameters == [
 			"Home": [
-				"labeledBuilder: (() -> any Labeled)? = nil",
 				"volume: Double",
-				"safeDIOverrides: SafeDIOverrides = .init()",
 			],
 		])
 	}
@@ -958,9 +949,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		""")
 
 		#expect(answers.parameters == [
-			"Home": [
-				"safeDIOverrides: SafeDIOverrides = .init()",
-			],
+			"Home": [],
 			"Yard": [
 				"safeDIOverrides: SafeDIOverrides = .init()",
 			],
