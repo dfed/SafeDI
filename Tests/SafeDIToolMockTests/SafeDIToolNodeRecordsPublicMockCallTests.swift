@@ -16512,7 +16512,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallIsMemberOfLoopOfBuilders() async throws {
 		// `Node`’s tree receives `nodeBuilder`, so `Root`’s mock promotes it, a loop of one builder whose function calls
@@ -16532,7 +16532,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallThatFillsPlaceIsMemberOfLoopOfBuilders() async throws {
 		// As above, with `Live` in `App` fulfilling `Api`, so the call fills `Node`’s place of `Api` and is spelled in its

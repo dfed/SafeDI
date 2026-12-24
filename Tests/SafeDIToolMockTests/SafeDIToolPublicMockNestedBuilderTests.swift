@@ -4289,7 +4289,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		// `App` fills every place, so it declares one level function per enum, each returning its level's struct: the caller
 		// compiled above.
 		let appFile = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		#expect(appFile.components(separatedBy: "func __safeDI_apiBuilder_Home").count - 1 == 29)
+		#expect(appFile.components(separatedBy: ".__safeDI_Builder<any Api> {").count - 1 == 29)
 	}
 
 	@Test
