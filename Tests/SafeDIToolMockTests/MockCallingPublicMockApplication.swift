@@ -1289,4 +1289,62 @@ extension MockLibraryTypesApplication {
 		describe("Cache.mock, both entries", Cache.mock(safeDIOverrides: .init(\#(order.arranged(#"feedBuilder: .init(sorterBuilder: .init(name: "feed"))"#, #"sorterBuilder: .init(name: "cache")"#)))), rounds: 3)
 		"""# },
 	)
+
+	/// A module’s mock hands a public mock a sibling’s builder, in a loop, and what the sibling builds holds a place that the
+	/// mock takes a builder for.
+	static let siblingHandedToPublicMockHoldsPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Feed: Instantiable {
+			    init(feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Sorter: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, tag: LazilyInstantiated<any Labeled>) {
+			        self.feedBuilder = feedBuilder
+			        self.tag = tag
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    @Instantiated(fulfilledByType: "Tag") let tag: LazilyInstantiated<any Labeled>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(name: String = "tag") {
+			        self.name = name
+			    }
+			    let name: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let feedBuilder: Instantiator<Feed>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Cache.mock", Cache.mock(), rounds: 3)
+		describe("Cache.mock, tag", Cache.mock(tag_LabeledBuilder: { Note(text: "note") }), rounds: 3)
+		describe("Cache.mock, entry", Cache.mock(safeDIOverrides: .init(sorterBuilder: .init(tag: .init(name: "entry")))), rounds: 3)
+		"""# },
+	)
 }

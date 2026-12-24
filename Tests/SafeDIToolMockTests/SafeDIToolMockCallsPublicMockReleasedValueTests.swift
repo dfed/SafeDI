@@ -755,6 +755,57 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The builder a mock takes for a place of a called public mock also builds that place beneath a sibling’s builder that the called mock is handed. 2.4.6 let the called mock build its own sibling, or handed it this one without the builder, by the order of the properties.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPlaceBeneathBuilderHandedToPublicMockWithItsOwnBuilder_whenBothAreInLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingHandedToPublicMockHoldsPlace,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			    sorterBuilder(): Sorter 6
+			      feedBuilder(): Feed 7
+			      tag(): Tag 8 name=tag
+			  sorterBuilder(): Sorter 9
+			    feedBuilder(): Feed 10
+			      feedBuilder(): Feed 11
+			      sorterBuilder(): Sorter 12
+			    tag(): Tag 13 name=tag
+			Cache.mock, tag: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			    sorterBuilder(): Sorter 6
+			      feedBuilder(): Feed 7
+			      tag(): Note 8 text=note
+			  sorterBuilder(): Sorter 9
+			    feedBuilder(): Feed 10
+			      feedBuilder(): Feed 11
+			      sorterBuilder(): Sorter 12
+			    tag(): Note 13 text=note
+			Cache.mock, entry: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			    sorterBuilder(): Sorter 6
+			      feedBuilder(): Feed 7
+			      tag(): Tag 8 name=entry
+			  sorterBuilder(): Sorter 9
+			    feedBuilder(): Feed 10
+			      feedBuilder(): Feed 11
+			      sorterBuilder(): Sorter 12
+			    tag(): Tag 13 name=entry
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

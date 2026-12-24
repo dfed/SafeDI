@@ -25,6 +25,9 @@
 /// A type that a mock builds beneath such a public mock and elsewhere too has one function, which is told where it is
 /// called from (`Reach.both`).
 ///
+/// So does a mock build the places beneath a builder that it hands a public mock it calls, where the two are in a loop. The
+/// called mock would build the same places of its own with the builder `mock()` takes, if it weren’t handed that one.
+///
 /// Made once per module. A body is visited for each kind of place that it leads to without another public mock built inline
 /// between them, at most twice, since each module that declares a public mock sees types of its own, and three times more.
 struct MockInlinePlaces: Sendable {
@@ -48,6 +51,7 @@ struct MockInlinePlaces: Sendable {
 		}
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var visits = module.bodies.reduce(module.bodies.count) { $0 + $1.items.count }
+		let isBeneathHanded = Self.reached(from: Self.handedToPublicMocks(in: module), in: module, stoppingAt: module.bodies.indices.map { publicMocks[$0] != nil || module.bodies[$0].scope.calledBuilders != nil })
 		let callers = MockTypeHomes.callers(in: module)
 		for (holeType, spots) in spotsByHoleType {
 			// The types beneath another public mock built inline are that mock's, so no way passes one.
@@ -70,7 +74,7 @@ struct MockInlinePlaces: Sendable {
 				visits += 1 + module.bodies[index].calls.count
 				pending += module.bodies[index].calls.lazy.map { Int($0.body) }.filter { publicMocks[$0] == nil && leadsToPlace.contains($0) }
 			}
-			for place in spots where isBeneathBlindModule.contains(place.body) {
+			for place in spots where isBeneathBlindModule.contains(place.body) || isBeneathHanded[place.body] {
 				holeTypesByBody[place.body, default: [:]][place.spot] = holeType
 			}
 		}
@@ -83,9 +87,9 @@ struct MockInlinePlaces: Sendable {
 		let isElsewhere = Self.reached(from: module.roots, in: module, stoppingAt: isBuiltInline)
 		let leadsToPlace = MockTypeHomes.reaching(bodies, callers: callers)
 		loopWithSendableWay = Self.loopsWithSendableWay(in: module)
-		visits += 5 * module.bodies.count
+		visits += 7 * module.bodies.count
 		reachByBody = module.bodies.indices.map { index in
-			if isBuiltInline[index] {
+			if isBuiltInline[index] || isBeneathHanded[index] {
 				.beneath
 			} else if isBeneath[index] {
 				isElsewhere[index] && leadsToPlace[index] ? .both : .beneath
@@ -95,9 +99,26 @@ struct MockInlinePlaces: Sendable {
 		}
 	}
 
+	/// The bodies of what the mocks hand public mocks of other modules that they call, in a loop with the call.
+	private static func handedToPublicMocks(in module: TypeBodies) -> [Int] {
+		module.bodies.flatMap { body in
+			body.calls.lazy.filter { module.bodies[Int($0.body)].scope.publicMockCall != nil && body.items[Int($0.spot)].loop >= 0 }.flatMap { call in
+				call.answers.compactMap { answer in
+					switch answer {
+					case let .item(item), let .made(item):
+						guard case let .built(handed, _, _) = body.items[Int(item)].kind, body.items[Int(item)].loop == body.items[Int(call.spot)].loop else { return nil }
+						return Int(handed)
+					case .forwarded, .field, .row, .handed, .level, .nothing, .notBoundYet:
+						return nil
+					}
+				}
+			}
+		}
+	}
+
 	/// Where the mocks build a type, seen from the public mocks of other modules that they build inline.
 	enum Reach {
-		/// Beneath one of them, or as one of them.
+		/// Beneath one of them, or as one of them, or beneath what a called one is handed.
 		case beneath
 		/// Beneath none.
 		case elsewhere
