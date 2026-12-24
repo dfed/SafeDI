@@ -147,12 +147,19 @@ struct TypeBody: Sendable {
 	/// What the body, or a body it calls, reads and no item of the body answers.
 	struct Row: Sendable {
 		let value: Int32
-		/// The most explicit spelling of the value among the reads beneath the row (`TypeBodies.spellings`).
+		/// The most explicit spelling of the value among the reads beneath the row and the declarations that answer it
+		/// (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
 		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
+		/// built of it (`TypeBodies.markRowsSentToActors()`).
+		var isSentToActor = false
+		/// Whether that initializer takes the value only inside instances of types that are `Sendable` by what their declarations
+		/// say, so that a value something else holds too can stay where it is.
+		var isSentOnlyInsideSendable = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -399,6 +406,17 @@ struct TypeBody: Sendable {
 		switch kind {
 		case .level, .placeBuilder: true
 		case .type, .libraryCall: false
+		}
+	}
+
+	/// Whether the body constructs an `actor` by an initializer. An extension’s `instantiate` method is no initializer of the
+	/// type.
+	var constructsActor: Bool {
+		switch kind {
+		case .type, .libraryCall:
+			!isRoot && scope.instantiable.declarationType == .actorType
+		case .level, .placeBuilder:
+			false
 		}
 	}
 

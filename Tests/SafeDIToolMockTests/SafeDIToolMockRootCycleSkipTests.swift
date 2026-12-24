@@ -308,7 +308,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		for levelCount in [4, 5, 6] {
 			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.layingOutMockWorldsSendableNamesPerPath])[.layingOutMockWorldsSendableNamesPerPath]
 		}
-		#expect(work == [4: 296, 5: 532, 6: 861])
+		#expect(work == [4: 260, 5: 472, 6: 771])
 	}
 
 	@Test

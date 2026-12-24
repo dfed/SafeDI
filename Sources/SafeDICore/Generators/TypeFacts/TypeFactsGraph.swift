@@ -494,6 +494,7 @@ struct TypeFactsGraph: Sendable {
 				kinds: kinds,
 				constructions: constructions,
 				edgeFacts: edgeFacts,
+				nodesReorderedByPlaces: buildOrder.nodesReorderedByPlaces,
 				isCleanNode: isCleanNode,
 				moduleDeclarationIDs: moduleDeclarationIDs,
 				isNodeWorldBound: isNodeWorldBound,
