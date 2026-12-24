@@ -19,13 +19,13 @@
 // SOFTWARE.
 
 /// What a clean declaration (`TypeFactsCleanDeclarations`) is and how it builds its declared edges, once per declaration
-/// for the module, in one mode and one `holesArePlaces`: its kind and construction, and per edge ordinal (the index in
-/// the edges the record declares, in its order, fills left out) the child's module
-/// declaration ID, its build position among its siblings and the function the edge opens. A clean declaration's subtree
-/// follows only its declared edges, so these are the same in every world that reaches it. What no module row holds: the
-/// bindings before each edge and the loops of builders (the loops column), whether an edge is a call of a cycle and the
-/// cycle identities (the cycles column), whether a child is a carrier (a world that holds a place is never clean there),
-/// and each node's parents, which are the world's.
+/// and order of its children for the module, in one mode and one `holesArePlaces`: its kind and construction, and per
+/// edge ordinal (the index in the edges the record declares, in its order, fills left out) the child's module declaration
+/// ID, its build position among its siblings and the function the edge opens. A clean declaration's subtree follows only
+/// its declared edges, so these are the same in every world that reaches it, but for the order: a child that holds a place
+/// starts after its siblings, and which children hold one is the world's (`OrderedDeclaration`). What no module row holds:
+/// the bindings before each edge and the loops of builders (the loops column), whether an edge is a call of a cycle and
+/// the cycle identities (the cycles column), whether a child is a carrier, and each node's parents, which are the world's.
 ///
 /// Filled on demand, only in the driver's serial phase, while a world is built (`TypeFactsGraph.servedEdgeRows`): the
 /// first world that reaches a clean declaration the module holds no row of hands its rows as one run
@@ -47,6 +47,17 @@ struct TypeFactsModuleEdges: Sendable {
 		let opens: TypeFactsFunctionOpened
 	}
 
+	/// What the module holds a row by: a clean declaration, and the order it builds its children in where a place moved
+	/// one. A world whose places move none reads the row of the order the declaration alone gives, and worlds whose places
+	/// move the same children the same way share one row, so the module holds a row per order and never per world.
+	struct OrderedDeclaration: Hashable, Sendable {
+		/// The declaration's module declaration ID.
+		let declaration: Int32
+		/// Each edge's build position, by edge ordinal, where a child that holds a place moved one of them
+		/// (`TypeFactsGraph.BuildOrder.inlinePositions`); empty where none did.
+		let buildPositionsMovedByPlace: [Int32]
+	}
+
 	/// A clean declaration's row.
 	struct Row: Equatable, Sendable {
 		let kind: TypeFactsKind
@@ -61,10 +72,11 @@ struct TypeFactsModuleEdges: Sendable {
 		let row: Int32
 	}
 
-	/// Where the module holds the row of module declaration `declaration` where its worlds' holes are places or not, or
-	/// `nil` where it holds none yet.
-	func address(of declaration: Int32, holesArePlaces: Bool) -> Address? {
-		let address = addressByDeclaration[holesArePlaces ? 1 : 0][declaration]
+	/// Where the module holds the row of `declaration` where its worlds' holes are places or not, or `nil` where it holds
+	/// none yet.
+	func address(of declaration: OrderedDeclaration, holesArePlaces: Bool) -> Address? {
+		guard declaration.buildPositionsMovedByPlace.isEmpty else { return addressByDeclarationMovedByPlace[declaration] }
+		let address = addressByDeclaration[holesArePlaces ? 1 : 0][declaration.declaration]
 		guard address.run >= 0 else { return nil }
 		return address
 	}
@@ -74,25 +86,32 @@ struct TypeFactsModuleEdges: Sendable {
 		runs[Int(run)]
 	}
 
-	/// The row of module declaration `declaration`, or `nil` where the module holds none yet.
-	func row(of declaration: Int32, holesArePlaces: Bool) -> Row? {
+	/// The row of `declaration`, or `nil` where the module holds none yet.
+	func row(of declaration: OrderedDeclaration, holesArePlaces: Bool) -> Row? {
 		address(of: declaration, holesArePlaces: holesArePlaces).map { runs[Int($0.run)].row(at: Int($0.row)) }
 	}
 
 	/// Holds `rows` as the rows of `declarations`, in order, none of which the module holds a row of yet, and returns the
 	/// run's index.
-	mutating func insert(_ rows: TypeFactsEdgeRows, of declarations: [Int32], holesArePlaces: Bool) -> Int32 {
+	mutating func insert(_ rows: TypeFactsEdgeRows, of declarations: [OrderedDeclaration], holesArePlaces: Bool) -> Int32 {
 		let run = Int32(runs.count)
 		runs.append(rows)
 		heldElementCount += rows.elementCount + 2 * declarations.count
 		let column = holesArePlaces ? 1 : 0
 		for (row, declaration) in declarations.enumerated() {
-			addressByDeclaration[column][declaration] = Address(run: run, row: Int32(row))
+			let address = Address(run: run, row: Int32(row))
+			if declaration.buildPositionsMovedByPlace.isEmpty {
+				addressByDeclaration[column][declaration.declaration] = address
+			} else {
+				heldElementCount += declaration.buildPositionsMovedByPlace.count
+				addressByDeclarationMovedByPlace[declaration] = address
+			}
 		}
 		return run
 	}
 
-	/// The 32-bit elements the module holds: each run's (`TypeFactsEdgeRows.elementCount`) and each declaration's address.
+	/// The 32-bit elements the module holds: each run's (`TypeFactsEdgeRows.elementCount`), and each declaration's address
+	/// and the build positions it is held by.
 	var elementCount: Int {
 		heldElementCount
 	}
@@ -100,6 +119,8 @@ struct TypeFactsModuleEdges: Sendable {
 	/// Each declaration's address, by module declaration ID, a run of -1 for none: where holes are not places, then where
 	/// they are.
 	private var addressByDeclaration = [TypeFactsModuleDeclarationColumn(absent: Address(run: -1, row: -1)), TypeFactsModuleDeclarationColumn(absent: Address(run: -1, row: -1))]
+	/// The address of each declaration's row in an order a place moved, which only a world whose holes are places has.
+	private var addressByDeclarationMovedByPlace = [OrderedDeclaration: Address]()
 	private var runs = [TypeFactsEdgeRows]()
 	private var heldElementCount = 0
 }
