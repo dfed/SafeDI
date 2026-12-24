@@ -1,0 +1,8 @@
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T08:58:17Z.
+Apps judged 17 of 1000.
+2.4.6 refuses or fails: needs no look: 6
+equal: 9
+head refused: 2
+-- head unequal where 2.4.6 works:
+100031	refused	
+100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
