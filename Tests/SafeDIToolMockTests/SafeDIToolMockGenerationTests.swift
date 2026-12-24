@@ -4765,7 +4765,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_childBuilder(name: String, safeDIBuilder: (@Sendable (String) -> Child)?) -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(name: String, safeDIBuilder: ((String) -> Child)?) -> Child {
 		            if let safeDIBuilder { safeDIBuilder(name) } else { Child(name: name) }
 		        }
 		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
@@ -5444,7 +5444,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_childABuilder(recreated: Recreated, safeDIBuilder: (@Sendable (Recreated) -> ChildAProtocol)?) -> ChildAProtocol {
+		        @Sendable nonisolated func __safeDI_childABuilder(recreated: Recreated, safeDIBuilder: ((Recreated) -> ChildAProtocol)?) -> ChildAProtocol {
 		            if let safeDIBuilder { safeDIBuilder(recreated) } else { ChildA(recreated: recreated) }
 		        }
 		        let __safeDI_childABuilder__overrides = safeDIOverrides.childABuilder

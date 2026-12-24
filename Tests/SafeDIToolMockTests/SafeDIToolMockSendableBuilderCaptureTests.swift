@@ -103,6 +103,49 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsSendableCaptureError_whenSendableBuilderInLoopReceivesInstanceOfLazilyInstantiated(reversed: Bool) async {
+		func type(_ name: String, attribute: String = "@Instantiable", _ declared: [(attribute: String, label: String, type: String)]) -> String {
+			let properties = reversed ? declared.reversed() : declared
+			return """
+			\(attribute)
+			public final class \(name): Instantiable, @unchecked Sendable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			        \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; "))
+			    }
+
+			    \(properties.map { "\($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n    "))
+			}
+			"""
+		}
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Item.swift"]):\(reversed ? 8 : 7):5: error: @Received property `cache: Cache` cannot be received inside a `@Sendable` function in chain: Root -> Feed -> Item. SafeDI builds `itemBuilder: SendableInstantiator<Item>` on `Feed` in a `@Sendable` function, which cannot capture `cache: LazilyInstantiated<Cache>` on `Root`, because `LazilyInstantiated<Cache>` is not `Sendable`. Declare `cache` on `Root` as `SendableLazilyInstantiated<Cache>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Cache`, to be `Sendable`.
+				\(fixtures["Root.swift"]):\(reversed ? 8 : 7):5: note: `cache: LazilyInstantiated<Cache>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					type("Cache", []),
+					type("Root", attribute: "@Instantiable(isRoot: true, generateMock: true)", [
+						("@Instantiated", "cache", "LazilyInstantiated<Cache>"),
+						("@Instantiated", "feed", "Feed"),
+					]),
+					type("Feed", [("@Instantiated", "itemBuilder", "SendableInstantiator<Item>")]),
+					type("Item", [
+						("@Received", "cache", "Cache"),
+						("@Instantiated", "feedBuilder", "Instantiator<Feed>"),
+					]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsProductionsError_whenSendableBuilderReceivesLazilyInstantiatedMockCannotBuild() async {
@@ -324,7 +367,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        gizmo: SendableLazilyInstantiated<Gizmo>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (Gizmo) -> Settings)?) -> Settings {
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((Gizmo) -> Settings)?) -> Settings {
 			            if let safeDIBuilder { safeDIBuilder(gizmo.instance) } else { Settings(gizmo: gizmo.instance) }
 			        }
 			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -457,7 +500,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        gizmo: SendableLazilyInstantiated<Gizmo>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (Gizmo) -> Settings)?) -> Settings {
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((Gizmo) -> Settings)?) -> Settings {
 			            if let safeDIBuilder { safeDIBuilder(gizmo.instance) } else { Settings(gizmo: gizmo.instance) }
 			        }
 			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -735,7 +778,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		        gizmo_SendableInstantiator__Widget: SendableInstantiator<Widget>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Settings)?) -> Settings {
+		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>) -> Settings)?) -> Settings {
 		            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 		        }
 		        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -895,7 +938,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let gizmo_SendableInstantiator__Widget: SendableInstantiator<Widget>? = safeDIOverrides.gizmo_SendableInstantiator__Widget
-		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (SendableInstantiator<Widget>?) -> Settings)?) -> Settings {
+		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>?) -> Settings)?) -> Settings {
 		            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 		        }
 		        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -1093,7 +1136,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		        gizmo: SendableLazilyInstantiated<Gizmo>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (Gizmo) -> Settings)?) -> Settings {
+		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((Gizmo) -> Settings)?) -> Settings {
 		            if let safeDIBuilder { safeDIBuilder(gizmo.instance) } else { Settings(gizmo: gizmo.instance) }
 		        }
 		        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -1159,7 +1202,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 		        gizmo: LazilyInstantiated<Gizmo>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Settings)?) -> Settings {
+		        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>) -> Settings)?) -> Settings {
 		            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 		        }
 		        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder

@@ -31,7 +31,7 @@ struct RootCode {
 		self.module = module
 		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
 		let root = reads.functions.first.map { module.bodies[$0.body] }
-		var allocator = GeneratedNameAllocator(reserving: Set(root.map { root in root.forwarded.map(root.name(of:)) } ?? []))
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(root.map { root in root.forwarded.map(root.name(of:)) } ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -43,12 +43,12 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier)
+				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier, apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
@@ -514,9 +514,9 @@ struct RootCode {
 		// takes its values one by one.
 		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
 			return [fields.isEmpty ? "_" : Self.valuesName]
-		}
-		guard !fields.isEmpty else { return [] }
-		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+		} else if fields.isEmpty {
+			return []
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			return use.parameterNames(of: fields, inPayloadNamed: Self.valuesName)
 		} else {
 			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: Self.valuesName) }
@@ -842,4 +842,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `base`, or `base` and an underscore where `form` may give a local that name, which then ends as no local’s does.
+	fileprivate mutating func claim(_ base: String, apartFrom form: any TypeCodeForm) -> String {
+		claim(form.mayNameLocal(base) ? "\(base)_".spelledAsJoinedIdentifier : base)
+	}
 }

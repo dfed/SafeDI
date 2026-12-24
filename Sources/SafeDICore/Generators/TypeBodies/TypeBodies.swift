@@ -1233,9 +1233,14 @@ struct TypeBodies: Sendable {
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
 		// What a level's function hands its closure is ordered already (`orderRowsOfPlaceBuilders()`).
-		if let member = members.first, case .placeBuilder = bodies[member].kind {
-			return steps
+		let isOrderedAlready = members.contains { member in
+			if case .placeBuilder = bodies[member].kind {
+				true
+			} else {
+				false
+			}
 		}
+		guard !isOrderedAlready else { return steps }
 		var memberByBody = [Int: Int]()
 		for (member, index) in members.enumerated() {
 			memberByBody[index] = member

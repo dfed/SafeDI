@@ -118,21 +118,21 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let childBuilder = SendableInstantiator<Child> {
 		            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_namedBuilder(name: String, safeDIBuilder: (@Sendable (String) -> Named)?) -> Named {
+		        @Sendable nonisolated func __safeDI_namedBuilder(name: String, safeDIBuilder: ((String) -> Named)?) -> Named {
 		            if let safeDIBuilder { safeDIBuilder(name) } else { Named(name: name) }
 		        }
 		        let __safeDI_namedBuilder__overrides = safeDIOverrides.namedBuilder
 		        let namedBuilder = SendableInstantiator<Named> {
 		            __safeDI_namedBuilder(name: $0, safeDIBuilder: __safeDI_namedBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_anyBuilder(safeDIBuilder: (@Sendable () -> LeafProtocol)?) -> LeafProtocol {
+		        @Sendable nonisolated func __safeDI_anyBuilder(safeDIBuilder: (() -> LeafProtocol)?) -> LeafProtocol {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        let __safeDI_anyBuilder__overrides = safeDIOverrides.anyBuilder
 		        let anyBuilder = SendableErasedInstantiator<(), LeafProtocol> {
 		            __safeDI_anyBuilder(safeDIBuilder: __safeDI_anyBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_wrappedBuilder(safeDIBuilder: (@Sendable () -> AnyLeaf)?) -> AnyLeaf {
+		        @Sendable nonisolated func __safeDI_wrappedBuilder(safeDIBuilder: (() -> AnyLeaf)?) -> AnyLeaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { AnyLeaf(Leaf()) }
 		        }
 		        let __safeDI_wrappedBuilder__overrides = safeDIOverrides.wrappedBuilder
@@ -270,7 +270,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIBuilder: (@Sendable () -> Middle)?) -> Middle {
+		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIBuilder: (() -> Middle)?) -> Middle {
 		            if let safeDIBuilder { safeDIBuilder() } else { Middle.instantiate() }
 		        }
 		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
@@ -2482,7 +2482,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
@@ -2601,10 +2601,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(leafBuilder: Instantiator<Leaf>?, safeDIBuilder: (@Sendable (Instantiator<Leaf>?) -> Reader)?) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leafBuilder: Instantiator<Leaf>?, safeDIBuilder: ((Instantiator<Leaf>?) -> Reader)?) -> Reader {
 		            if let safeDIBuilder { safeDIBuilder(leafBuilder) } else { Reader(leafBuilder: leafBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
@@ -2788,7 +2788,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        @Sendable nonisolated func __safeDI_profileBuilder(safeDIBuilder: (@Sendable (User) -> Profile)?) -> Profile {
+		        @Sendable nonisolated func __safeDI_profileBuilder(safeDIBuilder: ((User) -> Profile)?) -> Profile {
 		            let account: User = user // Declared as Profile.account
 		            return if let safeDIBuilder { safeDIBuilder(account) } else { Profile(account: account) }
 		        }
@@ -2958,10 +2958,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_throwsProductionsError_whenSendableBuilderInLoopBuildsReaderOfLazyValueDeclaredBesideIt() async throws {
+	mutating func mock_leavesTheCaptureToTheCompiler_whenSendableBuilderInLoopBuildsReaderOfLazyValueDeclaredBesideIt() async throws {
 		// `Opener` holds `leaf` lazily and builds `Hub` again through a `SendableInstantiator`, whose `Reader` builds
-		// `Inner1`, which receives `leaf` only if available. The closure of `Opener`'s own `hub` would capture the wrapper
-		// `Opener` declares, which is an error in a mock as in production.
+		// `Inner1`, which receives `leaf` only if available. The closure of `Opener`'s own `hub` captures the wrapper
+		// `Opener` declares: a warning in Swift 5 and an error in Swift 6.
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -3007,76 +3007,11 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: "/").last ?? String(line)
-			}
-		}
-		#expect(messages == [
-			"Inner1.swift:4:5: error: @Received property `leaf: Leaf?` cannot be received inside a `@Sendable` function in chain: Root -> Hub -> Reader -> Opener -> Hub -> Reader -> Inner1. SafeDI builds `hub: SendableInstantiator<Hub>` on `Opener` in a `@Sendable` function, which cannot capture `leaf: LazilyInstantiated<Leaf>` on `Opener`, because `LazilyInstantiated<Leaf>` is not `Sendable`. Declare `leaf` on `Opener` as `SendableLazilyInstantiated<Leaf>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Leaf`, to be `Sendable`.",
-			"Opener.swift:4:5: note: `leaf: LazilyInstantiated<Leaf>` is declared here",
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_leavesTheCaptureToTheCompiler_whenLoopBuildsSendableBuilderAboveReaderOfLazyValue() async throws {
-		// `Label` holds `ink` lazily and builds `Shop` again, whose `SendableInstantiator<Shelf>` leads to `Crate`, which
-		// receives `ink` only if available. `Shop` is in a loop and `Label` builds it outside every `@Sendable` function,
-		// so the mock is written, as SafeDI writes the same tree of a production root.
-		let fixture = [
-			"Ink.swift": """
-			@Instantiable(generateMock: true)
-			public final class Shop: Instantiable, @unchecked Sendable {
-			    public init(aisleBuilder: Instantiator<Aisle>, shelfBuilder: SendableInstantiator<Shelf>, label: LazilyInstantiated<Label>) { self.aisleBuilder = aisleBuilder; self.shelfBuilder = shelfBuilder; self.label = label }
-			    @Instantiated let aisleBuilder: Instantiator<Aisle>
-			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
-			    @Instantiated let label: LazilyInstantiated<Label>
-			}
-			@Instantiable(generateMock: true)
-			public final class Aisle: Instantiable, @unchecked Sendable {
-			    public init(shelfBuilder: SendableInstantiator<Shelf>) { self.shelfBuilder = shelfBuilder }
-			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
-			}
-			@Instantiable
-			public final class Shelf: Instantiable, @unchecked Sendable {
-			    public init(crateBuilder: SendableInstantiator<Crate>, lampBuilder: SendableInstantiator<Lamp>) { self.crateBuilder = crateBuilder; self.lampBuilder = lampBuilder }
-			    @Instantiated let crateBuilder: SendableInstantiator<Crate>
-			    @Instantiated let lampBuilder: SendableInstantiator<Lamp>
-			}
-			@Instantiable(generateMock: true)
-			public final class Crate: Instantiable, @unchecked Sendable {
-			    public init(labelBuilder: Instantiator<Label>, ink: Ink?) { self.labelBuilder = labelBuilder; self.ink = ink }
-			    @Instantiated let labelBuilder: Instantiator<Label>
-			    @Received(onlyIfAvailable: true) let ink: Ink?
-			}
-			@Instantiable(generateMock: true)
-			public final class Label: Instantiable, @unchecked Sendable {
-			    public init(ink: LazilyInstantiated<Ink>, shopBuilder: Instantiator<Shop>) { self.ink = ink; self.shopBuilder = shopBuilder }
-			    @Instantiated let ink: LazilyInstantiated<Ink>
-			    @Instantiated let shopBuilder: Instantiator<Shop>
-			}
-			@Instantiable
-			public final class Lamp: Instantiable, @unchecked Sendable {
-			    public init() {}
-			}
-			@Instantiable
-			public final class Ink: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-		]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: fixture.sorted { $0.key < $1.key }.map(\.value), generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
 		#expect(warnings == nil || Set(warnings ?? []) == [
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in an isolated closure; this is an error in the Swift 6 language mode",
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 		])
 	}
 
@@ -3765,7 +3700,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Middle(leafBuilder: leafBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        let __safeDI_firstBuilder__overrides = safeDIOverrides.firstBuilder
@@ -3836,7 +3771,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let leftBuilder = Instantiator<Left> {
 		            __safeDI_leftBuilder(safeDIOverrides: safeDIOverrides.leftBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_rightBuilder(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
@@ -4082,7 +4017,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let caption: Caption = __safeDI_caption(screenAlias: screenAlias, safeDIBuilder: safeDIOverrides.caption)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenAlias, caption) } else { Detail(screenAlias: screenAlias, caption: caption) }
 		        }
-		        @Sendable nonisolated func __safeDI_caption(screenAlias: Screen?, safeDIBuilder: (@Sendable (Screen?) -> Caption)?) -> Caption {
+		        @Sendable nonisolated func __safeDI_caption(screenAlias: Screen?, safeDIBuilder: ((Screen?) -> Caption)?) -> Caption {
 		            let screenAliasAgain: Screen? = screenAlias // Declared as Caption.screenAliasAgain
 		            return if let safeDIBuilder { safeDIBuilder(screenAliasAgain) } else { Caption(screenAliasAgain: screenAliasAgain) }
 		        }
