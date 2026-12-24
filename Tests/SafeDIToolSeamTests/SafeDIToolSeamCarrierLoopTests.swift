@@ -150,27 +150,18 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home_ScreenA_Scope() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
-		            .init(api: { scope_id, scope_screenBBuilder, scope_mark in
-		                let id = scope_id
-		                let mark = scope_mark
-		                let api: any Api = ApiImpl(id: id, mark: mark)
-		                return api
-		            })
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder())
+		        }
+		        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+		            .init(api: { values_id, values_screenBBuilder, values_mark in ApiImpl(id: values_id, mark: values_mark) })
+		        }
+		        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+		            .init(api: { values_id, values_screenABuilder in ApiImpl(id: values_id, mark: nil) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_9EC4FFA6DC178BB7.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(screenABuilder: __safeDI_apiBuilder_Home_ScreenA_Scope(), screenBBuilder: __safeDI_apiBuilder_Home_ScreenB_Scope())
-		            }
-		            func __safeDI_apiBuilder_Home_ScreenB_Scope() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
-		                .init(api: { scope_id, scope_screenABuilder in
-		                    let id = scope_id
-		                    let api: any Api = ApiImpl(id: id, mark: nil)
-		                    return api
-		                })
-		            }
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -313,33 +304,21 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenABuilder: __safeDI_apiBuilder_Home_ScreenA_Scope(), screenBBuilder: __safeDI_apiBuilder_Home_ScreenB_Scope(), screenCBuilder: __safeDI_apiBuilder_Home_ScreenC_Scope())
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenABuilder: __safeDI_screenABuilder(), screenBBuilder: __safeDI_screenBBuilder(), screenCBuilder: __safeDI_screenCBuilder())
 		        }
-		        func __safeDI_apiBuilder_Home_ScreenA_Scope() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
-		            .init(api: { scope_id, scope_screenBBuilder in
-		                let id = scope_id
-		                let api: any Api = ApiImpl(id: id)
-		                return api
-		            })
+		        func __safeDI_screenABuilder() -> Home.__safeDI_ApiCarrier_ScreenA<any Api> {
+		            .init(api: { values_id, values_screenBBuilder in ApiImpl(id: values_id) })
 		        }
-		        func __safeDI_apiBuilder_Home_ScreenB_Scope() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
-		            .init(api: { scope_id, scope_screenCBuilder in
-		                let id = scope_id
-		                let api: any Api = ApiImpl(id: id)
-		                return api
-		            })
+		        func __safeDI_screenBBuilder() -> Home.__safeDI_ApiCarrier_ScreenB<any Api> {
+		            .init(api: { values_id, values_screenCBuilder in ApiImpl(id: values_id) })
 		        }
-		        func __safeDI_apiBuilder_Home_ScreenC_Scope() -> Home.__safeDI_ApiCarrier_ScreenC<any Api> {
-		            .init(api: { scope_id, scope_screenABuilder in
-		                let id = scope_id
-		                let api: any Api = ApiImpl(id: id)
-		                return api
-		            })
+		        func __safeDI_screenCBuilder() -> Home.__safeDI_ApiCarrier_ScreenC<any Api> {
+		            .init(api: { values_id, values_screenABuilder in ApiImpl(id: values_id) })
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_6D4E0593FD00DAB3.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)

@@ -630,7 +630,7 @@ A type further down the dependency tree receives a lazily instantiated dependenc
 
 A `LazilyInstantiated` whose instance may be `nil`, such as `LazilyInstantiated<ExportService>?` or `LazilyInstantiated<ExportService?>`, can be received only as the `LazilyInstantiated`, not as its instance.
 
-Receiving the instance creates it. If a type created together with the declaring type receives the instance, the instance is created at once, not lazily, and SafeDI warns at the `LazilyInstantiated` declaration. To keep it lazy, receive the instance only in types created later, typically by an [`Instantiator`](#instantiator), as `ExportView` is above. On a dependency cycle, a `LazilyInstantiated` whose instance a type on the cycle receives is also created early where a `@Sendable` function SafeDI generates would have to capture it, as with a `SendableInstantiator` on the cycle, because Swift does not allow that capture: it is created when the type that declares it builds the next type of the cycle, or SafeDI reports an error. Declare it as its [`Sendable` twin](#sendable-wrappers) to keep it lazy.
+Receiving the instance creates it. If a type created together with the declaring type receives the instance, the instance is created at once, not lazily, and SafeDI warns at the `LazilyInstantiated` declaration. To keep it lazy, receive the instance only in types created later, typically by an [`Instantiator`](#instantiator), as `ExportView` is above. On a dependency cycle, a `LazilyInstantiated` whose instance a type on the cycle receives may have to be captured by a `@Sendable` function SafeDI generates, as with a `SendableInstantiator` on the cycle, which Swift does not allow. Beneath an app’s root, in a module that declares no [seam](#generating-a-dependency-tree-per-module), it stays lazy and the compiler reports the capture: a warning in the Swift 5 language mode, an error in Swift 6’s. In other generated code, such as a mock, it is created early, when the type that declares it builds the next type of the cycle, or SafeDI reports an error. Declare it as its [`Sendable` twin](#sendable-wrappers) to keep it lazy.
 
 A `LazilyInstantiated` property accepts the same `fulfilledByType` and `erasedToConcreteExistential` parameters as any other `@Instantiated` property:
 
@@ -986,18 +986,15 @@ A tree that calls the seam fills the builder when its module can see an implemen
 
 ```swift
 // Generated in module App, which declares `DefaultUserService`, an implementation of `UserService`.
-func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-    .init(profile: { values_analytics in __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: values_analytics) })
+func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+    .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 }
-func __safeDI_userServiceBuilder_Service_Profile_Scope(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-    .init(userService: {
-        let userService: any UserService = DefaultUserService(analytics: analytics)
-        return userService
-    })
+func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+    .init(userService: { DefaultUserService(analytics: analytics) })
 }
 func __safeDI_service() -> Service {
     _ = Service.__safeDI_Service_88819F20AD4FA546.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-    return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+    return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 }
 ```
 

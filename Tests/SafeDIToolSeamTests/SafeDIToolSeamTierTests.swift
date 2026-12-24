@@ -119,12 +119,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -143,12 +143,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -317,12 +317,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -341,12 +341,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -505,12 +505,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension AppRoot {
 				    public convenience init() {
+				        func __safeDI_service(title: String) -> Service {
+				            _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service(__safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(title: String) -> AppShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Service(__safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(title: title)
 				            return AppShell(title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<AppShell> {
@@ -529,12 +529,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension AppRoot {
 				    public convenience init() {
+				        func __safeDI_service(title: String) -> Service {
+				            _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service(__safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(title: String) -> AppShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_2BA66E1683389903.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				                return Service(__safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(title: title)
 				            return AppShell(title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<AppShell> {
@@ -697,12 +697,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -721,12 +721,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_service(theme: Theme?, title: String) -> Service {
+				            _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service(__safeDI_theme: theme, __safeDI_title: title)
+				        }
 				        func __safeDI_shellBuilder(theme: Theme, title: String) -> MidShell {
-				            func __safeDI_service() -> Service {
-				                _ = Service.__safeDI_Service_29874EE5B00C89A6.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				                return Service(__safeDI_theme: theme, __safeDI_title: title)
-				            }
-				            let service: Service = __safeDI_service()
+				            let service: Service = __safeDI_service(theme: theme, title: title)
 				            return MidShell(theme: theme, title: title, service: service)
 				        }
 				        let shellBuilder = Instantiator<MidShell> {
@@ -1305,12 +1305,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension MidRoot {
 				    public convenience init() {
 				        func __safeDI_outer(logger: Logger) -> Outer {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Screen(__safeDI_logger: logger)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(logger: logger)
 				            return Outer(screen: screen)
+				        }
+				        func __safeDI_screen(logger: Logger) -> Screen {
+				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Screen(__safeDI_logger: logger)
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1333,12 +1333,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 				extension MidRoot {
 				    public convenience init() {
 				        func __safeDI_outer(logger: Logger) -> Outer {
-				            func __safeDI_screen() -> Screen {
-				                _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-				                return Screen(__safeDI_logger: logger)
-				            }
-				            let screen: Screen = __safeDI_screen()
+				            let screen: Screen = __safeDI_screen(logger: logger)
 				            return Outer(screen: screen)
+				        }
+				        func __safeDI_screen(logger: Logger) -> Screen {
+				            _ = Screen.__safeDI_Screen_4FF58FD9C96A28C4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+				            return Screen(__safeDI_logger: logger)
 				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
 				            let outer: Outer = __safeDI_outer(logger: logger)
@@ -1446,15 +1446,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension MidRoot {
 		    public init() {
-		        func __safeDI_serviceBuilder_Host() -> Host.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope in
-		                let service: any Service = ServiceImpl()
-		                return service
-		            })
+		        func __safeDI_serviceBuilder_() -> Host.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values in ServiceImpl() })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_11BA22C997114AEF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_Host())
+		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceBuilder_: __safeDI_serviceBuilder_())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1468,15 +1465,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension AppRoot {
 		    public init() {
-		        func __safeDI_serviceBuilder_Host() -> Host.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope in
-		                let service: any Service = ServiceImpl()
-		                return service
-		            })
+		        func __safeDI_serviceBuilder() -> Host.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values in ServiceImpl() })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_11BA22C997114AEF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Host())
+		            return Host(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1558,18 +1552,15 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension MidRoot {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Host_service() -> any Service {
-		            @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
-		                ServiceImpl()
-		            }
-		            return __safeDI_service()
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(service: { __safeDI_service() })
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Host() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(service: { __safeDI_serviceSendableBuilder_Host_service() })
+		        @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
+		            ServiceImpl()
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4A25C47CD08AD54A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Host())
+		            return Host(__safeDI_serviceBuilder: nil, __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1583,18 +1574,15 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 		extension AppRoot {
 		    public init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Host_service() -> any Service {
-		            @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
-		                ServiceImpl()
-		            }
-		            return __safeDI_service()
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(service: { __safeDI_service() })
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Host() -> Host.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(service: { __safeDI_serviceSendableBuilder_Host_service() })
+		        @Sendable nonisolated func __safeDI_service() -> ServiceImpl {
+		            ServiceImpl()
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4A25C47CD08AD54A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Host())
+		            return Host(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)

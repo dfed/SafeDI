@@ -1,0 +1,594 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// The functions that write a library's level once for every level that holds it: `Page0` keeps a place, which `Page1`, of
+/// a library above it, fills with a type that holds a place of its own, and so on, so an app that fills the last places
+/// forms the levels of each library inside those of the ones above. A level's function that reads nothing of a root stands
+/// once in the module, whichever roots call it.
+struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLibrariesBuildTheLibraryBeneathInSendableBuilder() async throws {
+		try await expectInlineValues(of: Self.libraries(levels: 3, isSendable: true) + [Self.app(
+			levels: 3,
+			isSendable: true,
+			reads: ["@Received let store: Store"],
+			types: [Self.type("Store", isSendable: true)],
+			roots: [Self.root("Root", ["@Instantiated let store: Store", "@Instantiated let page2: Page2"])],
+		)])
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenLibrariesFillPlacesOfTheLibraryBeneath(levels: Int, declaresInReverse: Bool) async throws {
+		// Each library declares `mark<level>`, which the app's fill reads beside `store`, and `value` again, whose nearest
+		// declaration the fill reads.
+		try await expectInlineValues(of: Self.libraries(levels: levels, declaresInReverse: declaresInReverse) + [Self.app(
+			levels: levels,
+			reads: (0..<levels).map { "@Received let mark\($0): Mark\($0)" } + ["@Received let store: Store", "@Received let value: Value"],
+			types: [Self.type("Store")],
+			roots: [Self.root("Root", ["@Instantiated let store: Store", "@Instantiated let value: Value", "@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
+		)])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFirstLibrarysLabelIsNameOfValueCapturedAroundIt(declaresInReverse: Bool) async throws {
+		// The closure `Lib1`'s level hands on takes `Lib0`'s `values_value` and captures its own `value` out of a struct.
+		try await expectInlineValues(of: Self.libraries(levels: 3, declaresInReverse: declaresInReverse, labelOfFirstMark: "values_value") + [Self.app(
+			levels: 3,
+			reads: ["@Received let values_value: Mark0", "@Received let value: Value"],
+			types: [],
+			roots: [Self.root("Root", ["@Instantiated let page2: Page2"])],
+		)])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
+		let generatedFiles = try await generatedAppFiles(roots: ["Lobby", "Hall", "Porch"], reaching: ["Hall", "Porch"], integration: .swiftPackagePlugin)
+		#expect(generatedFiles == [
+			"Hall+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
+			}
+
+			extension Hall {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, add the SafeDI plugin to the target that declares Page1.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+			""",
+			"Lobby+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Lobby {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Porch+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Porch {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, add the SafeDI plugin to the target that declares Page1.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresLevelFunctionInNextFile_whenFirstRootNoLongerCallsIt() async throws {
+		let generatedFiles = try await generatedAppFiles(roots: ["Lobby", "Hall", "Porch"], reaching: ["Porch"], integration: .swiftPackagePlugin)
+		#expect(generatedFiles == [
+			"Hall+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Hall {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Lobby+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Lobby {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Porch+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
+			}
+
+			extension Porch {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, add the SafeDI plugin to the target that declares Page1.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresLevelFunctionInNextFile_whenFirstRootThatCallsItIsNotCompiled() async throws {
+		let generatedFiles = try await generatedAppFiles(roots: ["Lobby", "Hall", "Porch"], reaching: ["Hall", "Porch"], compiledOnlyWithFlag: ["Hall"], integration: .swiftPackagePlugin)
+		#expect(generatedFiles == [
+			"Hall+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			#if FLAG
+			#error("SafeDI scanned this module assuming `#if FLAG` was inactive, but it is active in this compilation. Report the conditions this target compiles with to SafeDITool, as the \\"Reporting active conditions\\" section of the SafeDI manual describes for your build system.")
+			#endif
+
+
+			""",
+			"Lobby+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			#if FLAG
+			#error("SafeDI scanned this module assuming `#if FLAG` was inactive, but it is active in this compilation. Report the conditions this target compiles with to SafeDITool, as the \\"Reporting active conditions\\" section of the SafeDI manual describes for your build system.")
+			#endif
+
+			extension Lobby {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Porch+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			#if FLAG
+			#error("SafeDI scanned this module assuming `#if FLAG` was inactive, but it is active in this compilation. Report the conditions this target compiles with to SafeDITool, as the \\"Reporting active conditions\\" section of the SafeDI manual describes for your build system.")
+			#endif
+
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
+			}
+
+			extension Porch {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, add the SafeDI plugin to the target that declares Page1.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresNoLevelFunction_whenNoRootCallsIt() async throws {
+		let generatedFiles = try await generatedAppFiles(roots: ["Lobby", "Hall", "Porch"], reaching: [], integration: .swiftPackagePlugin)
+		#expect(generatedFiles == [
+			"Hall+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Hall {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Lobby+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Lobby {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+			"Porch+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			extension Porch {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresLevelFunctionOnceBeforeTheRoots_whenModulesCodeIsOneFile() async throws {
+		let generatedFiles = try await generatedAppFiles(roots: ["Lobby", "Hall", "Porch"], reaching: ["Hall", "Porch"], integration: .moduleInfo)
+		#expect(generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Lib0)
+			import Lib0
+			#endif
+			#if canImport(Lib1)
+			import Lib1
+			#endif
+
+			nonisolated func __safeDI_level_Page0_DC1FCE91BA2C2431<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Mark0) -> __safeDI_Built) -> Page0.__safeDI_Place0x0Carrier<__safeDI_Built> {
+			    .init(place0x0: { values_mark0 in __safeDI_placeBuilder(values_mark0) })
+			}
+
+			extension Hall {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, compile the code SafeDI generates for module Lib1 into Lib1: under Bazel, add Lib1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+
+			extension Lobby {
+			    public convenience init() {
+			        let store = Store()
+			        self.init(store: store)
+			    }
+			}
+
+			extension Porch {
+			    public convenience init() {
+			        func __safeDI_place1x0Builder() -> Page1.SafeDIScope_Place1x0.__safeDI_Builder<any Place1x0> {
+			            .init(page0_place0x0Builder: { values in __safeDI_level_Page0_DC1FCE91BA2C2431(__safeDI_placeBuilder: { mark0 in __safeDI_page0_place0x0Builder(mark0: mark0) }) })
+			        }
+			        func __safeDI_page0_place0x0Builder(mark0: Mark0) -> Page1.SafeDIScope_Place1x0.Part1x0_Scope.__safeDI_Builder<any Place1x0> {
+			            .init(place1x0: { _ in Fill0(mark0: mark0) })
+			        }
+			        func __safeDI_page1() -> Page1 {
+			            _ = Page1.__safeDI_Page1_C296466B19303313.self // If this line does not compile, compile the code SafeDI generates for module Lib1 into Lib1: under Bazel, add Lib1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page1(__safeDI_place1x0Builder: __safeDI_place1x0Builder())
+			        }
+			        let page1: Page1 = __safeDI_page1()
+			        self.init(page1: page1)
+			    }
+			}
+			""",
+		])
+	}
+
+	/// The work of an app's bodies and roots, and the code of its file, grow with the levels where the fill reads nothing
+	/// of them, and with the values it reads of the first library where the levels stay. Before a level had a function of its
+	/// own for every level that holds it, two places on each of eight libraries wrote 2^8 of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsWithTheLevelsAndWithTheValues_whenLibrariesFillPlacesOfTheLibraryBeneath() async throws {
+		var levelCosts = [Cost]()
+		for levels in [2, 4, 8] {
+			try await levelCosts.append(cost(levels: levels, values: 1))
+		}
+		var valueCosts = [Cost]()
+		for values in [4, 8, 16] {
+			try await valueCosts.append(cost(levels: 3, values: values))
+		}
+		#expect(levelCosts == [Cost(steps: 188, names: 278), Cost(steps: 492, names: 566), Cost(steps: 1_060, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 718, names: 554), Cost(steps: 1_214, names: 739), Cost(steps: 2_206, names: 1_099)])
+	}
+
+	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
+	/// through every feature above it. Before one function formed a level for every library call that gives it the same facts,
+	/// each call wrote its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsWithTheFeatures_whenRootOpensEachFeatureOfAStack() async throws {
+		var costs = [Cost]()
+		var bytes = [Int]()
+		for features in [4, 8, 16, 32] {
+			let (cost, file) = try await cost(of: Self.stackedFeatures(features))
+			costs.append(cost)
+			bytes.append(file.utf8.count)
+		}
+		#expect(costs == [Cost(steps: 208, names: 495), Cost(steps: 428, names: 955), Cost(steps: 868, names: 1_875), Cost(steps: 1_748, names: 3_715)])
+		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
+			#expect(Double(larger) <= Double(smaller) * 2.1)
+		}
+	}
+
+	/// The levels a library's file lists grow with the libraries beneath it, and each call looks at each of them once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack() async throws {
+		var steps = [Int]()
+		for features in [4, 8, 16, 32] {
+			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
+		}
+		#expect(steps == [64, 266, 1_102, 4_502])
+	}
+
+	// MARK: Fixtures
+
+	/// What an app's module costs: the steps its bodies and roots take, and the names its file holds.
+	private struct Cost: Equatable {
+		let steps: Int
+		let names: Int
+	}
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func cost(levels: Int, values: Int) async throws -> Cost {
+		let labels = (0..<values).map { "mark0\($0 == 0 ? "" : "x\($0)")" }
+		let modules = Self.libraries(levels: levels, places: 2, valuesOfFirst: values) + [Self.app(
+			levels: levels,
+			places: 2,
+			reads: labels.map { "@Received let \($0): Mark0" },
+			types: [],
+			roots: [Self.root("Root", ["@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
+		)]
+		return try await cost(of: modules).cost
+	}
+
+	/// The cost of the module `App` of `modules`, with the file it is the cost of.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func cost(of modules: [ModuleFixture], steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]) async throws -> (cost: Cost, file: String) {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let output = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+		}
+		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		return (Cost(
+			steps: work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount },
+			names: file.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
+		), file)
+	}
+
+	/// The files generated for an app of one place on each of two libraries, whose `roots` each build `Page1` where they are
+	/// among `reaching`, and stand in an `#if` clause of a condition no build sets where they are among `compiledOnlyWithFlag`.
+	private mutating func generatedAppFiles(roots: [String], reaching: Set<String>, compiledOnlyWithFlag: Set<String> = [], integration: MultiModuleIntegration) async throws -> [String: String]? {
+		let modules = Self.libraries(levels: 2) + [Self.app(
+			levels: 2,
+			reads: ["@Received let mark0: Mark0"],
+			types: [Self.type("Store")],
+			roots: roots.map { name in
+				let root = Self.root(name, [reaching.contains(name) ? "@Instantiated let page1: Page1" : "@Instantiated let store: Store"])
+				return compiledOnlyWithFlag.contains(name) ? "#if FLAG\n\(root)\n#endif" : root
+			},
+		)]
+		return try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles
+	}
+
+	/// Libraries `Lib0`, `Lib1` and so on. `Page<level>` declares `mark<level>`, and `value` again where the levels are odd.
+	/// `Page0` keeps `places` places. Every other builds the page beneath it, whose places it fills with types that keep
+	/// `places` places each, and where the types are `isSendable`, it builds that page in a `Sendable` builder.
+	private static func libraries(levels: Int, places: Int = 1, valuesOfFirst: Int = 1, isSendable: Bool = false, declaresInReverse: Bool = false, labelOfFirstMark: String = "mark0") -> [ModuleFixture] {
+		(0..<levels).map { level in
+			let kept = (0..<places).map { "@Instantiated public let place\(level)x\($0): any Place\(level)x\($0)" }
+			var page = ["@Instantiated public let \(level == 0 ? labelOfFirstMark : "mark\(level)"): Mark\(level)"]
+			if level == 0 {
+				page += (1..<valuesOfFirst).map { "@Instantiated public let mark0x\($0): Mark0" } + kept
+			} else {
+				page += (level.isMultiple(of: 2) ? [] : ["@Instantiated public let value: Value"]) + [isSendable ? "@Instantiated public let page\(level - 1)Builder: SendableInstantiator<Page\(level - 1)>" : "@Instantiated public let page\(level - 1): Page\(level - 1)"]
+			}
+			var types = (0..<places).map { "public protocol Place\(level)x\($0): AnyObject\(isSendable ? ", Sendable" : "") {}" } + [type("Mark\(level)", isSendable: isSendable)]
+			if level == 0 {
+				types.append(type("Value", isSendable: isSendable))
+			} else {
+				types += (0..<places).map { LibraryAppType("Part\(level)x\($0)", .fulfilling("Place\(level - 1)x\($0)"), kept).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
+			}
+			types.append(seamFixtureType(named: "Page\(level)", isSeam: true, isFinalClass: true, declarations: declaresInReverse ? page.reversed() : page, conformances: isSendable ? ", @unchecked Sendable" : ""))
+			return module("Lib\(level)", types, importing: (0..<level).map { "Lib\($0)" })
+		}
+	}
+
+	/// The app over `levels` libraries: a type for each place of the last, which declares `reads`, then `types` and `roots`.
+	private static func app(levels: Int, places: Int = 1, isSendable: Bool = false, reads: [String], types: [String], roots: [String]) -> ModuleFixture {
+		let fills = (0..<places).map { LibraryAppType("Fill\($0)", .fulfilling("Place\(levels - 1)x\($0)"), reads).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
+		return module("App", fills + types + roots, importing: (0..<levels).map { "Lib\($0)" })
+	}
+
+	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
+	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with
+	/// one type.
+	private static func stackedFeatures(_ count: Int) -> [ModuleFixture] {
+		let core = module("Core", ["public protocol Client: AnyObject {}", type("Network")], importing: [])
+		let features = (0..<count).map { number in
+			let below = [number - 1, number - 3].filter { $0 >= 0 }
+			return module("Lib\(number)", [
+				type("State\(number)"),
+				seamFixtureType(named: "Screen\(number)", isFinalClass: true, declarations: ["@Forwarded public let id: Int", "@Received public let state: State\(number)", "@Instantiated public let client: any Client"]),
+				seamFixtureType(named: "Feature\(number)", isSeam: true, isFinalClass: true, declarations: ["@Received public let network: Network", "@Instantiated public let state: State\(number)", "@Instantiated public let screenBuilder: Instantiator<Screen\(number)>"] + below.map { "@Instantiated public let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+			], importing: ["Core"] + (0..<number).map { "Lib\($0)" })
+		}
+		return [core] + features + [module("App", [
+			LibraryAppType("LiveClient", .fulfilling("Client"), ["@Received let network: Network", "@Received let id: Int"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			root("Root", ["@Instantiated let network: Network"] + (0..<count).map { "@Instantiated let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+		], importing: ["Core"] + (0..<count).map { "Lib\($0)" })]
+	}
+
+	private static func type(_ name: String, isSendable: Bool = false) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: [], conformances: isSendable ? ", @unchecked Sendable" : "")
+	}
+
+	private static func root(_ name: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: declarations)
+	}
+
+	private static func module(_ name: String, _ types: [String], importing dependencies: [String]) -> ModuleFixture {
+		let imports = dependencies.map { "import \($0)\n" }.joined()
+		return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { imports.isEmpty ? $0 : "\(imports)\n\($0)" }, dependencies: dependencies)
+	}
+
+	// MARK: Private
+
+	/// Expects `Root()` to hold what it holds where every tree of `modules` is built inline.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectInlineValues(of modules: [ModuleFixture]) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	private var filesToDelete: [URL]
+}

@@ -77,10 +77,22 @@ struct RootReads {
 
 	/// - Parameter root: The index of the root's body among the module's.
 	init(root: Int, in module: TypeBodies) {
+		self.init(from: [root], in: module)
+	}
+
+	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
+	/// none reads anything of a root. `nil` where the module declares none.
+	init?(functionsDeclaredOnceIn module: TypeBodies) {
+		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
+		guard !functions.isEmpty else { return nil }
+		self.init(from: functions, in: module)
+	}
+
+	private init(from starts: [Int], in module: TypeBodies) {
 		bodies = module.bodies
 		values = module.values
 		var functionByBody = [Int: Int]()
-		var toVisit = [(body: root, label: "", firstRootItem: 0)]
+		var toVisit = starts.reversed().map { (body: $0, label: "", firstRootItem: 0) }
 		var rowCount = 0
 		while let next = toVisit.popLast() {
 			guard functionByBody[next.body] == nil else { continue }
@@ -114,6 +126,17 @@ struct RootReads {
 		functionByBody[Int(body)] ?? 0
 	}
 
+	/// Whether the root reaches the body of index `body`.
+	func reaches(body: Int32) -> Bool {
+		functionByBody[Int(body)] != nil
+	}
+
+	/// Where the root's answer to what `call`, of the function `caller`, hands its closure as the row `row` is.
+	func index(ofRow row: Int32, handedByCallAt call: Int32, of caller: Int) -> Int {
+		let level = bodies[Int(bodies[functions[caller].body].calls[Int(call)].body)]
+		return index(ofRow: row, in: function(ofBody: level.placeBuilder))
+	}
+
 	/// Where the root's answer to the row `row` of the function `function` is.
 	func index(ofRow row: Int32, in function: Int) -> Int {
 		functions[function].firstRow + Int(row)
@@ -121,14 +144,30 @@ struct RootReads {
 
 	/// The form a read answered by `answer` finds its value in, where `form` is the form the body itself gives it in.
 	func form(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> ReadForm {
-		guard case let .row(row) = answer else { return form }
-		let above = rows[index(ofRow: row, in: function)]
+		let above: Row
+		switch answer {
+		case let .row(row):
+			above = rows[index(ofRow: row, in: function)]
+		case let .handed(call, row):
+			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
+		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+			return form
+		}
 		guard above.exists else { return [] }
 		var form = above.form
 		if above.isCapturedAsSendable {
 			form.remove(.isNotSendableWrapper)
 		}
 		return form
+	}
+
+	/// The form `call` of the function `caller` hands the row `called`, which its own row `row` answers. A plain wrapper a
+	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
+	/// function captures takes its instance.
+	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
+		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
+		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
+		return form.subtracting(.isLazy)
 	}
 
 	/// Visits every row of a function that the calls of its callers answer from a row of theirs, as the callers' rows
@@ -158,6 +197,17 @@ struct RootReads {
 					changed.append((called, Int(use.row)))
 				}
 			}
+			guard row < body.handedUses.count else { continue }
+			// A caller another root alone reaches, by a copy of the level's callers, is none of this root's.
+			for use in body.handedUses[row] {
+				rowSteps += 1
+				guard let caller = functionByBody[Int(use.body)] else { continue }
+				let call = bodies[Int(use.body)].calls[Int(use.call)]
+				let called = function(ofBody: call.body)
+				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
+					changed.append((called, Int(use.row)))
+				}
+			}
 		}
 	}
 
@@ -165,7 +215,7 @@ struct RootReads {
 	private mutating func answerRows() {
 		settle { reads, caller, call, row, called in
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isNotSendableWrapper)
+			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
 			reads.rows[called].form.formUnion(form)
 			return true
@@ -180,14 +230,14 @@ struct RootReads {
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, !reads.rows[called].form.contains(.mayBeNil) else { return false }
 			// A call without the value hands `nil`.
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller)
+			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called)
 			guard form.contains(.mayBeNil) || !form.contains(.exists) else { return false }
 			reads.rows[called].form.insert(.mayBeNil)
 			return true
 		}
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].form.contains(.isLazy), !reads.rows[called].form.contains(.isNotSendableWrapper) else { return false }
-			let form = reads.form(of: call.answers[row], given: call.forms[row], in: caller)
+			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called)
 			guard form.contains(.exists), !form.contains(.isLazy) || form.contains(.isNotSendableWrapper) else { return false }
 			reads.rows[called].form.insert(.isNotSendableWrapper)
 			return true
@@ -208,7 +258,7 @@ struct RootReads {
 			for call in body.calls {
 				let firstRow = call.isInPlace ? nil : functions[self.function(ofBody: call.body)].firstRow
 				for (row, answer) in call.answers.enumerated() {
-					let isCapturedBeneath = firstRow.map { rows[$0 + row].isCaptured && rows[$0 + row].form.contains(.isLazy) } ?? false
+					let isCapturedBeneath = firstRow.map { rows[$0 + row].isCaptured && rows[$0 + row].form.contains(.isLazy) } ?? bodies[Int(call.body)].rows[row].isCaptured
 					let isWrapper = values[Int(bodies[Int(call.body)].rows[row].value)].property.propertyType.isNonSendableWrapper
 					let form = form(of: answer, given: call.forms[row], in: caller)
 					if call.isInSendableFunction, isWrapper, form.contains(.exists) {
@@ -235,7 +285,7 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing:
+			case .made, .forwarded, .nothing, .notBoundYet, .field, .handed:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
@@ -245,7 +295,10 @@ struct RootReads {
 		let rootItems = bodies[functions[0].body].items
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
-			guard !body.rows.isEmpty else { continue }
+			// A level's function hands its closure what the closure reads.
+			if case .placeBuilder = body.kind {
+				continue
+			}
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property

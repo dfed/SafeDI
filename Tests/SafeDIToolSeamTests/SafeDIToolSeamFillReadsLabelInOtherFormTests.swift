@@ -71,15 +71,12 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let leaf = Leaf()
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(need: { Provider(leaf: nil) })
+			        }
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_6E20FCECB6070927.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(need: {
-			                    let need: any Need = Provider(leaf: nil)
-			                    return need
-			                })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        self.init(leaf: leaf, screenBuilder: screenBuilder)
@@ -116,15 +113,12 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(need: { Provider(leaf: nil) })
+			        }
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_6E20FCECB6070927.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(need: {
-			                    let need: any Need = Provider(leaf: nil)
-			                    return need
-			                })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        let leaf = Leaf()
@@ -166,15 +160,12 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			            Leaf()
 			        }
 			        let leaf = Instantiator<Leaf>(__safeDI_leaf)
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(need: { Provider(leaf: nil) })
+			        }
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_6E20FCECB6070927.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(need: {
-			                    let need: any Need = Provider(leaf: nil)
-			                    return need
-			                })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        self.init(leaf: leaf, screenBuilder: screenBuilder)
@@ -214,24 +205,19 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(panelBuilder: __safeDI_panelBuilder())
+			        }
+			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
+			        }
+			        func __safeDI_need(leaf: Leaf?) -> Provider {
+			            let cell = Cell(leaf: leaf)
+			            return Provider(leaf: nil, cell: cell)
+			        }
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_BDB6083D2263BE85.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope_leaf: Leaf?) -> any Need {
-			                let leaf = scope_leaf
-			                func __safeDI_need() -> Provider {
-			                    let cell = Cell(leaf: leaf)
-			                    return Provider(leaf: nil, cell: cell)
-			                }
-			                let need: any Need = __safeDI_need()
-			                return need
-			            }
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(panelBuilder: __safeDI_needBuilder_Screen_Panel_Scope())
-			            }
-			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
-			                .init(need: { scope_leaf in __safeDI_needBuilder_Screen_Panel_Scope_need(scope_leaf) })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        self.init(screenBuilder: screenBuilder)
@@ -272,25 +258,20 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(panelBuilder: __safeDI_panelBuilder())
+			        }
+			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
+			        }
+			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
+			            let row = Row(leaf: nil)
+			            let cell = Cell(leaf: leaf)
+			            return Provider(row: row, cell: cell)
+			        }
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope_leaf: LazilyInstantiated<Leaf?>) -> any Need {
-			                let leaf = scope_leaf
-			                func __safeDI_need() -> Provider {
-			                    let row = Row(leaf: nil)
-			                    let cell = Cell(leaf: leaf)
-			                    return Provider(row: row, cell: cell)
-			                }
-			                let need: any Need = __safeDI_need()
-			                return need
-			            }
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(panelBuilder: __safeDI_needBuilder_Screen_Panel_Scope())
-			            }
-			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
-			                .init(need: { scope_leaf in __safeDI_needBuilder_Screen_Panel_Scope_need(scope_leaf) })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        self.init(screenBuilder: screenBuilder)
@@ -332,28 +313,19 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			    public init() {
 			        func __safeDI_screenBuilder() -> Screen {
 			            _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			            func __safeDI_needBuilder_Screen_Panel_Scope_need(_ scope_leaf: LazilyInstantiated<Leaf?>) -> any Need {
-			                let leaf = scope_leaf
-			                func __safeDI_need() -> Provider {
-			                    let row = Row(leaf: nil)
-			                    let cell = Cell(leaf: leaf)
-			                    func __safeDI_screenBuilder() -> Screen {
-			                        _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
-			                        return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
-			                    }
-			                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			                    return Provider(row: row, cell: cell, screenBuilder: screenBuilder)
-			                }
-			                let need: any Need = __safeDI_need()
-			                return need
-			            }
-			            func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			                .init(panelBuilder: __safeDI_needBuilder_Screen_Panel_Scope())
-			            }
-			            func __safeDI_needBuilder_Screen_Panel_Scope() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
-			                .init(need: { scope_leaf in __safeDI_needBuilder_Screen_Panel_Scope_need(scope_leaf) })
-			            }
-			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder_Screen())
+			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
+			        }
+			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(panelBuilder: __safeDI_panelBuilder())
+			        }
+			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
+			        }
+			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
+			            let row = Row(leaf: nil)
+			            let cell = Cell(leaf: leaf)
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return Provider(row: row, cell: cell, screenBuilder: screenBuilder)
 			        }
 			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 			        self.init(screenBuilder: screenBuilder)
@@ -395,29 +367,27 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_needBuilder_Screen_Panel_Scope_need(leaf: LazilyInstantiated<Leaf?>) -> any Need {
-			            func __safeDI_need() -> Provider {
-			                func __safeDI_readerBuilder() -> Reader {
-			                    Reader(leaf: leaf.instance)
-			                }
-			                let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
-			                return Provider(readerBuilder: readerBuilder)
+			        func __safeDI_needBuilder() -> Outer.__safeDI_NeedCarrier<any Need> {
+			            .init(screen: __safeDI_screen())
+			        }
+			        func __safeDI_screen() -> Screen.__safeDI_NeedCarrier<any Need> {
+			            .init(panelBuilder: { values_leaf, values_owner in __safeDI_panelBuilder(leaf: values_leaf) })
+			        }
+			        func __safeDI_panelBuilder(leaf: LazilyInstantiated<Leaf?>) -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			            .init(need: { __safeDI_need(leaf: leaf) })
+			        }
+			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>) -> Provider {
+			            let readerBuilder = Instantiator<Reader> {
+			                __safeDI_readerBuilder(leaf: leaf)
 			            }
-			            let need: any Need = __safeDI_need()
-			            return need
+			            return Provider(readerBuilder: readerBuilder)
 			        }
-			        func __safeDI_needBuilder_Outer() -> Outer.__safeDI_NeedCarrier<any Need> {
-			            .init(screen: __safeDI_needBuilder_Screen())
-			        }
-			        func __safeDI_needBuilder_Screen() -> Screen.__safeDI_NeedCarrier<any Need> {
-			            .init(panelBuilder: { values_leaf, values_owner in __safeDI_needBuilder_Screen_Panel_Scope(leaf: values_leaf) })
-			        }
-			        func __safeDI_needBuilder_Screen_Panel_Scope(leaf: LazilyInstantiated<Leaf?>) -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
-			            .init(need: { __safeDI_needBuilder_Screen_Panel_Scope_need(leaf: leaf) })
+			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+			            Reader(leaf: leaf.instance)
 			        }
 			        func __safeDI_outer() -> Outer {
 			            _ = Outer.__safeDI_Outer_2582D4E16D3C990F.self // If this line does not compile, \(Self.remedy(seam: "Outer", integration: integration))
-			            return Outer(__safeDI_leaf: nil, __safeDI_needBuilder: __safeDI_needBuilder_Outer())
+			            return Outer(__safeDI_leaf: nil, __safeDI_needBuilder: __safeDI_needBuilder())
 			        }
 			        let outer: Outer = __safeDI_outer()
 			        self.init(outer: outer)

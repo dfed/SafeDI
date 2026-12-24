@@ -8509,19 +8509,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
+		        }
+		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_6EF258D13597A1F7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                .init(api: { scope_id in
-		                    let id = scope_id
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)
@@ -8690,21 +8686,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            Service()
 		        }
 		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
+		        }
+		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
+		        }
 		        func __safeDI_root() -> Root {
-		            func __safeDI_home() -> Home {
-		                _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                    .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
-		                }
-		                func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                    .init(api: { scope_id in
-		                        let id = scope_id
-		                        let api: any Api = LiveApi(id: id, service: service)
-		                        return api
-		                    })
-		                }
-		                return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
-		            }
 		            let home: Home = __safeDI_home()
 		            return Root(service: service, home: home)
 		        }

@@ -151,7 +151,7 @@ struct SeamCarrierValues: Sendable {
 	}
 
 	/// How a member takes its case's values.
-	struct Use: Sendable {
+	struct Use: Hashable, Sendable {
 		let level: String
 		/// Where the run whose struct the member takes ends, or `nil` where it takes none.
 		let structEnd: Int?
@@ -185,15 +185,21 @@ struct SeamCarrierValues: Sendable {
 		/// parameter's field holds its memo, whose instance is the value, unless `bindingMemo`.
 		func read(ofFieldAt index: Int, of fields: [SeamSignature.Hole.Field], inPayloadNamed payloadName: String, bindingMemo: Bool) -> String {
 			let field = fields[index]
-			guard let structEnd, index < structEnd else { return SeamHoles.argumentRead(of: field, inPayloadNamed: payloadName, bindingMemo: bindingMemo) }
+			guard let hops = hops(toFieldAt: index) else { return SeamHoles.argumentRead(of: field, inPayloadNamed: payloadName, bindingMemo: bindingMemo) }
+			let path = payloadName + String(repeating: ".\(SeamCarrierValues.previousName)", count: hops) + "." + field.property.label.spelledAsMemberReference
+			return field.isDeferredParameter && !bindingMemo ? "\(path).\(Dependency.lazilyInstantiatedInstancePropertyName)" : path
+		}
+
+		/// How many runs before the struct's own hold the value at `index`, or `nil` where the member takes it positionally.
+		func hops(toFieldAt index: Int) -> Int? {
+			guard let structEnd, index < structEnd else { return nil }
 			var hops = 0
 			var runEnd = structEnd
 			while let previous = ends.last(where: { $0 < runEnd }), index < previous {
 				hops += 1
 				runEnd = previous
 			}
-			let path = payloadName + String(repeating: ".\(SeamCarrierValues.previousName)", count: hops) + "." + field.property.label.spelledAsMemberReference
-			return field.isDeferredParameter && !bindingMemo ? "\(path).\(Dependency.lazilyInstantiatedInstancePropertyName)" : path
+			return hops
 		}
 
 		/// The struct's type, as `qualifiedBy` (the seam, where a caller spells it) qualifies it.
