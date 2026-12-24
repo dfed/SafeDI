@@ -124,10 +124,15 @@ struct TypeBody: Sendable {
 		var isSentToActor = false
 		var answer = Answer.nothing
 
+		/// The member read of what the rest of the use reads: of the level of a library that fills the place the read is made for,
+		/// and whose own places are filled too. It takes at most what that library is forwarded, where the body hands on a
+		/// function of it (`isFunctionOfForwarded`).
+		var memberOfFillersLevel: LevelStep?
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
+			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -372,6 +377,20 @@ struct TypeBody: Sendable {
 				}
 			}
 			return position.map { (scopeEnum, $0) }
+		}
+
+		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills
+		/// a place for `label` and its own places are filled too, which its enclosing call holds in `level`'s place; `nil` where
+		/// it has none. The member of the family that holds `level`'s innermost level comes first.
+		func member(ofLevelOf fulfiller: TypeDescription, returning level: Level, for label: String) -> LevelStep? {
+			guard fulfiller != type, let innermost = level.keys.last else { return nil }
+			for isSendable in [innermost.isSendable, !innermost.isSendable] {
+				let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: innermost.holeType, isSendable: isSendable, describedType: fulfiller)
+				if let member = member(returning: level, for: label, of: key) {
+					return member
+				}
+			}
+			return nil
 		}
 
 		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
