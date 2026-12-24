@@ -260,7 +260,7 @@ struct TypeBodies: Sendable {
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, isUnprovided: Bool = false, isInSendableFunction: Bool = false, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
-		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional, isUnprovidedInSendableFunction: isUnprovided && isInSendableFunction))
+		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional, isUnprovidedInSendableFunction: isUnprovided && isInSendableFunction, isGivenOnlyByOverride: isUnprovided))
 		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
 	}
 
@@ -1025,7 +1025,7 @@ struct TypeBodies: Sendable {
 			}
 			if let answer {
 				return (answer, form)
-			} else if let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
+			} else if !values[Int(value)].isGivenOnlyByOverride, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
 				return (.row(addRow(of: taken.value, isRequired: true, readers: .receiving, spelledAs: taken.spelling, in: index)), form)
 			} else {
