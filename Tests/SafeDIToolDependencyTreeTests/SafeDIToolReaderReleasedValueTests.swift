@@ -483,7 +483,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	/// `A` receives a lazy `theme` only if available, which only `Mid`, beneath it, declares; `Theme` builds `A` again.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsNilOnTheFirstLapOnly_whenALazyValueInTheLoopIsReceivedAboveItsDeclaration() async throws {
+	mutating func generate_handsNilOnEveryLap_whenALazyValueInTheLoopIsReceivedAboveItsDeclaration() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Root", attribute: "isRoot: true", declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]),

@@ -183,10 +183,11 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `Root` requires `token` as a builder and `source`, whose `Leaf` receives `token` only if available; `Holder` builds `Source`
-	/// again.
+	/// again. The `Leaf` of the required `source` holds the override, and the one beneath `Holder`, which `Root`’s builder hides
+	/// `token` from, holds `nil`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNilAtEveryPlace_whenTheMockedTypeRequiresTheLabelInAnotherForm() async throws {
+	mutating func mock_handsTheOverrideToTheRequiredSourceOnly_whenTheMockedTypeRequiresTheLabelInAnotherForm() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Received let token: Instantiator<Token>", "@Received let source: Source", "@Instantiated let holder: Holder"]),
@@ -197,6 +198,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 			],
 			showing: #"""
 			walk.show("Root.mock()", Root.mock())
+			walk.show("Root.mock with token_Token", Root.mock(safeDIOverrides: .init(token_Token: walk.passed(Token()))))
 			"""#,
 			printed: #"""
 			Root.mock() = Root#1
@@ -207,6 +209,14 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 			Holder#1: source=Source#2
 			Source#2: leaf=Leaf#2
 			Leaf#2: token=nil
+			Root.mock with token_Token = Root#2
+			Root#2: token=builder source=Source#3 holder=Holder#2
+			Root#2.token() = Token#2
+			Source#3: leaf=Leaf#3
+			Leaf#3: token=Token passed
+			Holder#2: source=Source#4
+			Source#4: leaf=Leaf#4
+			Leaf#4: token=nil
 			"""#,
 			filesToDelete: &filesToDelete,
 		)

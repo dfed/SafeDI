@@ -70,39 +70,112 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Theme`, a value of the root and a lazy value of `Mid`, builds `A` again.
+	/// `Theme`, a value of the root and a lazy value of `Mid`, builds `A` again. An override given for the value holds for the
+	/// lazy ones beneath it, on every lap.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenRootHoldsTheValueALazyValueInALoopDeclaresAgain() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Instantiated public let theme: Theme", "@Instantiated public let aBuilder: Instantiator<A>"]),
-				releasedValueType(named: "A", declarations: ["@Instantiated public let midBuilder: Instantiator<Mid>"]),
+				releasedValueType(named: "A", declarations: ["@Instantiated public let midBuilder: Instantiator<Mid>", "@Instantiated public let leaf: Leaf"]),
 				releasedValueType(named: "Mid", declarations: ["@Instantiated public let theme: LazilyInstantiated<Theme>"]),
-				releasedValueType(named: "Theme", declarations: ["@Instantiated public let aBuilder: Instantiator<A>"]),
+				releasedValueType(named: "Theme", declarations: ["@Instantiated public let aBuilder: Instantiator<A>", "@Instantiated public let leaf: Leaf"]),
+				releasedValueType(named: "Leaf"),
 			],
-			laps: 1,
 			showing: #"""
 			walk.show("Root.mock()", Root.mock())
+			walk.show("Root.mock with theme leaf", Root.mock(safeDIOverrides: .init(theme: .init(leaf: { walk.passed(Leaf()) }))))
+			walk.show("Root.mock with aBuilder leaf", Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { walk.passed(Leaf()) }))))
 			"""#,
 			printed: #"""
 			Root.mock() = Root#1
 			Root#1: theme=Theme#1 aBuilder=builder
-			Theme#1: aBuilder=builder
+			Theme#1: aBuilder=builder leaf=Leaf#1
 			Theme#1.aBuilder() = A#1
-			A#1: midBuilder=builder
+			A#1: midBuilder=builder leaf=Leaf#2
 			A#1.midBuilder() = Mid#1
 			Mid#1: theme=lazy#1
 			Root#1.aBuilder() = A#2
-			A#2: midBuilder=builder
+			A#2: midBuilder=builder leaf=Leaf#3
 			A#2.midBuilder() = Mid#2
 			Mid#2: theme=lazy#2
 			lazy#1.instance = Theme#2
-			Theme#2: aBuilder=builder
+			Theme#2: aBuilder=builder leaf=Leaf#4
+			Theme#2.aBuilder() = A#3
+			A#3: midBuilder=builder leaf=Leaf#5
+			A#3.midBuilder() = Mid#3
+			Mid#3: theme=lazy#3
 			lazy#2.instance = Theme#3
-			Theme#3: aBuilder=builder
-			Theme#3.aBuilder() = A#3
-			A#3: midBuilder=builder
+			Theme#3: aBuilder=builder leaf=Leaf#6
+			Theme#3.aBuilder() = A#4
+			A#4: midBuilder=builder leaf=Leaf#7
+			A#4.midBuilder() = Mid#4
+			Mid#4: theme=lazy#4
+			lazy#3.instance = Theme#4
+			Theme#4: aBuilder=builder leaf=Leaf#8
+			lazy#4.instance = Theme#5
+			Theme#5: aBuilder=builder leaf=Leaf#9
+			Theme#5.aBuilder() = A#5
+			A#5: midBuilder=builder leaf=Leaf#10
+			Root.mock with theme leaf = Root#2
+			Root#2: theme=Theme#6 aBuilder=builder
+			Theme#6: aBuilder=builder leaf=Leaf passed
+			Theme#6.aBuilder() = A#6
+			A#6: midBuilder=builder leaf=Leaf#11
+			A#6.midBuilder() = Mid#5
+			Mid#5: theme=lazy#5
+			Root#2.aBuilder() = A#7
+			A#7: midBuilder=builder leaf=Leaf#12
+			A#7.midBuilder() = Mid#6
+			Mid#6: theme=lazy#6
+			lazy#5.instance = Theme#7
+			Theme#7: aBuilder=builder leaf=Leaf passed
+			Theme#7.aBuilder() = A#8
+			A#8: midBuilder=builder leaf=Leaf#13
+			A#8.midBuilder() = Mid#7
+			Mid#7: theme=lazy#7
+			lazy#6.instance = Theme#8
+			Theme#8: aBuilder=builder leaf=Leaf#14
+			Theme#8.aBuilder() = A#9
+			A#9: midBuilder=builder leaf=Leaf#15
+			A#9.midBuilder() = Mid#8
+			Mid#8: theme=lazy#8
+			lazy#7.instance = Theme#9
+			Theme#9: aBuilder=builder leaf=Leaf passed
+			lazy#8.instance = Theme#10
+			Theme#10: aBuilder=builder leaf=Leaf#16
+			Theme#10.aBuilder() = A#10
+			A#10: midBuilder=builder leaf=Leaf#17
+			Root.mock with aBuilder leaf = Root#3
+			Root#3: theme=Theme#11 aBuilder=builder
+			Theme#11: aBuilder=builder leaf=Leaf#18
+			Theme#11.aBuilder() = A#11
+			A#11: midBuilder=builder leaf=Leaf#19
+			A#11.midBuilder() = Mid#9
+			Mid#9: theme=lazy#9
+			Root#3.aBuilder() = A#12
+			A#12: midBuilder=builder leaf=Leaf passed
+			A#12.midBuilder() = Mid#10
+			Mid#10: theme=lazy#10
+			lazy#9.instance = Theme#12
+			Theme#12: aBuilder=builder leaf=Leaf#20
+			Theme#12.aBuilder() = A#13
+			A#13: midBuilder=builder leaf=Leaf#21
+			A#13.midBuilder() = Mid#11
+			Mid#11: theme=lazy#11
+			lazy#10.instance = Theme#13
+			Theme#13: aBuilder=builder leaf=Leaf#22
+			Theme#13.aBuilder() = A#14
+			A#14: midBuilder=builder leaf=Leaf passed
+			A#14.midBuilder() = Mid#12
+			Mid#12: theme=lazy#12
+			lazy#11.instance = Theme#14
+			Theme#14: aBuilder=builder leaf=Leaf#23
+			lazy#12.instance = Theme#15
+			Theme#15: aBuilder=builder leaf=Leaf#24
+			Theme#15.aBuilder() = A#15
+			A#15: midBuilder=builder leaf=Leaf passed
 			"""#,
 			filesToDelete: &filesToDelete,
 		)
@@ -140,7 +213,8 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `homeBuilder` builds a `Home` in one loop and a `Den` in another.
+	/// `homeBuilder` builds a `Home` in one loop and a `Den` in another. An override given for one loop holds on each of its
+	/// laps, and not in the other loop.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenTwoLoopsCloseOnOneLabelOfTwoTypes() async throws {
@@ -149,39 +223,90 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 				releasedValueType(named: "Root", attribute: "generateMock: true", declarations: ["@Instantiated public let first: First", "@Instantiated public let second: Second"]),
 				releasedValueType(named: "First", declarations: ["@Instantiated public let homeBuilder: Instantiator<Home>"]),
 				releasedValueType(named: "Second", declarations: ["@Instantiated public let homeBuilder: Instantiator<Den>"]),
-				releasedValueType(named: "Home", declarations: ["@Instantiated public let roomBuilder: Instantiator<Room>"]),
+				releasedValueType(named: "Home", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let roomBuilder: Instantiator<Room>"]),
 				releasedValueType(named: "Room", declarations: ["@Instantiated public let homeBuilder: Instantiator<Home>"]),
-				releasedValueType(named: "Den", declarations: ["@Instantiated public let caveBuilder: Instantiator<Cave>"]),
+				releasedValueType(named: "Den", declarations: ["@Instantiated public let leaf: Leaf", "@Instantiated public let caveBuilder: Instantiator<Cave>"]),
 				releasedValueType(named: "Cave", declarations: ["@Instantiated public let homeBuilder: Instantiator<Den>"]),
+				releasedValueType(named: "Leaf"),
 			],
 			showing: #"""
 			walk.show("Root.mock()", Root.mock())
+			walk.show("Root.mock with first leaf", Root.mock(safeDIOverrides: .init(first: .init(homeBuilder: .init(leaf: { walk.passed(Leaf()) })))))
+			walk.show("Root.mock with second leaf", Root.mock(safeDIOverrides: .init(second: .init(homeBuilder: .init(leaf: { walk.passed(Leaf()) })))))
 			"""#,
 			printed: #"""
 			Root.mock() = Root#1
 			Root#1: first=First#1 second=Second#1
 			First#1: homeBuilder=builder
 			First#1.homeBuilder() = Home#1
-			Home#1: roomBuilder=builder
+			Home#1: leaf=Leaf#1 roomBuilder=builder
 			Home#1.roomBuilder() = Room#1
 			Room#1: homeBuilder=builder
 			Room#1.homeBuilder() = Home#2
-			Home#2: roomBuilder=builder
+			Home#2: leaf=Leaf#2 roomBuilder=builder
 			Home#2.roomBuilder() = Room#2
 			Room#2: homeBuilder=builder
 			Room#2.homeBuilder() = Home#3
-			Home#3: roomBuilder=builder
+			Home#3: leaf=Leaf#3 roomBuilder=builder
 			Second#1: homeBuilder=builder
 			Second#1.homeBuilder() = Den#1
-			Den#1: caveBuilder=builder
+			Den#1: leaf=Leaf#4 caveBuilder=builder
 			Den#1.caveBuilder() = Cave#1
 			Cave#1: homeBuilder=builder
 			Cave#1.homeBuilder() = Den#2
-			Den#2: caveBuilder=builder
+			Den#2: leaf=Leaf#5 caveBuilder=builder
 			Den#2.caveBuilder() = Cave#2
 			Cave#2: homeBuilder=builder
 			Cave#2.homeBuilder() = Den#3
-			Den#3: caveBuilder=builder
+			Den#3: leaf=Leaf#6 caveBuilder=builder
+			Root.mock with first leaf = Root#2
+			Root#2: first=First#2 second=Second#2
+			First#2: homeBuilder=builder
+			First#2.homeBuilder() = Home#4
+			Home#4: leaf=Leaf passed roomBuilder=builder
+			Home#4.roomBuilder() = Room#3
+			Room#3: homeBuilder=builder
+			Room#3.homeBuilder() = Home#5
+			Home#5: leaf=Leaf passed roomBuilder=builder
+			Home#5.roomBuilder() = Room#4
+			Room#4: homeBuilder=builder
+			Room#4.homeBuilder() = Home#6
+			Home#6: leaf=Leaf passed roomBuilder=builder
+			Second#2: homeBuilder=builder
+			Second#2.homeBuilder() = Den#4
+			Den#4: leaf=Leaf#7 caveBuilder=builder
+			Den#4.caveBuilder() = Cave#3
+			Cave#3: homeBuilder=builder
+			Cave#3.homeBuilder() = Den#5
+			Den#5: leaf=Leaf#8 caveBuilder=builder
+			Den#5.caveBuilder() = Cave#4
+			Cave#4: homeBuilder=builder
+			Cave#4.homeBuilder() = Den#6
+			Den#6: leaf=Leaf#9 caveBuilder=builder
+			Root.mock with second leaf = Root#3
+			Root#3: first=First#3 second=Second#3
+			First#3: homeBuilder=builder
+			First#3.homeBuilder() = Home#7
+			Home#7: leaf=Leaf#10 roomBuilder=builder
+			Home#7.roomBuilder() = Room#5
+			Room#5: homeBuilder=builder
+			Room#5.homeBuilder() = Home#8
+			Home#8: leaf=Leaf#11 roomBuilder=builder
+			Home#8.roomBuilder() = Room#6
+			Room#6: homeBuilder=builder
+			Room#6.homeBuilder() = Home#9
+			Home#9: leaf=Leaf#12 roomBuilder=builder
+			Second#3: homeBuilder=builder
+			Second#3.homeBuilder() = Den#7
+			Den#7: leaf=Leaf passed caveBuilder=builder
+			Den#7.caveBuilder() = Cave#5
+			Cave#5: homeBuilder=builder
+			Cave#5.homeBuilder() = Den#8
+			Den#8: leaf=Leaf passed caveBuilder=builder
+			Den#8.caveBuilder() = Cave#6
+			Cave#6: homeBuilder=builder
+			Cave#6.homeBuilder() = Den#9
+			Den#9: leaf=Leaf passed caveBuilder=builder
 			"""#,
 			filesToDelete: &filesToDelete,
 		)
@@ -371,7 +496,7 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Home` holds `Hall`, which builds `Room`, which builds `Home` again.
+	/// `Home` holds `Hall`, which builds `Room`, which builds `Home` again. An override given for `Home` holds on every lap.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenAConstantStandsBetweenTheTypesOfALoop() async throws {
@@ -385,6 +510,7 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 			],
 			showing: #"""
 			walk.show("Root.mock()", Root.mock())
+			walk.show("Root.mock with homeBuilder leaf", Root.mock(safeDIOverrides: .init(homeBuilder: .init(leaf: { walk.passed(Leaf()) }))))
 			"""#,
 			printed: #"""
 			Root.mock() = Root#1
@@ -402,6 +528,21 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 			Room#2.otherHomeBuilder() = Home#3
 			Home#3: hall=Hall#3 leaf=Leaf#4
 			Hall#3: roomBuilder=builder
+			Root.mock with homeBuilder leaf = Root#2
+			Root#2: homeBuilder=builder leaf=Leaf#5
+			Root#2.homeBuilder() = Home#4
+			Home#4: hall=Hall#4 leaf=Leaf passed
+			Hall#4: roomBuilder=builder
+			Hall#4.roomBuilder() = Room#3
+			Room#3: otherHomeBuilder=builder
+			Room#3.otherHomeBuilder() = Home#5
+			Home#5: hall=Hall#5 leaf=Leaf passed
+			Hall#5: roomBuilder=builder
+			Hall#5.roomBuilder() = Room#4
+			Room#4: otherHomeBuilder=builder
+			Room#4.otherHomeBuilder() = Home#6
+			Home#6: hall=Hall#6 leaf=Leaf passed
+			Hall#6: roomBuilder=builder
 			"""#,
 			filesToDelete: &filesToDelete,
 		)

@@ -432,7 +432,7 @@ struct SafeDIToolLoopArgumentReleasedValueTests: ~Copyable {
 	/// `Ring0` receives `zeta` and its `Leaf` receives `alpha`, both only if available, and `Ring1` builds `Ring0` again.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsBothLabelsOnTheFirstLapOnly_whenTheLoopsOtherTypeDeclaresNeither() async throws {
+	mutating func generate_handsBothLabelsOnEveryLap_whenTheLoopsOtherTypeDeclaresNeither() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Root", attribute: "isRoot: true", declarations: ["@Instantiated let entry0: Entry0"]),
