@@ -536,6 +536,23 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A builder that a test passes to a public mock comes before the entry it also sets, in every round of the loop, although an entry comes before the builder that another mock passes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_readsPassedBuilderBeforeItsEntry_whenTestSetsBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockIsPassedBuildersItHasEntriesOf,
+			order: order,
+			printed: #"""
+			Feed.mock: draft sorter, draft sorter
+			Feed.mock, passed: passed passed, passed passed
+			Feed.mock, entries: entry entry, entry entry
+			Feed.mock, sorter passed, entries: entry passed, entry passed
+			Feed.mock, passed, entries: passed passed, passed passed
+			"""#,
+		)
+	}
+
 	/// A type that fills a place of a called public mock is built with its hand-written mock.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

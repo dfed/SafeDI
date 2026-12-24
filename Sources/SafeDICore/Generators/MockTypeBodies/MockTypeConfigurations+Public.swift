@@ -44,7 +44,7 @@ extension MockTypeConfigurations {
 			}
 			return MockLowering.PublicConstructionRecord.ChildMember(
 				name: body.name(of: property),
-				tellsWhetherSet: tellingWhetherSet?.contains(call, ofBody: index) == true,
+				propertyBeforePassedValue: tellingWhetherSet?.contains(call, ofBody: index) == true ? property : nil,
 				concreteType: instantiable.concreteInstantiable,
 				source: .built(
 					isConfigured: built.mockConstruction.hasConfiguration,

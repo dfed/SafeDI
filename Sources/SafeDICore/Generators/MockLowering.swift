@@ -224,8 +224,9 @@ public enum MockLowering {
 		struct ChildMember: Sendable, Equatable {
 			/// The member's name, which is also its initializer parameter's label.
 			let name: String
-			/// Whether the mock asks a configuration it holds whether a test set it (`MockOverridesBeforePassedValues`).
-			var tellsWhetherSet = false
+			/// The property the member overrides, where that override comes before the value a caller passes, so that the mock
+			/// asks whether a test set it (`MockOverridesBeforePassedValues`).
+			var propertyBeforePassedValue: Property?
 			/// The concrete type the child builds, whose module a closure member's access admits.
 			let concreteType: TypeDescription
 			let source: Source

@@ -897,6 +897,59 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A test passes a public mock builders in a loop that it also sets the entries of, one of a type that only the module sees.
+	static let publicMockIsPassedBuildersItHasEntriesOf = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Feed: Instantiable {
+			    init(draftBuilder: Instantiator<Draft>, feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let draftBuilder: Instantiator<Draft>
+			    @Received let feedBuilder: Instantiator<Feed>
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable
+			final class Draft: Instantiable {
+			    init(feedBuilder: Instantiator<Feed>, name: String = "draft") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Sorter: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, name: String = "sorter") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let draft = Instantiator<Draft> { Draft(feedBuilder: Instantiator { fatalError() }, name: "passed") }
+		let sorter = Instantiator<Sorter> { Sorter(feedBuilder: Instantiator { fatalError() }, name: "passed") }
+		func names(_ feed: Feed) -> String {
+		    let next = feed.feedBuilder.instantiate()
+		    return [feed, next].map { "\($0.draftBuilder.instantiate().name) \($0.sorterBuilder.instantiate().name)" }.joined(separator: ", ")
+		}
+		let entries = Feed.SafeDIOverrides(\#(order.arranged(#"draftBuilder: .init(name: "entry")"#, #"sorterBuilder: .init(name: "entry")"#)))
+		print("Feed.mock:", names(.mock()))
+		print("Feed.mock, passed:", names(.mock(draftBuilder: draft, sorterBuilder: sorter)))
+		print("Feed.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Feed.mock, sorter passed, entries:", names(.mock(sorterBuilder: sorter, safeDIOverrides: entries)))
+		print("Feed.mock, passed, entries:", names(.mock(draftBuilder: draft, sorterBuilder: sorter, safeDIOverrides: entries)))
+		"""# },
+	)
+
 	/// `Harbor`, which fills places of another module’s `Screen`, has a hand-written mock with a value of its own.
 	static let fillHasHandWrittenMock = Self(
 		modules: [

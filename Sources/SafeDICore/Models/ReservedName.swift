@@ -86,6 +86,8 @@ public enum ReservedName: Hashable, Sendable {
 	public static let mockConfigurationUnsetFunctionName = "__safeDI_unset"
 	/// Whether a configuration is the one `mockConfigurationUnsetFunctionName` makes.
 	public static let mockConfigurationIsUnsetPropertyName = "__safeDI_isUnset"
+	/// Makes a public mock's overrides without those of the values that its `mock()` is passed itself.
+	public static let mockOverridesLeavingOutFunctionName = "__safeDI_leavingOut"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
 	public static let mockIsBeneathPublicMockParameterName = "__safeDI_isBeneathPublicMock"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its
