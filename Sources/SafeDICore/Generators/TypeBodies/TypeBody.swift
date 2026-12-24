@@ -86,8 +86,9 @@ struct TypeBody: Sendable {
 			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
 			/// What a mock takes as a `@Sendable` autoclosure, evaluated once by each function of a type that instantiates it:
-			/// the closure `mock()` holds, by the read of the given index.
-			case evaluated(of: Property, read: Int32)
+			/// the closure `mock()` holds, by the read of the given index. Or a place inside a fill, built with the builder
+			/// `mock()` takes for it, which a property that holds a wrapper keeps.
+			case evaluated(of: Property, read: Int32, isBuilder: Bool)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.

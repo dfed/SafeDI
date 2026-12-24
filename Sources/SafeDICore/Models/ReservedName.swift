@@ -79,6 +79,8 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
+	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
+	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
 	public static let mockIsBeneathPublicMockParameterName = "__safeDI_isBeneathPublicMock"
 	/// The name of the root declaration that stands for the overrides the body that places a node record hands its

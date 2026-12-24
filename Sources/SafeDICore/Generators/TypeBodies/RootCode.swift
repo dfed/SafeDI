@@ -283,7 +283,7 @@ struct RootCode {
 			case .unavailable, .place:
 				break
 			case let .alias(_, read, _, _),
-			     let .evaluated(_, read):
+			     let .evaluated(_, read, _):
 				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
 			case let .built(built, call, _):
 				let call = body.calls[Int(call)]
@@ -973,8 +973,11 @@ struct RootCode {
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
-		case let .evaluated(_, read):
-			return "\(source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value)()"
+		case let .evaluated(_, read, isBuilder):
+			let closure = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
+			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }
+			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(closure))" : "\(wrapper) { \(closure)() }"
 		case let .built(built, call, isErased):
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			let call = body.calls[Int(call)]
