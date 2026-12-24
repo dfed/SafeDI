@@ -140,15 +140,19 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		#expect(Self.growsNoFasterThan(Self.libraryTypeCounts, values))
 	}
 
+	/// The fill of each call's place, which another module chooses, may read any value bound before the call, so the library
+	/// looks each of them up for each call. Nothing else it does grows faster than its values and calls.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheValuesAndCalls_whenOneLibraryTypeBindsValuesBetweenItsCalls() async throws {
+	mutating func generate_looksUpOnlyWhatEachCallHands_whenOneLibraryTypeBindsValuesBetweenItsCalls() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for count in Self.libraryTypeCounts {
 			try await work.append(countedWork(of: Self.libraryWithValuesBetweenCalls(count)))
 		}
+		let valuesHanded = Self.libraryTypeCounts.map { $0 * ($0 + 1) / 2 }
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
-			!Self.growsNoFasterThan(Self.libraryTypeCounts, work.map { $0[step, default: 0] })
+			let handsValues = step == .answeringReadsFromAbove || step == .orderingRowsOfTypeBodies
+			return !Self.growsNoFasterThan(handsValues ? valuesHanded : Self.libraryTypeCounts, work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster == [])
 	}
