@@ -2931,6 +2931,11 @@ struct FileVisitorTests {
 		public struct WithOtherModule: Instantiable {
 		    public init() {}
 		}
+		@Rendering.MainActor
+		@Instantiable
+		public final class OnActorOfThatName: Instantiable {
+		    public init() {}
+		}
 		@ImageActor
 		@Instantiable
 		public final class OnOtherGlobalActor: Instantiable {
@@ -2951,7 +2956,7 @@ struct FileVisitorTests {
 		""")
 		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
 		fileVisitor.walk(syntaxTree)
-		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnOtherGlobalActor", "InClause", "Inherited"])
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnActorOfThatName", "OnOtherGlobalActor", "InClause", "Inherited"])
 		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
 	}
 }
