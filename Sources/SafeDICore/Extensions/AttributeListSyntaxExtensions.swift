@@ -27,7 +27,11 @@ extension AttributeListSyntax {
 		contains {
 			switch $0 {
 			case let .attribute(attribute):
-				["MainActor", "Swift.MainActor", "_Concurrency.MainActor"].contains(attribute.attributeName.trimmedDescription)
+				attribute.attributeName.as(IdentifierTypeSyntax.self)?.name.text == "MainActor"
+					|| attribute.attributeName.as(MemberTypeSyntax.self).map { member in
+						member.name.text == "MainActor"
+							&& ["Swift", "_Concurrency"].contains(member.baseType.as(IdentifierTypeSyntax.self)?.name.text)
+					} == true
 			case .ifConfigDecl:
 				false
 			}
