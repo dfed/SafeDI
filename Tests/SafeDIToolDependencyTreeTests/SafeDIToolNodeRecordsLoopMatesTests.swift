@@ -1947,139 +1947,48 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		        bBuilder: Instantiator<B>? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            lazy var configuration: Configuration = make()
-		            let make: () -> Configuration
-		        }
-		        struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		            func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		                .init(made: __safeDI_Made(handed), top: top)
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_kid(__safeDI_entered: __safeDI_Entered<__safeDI_Kid_MockConfiguration>) -> Kid {
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration()), __safeDI_Root_loopConfiguration: .init(bBuilder: __safeDI_entered.configuration.bBuilder))
+		            func __safeDI_make_aBuilder_() -> Instantiator<A> {
+		                Instantiator<A> {
+		                    __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder_(), bBuilder: __safeDI_make_bBuilder_(), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_MockConfiguration()))
+		                }
 		            }
-		            let bBuilder = Instantiator<B> {
-		                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.bBuilder), __safeDI_Root_loopConfiguration: .init(bBuilder: __safeDI_entered.configuration.bBuilder))
+		            func __safeDI_make_bBuilder_() -> Instantiator<B> {
+		                Instantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_(), safeDIBuilder: __safeDI_entered.configuration.bBuilder)
+		                }
 		            }
+		            let aBuilder = __safeDI_make_aBuilder_()
+		            let bBuilder = __safeDI_make_bBuilder_()
 		            return Kid.__safeDI_init(aBuilder: aBuilder, bBuilder: bBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_aBuilder_received(__safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> A {
-		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
-		        }
-		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> A {
-		            let aBuilder = if let aBuilder { aBuilder } else { Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Root_loopConfiguration.aBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) } }
-		            let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B> {
-		                __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.passing(__safeDI_Root_loopConfiguration.bBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
-		            } }
-		            let rootBuilder = Instantiator<Root> { __safeDI_rootBuilder(aBuilder: aBuilder, bBuilder: bBuilder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.rootBuilder)) }
+		        func __safeDI_aBuilder(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, __safeDI_entered: __safeDI_Entered<__safeDI_A_MockConfiguration>) -> A {
+		            let rootBuilder = Instantiator<Root> {
+		                __safeDI_rootBuilder(aBuilder: aBuilder, bBuilder: bBuilder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.rootBuilder))
+		            }
 		            return A.__safeDI_init(rootBuilder: rootBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_rootBuilder(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, __safeDI_entered: __safeDI_Entered<__safeDI_Root_MockConfiguration>) -> Root {
 		            let kid: Kid = __safeDI_kid(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.kid))
 		            return Root.__safeDI_init(aBuilder: aBuilder, bBuilder: bBuilder, kid: kid, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<((Instantiator<A>) -> B)?>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> B {
-		            let aBuilder = if let aBuilder { aBuilder } else { Instantiator<A> {
-		                __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Root_loopConfiguration.aBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
-		            } }
-		            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
-		        }
-		        func __safeDI_bBuilder_received(__safeDI_entered: __safeDI_Entered<((Instantiator<A>) -> B)?>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> B {
-		            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
+		        func __safeDI_bBuilder(aBuilder: Instantiator<A>, safeDIBuilder: ((Instantiator<A>) -> B)?) -> B {
+		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        let kid: Kid = __safeDI_kid(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.kid))
-		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder_received(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides)
+		        func __safeDI_make_aBuilder() -> Instantiator<A> {
+		            if let aBuilder { aBuilder } else { Instantiator<A> {
+		                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), bBuilder: __safeDI_make_bBuilder(), __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
+		            } }
 		        }
-		        let bBuilder = Instantiator<B> {
-		            __safeDI_bBuilder_received(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.bBuilder), __safeDI_Root_loopConfiguration: .init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder))
+		        func __safeDI_make_bBuilder() -> Instantiator<B> {
+		            if let bBuilder { bBuilder } else { Instantiator<B> {
+		                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIBuilder: safeDIOverrides.bBuilder)
+		            } }
 		        }
+		        let aBuilder = __safeDI_make_aBuilder()
+		        let bBuilder = __safeDI_make_bBuilder()
 		        return Root(aBuilder: aBuilder, bBuilder: bBuilder, kid: kid)
 		    }
 		}

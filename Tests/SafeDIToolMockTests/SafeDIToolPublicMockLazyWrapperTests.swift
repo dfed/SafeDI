@@ -764,10 +764,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        session: LazilyInstantiated<Session>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_badgeBuilder() -> Badge {
-			            if let safeDIBuilder = safeDIOverrides.badgeBuilder { safeDIBuilder(session.instance) } else { Badge(session: session.instance) }
+			        func __safeDI_badgeBuilder(safeDIBuilder: ((Session) -> Badge)?) -> Badge {
+			            if let safeDIBuilder { safeDIBuilder(session.instance) } else { Badge(session: session.instance) }
 			        }
-			        let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
+			        let badgeBuilder = Instantiator<Badge> {
+			            __safeDI_badgeBuilder(safeDIBuilder: safeDIOverrides.badgeBuilder)
+			        }
 			        return Screen(session: session, badgeBuilder: badgeBuilder)
 			    }
 			}
@@ -959,10 +961,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        session: LazilyInstantiated<Session>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_badgeBuilder() -> Badge {
-			            if let safeDIBuilder = safeDIOverrides.badgeBuilder { safeDIBuilder(session) } else { Badge(session: session) }
+			        func __safeDI_badgeBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Badge)?) -> Badge {
+			            if let safeDIBuilder { safeDIBuilder(session) } else { Badge(session: session) }
 			        }
-			        let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
+			        let badgeBuilder = Instantiator<Badge> {
+			            __safeDI_badgeBuilder(safeDIBuilder: safeDIOverrides.badgeBuilder)
+			        }
 			        return Screen(session: session.instance, badgeBuilder: badgeBuilder)
 			    }
 			}
@@ -1540,10 +1544,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        session: LazilyInstantiated<Session>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session) }
+			        let session = if let session { session } else { LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        } }
 			        return Screen(session: session)
 			    }
 			}
@@ -1652,10 +1658,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        session: LazilyInstantiated<Session>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = if let session { session } else { LazilyInstantiated<Session>(__safeDI_session) }
+			        let session = if let session { session } else { LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        } }
 			        return Screen(session: session)
 			    }
 			}
@@ -2986,17 +2994,23 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -3039,7 +3053,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -3607,11 +3621,11 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession) } else { FormFeed2(formSession: formSession) }
-		        func __safeDI_formFeed4() -> FormFeed4 {
+		        func __safeDI_formFeed4(safeDIBuilder: ((FormSession) -> FormFeed4)?) -> FormFeed4 {
 		            let currentFormSession: FormSession = formSession.instance // Declared as FormFeed4.currentFormSession
-		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
+		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
 		        }
-		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
+		        let formFeed4: FormFeed4 = __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4)
 		        return FormScreen(formFeed2: formFeed2, formFeed4: formFeed4)
 		    }
 		}
@@ -3753,14 +3767,14 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        let formSession = if let formSession { formSession } else if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() }
+		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
 		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
-		        func __safeDI_formFeed4() -> FormFeed4 {
+		        func __safeDI_formFeed4(safeDIBuilder: ((FormSession) -> FormFeed4)?) -> FormFeed4 {
 		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
-		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
+		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
 		        }
-		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
+		        let formFeed4: FormFeed4 = __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4)
 		        return FormScreen(formFeed1: formFeed1, formFeed2: formFeed2, formFeed4: formFeed4)
 		    }
 		}
