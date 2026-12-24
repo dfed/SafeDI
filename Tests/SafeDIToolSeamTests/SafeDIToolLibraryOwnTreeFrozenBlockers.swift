@@ -1356,4 +1356,396 @@ let libraryOwnTreeFrozenBlockers: [String: [FrozenAppModule]] = [
 		}
 		"""#]),
 	],
+	"200786": [
+		FrozenAppModule(name: "ClosingProbe", packageName: "probe", runsSafeDI: false, dependencies: [], files: ["ClosingProbe.swift": closingProbeSource]),
+		FrozenAppModule(name: "Profile", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe"], files: ["Types.swift": #"""
+		import ClosingProbe
+		import SafeDI
+
+		public struct AnyFlintProviding: Probed {
+		    public init(_ value: any FlintProviding) {
+		        self.value = value
+		    }
+
+		    public let value: any FlintProviding
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+
+		public struct TimberToken: Probed, Sendable {
+		    public init() {}
+		    public let probe = Probe("TimberToken")
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any QuartzVending).self])
+		public final class AcornWriter: QuartzVending, Instantiable, Probed {
+		    @Received private let sageEngine: SageEngine
+		    @Received(onlyIfAvailable: true) let ambering: (any Ambering)?
+		    #if LANTERN_TRIAL
+		    @Instantiated private let kestrelUmberEditor: UmberEditor
+		    public init(sageEngine: SageEngine, ambering: (any Ambering)?, kestrelUmberEditor: UmberEditor) {
+		        self.sageEngine = sageEngine
+		        self.ambering = ambering
+		        self.kestrelUmberEditor = kestrelUmberEditor
+		        self.probe = Probe("AcornWriter", [.value("sageEngine", sageEngine), .value("ambering", ambering), .value("kestrelUmberEditor", kestrelUmberEditor)])
+		    }
+		    #else
+		    public init(sageEngine: SageEngine, ambering: (any Ambering)?) {
+		        self.sageEngine = sageEngine
+		        self.ambering = ambering
+		        self.probe = Probe("AcornWriter", [.value("sageEngine", sageEngine), .value("ambering", ambering)])
+		    }
+		    #endif
+		    public let probe: Probe
+		    private var visits = 0
+		}
+
+		public protocol MapleVending: AnyObject {}
+
+		@Instantiable
+		public actor SageEngine: Instantiable, Probed {
+		    @Instantiated let umberEditorBuilder: SendableInstantiator<UmberEditor>
+		    package init(umberEditorBuilder: SendableInstantiator<UmberEditor>) {
+		        self.umberEditorBuilder = umberEditorBuilder
+		        self.probe = Probe("SageEngine", [.builder("umberEditorBuilder", { umberEditorBuilder.instantiate() })])
+		    }
+		    public nonisolated let probe: Probe
+		}
+
+		public protocol Sageing: Sendable, AnyObject {}
+
+		@Instantiable(fulfillingAdditionalTypes: [Sageing.self])
+		public final class SageEditor: Sageing, Instantiable, FlintProviding, Probed, Sendable {
+		    @Received let sageEngine: SageEngine
+		    @Instantiated(fulfilledByType: "BasaltGateway") private let meadowApiBuilder: SendableErasedInstantiator<(), any MeadowApi>
+		    public init(sageEngine: SageEngine, meadowApiBuilder: SendableErasedInstantiator<(), any MeadowApi>, style: SageEditor.Style = .plain) {
+		        self.sageEngine = sageEngine
+		        self.meadowApiBuilder = meadowApiBuilder
+		        self.style = style
+		        self.probe = Probe("SageEditor", [.value("sageEngine", sageEngine), .builder("meadowApiBuilder", { meadowApiBuilder.instantiate() }), .value("style", style)])
+		    }
+		    private let style: SageEditor.Style
+		    public let probe: Probe
+		    public enum Style: Sendable {
+		        case plain, loud
+		    }
+		}
+
+		public protocol QuartzVending {}
+
+		public protocol Junipering {}
+
+		public struct AnySageing: Probed, Sendable {
+		    public init(_ value: any Sageing) {
+		        self.value = value
+		    }
+
+		    public let value: any Sageing
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+
+		public protocol IrisApi {}
+
+		public protocol MeadowApi {}
+
+		@Instantiable
+		public actor UmberEditor: Instantiable, Probed {
+		    package init() {
+		        self.probe = Probe("UmberEditor", [])
+		    }
+		    public nonisolated let probe: Probe
+		}
+
+		public protocol VelvetDetecting: Sendable {}
+
+		public protocol Ambering: Sendable {}
+
+		public protocol FlintProviding {}
+
+		@Instantiable(fulfillingAdditionalTypes: [MapleVending.self])
+		open class LanternGateway: Instantiable, MapleVending, Probed {
+		    @Instantiated(fulfilledByType: "JuniperCoordinator") private let irisApiBuilder: ErasedInstantiator<(), any IrisApi>
+		    @Forwarded let timberToken: TimberToken?
+		    @Received(onlyIfAvailable: true) let title: String?
+		    @Forwarded private let kelpTimberToken: TimberToken
+		    @Received let sageEngine: SageEngine
+		    public init(irisApiBuilder: ErasedInstantiator<(), any IrisApi>, timberToken: TimberToken?, title: String?, kelpTimberToken: TimberToken, sageEngine: SageEngine) {
+		        self.irisApiBuilder = irisApiBuilder
+		        self.timberToken = timberToken
+		        self.title = title
+		        self.kelpTimberToken = kelpTimberToken
+		        self.sageEngine = sageEngine
+		        self.probe = Probe("LanternGateway", [.builder("irisApiBuilder", { irisApiBuilder.instantiate() }), .value("timberToken", timberToken), .value("title", title), .value("kelpTimberToken", kelpTimberToken), .value("sageEngine", sageEngine)])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#]),
+		FrozenAppModule(name: "Billing", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe", "Profile"], files: ["BasaltGateway.swift": #"""
+		import ClosingProbe
+		import SafeDI
+		import Profile
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [MeadowApi.self])
+		public struct BasaltGateway: Instantiable, MeadowApi, Probed {
+		    public init(quillUplandProviding: any UplandProviding, juniperBadge: JuniperBadge, orchidApi: any OrchidApi & UplandProviding, `class`: LazilyInstantiated<JuniperBadge>, amberingBuilder: ErasedInstantiator<(), any Ambering>, uplandProviding: LazilyInstantiated<any UplandProviding & OrchidApi>, umberEditor: UmberEditor, sageEngine: SageEngine, limit: @autoclosure () -> Int = 7) {
+		        self.quillUplandProviding = quillUplandProviding
+		        self.juniperBadge = juniperBadge
+		        self.orchidApi = orchidApi
+		        self.class = `class`
+		        self.amberingBuilder = amberingBuilder
+		        self.uplandProviding = uplandProviding
+		        self.umberEditor = umberEditor
+		        self.sageEngine = sageEngine
+		        self.limit = limit()
+		        self.probe = Probe("BasaltGateway", [.value("quillUplandProviding", quillUplandProviding), .value("juniperBadge", juniperBadge), .value("orchidApi", orchidApi), .lazy("class", { `class`.instance }), .builder("amberingBuilder", { amberingBuilder.instantiate() }), .lazy("uplandProviding", { uplandProviding.instance }), .value("umberEditor", umberEditor), .value("sageEngine", sageEngine), .value("limit", self.limit)])
+		    }
+		    @Received(fulfilledByDependencyNamed: "uplandProviding", ofType: (any UplandProviding & OrchidApi).self) private let quillUplandProviding: any UplandProviding
+		    @Instantiated let juniperBadge: JuniperBadge
+		    @Instantiated let orchidApi: any OrchidApi & UplandProviding
+		    @Instantiated let `class`: LazilyInstantiated<JuniperBadge>
+		    @Instantiated(fulfilledByType: "EmberStore") private let amberingBuilder: ErasedInstantiator<(), any Ambering>
+		    @Instantiated private let uplandProviding: LazilyInstantiated<any UplandProviding & OrchidApi>
+		    @Instantiated private let umberEditor: UmberEditor
+		    @Received let sageEngine: SageEngine
+		    private let limit: Int
+		    public let probe: Probe
+		}
+
+		public protocol OrchidApi {}
+
+		@Instantiable
+		public struct JuniperCoordinator: IrisApi, Instantiable, Probed {
+		    @Received let sageEngine: SageEngine
+		    @Instantiated let sageEngineBuilder: Instantiator<SageEngine>
+		    @Instantiated let lanternGatewayBuilder: Instantiator<LanternGateway>
+		    public init(sageEngine: SageEngine, sageEngineBuilder: Instantiator<SageEngine>, lanternGatewayBuilder: Instantiator<LanternGateway>) {
+		        self.sageEngine = sageEngine
+		        self.sageEngineBuilder = sageEngineBuilder
+		        self.lanternGatewayBuilder = lanternGatewayBuilder
+		        self.probe = Probe("JuniperCoordinator", [.value("sageEngine", sageEngine), .builder("sageEngineBuilder", { sageEngineBuilder.instantiate() }), .builder("lanternGatewayBuilder", { lanternGatewayBuilder.instantiate((kelpTimberToken: Recorder.sample("kelpTimberToken") { TimberToken() }, timberToken: Recorder.sample("timberToken") { TimberToken() })) })])
+		    }
+		    public let probe: Probe
+		}
+		"""#, "Views/BasaltWriter.swift": #"""
+		import SafeDI
+		import Profile
+		import ClosingProbe
+
+		@Instantiable
+		public final class BasaltWriter: Instantiable, Probed {
+		    public init(sageEngine: SageEngine, acornWriter: AcornWriter, retries: Int = 3) {
+		        self.sageEngine = sageEngine
+		        self.acornWriter = acornWriter
+		        self.retries = retries
+		        self.probe = Probe("BasaltWriter", [.value("sageEngine", sageEngine), .value("acornWriter", acornWriter), .value("retries", retries)])
+		    }
+		    @Received let sageEngine: SageEngine
+		    @Instantiated private let acornWriter: AcornWriter
+		    private let retries: Int
+		    public let probe: Probe
+		    private var visits = 0
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Junipering.self])
+		public struct JuniperBadge: Instantiable, Junipering, Probed {
+		    init(ambering: (any Ambering)?, anyFlintProviding: LazilyInstantiated<AnyFlintProviding>, sageEngine: SageEngine, timberToken2: TimberToken?) {
+		        self.ambering = ambering
+		        self.anyFlintProviding = anyFlintProviding
+		        self.sageEngine = sageEngine
+		        self.timberToken2 = timberToken2
+		        self.probe = Probe("JuniperBadge", [.value("ambering", ambering), .lazy("anyFlintProviding", { anyFlintProviding.instance }), .value("sageEngine", sageEngine), .value("timberToken2", timberToken2)])
+		    }
+		    @Instantiated(fulfilledByType: "EmberStore", onlyIfAvailable: true) let ambering: (any Ambering)?
+		    @Instantiated(fulfilledByType: "RavenService", erasedToConcreteExistential: true) let anyFlintProviding: LazilyInstantiated<AnyFlintProviding>
+		    @Received let sageEngine: SageEngine
+		    @Received(onlyIfAvailable: true) let timberToken2: TimberToken?
+		    public let probe: Probe
+		}
+
+		public protocol PrairieDetecting: Sendable {}
+		"""#, "ZincReader.swift": #"""
+		import Profile
+		import ClosingProbe
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [(OrchidApi & UplandProviding).self, (any FlintProviding).self, (any OrchidApi).self])
+		public struct ZincReader: Instantiable, FlintProviding, UplandProviding, OrchidApi, Probed {
+		    @Instantiated let juniperBadgeBuilder: Instantiator<JuniperBadge>
+		    @Instantiated let juniperCoordinator: JuniperCoordinator
+		    @Instantiated let prairieSageEditorBuilder: Instantiator<SageEditor>
+		    @Received let sageEngine: SageEngine
+		    @Received let juniperBadge: JuniperBadge
+		    @Received let `class`: LazilyInstantiated<JuniperBadge>
+		    @Received(onlyIfAvailable: true) private let title: String?
+		    init(juniperBadgeBuilder: Instantiator<JuniperBadge>, juniperCoordinator: JuniperCoordinator, prairieSageEditorBuilder: Instantiator<SageEditor>, sageEngine: SageEngine, juniperBadge: JuniperBadge, `class`: LazilyInstantiated<JuniperBadge>, title: String?) {
+		        self.juniperBadgeBuilder = juniperBadgeBuilder
+		        self.juniperCoordinator = juniperCoordinator
+		        self.prairieSageEditorBuilder = prairieSageEditorBuilder
+		        self.sageEngine = sageEngine
+		        self.juniperBadge = juniperBadge
+		        self.class = `class`
+		        self.title = title
+		        self.probe = Probe("ZincReader", [.builder("juniperBadgeBuilder", { juniperBadgeBuilder.instantiate() }), .value("juniperCoordinator", juniperCoordinator), .builder("prairieSageEditorBuilder", { prairieSageEditorBuilder.instantiate() }), .value("sageEngine", sageEngine), .value("juniperBadge", juniperBadge), .lazy("class", { `class`.instance }), .value("title", title)])
+		    }
+		    public let probe: Probe
+		}
+
+		public protocol UplandProviding {}
+		"""#]),
+		FrozenAppModule(name: "App", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe", "Profile", "Billing"], files: ["RavenService.swift": #"""
+		import SafeDI
+		import Billing
+		import ClosingProbe
+		import Profile
+
+		@Instantiable
+		public final class RavenService: FlintProviding, Instantiable, Probed {
+		    @Instantiated(onlyIfAvailable: true) private let velvetDetecting: (any VelvetDetecting)?
+		    @Instantiated let basaltWriter: BasaltWriter
+		    @Received let sageEngine: SageEngine
+		    public init(velvetDetecting: (any VelvetDetecting)?, basaltWriter: BasaltWriter, sageEngine: SageEngine) {
+		        self.velvetDetecting = velvetDetecting
+		        self.basaltWriter = basaltWriter
+		        self.sageEngine = sageEngine
+		        self.probe = Probe("RavenService", [.value("velvetDetecting", velvetDetecting), .value("basaltWriter", basaltWriter), .value("sageEngine", sageEngine)])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "SageApi.swift": #"""
+		import Profile
+		import Billing
+		import ClosingProbe
+		import SafeDI
+
+		public protocol SageApi: Sendable, AnyObject {}
+
+		public protocol HarborProviding {}
+
+		public enum JuniperSpace {
+		    @Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [HarborProviding.self])
+		    open class UplandStore: Instantiable, HarborProviding, Probed {
+		        init(harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>, title: String, timberScreenBuilder: Instantiator<TimberScreen>, sageEngine: SageEngine, basaltGateway: LazilyInstantiated<BasaltGateway>) {
+		            self.harborProvidingBuilder = harborProvidingBuilder
+		            self.title = title
+		            self.timberScreenBuilder = timberScreenBuilder
+		            self.sageEngine = sageEngine
+		            self.basaltGateway = basaltGateway
+		            self.probe = Probe("UplandStore", [.builder("harborProvidingBuilder", { harborProvidingBuilder.instantiate(Recorder.text("title")) }), .value("title", title), .builder("timberScreenBuilder", { timberScreenBuilder.instantiate(Recorder.sample("timberToken2") { TimberToken() }) }), .value("sageEngine", sageEngine), .lazy("basaltGateway", { basaltGateway.instance })])
+		        }
+		        @Received let harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>
+		        @Forwarded private let title: String
+		        @Received let timberScreenBuilder: Instantiator<TimberScreen>
+		        @Received private let sageEngine: SageEngine
+		        @Instantiated let basaltGateway: LazilyInstantiated<BasaltGateway>
+		        public let probe: Probe
+		        private var visits = 0
+		    }
+		}
+		"""#, "Types.swift": #"""
+		import ClosingProbe
+		import SafeDI
+		import Billing
+		import Profile
+
+		@Instantiable(fulfillingAdditionalTypes: [(Ambering & SageApi).self, Ambering.self])
+		public final class EmberStore: SageApi, Ambering, Instantiable, Probed, Sendable {
+		    @Instantiated(onlyIfAvailable: true) let prairieDetecting: (any PrairieDetecting)?
+		    @Received let sageEngine: SageEngine
+		    @Instantiated(fulfilledByType: "EmberStore") let yarrowAmberingBuilder: SendableErasedInstantiator<(), any Ambering & SageApi>
+		    @Instantiated private let emberStoreBuilder: SendableInstantiator<EmberStore>
+		    init(prairieDetecting: (any PrairieDetecting)?, sageEngine: SageEngine, yarrowAmberingBuilder: SendableErasedInstantiator<(), any Ambering & SageApi>, emberStoreBuilder: SendableInstantiator<EmberStore>, caption: String = "plain") {
+		        self.prairieDetecting = prairieDetecting
+		        self.sageEngine = sageEngine
+		        self.yarrowAmberingBuilder = yarrowAmberingBuilder
+		        self.emberStoreBuilder = emberStoreBuilder
+		        self.caption = caption
+		        self.probe = Probe("EmberStore", [.value("prairieDetecting", prairieDetecting), .value("sageEngine", sageEngine), .builder("yarrowAmberingBuilder", { yarrowAmberingBuilder.instantiate() }), .builder("emberStoreBuilder", { emberStoreBuilder.instantiate() }), .value("caption", caption)])
+		    }
+		    private let caption: String
+		    public let probe: Probe
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class TimberScreen: Instantiable, Probed {
+		    public init(quartzVending: LazilyInstantiated<any QuartzVending>, timberScreenBuilder: Instantiator<TimberScreen>, basaltGateway: BasaltGateway, harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>?, sageEngine: SageEngine, timberToken2: TimberToken, sageEditorBuilder: ErasedInstantiator<(), AnySageing>, mapleVendingBuilder: ErasedInstantiator<(kelpTimberToken: TimberToken, timberToken: TimberToken?), any MapleVending>, alderBasaltGateway: BasaltGateway, style: TimberScreen.Style = TimberScreen.Style.plain) {
+		        self.quartzVending = quartzVending
+		        self.timberScreenBuilder = timberScreenBuilder
+		        self.basaltGateway = basaltGateway
+		        self.harborProvidingBuilder = harborProvidingBuilder
+		        self.sageEngine = sageEngine
+		        self.timberToken2 = timberToken2
+		        self.sageEditorBuilder = sageEditorBuilder
+		        self.mapleVendingBuilder = mapleVendingBuilder
+		        self.alderBasaltGateway = alderBasaltGateway
+		        self.style = style
+		        self.probe = Probe("TimberScreen", [.lazy("quartzVending", { quartzVending.instance }), .builder("timberScreenBuilder", { timberScreenBuilder.instantiate(Recorder.sample("timberToken2") { TimberToken() }) }), .value("basaltGateway", basaltGateway), .builder("harborProvidingBuilder", harborProvidingBuilder.map { builder in { builder.instantiate(Recorder.text("title")) } }), .value("sageEngine", sageEngine), .value("timberToken2", timberToken2), .builder("sageEditorBuilder", { sageEditorBuilder.instantiate() }), .builder("mapleVendingBuilder", { mapleVendingBuilder.instantiate((kelpTimberToken: Recorder.sample("kelpTimberToken") { TimberToken() }, timberToken: Recorder.sample("timberToken") { TimberToken() })) }), .value("alderBasaltGateway", alderBasaltGateway), .value("style", style)])
+		    }
+		    @Instantiated private let quartzVending: LazilyInstantiated<any QuartzVending>
+		    @Received let timberScreenBuilder: Instantiator<TimberScreen>
+		    @Instantiated let basaltGateway: BasaltGateway
+		    @Received(onlyIfAvailable: true) let harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>?
+		    @Received let sageEngine: SageEngine
+		    @Forwarded private let timberToken2: TimberToken
+		    @Instantiated(fulfilledByType: "SageEditor", erasedToConcreteExistential: true) let sageEditorBuilder: ErasedInstantiator<(), AnySageing>
+		    @Instantiated(fulfilledByType: "LanternGateway") private let mapleVendingBuilder: ErasedInstantiator<(kelpTimberToken: TimberToken, timberToken: TimberToken?), any MapleVending>
+		    @Instantiated private let alderBasaltGateway: BasaltGateway
+		    private let style: TimberScreen.Style
+		    public let probe: Probe
+		    public enum Style: Sendable {
+		        case plain, loud
+		    }
+		    private var visits = 0
+		}
+		"""#]),
+		FrozenAppModule(name: "Top", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe", "Profile", "Billing", "App"], files: ["RippleMain.swift": #"""
+		import ClosingProbe
+		import Profile
+		import Billing
+		import App
+		import SafeDI
+
+		@Instantiable(isRoot: true)
+		public struct RippleMain: Instantiable, Probed {
+		    @Instantiated private let sageEngine: SageEngine
+		    @Instantiated let timberScreenBuilder: Instantiator<TimberScreen>
+		    @Instantiated(fulfilledByType: "JuniperSpace.UplandStore") private let harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>
+		    public init(sageEngine: SageEngine, timberScreenBuilder: Instantiator<TimberScreen>, harborProvidingBuilder: ErasedInstantiator<String, any HarborProviding>) {
+		        self.sageEngine = sageEngine
+		        self.timberScreenBuilder = timberScreenBuilder
+		        self.harborProvidingBuilder = harborProvidingBuilder
+		        self.probe = Probe("RippleMain", [.value("sageEngine", sageEngine), .builder("timberScreenBuilder", { timberScreenBuilder.instantiate(Recorder.sample("timberToken2") { TimberToken() }) }), .builder("harborProvidingBuilder", { harborProvidingBuilder.instantiate(Recorder.text("title")) })])
+		    }
+		    public let probe: Probe
+		}
+		"""#, "Fillers.swift": #"""
+		import ClosingProbe
+		import Profile
+		import Billing
+		import App
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [(any PrairieDetecting).self])
+		public final class PrairieStore: Instantiable, PrairieDetecting, Probed, Sendable {
+		    public init() {
+		        self.probe = Probe("PrairieStore", [])
+		    }
+		    public let probe: Probe
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any VelvetDetecting).self])
+		public final class VelvetStore: Instantiable, VelvetDetecting, Probed, Sendable {
+		    public init() {
+		        self.probe = Probe("VelvetStore", [])
+		    }
+		    public let probe: Probe
+		}
+		"""#]),
+	],
 ]

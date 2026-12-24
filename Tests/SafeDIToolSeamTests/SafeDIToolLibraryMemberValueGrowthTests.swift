@@ -45,13 +45,11 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 	/// builds, and the tokens of the first and the last middle library.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsFillWhatOneModuleHands_whenThreeMiddleLibrariesPassUpThePlaceBeneathAForwardedUser(reversed: Bool) async {
+	mutating func generate_handsFillWhatOneModuleHands_whenThreeMiddleLibrariesPassUpThePlaceBeneathAForwardedUser(reversed: Bool) async throws {
 		let app = Self.chainOfMiddleLibraries(3)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		await withKnownIssue("A member that opens a library type of the same module hands nothing, so the fill’s `user` is `nil` (piece 3’s head 3).") {
-			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
-		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
 	/// Only the nested type names a middle library writes may grow with the square of the libraries beneath it, so its own
@@ -126,6 +124,35 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == [])
 	}
 
+	/// Every call hands all the values bound before it, which the code names once for each value and not once for each call.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchForEachFurtherValueAndCall_whenOneLibraryTypeBindsValuesBetweenItsCalls() async throws {
+		var bytes = [Int]()
+		var values = [Int]()
+		for count in Self.libraryTypeCounts {
+			let code = try await generatedCode(of: Self.libraryWithValuesBetweenCalls(count))
+			let session = try #require(code["Session"])
+			bytes.append(session.utf8.count)
+			values.append(session.matches(of: /\bvalue\d+\b/).count)
+		}
+		#expect(Self.growsNoFasterThan(Self.libraryTypeCounts, bytes))
+		#expect(Self.growsNoFasterThan(Self.libraryTypeCounts, values))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheValuesAndCalls_whenOneLibraryTypeBindsValuesBetweenItsCalls() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for count in Self.libraryTypeCounts {
+			try await work.append(countedWork(of: Self.libraryWithValuesBetweenCalls(count)))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			!Self.growsNoFasterThan(Self.libraryTypeCounts, work.map { $0[step, default: 0] })
+		}
+		#expect(stepsThatGrowFaster == [])
+	}
+
 	// MARK: Shapes
 
 	private static let lengths = [4, 8, 16]
@@ -195,6 +222,22 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
 			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: (services + nodes + [outer]).map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
+		]
+	}
+
+	/// `Outer` builds `count` values, and after each of them a library type of `Core` whose place the app fills.
+	private static func libraryWithValuesBetweenCalls(_ count: Int) -> [ModuleFixture] {
+		let core = (0..<count).flatMap { index in
+			[
+				"public protocol Service\(index): AnyObject {}",
+				type("Inner\(index)", isLibraryType: true, ["@Instantiated let service\(index): any Service\(index)"]),
+			]
+		}
+		let values = (0..<count).map { type("Value\($0)") }
+		let outer = type("Outer", isLibraryType: true, (0..<count).flatMap { ["@Instantiated let value\($0): Value\($0)", "@Instantiated let inner\($0): Inner\($0)"] })
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: (values + [outer]).map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
 		]
 	}
 

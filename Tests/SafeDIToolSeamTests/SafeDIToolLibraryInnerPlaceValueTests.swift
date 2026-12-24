@@ -57,6 +57,24 @@ struct SafeDIToolLibraryInnerPlaceValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_storesWhatScreenHandsWithItsCallOfSection_whenOnlyModuleFurtherOutReadsIt(reversed: Bool) async throws {
+		// A caller reads from the library’s file what each member hands, so the user has to be in it, not in the library’s code alone.
+		let name = "inner-place-t1-n2-ifAvailable-none-builder"
+		let app = try #require(Self.apps(withUserAboveScreen: false).first { $0.name == name })
+		let library = app.modules(reversed: reversed)[0]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let stored = try #require(output.modules[library.name]?.moduleInfoFile).seamSignatures.decoded
+		let cases = stored.flatMap { signature in
+			(signature.signature?.scopeEnums ?? []).filter { !$0.key.isSendable }.flatMap { scopeEnum in
+				scopeEnum.cases.map { "\(signature.seamType.asSource): \($0.name)(\($0.values.map { $0.fields.map(\.property.asSource).joined(separator: ", ") } ?? "nothing"))" }
+			}
+		}
+		// `Screen`’s signature holds its own level and, beneath the call, `Section`’s.
+		#expect(cases == ["Screen: section(user: User)", "Screen: detail()", "Section: detail()"])
+	}
+
 	// MARK: Apps
 
 	/// The apps whose last fill another test doesn’t reach: those without a user above the screen, and those with one whose
@@ -74,8 +92,8 @@ struct SafeDIToolLibraryInnerPlaceValueTests: ~Copyable {
 				return LibraryOwnTreeApp(
 					name: name,
 					text: libraryOwnTreeAppSources[name]!,
-					openAsWrittenUntil: pieceThreeHeadThree,
-					openReversedUntil: pieceThreeHeadThree,
+					openAsWrittenUntil: nil,
+					openReversedUntil: nil,
 					rejection: nil,
 					reversedRejection: nil,
 					openedValues: """
@@ -88,8 +106,6 @@ struct SafeDIToolLibraryInnerPlaceValueTests: ~Copyable {
 			}
 	}
 
-	private static let pieceThreeHeadThree = "The member through which `Screen` opens `Section` hands nothing, so the fills beneath read no user or the shell’s (piece 3’s head 3)."
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -98,13 +114,6 @@ struct SafeDIToolLibraryInnerPlaceValueTests: ~Copyable {
 	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		func compare() async throws {
-			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
-		}
-		if let reason = app.openUntil(reversed: reversed) {
-			await withKnownIssue(Comment(rawValue: reason)) { try await compare() }
-		} else {
-			try await compare()
-		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 }
