@@ -1935,4 +1935,77 @@ extension MockLibraryTypesApplication {
 		print("Index.mock, passed, entries:", names(.mock(indexBuilder: passed, safeDIOverrides: entries)))
 		"""# },
 	)
+
+	/// `Home` receives a `brand` of its own type under the label that what fills the place of another module’s `Shelf` reads
+	/// as a `Brand` only if available. `Cellar` builds a `Brand` and calls the public mock again.
+	static let mockedTypeReceivesLabelFillReadsInAnotherForm = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf, brand: String, cellar: Cellar) {
+			        self.shelf = shelf
+			        self.brand = brand
+			        self.cellar = cellar
+			    }
+			    @Instantiated let shelf: Shelf
+			    @Received let brand: String
+			    @Instantiated let cellar: Cellar
+			}
+
+			@Instantiable
+			public final class Cellar: Instantiable {
+			    public init(brand: Brand, shelf: Shelf) {
+			        self.brand = brand
+			        self.shelf = shelf
+			    }
+			    @Instantiated let brand: Brand
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(brand: Brand?, ink: Ink) {
+			        self.brand = brand
+			        self.ink = ink
+			    }
+			    @Received(onlyIfAvailable: true) let brand: Brand?
+			    @Instantiated let ink: Ink
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init(brand: Brand?) {
+			        self.brand = brand
+			    }
+			    @Received(onlyIfAvailable: true) let brand: Brand?
+			}
+
+			@Instantiable
+			public final class Brand: Instantiable {
+			    public init(name: String = "own") {
+			        self.name = name
+			    }
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(brand_String: "home"), rounds: 1)
+		describe("Home.mock, brand set", Home.mock(brand_String: "home", safeDIOverrides: .init(brand: Brand(name: "set"))), rounds: 1)
+		"""# },
+	)
 }

@@ -255,6 +255,8 @@ struct TypeBody: Sendable {
 		static let declaring = Readers(rawValue: 1 << 0)
 		/// One receives the value, and no type that it is built beneath in the body declares it.
 		static let receiving = Readers(rawValue: 1 << 1)
+		/// One that receives the value fills no place of another module's library type, nor is built beneath such a fill.
+		static let receivingOutsideFills = Readers(rawValue: 1 << 2)
 	}
 
 	/// What the body, or a body it calls, reads and no item of the body answers.
