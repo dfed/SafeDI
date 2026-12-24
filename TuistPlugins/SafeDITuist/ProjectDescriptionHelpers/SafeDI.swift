@@ -77,10 +77,9 @@ public enum SafeDI {
 	/// changed but the script still read them.
 	///
 	/// The SafeDITool that `tuist install` unpacked is an input too, so
-	/// the phase reruns after an update of SafeDI. It is listed from what
-	/// Tuist takes for the project's root: a project with a root of its own
-	/// beneath the workspace's, such as a nested git repository, does not
-	/// list it, and needs a clean build after an update.
+	/// the phase reruns after an update of SafeDI. The script warns when
+	/// the SafeDITool it runs is not among its inputs, since such a project
+	/// needs a clean build after an update.
 	///
 	/// - Parameters:
 	///   - module: Directory under `$SRCROOT` holding the target's
@@ -209,6 +208,25 @@ private func scriptBody(module: String, dependencies: [String], isDependedUpon: 
 		echo "error: SafeDI plugin: SafeDITool not found at $safedi_tool" >&2
 		echo "       run \\`tuist install\\` in $tuist_root to fetch it." >&2
 		exit 5
+	fi
+
+	# Xcode reruns this script after an update of SafeDI only when the
+	# SafeDITool found above is one of the script’s inputs. `inputPaths`
+	# names it from the project’s root as Tuist sees it, not by the search
+	# above, so say so where the two differ. `-ef` compares the files, since
+	# an input may be spelled with `..` or through a symbolic link.
+	tool_is_input=0
+	input_index=0
+	while [ "$input_index" -lt "${SCRIPT_INPUT_FILE_COUNT:-0}" ]; do
+		eval "input_file=\\${SCRIPT_INPUT_FILE_$input_index:-}"
+		if [ "$input_file" -ef "$safedi_tool" ]; then
+			tool_is_input=1
+			break
+		fi
+		input_index=$((input_index + 1))
+	done
+	if [ "$tool_is_input" = 0 ]; then
+		echo "warning: SafeDI plugin: this script’s inputs do not include the SafeDITool it runs, $safedi_tool, so Xcode does not generate this target’s code again after an update of SafeDI. Run \\`tuist generate\\`. If this warning stays, clean the build folder after each update of SafeDI." >&2
 	fi
 
 	module_dir="$SRCROOT/$module"
