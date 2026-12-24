@@ -115,6 +115,20 @@ struct UnbuiltMockRoot: Sendable {
 		return root
 	}
 
+	/// This root as the types' bodies build it (`MockTypeBodies`): with an override of each property a type built inside no
+	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in.
+	func offeringOverridesOutsideSendableWrappers(of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
+		var names = treeNames.names
+		guard !names.unavailableDependencyPropertiesOutsideSendableWrappers.isEmpty else { return self }
+		// `mock()` sorts its overrides, so the order of these is no matter.
+		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.sorted { $0.precedesInMockOrder($1) }
+		names.unavailableDependencyPropertiesOutsideSendableWrappers = []
+		var root = self
+		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
+		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
+		return root
+	}
+
 	/// Drops the top graph the root was named from, which holds the world's top declarations until the root is lowered:
 	/// the driver releases it where the pre-pass holds the root's complete names, so that the module does not hold every
 	/// world's top graph while the last roots are lowered. A root named from its world built whole keeps it, since its

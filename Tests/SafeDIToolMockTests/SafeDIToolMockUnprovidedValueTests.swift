@@ -65,6 +65,44 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
+	/// 2.4.6 answers these by the order the types declare their properties in: it takes no override of the value in the first
+	/// and the third, and hands the second’s to one place in either order.
+	@Test(arguments: shapesOfLoopsWithAndWithoutSendableBuilder)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable(_ shape: Shape) async throws {
+		try await expectValues(of: shape)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenOneBuilderOfLoopIsSendable(reversed: Bool) async throws {
+		let shape = try #require(Self.shapesOfLoopsWithAndWithoutSendableBuilder.first)
+		let content = shape.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: content.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let page = "Root.mock(safeDIOverrides: .init(q: Given())).page.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "first round", expression: "\(page).section.instantiate().q != nil"),
+				DifferentialValueProbe(name: "second round", expression: "\(page).section.instantiate().page.instantiate().section.instantiate().q != nil"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "\(page).loader.loaded.instantiate().section.instantiate().q != nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe first round
+		true
+		probe second round
+		true
+		probe in the `Sendable` builder
+		false
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -321,6 +359,40 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		),
 	]
 
+	private static let shapesOfLoopsWithAndWithoutSendableBuilder = [
+		Shape(
+			title: "loop with a second way round through a `Sendable` builder",
+			types: """
+			Root!: page:I<Page>
+			Page: section:I<Section> loader:Loader
+			Section: q page:I<Page>
+			Loader: loaded:SI<Page>
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		),
+		Shape(
+			title: "type that the mocked type builds and that builds itself",
+			types: """
+			Root!: item:Item badge:I<Badge>
+			Item: badge:I<Badge> next:I<Item> q
+			Badge: inner:SI<Item>
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+		),
+		Shape(
+			title: "type built lazily as two properties",
+			types: """
+			Root!: gate:L<Gate> base:L<Gate>
+			Gate: base:SI<Gate> shown:Shown
+			Shown: base:I<Gate> q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		),
+	]
+
 	private static let shapesWithAReceiver = [
 		Shape(
 			title: "receiver beside the type, built in place",
@@ -483,6 +555,16 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	]
 
 	private static let shapesThatGiveNil = [
+		Shape(
+			title: "loop whose only way round is through a `Sendable` builder",
+			types: """
+			Root!: page:I<Page>
+			Page: section:I<Section>
+			Section: q page:SI<Page>
+			""",
+			valuesInDeclaredOrder: ["nil", "nil"],
+			valuesInReversedOrder: ["nil", "nil"],
+		),
 		Shape(
 			title: "loop that enters places",
 			types: """
