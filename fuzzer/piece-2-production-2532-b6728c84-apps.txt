@@ -1,0 +1,263 @@
+seed	order	2.4.6	head	state on 399	deliberate list	first error or fault
+100057	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `FernRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100057	written	ok	refused	error		error: SafeDI cannot yet generate code for `FernRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100114	reversed	ok	no-compile	error		error: cannot find '__safeDI_thistleDetectingOptionalSendableBuilder_zephyrWillowClientBuilder_ravenVault_VesperApiBuilder_Sendable' in scope
+100114	written	ok	no-compile	error		error: use of local variable '__safeDI_thistleDetectingOptionalSendableBuilder_willowClientBuilder_ravenVault_VesperApiBuilder_Sendable' before its declaration
+100136	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `BasaltApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100136	written	ok	refused	error		error: SafeDI cannot yet generate code for `BasaltApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100157	reversed	ok	no-compile	error		error: cannot find '__safeDI_wharfScreenBuilder' in scope
+100157	written	ok	no-compile	error		error: cannot find '__safeDI_wharfScreenBuilder' in scope
+100161	reversed	ok	no-compile	error		error: closure captures 'yarrowVending' before it is declared
+100161	written	ok	no-compile	error		error: closure captures 'yarrowVending' before it is declared
+100257	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `SageSpace.MeadowPanel`: seam own root tree (notLaidOut). Please file an issue with this graph.
+100257	written	ok	refused	error		error: SafeDI cannot yet generate code for `SageSpace.MeadowPanel`: seam own root tree (notLaidOut). Please file an issue with this graph.
+100339	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `ThistleApp`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+100339	written	ok	refused	error		error: SafeDI cannot yet generate code for `ThistleApp`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+100349	reversed	refused	refused	right		error: `DriftSession` receives `duneProvidingBuilder: ErasedInstantiator<Int, any DuneProviding>`, which `GranitePanel`’s tree builds only after it calls the builder f
+100365	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `EchoMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100365	written	ok	refused	error		error: SafeDI cannot yet generate code for `EchoMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100387	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `ThistleSorter`: seam own root tree (notLaidOut). Please file an issue with this graph.
+100387	written	ok	refused	error		error: SafeDI cannot yet generate code for `PrairieRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100433	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `NectarMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100433	written	ok	refused	error		error: SafeDI cannot yet generate code for `NectarMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100500	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `RavenApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100500	written	ok	refused	error		error: SafeDI cannot yet generate code for `RavenApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100513	reversed	refused	refused	error		error: `TimberWriter` receives `lanternProviding: any LanternProviding`, which `FlintVault` builds only after `IndigoTracker`’s tree calls the builder for `IrisLedger`
+100545	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `HarborApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100557	written	ok	refused	error		error: SafeDI cannot yet generate code for `LanternRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100570	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `MeadowRouter`: seam own root tree (not laid out). Please file an issue with this graph.
+100570	written	ok	refused	error		error: SafeDI cannot yet generate code for `MeadowRouter`: seam own root tree (not laid out). Please file an issue with this graph.
+100573	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `VesperRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100573	written	ok	refused	error		error: SafeDI cannot yet generate code for `VesperRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100593	reversed	refused	refused	right		error: Dependency cycle: @Instantiated `pebbleVending: any PebbleVending` -> @Received `glacierProviding: any GlacierProviding` -> @Received `pebbleVending: any Pebble
+100599	reversed	too much code	no-record	deliberate		
+100599	written	too much code	no-record	deliberate		
+100611	reversed	refused	refused	error		error: `PebbleIndex` receives `graniteing: any Graniteing`, which `PrairieVault`’s tree builds only after it calls the builder for `PrairieVault`’s `pebbleIndex: any C
+100615	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `OpalMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100615	written	ok	refused	error		error: SafeDI cannot yet generate code for `OpalMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100627	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `SaffronMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100629	written	ok	refused	error		error: SafeDI cannot yet generate code for `WharfApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100735	reversed	ok	differs	error		release: BasaltStore#78.linenCourier = LinenCourier from shared@1 | here: BasaltStore#78.linenCourier = LinenCourier#11
+100735	written	ok	differs	error		release: BasaltStore#78.linenCourier = LinenCourier from shared@1 | here: BasaltStore#78.linenCourier = LinenCourier#11
+100796	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `DriftRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100796	written	ok	refused	error		error: SafeDI cannot yet generate code for `DriftRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100801	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `MeadowWriter`: seam own root tree (not laid out). Please file an issue with this graph.
+100801	written	ok	refused	error		error: SafeDI cannot yet generate code for `MeadowWriter`: seam own root tree (not laid out). Please file an issue with this graph.
+100855	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `YarrowClient`: seam own root tree (notLaidOut). Please file an issue with this graph.
+100855	written	ok	refused	error		error: SafeDI cannot yet generate code for `YarrowClient`: seam own root tree (notLaidOut). Please file an issue with this graph.
+100952	reversed	refused	refused	error		error: `GlacierCache` receives `nimbusManagerBuilder: SendableErasedInstantiator<(), AnyGraniteApi>`, which `LanternWriter`’s tree builds only after it calls the build
+100952	written	ok	refused	error		error: SafeDI cannot yet generate code for `PrairieMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100975	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `IndigoPanel`: seam own root tree (not laid out). Please file an issue with this graph.
+100975	written	ok	refused	error		error: SafeDI cannot yet generate code for `IndigoPanel`: seam own root tree (not laid out). Please file an issue with this graph.
+100981	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `BasaltReader`: seam own root tree (not laid out). Please file an issue with this graph.
+100981	written	ok	refused	error		error: SafeDI cannot yet generate code for `BasaltReader`: seam own root tree (not laid out). Please file an issue with this graph.
+101018	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `WharfVault`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+101018	written	ok	refused	error		error: SafeDI cannot yet generate code for `WharfVault`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+101021	reversed	refused	refused	right		error: SafeDI cannot yet generate code for `NectarFeed`: seam own root tree (fillFinding). Please file an issue with this graph.
+101074	reversed	refused	refused	right		error: `EchoSession` receives `glacierVending: (any GlacierVending)?`, which `QuillSorter` builds only after `PrairieTracker`’s tree calls the builder for `QuillSorter
+101147	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `VelvetMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101147	written	ok	refused	error		error: SafeDI cannot yet generate code for `VelvetMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101166	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `AlderManager`: seam own root tree (not laid out). Please file an issue with this graph.
+101166	written	ok	refused	error		error: SafeDI cannot yet generate code for `AlderManager`: seam own root tree (not laid out). Please file an issue with this graph.
+101185	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `PebbleMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101185	written	ok	no-compile	error		error: cannot find 'basaltRouter5' in scope
+101193	reversed	ok	no-compile	error		error: cannot find '__safeDI_jadeFeedBuilder' in scope
+101193	written	ok	no-compile	error		error: cannot find '__safeDI_jadeFeedBuilder' in scope
+101200	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `FernRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101200	written	ok	refused	error		error: SafeDI cannot yet generate code for `FernRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101210	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `AlderSpace.LanternParser`: seam own root tree (not laid out). Please file an issue with this graph.
+101226	written	ok	refused	error		error: SafeDI cannot yet generate code for `TimberMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101248	reversed	refused	refused	right		error: `VesperGateway` receives `mapleClientBuilder: SendableInstantiator<MapleClient>`, which `EchoRouter`’s tree builds only after it calls the builder for `EchoRout
+101269	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `UmberApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101269	written	ok	refused	error		error: SafeDI cannot yet generate code for `UmberApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101272	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `AcornApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101272	written	ok	refused	error		error: SafeDI cannot yet generate code for `AcornApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+101273	reversed	ok	no-compile	error		error: cannot find '__safeDI_hazelDetectingOptionalSendableBuilder_opalPebbleCourier_Sendable' in scope
+101273	written	ok	no-compile	error		error: cannot find '__safeDI_hazelDetectingOptionalSendableBuilder_opalPebbleCourier_Sendable' in scope
+101316	reversed	ok	no-compile	error		error: use of local variable '__safeDI_alderCoordinatorBuilder_cedarGateway_RavenApiBuilder' before its declaration
+101316	written	ok	no-compile	error		error: use of local variable '__safeDI_alderCoordinator_cedarGateway_RavenApiBuilder' before its declaration
+101348	reversed	refused	refused	right		error: `RippleService` receives `ravenCacheBuilder: ErasedInstantiator<(), any Ferning>`, which `JuniperCourier`’s tree builds only after it calls the builder for `Jun
+101361	reversed	refused	refused	right		error: `WillowManager` receives `anyGlacierApi: AnyGlacierApi?`, which `IrisClient`’s tree builds only after it calls the builder for `IrisClient`’s `glacierApi: Lazil
+101391	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `AlderPresenter`: seam own root tree (not laid out). Please file an issue with this graph.
+101391	written	ok	refused	error		error: SafeDI cannot yet generate code for `AlderPresenter`: seam own root tree (not laid out). Please file an issue with this graph.
+200002	reversed	ok	differs	silent	yes	release: FernQueue#38.saffronUser = SaffronUser from saffronUser@5 | here: FernQueue#38.saffronUser = SaffronUser from saffronUser@17
+200002	written	ok	differs	silent	yes	release: FernQueue#38.saffronUser = SaffronUser from saffronUser@5 | here: FernQueue#38.saffronUser = SaffronUser from saffronUser@17
+200008	reversed	refused	refused	error		error: `FernCoordinator` receives `anyRavenProvidingBuilder: ErasedInstantiator<(), AnyRavenProviding>`, which `VelvetIndex`’s tree builds only after it calls the buil
+200035	reversed	ok	no-compile	silent		error: cannot find '__safeDI_kestrelScreen_AnyAlderingBuilder_LinenWriter' in scope
+200065	reversed	ok	differs	error		release: GranitePresenter#154.kestrelUser = nil | here: GranitePresenter#154.kestrelUser = KestrelUser from kestrelUser@42
+200065	written	ok	differs	error		release: GranitePresenter#154.kestrelUser = nil | here: GranitePresenter#154.kestrelUser = KestrelUser from kestrelUser@42
+200076	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `FlintSession`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200076	written	ok	refused	error		error: SafeDI cannot yet generate code for `FlintSession`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200100	reversed	ok	refused	silent		error: SafeDI cannot yet generate code for `HarborApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+200107	reversed	ok	refused	error	yes	error: SafeDI cannot yet generate code for `SaffronMain`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph.
+200107	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `SaffronMain`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph.
+200142	reversed	refused	refused	right		error: `BasaltLedger` receives `umberVaultBuilder: Instantiator<UmberVault>`, which `QuartzPanel`’s tree builds only after it calls the builder for `QuartzPanel`’s `ba
+200163	reversed	ok	differs	silent	yes	release: UplandPlanner#814.quillOrder = QuillOrder from quillOrder@18 | here: UplandPlanner#814.quillOrder = QuillOrder from quillOrder@208
+200163	written	ok	differs	silent	yes	release: UplandPlanner#814.quillOrder = QuillOrder from quillOrder@18 | here: UplandPlanner#814.quillOrder = QuillOrder from quillOrder@208
+200174	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `EchoRoot`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+200174	written	ok	refused	error		error: SafeDI cannot yet generate code for `EchoRoot`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+200205	reversed	ok	differs	silent	yes	release: KelpLoader#53.quillOrder = nil | here: KelpLoader#53.quillOrder = QuillOrder from quillOrder@14
+200205	written	ok	differs	silent	yes	release: KelpLoader#53.quillOrder = nil | here: KelpLoader#53.quillOrder = QuillOrder from quillOrder@14
+200219	reversed	ok	differs	silent	yes	release: MapleLedger#156.identifier = identifier@10 | here: MapleLedger#156.identifier = identifier@38
+200219	written	ok	differs	silent	yes	release: MapleLedger#156.identifier = identifier@10 | here: MapleLedger#156.identifier = identifier@38
+200253	reversed	ok	differs	silent	yes	release: MeadowClient#148.title = ["title@5"] | here: MeadowClient#148.title = ["title@53"]
+200253	written	ok	differs	silent	yes	release: MeadowClient#148.title = ["title@5"] | here: MeadowClient#148.title = ["title@53"]
+200255	reversed	ok	differs	error	yes	release: AmberPanel#70.rippleService = RippleService#4 | here: AmberPanel#70.rippleService = RippleService#25
+200255	written	ok	differs	error	yes	release: AmberPanel#70.rippleService = RippleService#4 | here: AmberPanel#70.rippleService = RippleService#25
+200258	reversed	ok	differs	silent	yes	release: LanternScreen#750.counts = ["counts@4"] | here: LanternScreen#750.counts = ["counts@99"]
+200258	written	ok	differs	silent	yes	release: LanternScreen#750.counts = ["counts@4"] | here: LanternScreen#750.counts = ["counts@99"]
+200274	reversed	ok	refused	error	yes	error: SafeDI cannot yet generate code for `KelpEditor`: seam own root tree (fill). Please file an issue with this graph.
+200274	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `KelpEditor`: seam own root tree (fill). Please file an issue with this graph.
+200293	reversed	ok	differs	silent	yes	release: RavenCourier#50.identifier = identifier@11 | here: RavenCourier#50.identifier = identifier@24
+200293	written	ok	differs	silent	yes	release: RavenCourier#50.identifier = identifier@11 | here: RavenCourier#50.identifier = identifier@24
+200318	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `MaplePresenter`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200318	written	ok	refused	error		error: SafeDI cannot yet generate code for `MaplePresenter`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200320	reversed	ok	differs	error	yes	release: PrairieBadge#191.note = nil | here: PrairieBadge#191.note = ["note@51": 5138]
+200320	written	ok	differs	error	yes	release: PrairieBadge#191.note = nil | here: PrairieBadge#191.note = ["note@51": 5138]
+200336	reversed	ok	refused	error		error: @Received property `vesperClient: VesperClient` cannot be received inside a `@Sendable` function in chain: IndigoWriter -> LinenWriter -> BirchScreen -> Kestrel
+200336	written	ok	refused	error		error: @Received property `vesperClient: VesperClient` cannot be received inside a `@Sendable` function in chain: IndigoWriter -> LinenWriter -> BirchScreen -> Kestrel
+200339	reversed	ok	no-compile	error	yes	error: cannot find '__safeDI_yarrowLedgerBuilder' in scope
+200339	written	ok	no-compile	error	yes	error: cannot find '__safeDI_yarrowLedgerBuilder' in scope
+200361	reversed	ok	refused	error	yes	error: SafeDI cannot yet generate code for `PebbleMain`: seam-world root tree (kind fill). Please file an issue with this graph.
+200361	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `PebbleMain`: seam-world root tree (kind fill). Please file an issue with this graph.
+200379	reversed	refused	refused	right		error: `BasaltEngine` receives `hazelEmberCoordinator: AnyPrairieProviding`, which `MapleLedger` builds only after `EchoStore`’s tree calls the builder for `MapleLedge
+200384	reversed	ok	refused	error	yes	error: SafeDI cannot yet generate code for `SageSession`: seam own root tree (not laid out). Please file an issue with this graph.
+200384	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `SageSession`: seam own root tree (not laid out). Please file an issue with this graph.
+200412	reversed	ok	differs	silent	yes	release: LanternPlanner#753.glacierTitle = 841 | here: LanternPlanner#753.glacierTitle = 13441
+200412	written	ok	differs	silent	yes	release: LanternPlanner#753.glacierTitle = 841 | here: LanternPlanner#753.glacierTitle = 13441
+200435	reversed	ok	no-compile	error		error: use of local variable '__safeDI_mapleSorter_timberClient_HarboringBuilder' before its declaration
+200435	written	ok	no-compile	error		error: use of local variable '__safeDI_mapleSorter_timberClient_HarboringBuilder' before its declaration
+200450	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `ZincPanel`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+200450	written	ok	refused	error		error: SafeDI cannot yet generate code for `ZincPanel`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+200470	reversed	ok	differs	silent	yes	release: ZephyrGateway#46.flintPlanner = FlintPlanner from shared@5 | here: ZephyrGateway#46.flintPlanner = FlintPlanner#8
+200470	written	ok	differs	silent	yes	release: ZephyrGateway#46.flintPlanner = FlintPlanner from shared@5 | here: ZephyrGateway#46.flintPlanner = FlintPlanner#8
+200518	reversed	ok	no-compile	silent		error: cannot find '__safeDI_emberEngine_AnyRavenApiBuilder_ZincLoader' in scope
+200519	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `CedarRoot`: seam-world root tree (kind fill). Please file an issue with this graph.
+200519	written	ok	refused	error		error: SafeDI cannot yet generate code for `CedarRoot`: seam-world root tree (kind fill). Please file an issue with this graph.
+200521	reversed	ok	differs	silent	yes	release: KestrelSorter#70.title = 546 | here: KestrelSorter#70.title = 1846
+200521	written	ok	differs	silent	yes	release: KestrelSorter#70.title = 546 | here: KestrelSorter#70.title = 1846
+200522	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `UplandScreen`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200522	written	ok	refused	error		error: SafeDI cannot yet generate code for `UplandScreen`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200534	reversed	ok	no-compile	error		error: capture of '__safeDI_driftLoader_AnyQuartzApiBuilder_RavenPlanner_EmberVault_Scope_anyQuartzApi' with non-Sendable type '(Instantiator<EmberVault>) -> AnyQuartz
+200534	written	ok	no-compile	error		error: capture of '__safeDI_driftLoader_AnyQuartzApiBuilder_RavenPlanner_EmberVault_Scope_anyQuartzApi()' with non-Sendable type '() -> AnyQuartzApi' in a '@Sendable' 
+200566	reversed	ok	differs	silent	yes	release: SaffronGateway#565.title = true | here: SaffronGateway#565.title = false
+200566	written	ok	differs	silent	yes	release: SaffronGateway#565.title = true | here: SaffronGateway#565.title = false
+200570	reversed	ok	differs	silent	yes	release: AlderParser#270.make = ["make@2": 214] | here: AlderParser#270.make = ["make@68": 6814]
+200570	written	ok	differs	silent	yes	release: AlderParser#270.make = ["make@2": 214] | here: AlderParser#270.make = ["make@68": 6814]
+200578	reversed	ok	differs	silent	yes	release: JuniperQueue#78.note = note@10 | here: JuniperQueue#78.note = note@37
+200578	written	ok	differs	silent	yes	release: JuniperQueue#78.note = note@10 | here: JuniperQueue#78.note = note@37
+200593	written	ok	refused	error		error: SafeDI cannot yet generate code for `HarborApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+200605	reversed	ok	no-compile	error		error: cannot find '__safeDI_wharfTrackerBuilder' in scope
+200605	written	ok	no-compile	error		error: cannot find '__safeDI_wharfTrackerBuilder' in scope
+200620	reversed	refused	refused	right		error: `MapleTracker` receives `linenSessionBuilder: SendableErasedInstantiator<(), any Acorning>?`, which `CedarManager` builds only after `WillowPlanner`’s tree call
+200647	reversed	ok	no-compile	error		error: cannot find '__safeDI_uplandDetectingOptionalSendableBuilder_pebbleIndex_thistleWriter_PrairieProvidingSendableBuilder_Sendable' in scope
+200647	written	ok	refused	error		error: SafeDI cannot yet generate code for `VelvetBadge`: seam own root tree (onlyIfAvailable). Please file an issue with this graph.
+200657	reversed	ok	no-compile	right		error: cannot find '__safeDI_duneDetectingOptionalSendableBuilder_timberSessionBuilder_nectarMixer_IrisProvidingBuilder_Sendable_level' in scope
+200662	reversed	ok	differs	silent	yes	release: PebbleBadge#163.fernHandler{} = 1029 | here: PebbleBadge#163.fernHandler{} = 7529
+200662	written	ok	differs	silent	yes	release: PebbleBadge#163.fernHandler{} = 1029 | here: PebbleBadge#163.fernHandler{} = 7529
+200665	reversed	ok	differs	silent	yes	release: GraniteEditor#134.opalToken = OpalToken from opalToken@10 | here: GraniteEditor#134.opalToken = OpalToken from opalToken@68
+200665	written	ok	differs	silent	yes	release: GraniteEditor#134.opalToken = OpalToken from opalToken@10 | here: GraniteEditor#134.opalToken = OpalToken from opalToken@68
+200669	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `YarrowPresenter`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+200669	written	ok	refused	error		error: SafeDI cannot yet generate code for `YarrowPresenter`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+200685	reversed	refused	refused	error		error: `CobaltPanel` receives `acornProvidingBuilder: SendableErasedInstantiator<(), any AcornProviding>`, which `EchoVault`’s tree builds only after it calls the buil
+200696	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `HazelCourier`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200704	reversed	ok	no-compile	error		error: cannot find '__safeDI_orchidLoaderBuilder' in scope
+200704	written	ok	no-compile	error		error: cannot find '__safeDI_orchidLoaderBuilder' in scope
+200738	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `GraniteLedger`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200738	written	ok	refused	error		error: SafeDI cannot yet generate code for `GraniteLedger`: seam own root tree (notLaidOut). Please file an issue with this graph.
+200740	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `OrchidApp`: seam-world root tree (kind fill). Please file an issue with this graph.
+200740	written	ok	refused	error		error: SafeDI cannot yet generate code for `OrchidApp`: seam-world root tree (kind fill). Please file an issue with this graph.
+200784	reversed	refused	refused	error		error: `LinenCoordinator` receives `quartzApiBuilder: ErasedInstantiator<(), any QuartzApi>`, which `GlacierLoader` builds only after `SageCoordinator`’s tree calls th
+200784	written	ok	refused	error		error: SafeDI cannot yet generate code for `AmberRoot`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph.
+200810	reversed	ok	no-compile	error		error: cannot find '__safeDI_driftingBuilder_MapleClient' in scope
+200810	written	ok	no-compile	error		error: cannot find '__safeDI_driftingBuilder_MapleClient' in scope
+200813	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `OrchidWriter`: seam own root tree (not laid out). Please file an issue with this graph.
+200813	written	ok	no-compile	error		error: capture of '__safeDI_uplandScreen_AnyThistleingSendableBuilder_graniteEngineBuilder' with non-Sendable type 'OrchidWriter.__safeDI_UplandScreen_AnyThistleingCar
+200839	reversed	ok	differs	silent	yes	release: YarrowIndex#1245.title = 446 | here: YarrowIndex#1245.title = 10546
+200839	written	ok	differs	silent	yes	release: YarrowIndex#1245.title = 446 | here: YarrowIndex#1245.title = 10546
+200864	reversed	refused	refused	right		error: `UplandVault` receives `pebbleScreen: PebbleScreen?`, which `HarborCache`’s tree builds only after it calls the builder for `PebbleScreen`’s `basaltApi: any Bas
+200870	reversed	ok	differs	error	yes	release: LinenPlanner#25.vesperThistleOrder = ThistleOrder from vesperThistleOrder@3 | here: LinenPlanner#25.vesperThistleOrder = ThistleOrder from vesperThistleOrder@12
+200870	written	ok	differs	error	yes	release: LinenPlanner#25.vesperThistleOrder = ThistleOrder from vesperThistleOrder@3 | here: LinenPlanner#25.vesperThistleOrder = ThistleOrder from vesperThistleOrder@12
+200908	reversed	ok	differs	silent	yes	release: VelvetSession#46.note = note@5 | here: VelvetSession#46.note = note@24
+200908	written	ok	differs	silent	yes	release: VelvetSession#46.note = note@5 | here: VelvetSession#46.note = note@24
+200935	written	ok	refused	error		error: SafeDI cannot yet generate code for `UplandApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+200949	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `AlderIndex`: seam own root tree (not laid out). Please file an issue with this graph.
+200949	written	ok	refused	error		error: SafeDI cannot yet generate code for `AlderIndex`: seam own root tree (not laid out). Please file an issue with this graph.
+200978	reversed	ok	no-compile	silent		error: cannot find '__safeDI_birchPanel_QuillApiBuilder_UmberEngine' in scope
+201040	reversed	ok	differs	silent	yes	release: EmberStore#117.prairieToken = PrairieToken from prairieToken@12 | here: EmberStore#117.prairieToken = PrairieToken from prairieToken@58
+201040	written	ok	differs	silent	yes	release: EmberStore#117.prairieToken = PrairieToken from prairieToken@12 | here: EmberStore#117.prairieToken = PrairieToken from prairieToken@58
+201044	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `ZincMixer`: seam own root tree (not laid out). Please file an issue with this graph.
+201066	reversed	ok	differs	silent	yes	release: PebbleIndex#386.yarrowHandler{} = 578 | here: PebbleIndex#386.yarrowHandler{} = 7178
+201066	written	ok	differs	silent	yes	release: PebbleIndex#386.yarrowHandler{} = 578 | here: PebbleIndex#386.yarrowHandler{} = 7178
+201070	reversed	ok	differs	silent	yes	release: RavenCoordinator#295.quillCounts = quillCounts@24 | here: RavenCoordinator#295.quillCounts = quillCounts@157
+201070	written	ok	differs	silent	yes	release: RavenCoordinator#295.quillCounts = quillCounts@24 | here: RavenCoordinator#295.quillCounts = quillCounts@157
+201074	reversed	ok	no-compile	error		error: cannot find '__safeDI_indigoVendingBuilder_vesperClientBuilder' in scope
+201074	written	ok	no-compile	error		error: cannot find '__safeDI_indigoVendingBuilder_vesperClientBuilder' in scope
+201081	reversed	ok	differs	silent	yes	release: QuillService#164.vesperManager = VesperManager from shared@2 | here: QuillService#164.vesperManager = VesperManager#7
+201081	written	ok	differs	silent	yes	release: QuillService#164.vesperManager = VesperManager from shared@2 | here: QuillService#164.vesperManager = VesperManager#7
+201093	reversed	ok	differs	silent	yes	release: WharfCourier#112.linenOrder = nil | here: WharfCourier#112.linenOrder = LinenOrder from linenOrder@49
+201093	written	ok	differs	silent	yes	release: WharfCourier#112.linenOrder = nil | here: WharfCourier#112.linenOrder = LinenOrder from linenOrder@49
+201096	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `TimberIndex`: seam own root tree (notLaidOut). Please file an issue with this graph.
+201096	written	ok	refused	error		error: SafeDI cannot yet generate code for `TimberIndex`: seam own root tree (notLaidOut). Please file an issue with this graph.
+201130	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `OrchidParser`: seam own root tree (not laid out). Please file an issue with this graph.
+201130	written	ok	refused	error		error: SafeDI cannot yet generate code for `OrchidParser`: seam own root tree (not laid out). Please file an issue with this graph.
+201132	reversed	ok	differs	silent	yes	release: ZephyrFeed#100.ravenUser3 = RavenUser from ravenUser3@14 | here: ZephyrFeed#100.ravenUser3 = RavenUser from ravenUser3@54
+201132	written	ok	differs	silent	yes	release: ZephyrFeed#100.ravenUser3 = RavenUser from ravenUser3@14 | here: ZephyrFeed#100.ravenUser3 = RavenUser from ravenUser3@54
+201142	reversed	ok	differs	silent		release: RavenTracker#137.isOpen = isOpen@23 | here: RavenTracker#137.isOpen = isOpen@59
+201142	written	ok	differs	silent		release: RavenTracker#137.isOpen = isOpen@23 | here: RavenTracker#137.isOpen = isOpen@59
+201163	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `UmberMain`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph.
+201163	written	ok	refused	error		error: SafeDI cannot yet generate code for `UmberMain`: seam-world root tree (kind fillHoldsCall). Please file an issue with this graph.
+201174	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `QuillLoader`: seam own root tree (fill). Please file an issue with this graph.
+201174	written	ok	refused	error		error: SafeDI cannot yet generate code for `QuillLoader`: seam own root tree (fill). Please file an issue with this graph.
+201177	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `RippleMain`: seam-world root tree (kind cycleMemberBuiltTwoWays). Please file an issue with this graph.
+201177	written	ok	refused	error		error: SafeDI cannot yet generate code for `RippleMain`: seam-world root tree (kind cycleMemberBuiltTwoWays). Please file an issue with this graph.
+201184	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `AlderRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201184	written	ok	refused	error		error: SafeDI cannot yet generate code for `AlderRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201186	reversed	refused	refused	error		error: `FlintParser` receives `anyIrisApi: AnyIrisApi?`, which `IndigoScreen` builds only after `PebbleTracker`’s tree calls the builder for `IndigoScreen`’s `wharfApi
+201186	written	ok	no-compile	error		error: cannot find 'anyIrisApi' in scope
+201189	reversed	ok	differs	silent	yes	release: UplandCoordinator#102.title = ["title@3"] | here: UplandCoordinator#102.title = ["title@22"]
+201189	written	ok	differs	silent	yes	release: UplandCoordinator#99.title = ["title@3"] | here: UplandCoordinator#99.title = ["title@22"]
+201204	reversed	ok	differs	silent	yes	release: BirchService#489.birchCedarToken = CedarToken from birchCedarToken@7 | here: BirchService#489.birchCedarToken = CedarToken from birchCedarToken@82
+201204	written	ok	differs	silent	yes	release: BirchService#489.birchCedarToken = CedarToken from birchCedarToken@7 | here: BirchService#489.birchCedarToken = CedarToken from birchCedarToken@82
+201207	reversed	ok	differs	deliberate		release: NectarBadge#242.uplandClient = UplandClient#5 | here: NectarBadge#242.uplandClient = UplandClient#58
+201207	written	ok	differs	deliberate		release: NectarBadge#242.uplandClient = UplandClient#5 | here: NectarBadge#242.uplandClient = UplandClient#58
+201250	reversed	ok	differs	error	yes	release: QuartzGateway#897.pebbleUser = PebbleUser from pebbleUser@6 | here: QuartzGateway#897.pebbleUser = PebbleUser from pebbleUser@35
+201250	written	ok	differs	error	yes	release: QuartzGateway#897.pebbleUser = PebbleUser from pebbleUser@6 | here: QuartzGateway#897.pebbleUser = PebbleUser from pebbleUser@35
+201259	reversed	ok	refused	right		error: SafeDI cannot yet generate code for `SaffronApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201267	reversed	ok	refused	error	yes	error: SafeDI cannot yet generate code for `DriftEngine`: seam own root tree (notLaidOut). Please file an issue with this graph.
+201267	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `DriftEngine`: seam own root tree (notLaidOut). Please file an issue with this graph.
+201280	reversed	ok	no-compile	error		error: use of local variable '__safeDI_vesperBase_quartzVault_FernApiBuilder' before its declaration
+201280	written	ok	no-compile	error		error: use of local variable '__safeDI_rippleMonitorBuilder_quartzVault_FernApiBuilder' before its declaration
+201283	reversed	ok	differs	silent	yes	release: JadePanel#98.make = make@3 | here: JadePanel#98.make = make@45
+201283	written	ok	differs	silent	yes	release: JadePanel#98.make = make@3 | here: JadePanel#98.make = make@45
+201288	reversed	ok	differs	silent	yes	release: GranitePanel#229.counts = counts@8 | here: GranitePanel#229.counts = counts@81
+201288	written	ok	differs	silent	yes	release: GranitePanel#229.counts = counts@8 | here: GranitePanel#229.counts = counts@81
+201290	reversed	ok	differs	silent	yes	release: WharfReader#246.note = 1338 | here: WharfReader#246.note = 4438
+201290	written	ok	differs	silent	yes	release: WharfReader#246.note = 1338 | here: WharfReader#246.note = 4438
+201300	reversed	ok	no-compile	error		error: closure captures 'saffronEngine' before it is declared
+201300	written	ok	no-compile	error		error: closure captures 'saffronEngine' before it is declared
+201308	reversed	ok	no-compile	error		error: cannot find '__safeDI_rippleVaultBuilder' in scope
+201308	written	ok	no-compile	error		error: cannot find '__safeDI_rippleVaultBuilder' in scope
+201314	reversed	ok	differs	silent	yes	release: DuneParser#1311.isOpen = 1322 | here: DuneParser#1311.isOpen = 21822
+201314	written	ok	differs	silent	yes	release: DuneParser#1311.isOpen = 1322 | here: DuneParser#1311.isOpen = 21822
+201325	reversed	refused	refused	right		error: `UmberSorter` receives `anyHarborApi: AnyHarborApi`, which `EchoGateway`’s tree builds only after it calls the builder for `EchoGateway`’s `lanternProvidingBuil
+201391	reversed	ok	differs	silent	yes	release: DuneMonitor#156.note = ["note@5"] | here: DuneMonitor#156.note = ["note@50"]
+201391	written	ok	differs	silent	yes	release: DuneMonitor#156.note = ["note@5"] | here: DuneMonitor#156.note = ["note@50"]
+201407	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `JadeLoader`: seam own root tree (fill). Please file an issue with this graph.
+201407	written	ok	refused	error		error: SafeDI cannot yet generate code for `JadeLoader`: seam own root tree (fill). Please file an issue with this graph.
+201416	reversed	ok	no-compile	error	yes	error: closure captures 'in' before it is declared
+201416	written	ok	refused	error	yes	error: SafeDI cannot yet generate code for `PebbleMain`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201433	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `QuillTracker`: seam own root tree (not laid out). Please file an issue with this graph.
+201433	written	ok	refused	error		error: SafeDI cannot yet generate code for `QuillTracker`: seam own root tree (not laid out). Please file an issue with this graph.
+201451	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `ZephyrLoader`: seam own root tree (fill). Please file an issue with this graph.
+201451	written	ok	refused	error		error: SafeDI cannot yet generate code for `ZephyrLoader`: seam own root tree (fill). Please file an issue with this graph.
+201472	written	ok	refused	error		error: SafeDI cannot yet generate code for `IndigoPresenter`: seam own root tree (notLaidOut). Please file an issue with this graph.
+201486	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `SageLoader`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+201486	written	ok	refused	error		error: SafeDI cannot yet generate code for `SageLoader`: seam own root tree (fillHoldsCall). Please file an issue with this graph.
+201494	reversed	ok	differs	silent	yes	release: GraniteTracker#246.identifier = 359 | here: GraniteTracker#246.identifier = 4259
+201494	written	ok	differs	silent	yes	release: GraniteTracker#246.identifier = 359 | here: GraniteTracker#246.identifier = 4259
+201522	reversed	ok	differs	silent	yes	release: PebbleSorter#450.thistleUser = ThistleUser from thistleUser@9 | here: PebbleSorter#450.thistleUser = ThistleUser from thistleUser@81
+201522	written	ok	differs	silent	yes	release: PebbleSorter#450.thistleUser = ThistleUser from thistleUser@9 | here: PebbleSorter#450.thistleUser = ThistleUser from thistleUser@81
+201556	reversed	ok	refused	error		error: SafeDI cannot yet generate code for `CobaltApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201556	written	ok	refused	error		error: SafeDI cannot yet generate code for `CobaltApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+201584	reversed	refused	refused	error		error: `UplandWriter` receives `flintingBuilder: SendableErasedInstantiator<() -> Int, any Flinting>`, which `LinenScreen`’s tree builds only after it calls the builde
