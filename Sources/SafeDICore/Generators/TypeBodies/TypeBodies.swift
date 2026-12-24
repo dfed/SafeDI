@@ -115,6 +115,8 @@ struct TypeBodies: Sendable {
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
 			hideValuesOfOtherForms()
+		} else {
+			handNothingToNextRoundBeneathActors()
 		}
 		listUsesOfHandedValues()
 		orderRowsOfPlaceBuilders()
@@ -2047,6 +2049,86 @@ struct TypeBodies: Sendable {
 			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
 		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
+		}
+	}
+
+	/// Hands `nil` where a library type is built again beneath an `actor` of its own tree, for what the library’s caller hands
+	/// it only if available and a type on the way declares in another form under the same label.
+	///
+	/// What the caller hands is a parameter of the library’s initializer, which is not `sending`. Swift 6.2 refuses to hand
+	/// an actor’s initializer anything that captures one (“sending 'c' risks causing data races”), so the value of the first
+	/// round can’t reach the next. 2.4.6 finds the nearer declaration there, which has the wrong form, and hands `nil`.
+	/// Where no type declares the label, 2.4.6 hands the value too, and the compiler refuses it.
+	///
+	/// It visits each answer of the module’s calls once, and each row at most once for each fact found of it, and nothing in a
+	/// module that builds no actor.
+	private mutating func handNothingToNextRoundBeneathActors() {
+		guard bodies.contains(where: \.constructsActor) else { return }
+		var steps = 0
+		// The rows that take their value from each row, by body and row.
+		var takers = bodies.map { [[(body: Int, call: Int, row: Int)]](repeating: [], count: $0.rows.count) }
+		for index in bodies.indices {
+			for (call, called) in bodies[index].calls.enumerated() {
+				steps += 1 + called.answers.count
+				for (row, answer) in called.answers.enumerated() {
+					if case let .row(above) = answer {
+						takers[index][Int(above)].append((Int(called.body), call, row))
+					}
+				}
+			}
+		}
+		// What is known of each row that takes its value from the caller of a library’s initializer.
+		var ways = bodies.map { [WaysFromInitializer](repeating: WaysFromInitializer(), count: $0.rows.count) }
+		var toVisit = [(body: Int, row: Int)]()
+		for root in roots {
+			for called in bodies[root].calls {
+				for (row, answer) in called.answers.enumerated() {
+					if case .forwarded = answer {
+						ways[Int(called.body)][row] = WaysFromInitializer(isReachedPastNoDeclaration: true)
+						toVisit.append((Int(called.body), row))
+					}
+				}
+			}
+		}
+		while let (index, row) = toVisit.popLast() {
+			let body = bodies[index]
+			let label = values[Int(body.rows[row].value)].property.label
+			var handed = ways[index][row]
+			handed.isBeneathActor = handed.isBeneathActor || body.constructsActor
+			handed.isReachedPastNoDeclaration = handed.isReachedPastNoDeclaration && !body.items.contains { $0.property.label == label } && !body.forwarded.contains { $0.label == label }
+			steps += 1 + takers[index][row].count + body.items.count + body.forwarded.count
+			for taker in takers[index][row] {
+				let known = ways[taker.body][taker.row]
+				let joined = known.joined(with: handed)
+				if joined != known {
+					ways[taker.body][taker.row] = joined
+					toVisit.append((taker.body, taker.row))
+				}
+			}
+		}
+		let typesOfRoots = Set(roots.map { bodies[$0].scope.instantiable.concreteInstantiable })
+		for index in bodies.indices {
+			for row in takers[index].indices {
+				for taker in takers[index][row] where !bodies[taker.body].rows[taker.row].isRequired {
+					let way = ways[taker.body][taker.row]
+					if case .libraryCall = bodies[taker.body].kind, way.isBeneathActor, !way.isReachedPastNoDeclaration, typesOfRoots.contains(bodies[taker.body].scope.instantiable.concreteInstantiable) {
+						bodies[index].calls[taker.call].answers[taker.row] = .nothing
+						bodies[index].calls[taker.call].forms[taker.row] = []
+					}
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// How the caller of a library’s initializer reaches a row: what is so on some way to it.
+	private struct WaysFromInitializer: Equatable {
+		var isBeneathActor = false
+		/// Whether no type on some way to the row declares the row’s label itself.
+		var isReachedPastNoDeclaration = false
+
+		func joined(with other: WaysFromInitializer) -> WaysFromInitializer {
+			WaysFromInitializer(isBeneathActor: isBeneathActor || other.isBeneathActor, isReachedPastNoDeclaration: isReachedPastNoDeclaration || other.isReachedPastNoDeclaration)
 		}
 	}
 
