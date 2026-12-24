@@ -127,10 +127,12 @@ struct WaysToPlaces {
 			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
 		}
 		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
+		var looksAtDominators = 0
 		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
 			var current = declaration
-			while current != dominator, current != 0 {
+			while current > dominator {
 				current = dominators[current]
+				looksAtDominators += 1
 			}
 			return current == dominator
 		}
@@ -158,6 +160,7 @@ struct WaysToPlaces {
 				properties[types[declaration], default: []].insert(property)
 			}
 		}
+		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +) + looksAtDominators, by: .bindingTypeBodies)
 		return properties
 	}
 
