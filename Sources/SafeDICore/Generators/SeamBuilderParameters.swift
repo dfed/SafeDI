@@ -2912,12 +2912,3 @@ extension DependencyTreeGenerator {
 		}
 	}
 }
-
-extension Result<ScopeGenerator.SeamRoot?, any Error> {
-	/// The facts' decline of a place, where this outcome of reading a seam's signature from its facts is one
-	/// (`DependencyTreeGenerator.PlacesNotReadFromFacts`).
-	var placesNotReadFromFacts: DependencyTreeGenerator.PlacesNotReadFromFacts? {
-		guard case let .failure(error) = self else { return nil }
-		return error as? DependencyTreeGenerator.PlacesNotReadFromFacts
-	}
-}
