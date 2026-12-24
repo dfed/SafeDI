@@ -57,6 +57,9 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 		for readIsOnlyIfAvailable in [false, true] {
 			#expect(draws.contains { $0.opener == .libraryTypeOfTheRoot && $0.readIsOnlyIfAvailable == readIsOnlyIfAvailable }, "only if available \(readIsOnlyIfAvailable)")
 		}
+		for userIsDeclaredFirst in [false, true] {
+			#expect(draws.contains { $0.valuesBeside ?? 0 >= 8 && $0.userIsDeclaredFirst == userIsDeclaredFirst }, "more than eight values, the forwarded one first \(userIsDeclaredFirst)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}

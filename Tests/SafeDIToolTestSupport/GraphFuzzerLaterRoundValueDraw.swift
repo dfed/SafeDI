@@ -30,7 +30,8 @@ import Foundation
 /// graphs into one batch.
 ///
 /// What each probe reads: whether the reader beneath a screen holds that very screen's user, in the first screen and in the
-/// two opened from it, or, without a loop, in the first and the second screen of one builder.
+/// two opened from it, or, without a loop, in the first and the second screen of one builder. Where `Screen` builds itself,
+/// also whether the type that fills its plain place `note` in the next screen holds that screen's user and the root's value.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What opens the next screen, in whose code, and an app without a loop: drawn (`Opener`).
@@ -38,12 +39,16 @@ import Foundation
 /// - How the opener holds `Screen`: drawn, through a plain and a `Sendable` instantiator.
 /// - How the value is read: drawn, required or only if available, by the type that fills the place or beneath it.
 /// - Where the value is declared: drawn, before or after the place.
+/// - How many values `Screen` receives beside the one it forwards: drawn without a loop in another type, where `Screen` then
+///   builds itself (`valuesBeside`). Declared before the forwarded one, they make what the next screen is handed no longer
+///   the first of what `Screen` binds, and more than eight in all make the library hand them on in structs.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
 /// - A value read only if available from the second round of a loop on: a fill beneath a `Sendable` builder doesn't get it
 ///   there, with or without the function of the round (`readIsOnlyIfAvailable` is drawn without a loop alone).
-/// - A place held plainly: its level is a local function of the round, so no round ever read another's value there.
+/// - A place held plainly where another type opens the next screen: its level is a local function of the round, so no round
+///   ever read another's value there.
 /// - A value the library builds: SafeDI refuses a fill that reads it.
 /// - A mock: it builds the library's types itself and hands their places nothing.
 ///
@@ -85,6 +90,8 @@ enum GraphFuzzerLaterRoundValueDraw {
 		let readIsOnlyIfAvailable: Bool
 		let holderReads: Bool
 		let userIsDeclaredFirst: Bool
+		/// How many values `Screen` receives beside `user` where it builds itself, or `nil` where it doesn't.
+		let valuesBeside: Int?
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -97,15 +104,25 @@ enum GraphFuzzerLaterRoundValueDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let opener = random.element(of: Opener.allCases)
+		let detailIsLazy = random.percentChance(50)
+		let openerIsSendable = random.percentChance(50)
+		let readIsOnlyIfAvailable = random.percentChance(50)
+		let holderReads = random.percentChance(50)
+		let userIsDeclaredFirst = random.percentChance(50)
+		let integration = random.percentChance(50) ? MultiModuleIntegration.moduleInfo : .swiftPackagePlugin
+		// Drawn last, so that what the seeds drew before stays as it was.
+		let buildsItself = random.percentChance(50)
+		let valuesBeside = random.element(of: [7, 8, 16])
 		return Draw(
 			seed: seed,
 			opener: opener,
-			detailIsLazy: random.percentChance(50),
-			openerIsSendable: random.percentChance(50),
-			readIsOnlyIfAvailable: random.percentChance(50) && !opener.closesLoop,
-			holderReads: random.percentChance(50),
-			userIsDeclaredFirst: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			detailIsLazy: detailIsLazy,
+			openerIsSendable: openerIsSendable,
+			readIsOnlyIfAvailable: readIsOnlyIfAvailable && !opener.closesLoop,
+			holderReads: holderReads,
+			userIsDeclaredFirst: userIsDeclaredFirst,
+			valuesBeside: buildsItself && !opener.closesLoop ? valuesBeside : nil,
+			integration: integration,
 		)
 	}
 
@@ -132,12 +149,16 @@ enum GraphFuzzerLaterRoundValueDraw {
 			: Member(attribute: "@Received", label: "user", type: "\(prefix)User")
 		let screenBuilder = instantiated("screenBuilder", "\(draw.openerIsSendable ? "SendableInstantiator" : "Instantiator")<\(prefix)Screen>")
 		let shelf = instantiated("shelf", "\(prefix)Shelf")
+		func values(_ attribute: String) -> [Member] {
+			draw.valuesBeside.map { count in (1...count).map { Member(attribute: attribute, label: "value\($0)", type: "\(prefix)Value") } } ?? []
+		}
+		let nextScreen = draw.valuesBeside == nil ? [] : [instantiated("note", "any \(prefix)Note"), instantiated("nextBuilder", "Instantiator<\(prefix)Screen>")]
 
 		let screen = declaration(
 			of: "\(prefix)Screen",
 			macro: screenIsInMiddle ? "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Showing).self])" : seam,
 			conformances: screenIsInMiddle ? ", \(prefix)Showing" : "",
-			members: (draw.userIsDeclaredFirst ? [user, detail] : [detail, user]) + (draw.opener == .typeOfTheScreensOwnTree ? [shelf] : []),
+			members: (draw.userIsDeclaredFirst ? [user, detail] + values("@Received") : [detail] + values("@Received") + [user]) + nextScreen + (draw.opener == .typeOfTheScreensOwnTree ? [shelf] : []),
 		)
 		let deck = declaration(of: "\(prefix)Deck", macro: seam, members: [Member(
 			attribute: "@Instantiated(fulfilledByType: \"\(prefix)Screen\")",
@@ -150,7 +171,10 @@ enum GraphFuzzerLaterRoundValueDraw {
 			"public protocol \(prefix)Detail: Sendable {}\n",
 			"public protocol \(prefix)Showing {}\n",
 			declaration(of: "\(prefix)User"),
-		] + (screenIsInMiddle ? [deck] : [screen]) + (draw.opener == .typeOfTheScreensOwnTree ? [
+		] + (draw.valuesBeside == nil ? [] : [
+			"public protocol \(prefix)Note {}\n",
+			declaration(of: "\(prefix)Value"),
+		]) + (screenIsInMiddle ? [deck] : [screen]) + (draw.opener == .typeOfTheScreensOwnTree ? [
 			declaration(of: "\(prefix)Shelf", macro: "@Instantiable", members: [screenBuilder]),
 		] : [])
 		let middle = [
@@ -167,14 +191,19 @@ enum GraphFuzzerLaterRoundValueDraw {
 		}
 		let app = [
 			"import Feature\nimport Middle\nimport SafeDI\n",
-			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [draw.opener.closesLoop ? instantiated("screenBuilder", "Instantiator<\(prefix)Screen>") : shelf]),
+			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: values("@Instantiated") + [draw.opener.closesLoop ? instantiated("screenBuilder", "Instantiator<\(prefix)Screen>") : shelf]),
 			declaration(
 				of: "\(prefix)Reader",
 				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Detail).self])",
 				conformances: ", \(prefix)Detail",
 				members: [draw.holderReads ? instantiated("holder", "\(prefix)Holder") : received] + (readerBuildsShelf ? [shelf] : []),
 			),
-		] + (draw.holderReads ? [declaration(of: "\(prefix)Holder", members: [received])] : [])
+		] + (draw.holderReads ? [declaration(of: "\(prefix)Holder", members: [received])] : []) + (draw.valuesBeside == nil ? [] : [declaration(
+			of: "\(prefix)Noter",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Note).self])",
+			conformances: ", \(prefix)Note",
+			members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User"), Member(attribute: "@Received", label: "value1", type: "\(prefix)Value")],
+		)])
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature.joined(separator: "\n")]),
 			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": middle.joined(separator: "\n")], dependencies: ["Feature"]),
@@ -196,6 +225,11 @@ enum GraphFuzzerLaterRoundValueDraw {
 		case .libraryTypeOfTheRoot:
 			"root.shelf.screenBuilder.instantiate(\(prefix)User())"
 		}
+		let screenOpenedByItself = draw.valuesBeside == nil ? [] : [GraphFuzzerTemplateDraw.ProbePath(
+			name: "screen opened by the one before",
+			expression: "{ (root: \(prefix)Root) -> String in let screen = \(nextScreen).nextBuilder.instantiate(\(prefix)User()); let noter = screen.note as! \(prefix)Noter; return noter.user === screen.user && noter.value1 === root.value1 ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
+			expected: "its screen’s user",
+		)]
 		let firstScreen = draw.opener.closesLoop ? "root.screenBuilder.instantiate(\(prefix)User())" : nextScreen
 		return (draw.opener.closesLoop ? ["first", "second", "third"] : ["first", "second"]).enumerated().map { screensBefore, name in
 			GraphFuzzerTemplateDraw.ProbePath(
@@ -203,7 +237,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 				expression: "{ (root: \(prefix)Root) -> String in var screen = \(firstScreen); for _ in 0..<\(screensBefore) { screen = \(nextScreen) }; return \(reader)\(draw.holderReads ? ".holder" : "").user === screen.user ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
 				expected: "its screen’s user",
 			)
-		}
+		} + screenOpenedByItself
 	}
 
 	private struct Member {

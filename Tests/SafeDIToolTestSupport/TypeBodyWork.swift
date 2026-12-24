@@ -43,7 +43,7 @@ enum TypeBodyWork {
 	}
 
 	/// The steps that every fixture with a value received from above takes.
-	static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
+	static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
 
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
@@ -59,14 +59,18 @@ enum TypeBodyWork {
 			let content = fixture(size)
 			let error = await GenerationWork.$observer.withValue(workTotals.observer) {
 				do {
-					_ = try await executeSafeDIToolTest(
-						swiftFileContent: content,
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &files,
-						// Only the counted work is checked.
-						skipCompileVerification: true,
-						moduleMembershipArguments: moduleName.map { ["--module-name", $0] } ?? [],
-					)
+					// The walk of every route, which tests compare the fold of the routes with, grows with the routes of a fixture’s
+					// cycles, and a run no test observes doesn’t make it.
+					_ = try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: content,
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &files,
+							// Only the counted work is checked.
+							skipCompileVerification: true,
+							moduleMembershipArguments: moduleName.map { ["--module-name", $0] } ?? [],
+						)
+					}
 					return (any Error)?.none
 				} catch {
 					return error
