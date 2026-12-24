@@ -2028,9 +2028,9 @@ struct TypeBodies: Sendable {
 				for field in use.fields {
 					mark(bodies[index].reads[Int(field)].answer, in: index)
 				}
-			} else if let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isCaptured {
-				bodies[reader].rows[row].isCaptured = true
-				toVisit.append((reader, row))
+			} else if let captured = row(answering: answer, in: index), !bodies[captured.body].rows[captured.row].isCaptured {
+				bodies[captured.body].rows[captured.row].isCaptured = true
+				toVisit.append((captured.body, captured.row))
 			}
 		}
 		for index in bodies.indices {
@@ -2058,12 +2058,12 @@ struct TypeBodies: Sendable {
 
 	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
 	/// no row.
-	private func row(answering answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
 		switch answer {
 		case let .row(row):
-			(index, Int(row))
+			RowOfBody(body: index, row: Int(row))
 		case let .handed(call, row):
-			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
+			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
 		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
@@ -2150,15 +2150,15 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each row whose value goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`): each row of a body that
-	/// constructs one, since the initializer takes the value itself or inside what the body builds of it, such as an instance,
-	/// a builder or what fills a library's open place, and each row above that only hands its value to such a row.
+	/// constructs one, and each row above that hands its value to such a row.
 	///
-	/// Where a body on the way uses the value a second time, nothing may take it away. Such an app compiles only if what holds
-	/// the value is `Sendable`, which SafeDI can't know of a type. So a row that takes its value from there stays unmarked, and
-	/// so does each row beneath it that takes the value on.
+	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
+	/// fills a library's open place. Whether what holds the value is `Sendable`, so that nothing takes the value away, SafeDI
+	/// can't know. So a row that is only taken inside another value stays unmarked where a body on the way uses the value a
+	/// second time, and so does each row beneath it that takes the value on.
 	///
-	/// It visits each call of the module once, and each row at most twice for each call of its body, and nothing in a module
-	/// that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:calledBy:)`).
+	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
+	/// module that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:calledBy:)`).
 	private mutating func markRowsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
@@ -2168,31 +2168,48 @@ struct TypeBodies: Sendable {
 				callers[Int(called.body)].append((index, call))
 			}
 		}
-		var toVisit = actors.flatMap { index in
-			bodies[index].rows.indices.filter { values[Int(bodies[index].rows[$0].value)].level == nil }.map { RowOfBody(body: index, row: $0) }
-		}
-		var sent = Set(toVisit)
-		var usedTwice = [RowOfBody]()
 		var steps = 0
+
+		var takenItself = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		for index in actors {
+			for row in bodies[index].rows.indices where !holdsLevel(row, ofBody: index) && bodies[index].reads(ofRow: row).contains(where: { Int(bodies[index].reads[Int($0)].spot) == bodies[index].items.count }) {
+				toVisit.append(RowOfBody(body: index, row: row))
+			}
+		}
+		takenItself.formUnion(toVisit)
 		while let taken = toVisit.popLast() {
 			steps += 1 + callers[taken.body].count
 			for (caller, call) in callers[taken.body] {
-				guard let (reader, row) = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
-				let handed = RowOfBody(body: reader, row: row)
-				if bodies[reader].reads(ofRow: row).count + rowsTaking(handed).count > 1 {
+				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller), takenItself.insert(handed).inserted else { continue }
+				toVisit.append(handed)
+			}
+		}
+
+		var takenInside = Set<RowOfBody>()
+		for index in actors {
+			toVisit += bodies[index].rows.indices.filter { !holdsLevel($0, ofBody: index) }.map { RowOfBody(body: index, row: $0) }.filter { !takenItself.contains($0) }
+		}
+		takenInside.formUnion(toVisit)
+		var usedTwice = [RowOfBody]()
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
+				if bodies[handed.body].reads(ofRow: handed.row).count + usesByCalls(of: handed) > 1 {
 					usedTwice.append(taken)
-				} else if sent.insert(handed).inserted {
+				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
 					toVisit.append(handed)
 				}
 			}
 		}
 		while let taken = usedTwice.popLast() {
-			guard sent.remove(taken) != nil else { continue }
-			let beneath = rowsTaking(taken)
-			steps += 1 + beneath.count
-			usedTwice += beneath
+			guard takenInside.remove(taken) != nil else { continue }
+			steps += 1 + usesByCalls(of: taken)
+			usedTwice += rowsTaking(taken)
 		}
-		for taken in sent {
+
+		for taken in takenItself.union(takenInside) {
 			bodies[taken.body].rows[taken.row].isSentToActor = true
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -2214,9 +2231,9 @@ struct TypeBodies: Sendable {
 				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
 				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
 			}
-			guard let (reader, row) = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[reader].rows[row].value), !bodies[reader].rows[row].isSentToActor else { return }
-			bodies[reader].rows[row].isSentToActor = true
-			toVisit.append(RowOfBody(body: reader, row: row))
+			guard let sent = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[sent.body].rows[sent.row].value), !bodies[sent.body].rows[sent.row].isSentToActor else { return }
+			bodies[sent.body].rows[sent.row].isSentToActor = true
+			toVisit.append(sent)
 		}
 		var steps = 0
 		for index in actors {
@@ -2264,6 +2281,16 @@ struct TypeBodies: Sendable {
 		} else {
 			false
 		}
+	}
+
+	private func holdsLevel(_ row: Int, ofBody body: Int) -> Bool {
+		values[Int(bodies[body].rows[row].value)].level != nil
+	}
+
+	/// How many calls hand on the value of `taken`.
+	private func usesByCalls(of taken: RowOfBody) -> Int {
+		let body = bodies[taken.body]
+		return body.uses(ofRow: taken.row).count + (body.handedUses.isEmpty ? 0 : body.handedUses[taken.row].count)
 	}
 
 	/// The rows of other bodies that take their value from `taken`, one for each call that hands it on.

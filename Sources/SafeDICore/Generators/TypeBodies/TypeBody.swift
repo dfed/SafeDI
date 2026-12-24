@@ -253,7 +253,7 @@ struct TypeBody: Sendable {
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
 		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
-		/// built of it, and nothing on the way uses the value a second time.
+		/// built of it (`TypeBodies.markRowsSentToActors()`).
 		var isSentToActor = false
 	}
 
