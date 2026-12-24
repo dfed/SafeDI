@@ -283,6 +283,15 @@ struct SeamSiteWalk {
 		return childKey
 	}
 
+	/// What the walk does at the child at `index` of the scope it is in, which it enters where one route leads to each scope.
+	private func arrival(atChild index: Int) -> SeamSiteWays.Arrival? {
+		if let ways {
+			ways.arrival(atChild: index, beneath: visit)
+		} else {
+			.entering(visit: 0)
+		}
+	}
+
 	/// The next event, or `nil` once the walk is done.
 	mutating func next() -> SeamSiteWalkEvent? {
 		if popsBeforeNext {
@@ -308,21 +317,16 @@ struct SeamSiteWalk {
 				placeCount += 1
 				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
 			}
-			guard let childKey = keyEntered(by: child) else { continue }
-			var childVisit = 0
-			if let ways {
-				if let enteredVisit = ways.visit(ofChild: frame.next, beneath: visit) {
-					childVisit = enteredVisit
-				} else if let firstVisit = ways.firstVisit(ofChild: frame.next, beneath: visit) {
-					return .visitedBefore(step: child.step.step(after: route.last), firstVisit: firstVisit)
-				} else {
-					continue
-				}
+			guard let childKey = keyEntered(by: child), let arrival = arrival(atChild: frame.next) else { continue }
+			switch arrival {
+			case let .visitedBefore(firstVisit):
+				return .visitedBefore(step: child.step.step(after: route.last), firstVisit: firstVisit)
+			case let .entering(childVisit):
+				route.append(child.step.step(after: route.last))
+				frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0, visit: childVisit))
+				visit = childVisit
+				return .enter
 			}
-			route.append(child.step.step(after: route.last))
-			frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0, visit: childVisit))
-			visit = childVisit
-			return .enter
 		}
 		return nil
 	}

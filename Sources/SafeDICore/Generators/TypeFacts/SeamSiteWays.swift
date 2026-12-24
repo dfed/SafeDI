@@ -122,14 +122,22 @@ struct SeamSiteWays {
 		let fill: Int32
 	}
 
-	/// The visit of the child at `index` of the scope `visit` visits, or `nil` where the walk does not enter it again.
-	func visit(ofChild index: Int, beneath visit: Int) -> Int? {
-		childVisits[visit][index]
+	/// What the walk does at the scope a child builds.
+	enum Arrival {
+		/// The walk enters the scope, on `visit`.
+		case entering(visit: Int)
+		/// The walk passes the scope by, whose first visit is `firstVisit`: every label reaches it in a form some visit brings.
+		case visitedBefore(firstVisit: Int)
 	}
 
-	/// The first visit of the scope the child at `index` of the scope `visit` visits builds.
-	func firstVisit(ofChild index: Int, beneath visit: Int) -> Int? {
-		graph.scopes[scopeByVisit[visit]].children.first { $0.index == index }.map { firstVisitByScope[$0.scope] }
+	/// What the walk does at the scope the child at `index` of the scope `visit` visits builds, or `nil` where that child
+	/// builds none the walk enters.
+	func arrival(atChild index: Int, beneath visit: Int) -> Arrival? {
+		if let childVisit = childVisits[visit][index] {
+			.entering(visit: childVisit)
+		} else {
+			graph.scopes[scopeByVisit[visit]].children.first { $0.index == index }.map { .visitedBefore(firstVisit: firstVisitByScope[$0.scope]) }
+		}
 	}
 
 	/// The scope `visit` visits, by its number in the graph.
@@ -259,15 +267,14 @@ struct SeamSiteWays {
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
 			var remaining = candidates.map { (candidate: $0, brings: Set(formsUnlikeTheFirst(of: $0.visit))) }
-			while true {
-				remaining.removeAll { $0.brings.isEmpty }
-				let count = remaining.map(\.brings.count).max() ?? 0
-				guard let next = remaining.firstIndex(where: { $0.brings.count == count }) else { return }
+			remaining.removeAll { $0.brings.isEmpty }
+			while let count = remaining.map(\.brings.count).max(), let next = remaining.firstIndex(where: { $0.brings.count == count }) {
 				let (candidate, brought) = remaining.remove(at: next)
 				_ = enter(candidate)
 				for index in remaining.indices {
 					remaining[index].brings.subtract(brought)
 				}
+				remaining.removeAll { $0.brings.isEmpty }
 			}
 		}
 
