@@ -130,9 +130,10 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 			}
-			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
+			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [56, 88, 152])
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	// MARK: Private

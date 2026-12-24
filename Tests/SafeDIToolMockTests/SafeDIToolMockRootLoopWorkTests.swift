@@ -33,6 +33,7 @@ import Testing
 /// Each test pins, step by step, what one more root adds: work(R + 1) − work(R). A root its world decides clean is
 /// named from its top graph and answers its erased instantiators from the columns, so those steps add t; the steps that
 /// still add t + c·S, the same for every R, walk the promoted scope's tree or a world built whole for the tree's checks.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	// MARK: Initialization
 

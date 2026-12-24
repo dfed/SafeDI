@@ -26,6 +26,7 @@ import Testing
 
 /// Whether a mock may call the one builder of each mocked type it builds (`MockHome`), on the compile cells of one
 /// builder per mocked type: each cell is a shape whose home was compiled beside the inline text it would replace.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockHomeTests: ~Copyable {
 	// MARK: Initialization
 

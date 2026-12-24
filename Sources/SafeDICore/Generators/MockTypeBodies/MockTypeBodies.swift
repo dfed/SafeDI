@@ -24,26 +24,38 @@
 /// Made once for the module, in the driver's serial phase, and read by every mock root's lowering. The work and the memory
 /// grow with the module's declarations; what a root adds is its own (`RootReads`).
 struct MockTypeBodies: Sendable {
-	/// - Parameter roots: The module's mock roots, in type order.
-	/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-	///   records, all of them, since the mocks of a module share its types' configurations.
-	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
-		var boundByRoots = [TypeBody.RootBindings]()
-		var closuresOfValuesByRoot = [[ClosureOfValue]]()
-		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
-		var typeFacts = TypeFactsModuleSet()
-		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
-		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
-		let buildersOfFillPlaces = Self.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
-		for (instantiable, unbuilt) in roots {
-			let closuresOfValues = Self.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
-			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
-			boundByRoots.append(bound)
-			closuresOfValuesByRoot.append(closuresOfValues)
+	/// The module's mock roots, in type order, with what each binds.
+	struct BoundRoots {
+		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
+		///   records, all of them, since the mocks of a module share its types' configurations.
+		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+			guard roots.allSatisfy({ MockTypeBodies.supports($0.unbuilt) }) else { return nil }
+			var typeFacts = TypeFactsModuleSet()
+			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
+			guard declarations.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
+			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
+			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
+			for (instantiable, unbuilt) in roots {
+				let closuresOfValues = MockTypeBodies.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
+				guard let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
+				boundByRoots.append(bound)
+				closuresOfValuesByRoot.append(closuresOfValues)
+			}
+			self.roots = roots
 		}
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
-		self.closuresOfValuesByRoot = closuresOfValuesByRoot
+
+		fileprivate let roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]
+		fileprivate let declarations: TypeFactsModuleDeclarations
+		fileprivate let closuresOfTakenValues: [Property: Property]
+		fileprivate let buildersOfFillPlaces: [Property: TypeBodies.BuildersOfFillPlace]
+		fileprivate private(set) var boundByRoots = [TypeBody.RootBindings]()
+		fileprivate private(set) var closuresOfValuesByRoot = [[ClosureOfValue]]()
+	}
+
+	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
+		let roots = bound.roots
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
+		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
 			rootByMockedType[instantiable.concreteInstantiable] = position
@@ -138,7 +150,7 @@ struct MockTypeBodies: Sendable {
 			&& root.inputs.mockBuilders?.builders.isEmpty != false
 	}
 
-	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
+	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
 		let scope = declaration.scope
 		return declaration.key.leaf != .hole
 			&& scope.seamCall == nil
@@ -231,9 +243,10 @@ struct MockTypeBodies: Sendable {
 		// A builder is listed among the received parameters by its label, and its readers read it by the name `mock()` binds.
 		let labelsOfBuilders = Set(signature.passedUpBuilders.map(\.label))
 		let flatReceivedParameters = signature.flatReceivedParameters.filter { !labelsOfBuilders.contains($0.name) }
+		let namesReadThroughClosures = Set(closuresOfValues.map(\.valueName))
 		for parameter in signature.forwardedParameters + flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
-			guard bind(parameter.property, as: parameter.name) || closuresOfValues.contains(where: { $0.valueName == parameter.name }) else { return nil }
+			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
 		}
 		for builder in signature.passedUpBuilders {
 			let adapted = Set(builder.adapters.map(\.property))
