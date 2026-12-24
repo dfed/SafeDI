@@ -110,6 +110,22 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app("loop-builds-type-the-library-also-takes"), reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsInstanceOfNearestLazyValue_whenLoopBeneathSendableLazyValueHoldsPlainOne(reversed: Bool) async throws {
+		// A `Reader` beneath a `Menu` reads the menu’s plain lazy `account`, and one beneath the `Panel` the panel’s `Sendable`
+		// one. A closure that made the plain wrapper a `Sendable` one to call one function for both would not compile.
+		try await expectSameValuesAsOneModule(Self.app("loop-reads-plain-and-sendable-lazy-value-of-one-label"), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFillTheValueOfTheModuleAbove_whenLibraryItFillsBuildsItBehindSendableBuilder(reversed: Bool) async throws {
+		// `Desk` holds the place that `Painter` fills outside a `@Sendable` function of its own, so `Painter` reads `detecting`
+		// from a plain level, which `Studio`’s level of the `Sendable` family has to hold.
+		try await expectSameValuesAsOneModule(Self.app("fill-behind-sendable-builder-builds-its-library-again"), reversed: reversed)
+	}
+
 	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {
@@ -219,7 +235,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("erased-rename-of-lazy-value"),
 		app("wrapping-rename-of-lazy-value"),
 		app("renamed-only-if-available-value"),
-		app("fill-built-before-lazy-loop-mate", openAsWrittenUntil: pieceThreeHeadThree),
+		app("fill-built-before-lazy-loop-mate"),
 		app("lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
 		app("sendable-lazy-value-crosses-plain-builder", opening: "Root().screenBuilder.instantiate(User(name: \"A\"))"),
 	]
@@ -227,7 +243,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	/// `XOpener` declares `leaf: SendableLazilyInstantiated<XLeaf>`, which nothing reads before the panel does.
 	private static let lazyValuesMadeEarly = [
 		app("lazy-made-early-inner-741", root: "TopApp", stampsCreation: true),
-		app("lazy-made-early-inner-1025", openAsWrittenUntil: pieceThreeHeadThree, root: "TopApp", stampsCreation: true),
+		app("lazy-made-early-inner-1025", root: "TopApp", stampsCreation: true),
 		app("lazy-made-early-triples-7944", root: "TopApp", stampsCreation: true),
 	]
 

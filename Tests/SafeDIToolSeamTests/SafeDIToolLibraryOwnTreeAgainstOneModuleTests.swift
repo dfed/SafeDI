@@ -182,6 +182,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenFillInSendableBuilderReadsLibrarysValueInstantiatedPlainly() async throws {
+		// 101071 is refused with its properties in reverse, as one module too.
+		let app = FrozenApp(seed: "101071", from: libraryOwnTreeFrozenBlockers)
+		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Apps
 
 	private static let pieceThreeHeadThree = "A library type’s own tree is written from the module’s bodies in piece 3’s head 3 of the generator’s rewrite."
@@ -565,7 +573,9 @@ struct FrozenApp {
 		for module in safeDIModules {
 			for (path, text) in self.files(of: module, reversed: reversed) {
 				files["\(module.name)_\(path)"] = text.split(separator: "\n", omittingEmptySubsequences: false)
-					.filter { !($0.hasPrefix("import ") && names.contains(String($0.dropFirst("import ".count)))) }
+					.filter { line in
+						!["import ", "public import "].contains { line.hasPrefix($0) && names.contains(String(line.dropFirst($0.count))) }
+					}
 					.joined(separator: "\n")
 			}
 		}
