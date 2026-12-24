@@ -77,6 +77,24 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenTwoFillsEnterLoopThatIsPlainOnOneWay(isOnlyIfAvailable: Bool, reversed: Bool) async throws {
+		// `Puppet` enters the loop of the two stages at the closing one and `Walker` at the opening one, whose own tree hands
+		// the place of `glow` on along one of the two ways alone.
+		try await expectSameValuesAsOneModule(
+			text: Self.stagesText(isOnlyIfAvailable: isOnlyIfAvailable),
+			openedValues: """
+			{
+				let stage = Root().theater.openingStageBuilder.instantiate()
+				let nextStages = [stage.closingStageBuilder.instantiate(), (stage.prop.instantiate() as! Puppet).closingStageBuilder.instantiate()].map { $0.openingStageBuilder.instantiate() } + [(stage.partner as! Walker).openingStageBuilder.instantiate()]
+				return ([stage] + nextStages + nextStages.map { $0.closingStageBuilder.instantiate().openingStageBuilder.instantiate() }).map { ($0.partner as! Walker).glow as Any }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: HandedValue.allCases.flatMap { [($0, false), ($0, true)] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorLevelItsInitializerCanTake_whenActorFillsPlaceInsideFill(handed: (value: HandedValue, isInLoop: Bool), reversed: Bool) async throws {
@@ -301,6 +319,88 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    }
 
 		    @Instantiated public let home: Home
+		}
+		"""
+	}
+
+	private static func stagesText(isOnlyIfAvailable: Bool) -> String {
+		"""
+		// module: Stages package: shop
+
+		public protocol Prop: Sendable {}
+
+		public protocol Glow: Sendable {}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class OpeningStage: Instantiable, @unchecked Sendable {
+		    public init(closingStageBuilder: Instantiator<ClosingStage>, prop: SendableErasedInstantiator<(), any Prop>, partner: any Prop) {
+		        self.closingStageBuilder = closingStageBuilder
+		        self.prop = prop
+		        self.partner = partner
+		    }
+
+		    @Instantiated public let closingStageBuilder: Instantiator<ClosingStage>
+		    @Instantiated(fulfilledByType: "Puppet") public let prop: SendableErasedInstantiator<(), any Prop>
+		    @Instantiated(fulfilledByType: "Walker") public let partner: any Prop
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class ClosingStage: Instantiable, @unchecked Sendable {
+		    public init(openingStageBuilder: SendableInstantiator<OpeningStage>) {
+		        self.openingStageBuilder = openingStageBuilder
+		    }
+
+		    @Instantiated public let openingStageBuilder: SendableInstantiator<OpeningStage>
+		}
+
+		// module: Middle package: shop
+		import Stages
+
+		@Instantiable
+		public final class Puppet: Instantiable, Prop, @unchecked Sendable {
+		    public init(closingStageBuilder: Instantiator<ClosingStage>) {
+		        self.closingStageBuilder = closingStageBuilder
+		    }
+
+		    @Instantiated public let closingStageBuilder: Instantiator<ClosingStage>
+		}
+
+		@Instantiable
+		public final class Walker: Instantiable, Prop, @unchecked Sendable {
+		    public init(openingStageBuilder: Instantiator<OpeningStage>, glow: \(isOnlyIfAvailable ? "(any Glow)?" : "any Glow")) {
+		        self.openingStageBuilder = openingStageBuilder
+		        self.glow = glow
+		    }
+
+		    @Instantiated public let openingStageBuilder: Instantiator<OpeningStage>
+		    @Instantiated\(isOnlyIfAvailable ? "(onlyIfAvailable: true)" : "") public let glow: \(isOnlyIfAvailable ? "(any Glow)?" : "any Glow")
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Theater: Instantiable, @unchecked Sendable {
+		    public init(openingStageBuilder: SendableInstantiator<OpeningStage>) {
+		        self.openingStageBuilder = openingStageBuilder
+		    }
+
+		    @Instantiated public let openingStageBuilder: SendableInstantiator<OpeningStage>
+		}
+
+		// module: App package: shop
+		import Middle
+		import Stages
+
+		@Instantiable(fulfillingAdditionalTypes: [Glow.self])
+		public final class Light: Instantiable, Glow, @unchecked Sendable {
+		    public init() {}
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(theater: Theater) {
+		        self.theater = theater
+		    }
+
+		    @Instantiated public let theater: Theater
 		}
 		"""
 	}
