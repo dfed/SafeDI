@@ -794,7 +794,7 @@ struct SeamPlacesDrafts: Sendable {
 
 	/// The naming fold's work beside the seam's size, which a growth row reads (the places-draft report). Test only.
 	func namingReport() -> String {
-		return "report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(tree.variants.count) variants, \(tree.calls.count) calls"
+		"report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(tree.variants.count) variants, \(tree.calls.count) calls"
 	}
 }
 
