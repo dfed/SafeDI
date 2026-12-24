@@ -130,6 +130,9 @@ struct TypeBody: Sendable {
 		var isRequired: Bool
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
+		/// built of it, and nothing on the way uses the value after that.
+		var isSentToActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -305,6 +308,17 @@ struct TypeBody: Sendable {
 		switch kind {
 		case .level, .placeBuilder: true
 		case .type, .libraryCall: false
+		}
+	}
+
+	/// Whether the body constructs an `actor` by an initializer. An extension’s `instantiate` method is no initializer of the
+	/// type.
+	var constructsActor: Bool {
+		switch kind {
+		case .type, .libraryCall:
+			!isRoot && scope.instantiable.declarationType == .actorType
+		case .level, .placeBuilder:
+			false
 		}
 	}
 

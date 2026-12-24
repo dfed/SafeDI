@@ -49,6 +49,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
+		markRowsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -1380,18 +1381,9 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			let (reader, row): (Int, Int32)
-			switch answer {
-			case let .row(own):
-				(reader, row) = (index, own)
-			case let .handed(handing, handed):
-				(reader, row) = (Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), handed)
-			case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
-				return
-			}
-			guard !bodies[reader].rows[Int(row)].isCaptured else { return }
-			bodies[reader].rows[Int(row)].isCaptured = true
-			toVisit.append((reader, Int(row)))
+			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isCaptured else { return }
+			bodies[reader].rows[row].isCaptured = true
+			toVisit.append((reader, row))
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1409,6 +1401,89 @@ struct TypeBodies: Sendable {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
 		}
+	}
+
+	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
+	/// no row.
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+		switch answer {
+		case let .row(row):
+			(index, Int(row))
+		case let .handed(call, row):
+			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
+		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+			nil
+		}
+	}
+
+	/// Marks each row whose value goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`): each row of a body that
+	/// constructs one, since the initializer takes the value itself or inside what the body builds of it, such as an instance,
+	/// a builder or what fills a library's open place, and each row above that only hands its value to such a row.
+	///
+	/// Where a body on the way uses the value again after that, nothing may take it away. Such an app compiles only if what
+	/// holds the value is `Sendable`, which SafeDI can't know of a type. So a row that takes its value from there stays
+	/// unmarked, and so does each row beneath it that takes the value on.
+	///
+	/// It visits each call of the module once, and each row at most twice for each call of its body, and nothing in a module
+	/// that builds no actor.
+	private mutating func markRowsSentToActors() {
+		var toVisit = [RowOfBody]()
+		for index in bodies.indices where bodies[index].constructsActor {
+			toVisit += bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) }
+		}
+		guard !toVisit.isEmpty else { return }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		var sent = Set(toVisit)
+		var usedAgain = [RowOfBody]()
+		var steps = 0
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				guard let (reader, row) = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
+				let handed = RowOfBody(body: reader, row: row)
+				if reader == caller ? !isLastUse(ofRow: row, in: reader, by: call, of: taken.row) : bodies[reader].handedUses[row].count > 1 {
+					usedAgain.append(taken)
+				} else if sent.insert(handed).inserted {
+					toVisit.append(handed)
+				}
+			}
+		}
+		while let taken = usedAgain.popLast() {
+			guard sent.remove(taken) != nil else { continue }
+			let beneath = rowsTaking(taken)
+			steps += 1 + beneath.count
+			usedAgain += beneath
+		}
+		for taken in sent {
+			bodies[taken.body].rows[taken.row].isSentToActor = true
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether nothing the body of index `index` writes after its call of index `call` uses `row`, which the call hands to
+	/// `calledRow`. A body lists its calls and reads as it writes them.
+	private func isLastUse(ofRow row: Int, in index: Int, by call: Int, of calledRow: Int) -> Bool {
+		let body = bodies[index]
+		guard let last = body.uses(ofRow: row).last, last.call == call, last.row == calledRow else { return false }
+		return body.reads(ofRow: row).last.map { body.reads[Int($0)].spot < body.calls[call].spot } ?? true
+	}
+
+	/// The rows of other bodies that take their value from `taken`, one for each call that hands it on.
+	private func rowsTaking(_ taken: RowOfBody) -> [RowOfBody] {
+		let body = bodies[taken.body]
+		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
+			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
+	}
+
+	/// A row of a body, by the indexes of both.
+	private struct RowOfBody: Hashable {
+		let body: Int
+		let row: Int
 	}
 
 	/// Finds the levels whose functions read nothing from the code around them (`TypeBody.isDeclaredOncePerModule`): those

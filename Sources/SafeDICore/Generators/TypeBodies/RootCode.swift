@@ -693,7 +693,12 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: type)
+		let property = Property(label: rowNames[index], typeDescription: type)
+		return if taken.isSending, property.propertyType.isNonSendableWrapper {
+			Property(label: property.label, typeDescription: .attributed(type, specifiers: ["sending"], attributes: []))
+		} else {
+			property
+		}
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
