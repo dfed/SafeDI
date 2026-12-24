@@ -137,6 +137,27 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		""")
 	}
 
+	/// A way that builds the library again calls its initializer, whose places have ways of their own, and a place’s fill
+	/// closes no cycle on the place it fills: neither is a way to the place that the fill could repeat.
+	@Test(arguments: ["library-built-again-beneath-itself-and-by-the-fill", "owner-of-the-place-built-again-by-the-fill"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenItsFillBuildsWhatLeadsBackToThePlace(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name, opening: """
+		{
+			let root = Root()
+			return (root, root.l.xBuilder.instantiate())
+		}()
+		"""), reversed: reversed)
+	}
+
+	/// The place the app fills stands in the type that a library between the two fills the place of the first library with:
+	/// each way to the first place is a way to the second.
+	@Test(arguments: placeReachedOverSeveralWaysAppSources.keys.filter { $0.hasPrefix("middle-library-") }.sorted(), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenThePlaceStandsInTheFillOfAnotherLibrarysPlace(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
 	/// The graph draws a place once for each way there, however often the library names it.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
