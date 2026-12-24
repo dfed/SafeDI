@@ -897,7 +897,11 @@ extension ScopeGenerator {
 			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
 			filledFamilies: publicMockFilledFamilies(ofWorldNames: root.treeNames.names),
 			hasOverrides: root.rootLevelNodes.contains { node in
-				if case .property(_, isUnavailableDependency: false) = node { true } else { false }
+				if case .property(_, isUnavailableDependency: false) = node {
+					true
+				} else {
+					false
+				}
 			},
 			context: context,
 			publicMockContext: publicMockContext,
