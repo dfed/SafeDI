@@ -36,14 +36,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Folding a root's
-	/// world for a `@Sendable` builder function's captures costs a pass over the world, so only such a module pays for it.
-	var namesNonSendableWrapperAndSendableBuilder: Bool {
-		let dependencies = typeDescriptionToFulfillingInstantiableMap.values.lazy.flatMap(\.dependencies)
-		return dependencies.contains(where: { !$0.property.propertyType.isConstant && !$0.property.propertyType.isSendable })
-			&& dependencies.contains(where: \.property.propertyType.isSendable)
-	}
-
 	/// Validates that no call of a seam's generated initializer in the trees rooted at `roots` drops a value the tree
 	/// holds: a value for a parameter the tier the call reaches omits, or no tier takes, which the receivers inside
 	/// the seam would be handed were the tree built inline. Reads what each root's world found where its tree was built, or
