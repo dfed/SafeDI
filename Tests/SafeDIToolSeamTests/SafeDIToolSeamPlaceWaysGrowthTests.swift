@@ -89,6 +89,8 @@ enum LayeredPlaces: CaseIterable {
 	/// The same, where each parent stands beneath a type that the shortest way on from the declaration builds again, so that
 	/// each has to be asked about by itself.
 	case onePlaceClosingACycleOnEveryParentOfALoop
+	/// The same, where nothing else leads on from the declaration, so that no parent but the library is above the place.
+	case onePlaceClosingACycleOnNoParentOfALoop
 	/// Each type of a chain builds the next one and the place’s type, which the app leaves unfilled.
 	case onePlaceBuiltByEveryTypeOfAChain
 
@@ -99,6 +101,8 @@ enum LayeredPlaces: CaseIterable {
 			[4, 8, 12]
 		case .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
 			[24, 48, 72]
+		case .onePlaceClosingACycleOnNoParentOfALoop:
+			[48, 72, 96]
 		}
 	}
 
@@ -124,14 +128,15 @@ enum LayeredPlaces: CaseIterable {
 		case .onePlaceClosingACycleOnEveryParent:
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
 				+ [panel, seamFixtureType(named: "Home", isSeam: true, declarations: (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" })]
-		case .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+			let isAnyParentAbove = self == .onePlaceClosingACycleOnEveryParentOfALoop
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]) } + [
 				panel,
 				seamFixtureType(named: "Looping", declarations: ["@Instantiated let panel: Panel"] + (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" }),
 				seamFixtureType(named: "Around", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "Longer", declarations: ["@Instantiated let around: Around"]),
-				seamFixtureType(named: "Extra", declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>", "@Instantiated let longer: Longer"]),
-				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>"]),
+				seamFixtureType(named: "Extra", declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>"] + (isAnyParentAbove ? ["@Instantiated let longer: Longer"] : [])),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>"] + (isAnyParentAbove ? [] : ["@Instantiated let extraBuilder: Instantiator<Extra>"])),
 			]
 		case .onePlaceBuiltByEveryTypeOfAChain:
 			feature = (0..<size).map { index in
@@ -143,7 +148,7 @@ enum LayeredPlaces: CaseIterable {
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
-		case .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			["@Instantiated let extraBuilder: Instantiator<Extra>"]
 		case .onePlaceClosingACycleOnEveryParent:
 			["@Instantiated let panelBuilder: Instantiator<Panel>"]
