@@ -1,0 +1,73 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// How a public mock spells what it builds: a type it configures is built by a construction function in the type's own
+/// extension (`__safeDI_init` or `__safeDI_mock`), which itself calls the builder that overrides the construction.
+extension MockTypeCodeForm {
+	/// The configuration of `instantiable`, as a function of this mock takes it.
+	func configurationType(of instantiable: Instantiable) -> TypeDescription {
+		publicMock?.configurationType(of: instantiable.concreteInstantiable) ?? NodeRecords.mockConfigurationType(of: instantiable)
+	}
+
+	/// A public mock takes a value for each dependency it promotes, and builds the dependency where it is passed none.
+	func bound(_ value: String, at call: TypeCodeCall) -> String {
+		guard let publicMock, bodies[call.caller].isRoot else { return value }
+		let property = bodies[call.caller].items[Int(bodies[call.caller].calls[Int(call.call)].spot)].property
+		guard publicMock.promotedProperties.contains(property) else { return value }
+		let parameter = publicMock.promotedParameterNames[property] ?? property.label
+		return "if let \(parameter) { \(parameter) } else { \(value) }"
+	}
+
+	/// The call of the construction function of the configured type of the body at `index`: the arguments `construction`
+	/// takes, the type's defaults and the builder, each read from the configuration where one reaches the type.
+	func publiclySpelled(_ construction: TypeConstruction, ofBody index: Int) -> String {
+		let body = bodies[index]
+		let type = body.scope.instantiable.concreteInstantiable
+		let mockConstruction = ScopeGenerator.MockConstruction(instantiable: body.scope.instantiable, useMockInitializer: body.usesHandWrittenMock, builderTypesDeclaredEscaping: [])
+		let configuration = configuration(readBy: index)
+		/// `member` of the configuration, or `defaultValue` where nothing overrides the type.
+		func read(_ member: String, default defaultValue: String) -> String {
+			if types.places.readsNoConfiguration[index] {
+				defaultValue
+			} else if types.places.mayBeLeftOut[index] {
+				"\(isLeftOut) ? \(defaultValue) : \(configuration).\(member)"
+			} else {
+				"\(configuration).\(member)"
+			}
+		}
+		let withDefaults = Self.adding(body.mockConstruction.fieldArguments, to: construction, omitting: []) { field in
+			let hasProvider = mockConstruction.defaultParameters.first { $0.label == field.label }
+				.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: []).hasPublicProvider } ?? false
+			return read(
+				"\(field.label.spelledAsMemberReference)\(storesFieldsAsClosures(index) ? "()" : "")",
+				default: hasProvider ? MockLowering.publicProviderRead(of: type, label: field.label) : "nil",
+			)
+		}
+		let builder = ReservedName.configurationBuilderPropertyName
+		// The function takes each argument by the name its value is bound under.
+		let arguments = zip(withDefaults.arguments, mockConstruction.callSiteArguments).map { TypeConstruction.Argument(label: $1.innerLabel.spelledAsArgumentLabel, value: $0.value) }
+			+ [TypeConstruction.Argument(label: builder, value: read(builder, default: "nil"))]
+		return TypeConstruction(
+			target: .mock(type, name: body.usesHandWrittenMock ? ReservedName.publicMockFunctionName : MockLowering.PublicConstructionRecord.initializerFunctionName),
+			arguments: arguments,
+			erasedType: construction.erasedType,
+		).expression.spelled
+	}
+}
