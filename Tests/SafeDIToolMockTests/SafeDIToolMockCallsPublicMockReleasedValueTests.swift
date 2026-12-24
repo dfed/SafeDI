@@ -809,6 +809,87 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A fill whose tree calls another public mock twice, once lazily, fills that mock’s places too, and both calls find the functions they name.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlacesOfBothCallsInsideFill_whenFillLeadsBackToItself(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillHoldsTwoCallsThatItFills,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  boardBuilder(): Board 2
+			    boardAgainBuilder(): Board 3
+			      boardAgainBuilder(): Board 4
+			        lid: Lid 5
+			          label: Tag 6
+			      lid: Lid 7
+			        label: Tag 8
+			          caseBuilder(): Case 9
+			            secondRack: Rack 10
+			              hook: Hook 11
+			                label: Tag 12
+			    lid: Lid 13
+			      label: Tag 14
+			        caseBuilder(): Case 15
+			          lazyRack(): Rack 16
+			            hook: Hook 17
+			              label: Tag 18
+			          secondRack: Rack 19
+			            hook: Hook 20
+			              label: Tag 21
+			                caseBuilder(): Case 22
+			                  secondRack: Rack 23
+			                    hook: Hook 24
+			                      label: Tag 25
+			Cache.mock, label: Cache 1
+			  boardBuilder(): Board 2
+			    boardAgainBuilder(): Board 3
+			      boardAgainBuilder(): Board 4
+			        lid: Lid 5
+			          label: Note 6 text=note
+			      lid: Lid 7
+			        label: Note 8 text=note
+			    lid: Lid 9
+			      label: Note 10 text=note
+			"""#,
+		)
+	}
+
+	/// A fill beneath a `Sendable` builder captures no builder that isn’t `Sendable`, where the called mock builds the place beneath a plain builder too.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsSendableFillItsSendableBuilder_whenFillCallsPublicMockAgain(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillCallsPublicMockThatBuildsPlacePlainlyAndSendably,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  homeBuilder(): Home 2
+			    gridBuilder(): Grid 3
+			      label: Tag 4
+			        homeAgainBuilder(): Home 5
+			    listBuilder(): List 6
+			      label: Tag 7
+			        homeAgainBuilder(): Home 8
+			Cache.mock, plain label: Cache 1
+			  homeBuilder(): Home 2
+			    gridBuilder(): Grid 3
+			      label: Note 4 text=note
+			    listBuilder(): List 5
+			      label: Tag 6
+			        homeAgainBuilder(): Home 7
+			Cache.mock, Sendable label: Cache 1
+			  homeBuilder(): Home 2
+			    gridBuilder(): Grid 3
+			      label: Tag 4
+			        homeAgainBuilder(): Home 5
+			    listBuilder(): List 6
+			      label: Note 7 text=note
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
