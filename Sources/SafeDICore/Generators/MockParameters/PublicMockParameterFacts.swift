@@ -31,14 +31,6 @@ struct PublicMockParameterFacts {
 		let moduleName: String?
 	}
 
-	/// What the plan of a public mock reads of the calls of other modules' public mocks its tree makes.
-	private enum CallItem: Hashable, Sendable {
-		/// A property the called mock receives that the call omits.
-		case omits(Property)
-		/// A property a call passes that the called mock builds when passed `nil`, with the wrapper it builds of it.
-		case buildsWhenNil(Property, wrapper: Property?)
-	}
-
 	init(facts: MockParameterFacts, context: PublicMockContext) {
 		var receivers = TypeFactsInterner<Receiver>()
 		let ownReceivers = facts.graph.nodes.map { node -> [Int32] in
@@ -62,30 +54,6 @@ struct PublicMockParameterFacts {
 		receiverRows = states.folded(columnCount: receivers.values.count, ownReceivers)
 		self.receivers = receivers.values
 
-		// A call's fills are built right after it, before its children.
-		let nodes = facts.graph.nodes
-		let callTargets = nodes.indices.map { node in
-			(nodes[node].scope.publicMockCall == nil ? [] : facts.fills.fillTargets(ofCallAt: node)) + facts.children[node].built.map { Int32($0.node) }
-		}
-		var items = TypeFactsInterner<CallItem>()
-		let ownItems = nodes.map { node -> [Int32] in
-			guard let call = node.scope.publicMockCall else { return [] }
-			var ownItems = [Int32]()
-			for parameter in call.omittedParameters {
-				switch parameter.role {
-				case let .received(property, _):
-					ownItems.append(items.id(of: .omits(property)))
-				case .forwarded, .constructionDefault, .overrides, .optionalBuilder:
-					break
-				}
-			}
-			for parameter in call.passedParameters where parameter.isBuiltWhenNil && parameter.dependency.source == .received(onlyIfAvailable: true) {
-				ownItems.append(items.id(of: .buildsWhenNil(parameter.dependency.property.asUnwrappedProperty, wrapper: parameter.builtWrapper)))
-			}
-			return ownItems
-		}
-		let callStates = MockParameterStates(targets: callTargets)
-		callItems = MockParameterLists(states: callStates, items: items.values, ownItems: ownItems, rows: callStates.folded(columnCount: items.values.count, ownItems), children: callTargets)
 		self.facts = facts
 		self.context = context
 	}
@@ -124,15 +92,7 @@ struct PublicMockParameterFacts {
 		let parameterNames = ScopeGenerator.mockRootParameterNames(of: parameters)
 		let root = facts.roots[index]
 		let rootLevelProperties = facts.children[root].built.map(\.property)
-		// The first call that omits each property, and the first that builds each when passed `nil`, answer as every call does.
-		var calls = [PublicMockCall]()
-		var isListed = Set<Int32>()
-		for (_, node) in callItems.itemsWithStates(from: facts.children[root].built.map { Int32($0.node) }) where isListed.insert(node).inserted {
-			if let call = facts.graph.nodes[Int(node)].scope.publicMockCall {
-				calls.append(call)
-			}
-		}
-		var plan = ScopeGenerator.publicMockPlan(
+		return ScopeGenerator.publicMockPlan(
 			of: instantiable,
 			forwardedDependencies: parameters.forwardedDependencies,
 			forwardedDefaults: parameters.forwardedParameterDefaults,
@@ -145,7 +105,7 @@ struct PublicMockParameterFacts {
 			},
 			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
-			calls: PublicMockPlanCalls(calls: calls),
+			calls: PublicMockPlanCalls(),
 			builders: parameters.mockBuilders,
 			hasOverrides: !rootLevelProperties.isEmpty,
 			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
@@ -153,8 +113,6 @@ struct PublicMockParameterFacts {
 			filledFamilies: ScopeGenerator.publicMockFilledFamilies(ofWorldNames: names.treeNames.names),
 			context: context,
 		)
-		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: calls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
-		return plan
 	}
 
 	/// Who receives each of `labels` in the tree of each public mock.
@@ -166,12 +124,4 @@ struct PublicMockParameterFacts {
 	let context: PublicMockContext
 	private let receivers: [Receiver]
 	private let receiverRows: MockParameterStates.Rows
-	private let callItems: MockParameterLists<CallItem>
-}
-
-extension PublicMockPlanCalls {
-	/// `calls`, in tree order.
-	fileprivate init(calls: [PublicMockCall]) {
-		self.calls = calls
-	}
 }

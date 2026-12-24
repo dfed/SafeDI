@@ -35,8 +35,6 @@ struct MockParameterReach {
 		case creation(Creation)
 		/// A value a type instantiates only if available and nothing fulfills, outside every `@Sendable` function.
 		case unavailable(Int32)
-		/// A call of another module's public mock that fills or passes up builders, by its state.
-		case call(Int32)
 	}
 
 	init(graph: OrderedGraph<TypeFactsDeclaration>, children: [MockParameterFacts.Children]) {
@@ -107,9 +105,6 @@ struct MockParameterReach {
 				let state = 2 * node + (isInside ? 1 : 0)
 				if !isInside {
 					ownItems[state] += children[node].unavailable.map { items.id(of: .unavailable(propertyIDs.id(of: $0))) }
-				}
-				if let call = scope.publicMockCall, !scope.holeArguments.isEmpty || !call.passedUpBuilders.isEmpty {
-					ownItems[state].append(items.id(of: .call(Int32(state))))
 				}
 				for dependency in uncovered[node] {
 					ownItems[state].append(items.id(of: .creation(Creation(property: dependency.property, creatingType: type))))
@@ -191,8 +186,6 @@ struct MockParameterReach {
 			case let .unavailable(property):
 				itemProperty[index] = property
 				itemIsUnavailable[index] = true
-			case .call:
-				break
 			}
 		}
 		// The first `propertyCount` columns are the values instantiated, the next the values instantiated only if available.
