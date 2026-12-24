@@ -454,7 +454,7 @@ struct TypeBodies: Sendable {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
 		// A mock root may bind the label of its own dependency a second time, as another type, for the types beneath it.
-		let children = self.children(of: declaration, boundBy: body, in: declarations)
+		let children = children(of: declaration, boundBy: body, in: declarations)
 		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
 			? Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
 			: []
@@ -534,7 +534,9 @@ struct TypeBodies: Sendable {
 			}
 		}
 		if declarations.forMockGeneration, body.library != nil {
-			let positions = Dictionary(declarations.children(of: declaration).enumerated().compactMap { position, child in declarations.graph.nodes[child.declaration].property.map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
+			let positions = body.placesOfChildren.isEmpty
+				? Dictionary(declarations.children(of: declaration).enumerated().compactMap { position, child in declarations.graph.nodes[child.declaration].property.map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
+				: body.placesOfChildren.mapValues { Int($0.inlinePosition) }
 			body.reorderedCalls = body.calls.indices.sorted { [body] in
 				positions[body.items[Int(body.calls[$0].spot)].property, default: 0] < positions[body.items[Int(body.calls[$1].spot)].property, default: 0]
 			}
@@ -562,7 +564,7 @@ struct TypeBodies: Sendable {
 		}
 		guard !body.placesOfChildren.isEmpty else { return children }
 		return children.map { child in
-			(child: child, place: declarations.graph.nodes[child.declaration].property.flatMap { body.placesOfChildren[$0] } ?? TypeBody.ChildPlace(position: children.count, loop: -1))
+			(child: child, place: declarations.graph.nodes[child.declaration].property.flatMap { body.placesOfChildren[$0] } ?? TypeBody.ChildPlace(position: children.count, loop: -1, inlinePosition: Int32(children.count)))
 		}
 		.enumerated()
 		.sorted { ($0.element.place.position, $0.offset) < ($1.element.place.position, $1.offset) }

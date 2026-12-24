@@ -42,6 +42,8 @@ struct UnbuiltMockRoot: Sendable {
 	let childrenInBuildOrder: [Property]
 	/// The loop of builders each of `childrenInBuildOrder` is a member of, in their order, -1 for none.
 	let loopsOfChildren: [Int32]
+	/// The position of each of `childrenInBuildOrder` among them in a tree without places (`TypeFactsEdge.inlinePosition`).
+	let inlinePositionsOfChildren: [Int32]
 	/// The parameters of `mock()` other than its overrides, lowered from the world's names and inputs.
 	private(set) var signature: MockLowering.RootSignature
 	/// The nodes of the root's level, in build order, read off the world.
@@ -364,6 +366,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: rootInputs.inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
+			inlinePositionsOfChildren: rootInputs.inlinePositionsOfChildren,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere(of: instantiable, inWorld: world),
@@ -395,6 +398,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: rootInputs.inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
+			inlinePositionsOfChildren: rootInputs.inlinePositionsOfChildren,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: noTreeNames, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: rows, at: declaration),
 			loopMembersBoundNowhere: [],

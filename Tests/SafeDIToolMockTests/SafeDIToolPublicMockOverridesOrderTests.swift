@@ -655,9 +655,225 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesOfOneLabelInDeclarationOrder_whenOnlyIfAvailableReceiveNeedsItsOtherForm() async throws {
+		// `probe` receives `lamp` only if available beneath `gauge`, which requires it as a builder, so the mock hands it `nil`
+		// and `gauge` needn't wait for the `lamp` that `dial` requires. `mark` is the mock's place.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen])],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    nonisolated public enum SafeDIMockScope_MarkOptional {
+		        nonisolated public struct mark_Values {
+		            public let gauge: Gauge
+		            public let dial: Dial
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let mark: (mark_Values) -> __safeDI_Built
+
+		            public init(mark: @escaping (mark_Values) -> __safeDI_Built) {
+		                self.mark = mark
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(mark: { _ in __safeDI_builder() })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            lamp_Instantiator__Lamp: (() -> Lamp)? = nil,
+		            gauge: __safeDI_App_Gauge_MockConfiguration = .init(),
+		            lamp_Lamp: (() -> Lamp)? = nil,
+		            dial: ((Lamp) -> Dial)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                lamp_Instantiator__Lamp: lamp_Instantiator__Lamp,
+		                gauge: gauge,
+		                lamp_Lamp: lamp_Lamp,
+		                dial: dial
+		            )
+		        }
+
+		        public var lamp_Instantiator__Lamp: (() -> Lamp)? { __safeDI_storage.lamp_Instantiator__Lamp }
+		        public var gauge: __safeDI_App_Gauge_MockConfiguration { __safeDI_storage.gauge }
+		        public var lamp_Lamp: (() -> Lamp)? { __safeDI_storage.lamp_Lamp }
+		        public var dial: ((Lamp) -> Dial)? { __safeDI_storage.dial }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                lamp_Instantiator__Lamp: (() -> Lamp)?,
+		                gauge: __safeDI_App_Gauge_MockConfiguration,
+		                lamp_Lamp: (() -> Lamp)?,
+		                dial: ((Lamp) -> Dial)?
+		            ) {
+		                self.lamp_Instantiator__Lamp = lamp_Instantiator__Lamp
+		                self.gauge = gauge
+		                self.lamp_Lamp = lamp_Lamp
+		                self.dial = dial
+		            }
+
+		            let lamp_Instantiator__Lamp: (() -> Lamp)?
+		            let gauge: __safeDI_App_Gauge_MockConfiguration
+		            let lamp_Lamp: (() -> Lamp)?
+		            let dial: ((Lamp) -> Dial)?
+		        }
+		    }
+
+		    public static func mock(
+		        markOptionalBuilder: @escaping () -> (any Mark)? = { nil },
+		        lamp_Instantiator__Lamp: Instantiator<Lamp>? = nil,
+		        lamp_Lamp: Lamp? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(markOptionalBuilder: .init(__safeDI_noScope: markOptionalBuilder), lamp_Instantiator__Lamp: lamp_Instantiator__Lamp, lamp_Lamp: lamp_Lamp, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        markOptionalBuilder __safeDI_markOptionalBuilder: Screen.SafeDIMockScope_MarkOptional.__safeDI_Builder<(any Mark)?> = .init(__safeDI_noScope: { nil }),
+		        lamp_Instantiator__Lamp: Instantiator<Lamp>? = nil,
+		        lamp_Lamp: Lamp? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_lamp(safeDIBuilder: (() -> Lamp)?) -> Lamp {
+		            if let safeDIBuilder { safeDIBuilder() } else { Lamp() }
+		        }
+		        let lamp_Instantiator__Lamp = if let lamp_Instantiator__Lamp { lamp_Instantiator__Lamp } else { Instantiator<Lamp> {
+		            __safeDI_lamp(safeDIBuilder: safeDIOverrides.lamp_Instantiator__Lamp)
+		        } }
+		        func __safeDI_gauge(safeDIOverrides: __safeDI_App_Gauge_MockConfiguration) -> Gauge {
+		            let probe = if let safeDIBuilder = safeDIOverrides.probe { safeDIBuilder(nil) } else { Probe(lamp: nil) }
+		            return Gauge.__safeDI_init(lamp: lamp_Instantiator__Lamp, probe: probe, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let gauge: Gauge = __safeDI_gauge(safeDIOverrides: safeDIOverrides.gauge)
+		        let lamp_Lamp = if let lamp_Lamp { lamp_Lamp } else { if let safeDIBuilder = safeDIOverrides.lamp_Lamp { safeDIBuilder() } else { Lamp() } }
+		        let dial = if let safeDIBuilder = safeDIOverrides.dial { safeDIBuilder(lamp_Lamp) } else { Dial(lamp: lamp_Lamp) }
+		        let mark: (any Mark)? = __safeDI_markOptionalBuilder.mark(SafeDIMockScope_MarkOptional.mark_Values(gauge: gauge, dial: dial))
+		        return Screen(gauge: gauge, dial: dial, mark: mark)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_28CD52AF2FF53B49 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Gauge` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Gauge_MockConfiguration {
+		    public init(
+		        probe: ((Lamp?) -> Probe)? = nil,
+		        _ safeDIBuilder: ((Instantiator<Lamp>, Probe) -> Gauge)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            probe: probe,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var probe: ((Lamp?) -> Probe)? { __safeDI_storage.probe }
+		    /// Overrides how `Gauge` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Lamp>, Probe) -> Gauge)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            probe: ((Lamp?) -> Probe)?,
+		            safeDIBuilder: ((Instantiator<Lamp>, Probe) -> Gauge)?
+		        ) {
+		            self.probe = probe
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let probe: ((Lamp?) -> Probe)?
+		        let safeDIBuilder: ((Instantiator<Lamp>, Probe) -> Gauge)?
+		    }
+		}
+
+		extension Gauge {
+		    static func __safeDI_init(lamp: Instantiator<Lamp>, probe: Probe, safeDIBuilder: ((Instantiator<Lamp>, Probe) -> Gauge)?) -> Gauge {
+		        if let safeDIBuilder { safeDIBuilder(lamp, probe) } else { Gauge(lamp: lamp, probe: probe) }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A public mock whose `mark` is a place, beside `gauge` and `dial`, which need `lamp` in two forms.
+	private static let screen = """
+	import SafeDI
+
+	public protocol Mark: Sendable {}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    public init(gauge: Gauge, dial: Dial, mark: (any Mark)?) {
+	        self.gauge = gauge
+	        self.dial = dial
+	        self.mark = mark
+	    }
+
+	    @Instantiated let gauge: Gauge
+	    @Instantiated let dial: Dial
+	    @Instantiated(onlyIfAvailable: true) let mark: (any Mark)?
+	}
+
+	@Instantiable
+	public final class Gauge: Instantiable {
+	    public init(lamp: Instantiator<Lamp>, probe: Probe) {
+	        self.lamp = lamp
+	        self.probe = probe
+	    }
+
+	    @Received let lamp: Instantiator<Lamp>
+	    @Instantiated let probe: Probe
+	}
+
+	@Instantiable
+	public final class Probe: Instantiable {
+	    public init(lamp: Lamp?) {
+	        self.lamp = lamp
+	    }
+
+	    @Received(onlyIfAvailable: true) let lamp: Lamp?
+	}
+
+	@Instantiable
+	public final class Dial: Instantiable {
+	    public init(lamp: Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Received let lamp: Lamp
+	}
+
+	@Instantiable
+	public final class Lamp: Instantiable {
+	    public init() {}
+	}
+	"""
 
 	/// `Store`, whose public mock builds `Banner`, a seam of the same module whose place the mock takes a builder for,
 	/// declared before `db` and `cart`, which receives `db`.

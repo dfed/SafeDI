@@ -548,6 +548,8 @@ struct TypeBody: Sendable {
 		let position: Int
 		/// The loop of builders the child is a member of, or -1.
 		let loop: Int32
+		/// Its position in a tree without places, in which `SafeDIOverrides` lists it.
+		let inlinePosition: Int32
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
