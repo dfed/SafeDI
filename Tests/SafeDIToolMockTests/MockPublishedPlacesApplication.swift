@@ -45,8 +45,8 @@ extension MockLibraryTypesApplication {
 		],
 		program: { order in #"""
 		final class Rye: Flour { init(_ grade: Int) { self.grade = grade }; let grade: Int }
-		describe("Baker.mock, flour 5", Baker.mock(flourBuilder: { Rye(5) }))
-		describe("Baker.mock, flour 6, oven 2, cart 3, its baker B, that baker's oven 7", Baker.mock(flourBuilder: { Rye(6) }, safeDIOverrides: .init(\#(order.arranged(#"ovenBuilder: .init(heat: 2)"#, #"cartBuilder: .init(bakerBuilder: .init(ovenBuilder: .init(heat: 7), name: "B"), wheels: 3)"#)))))
+		describe("Baker.mock, flour 5", Baker.mock(flourSendableBuilder: { Rye(5) }))
+		describe("Baker.mock, flour 6, oven 2, cart 3", Baker.mock(flourSendableBuilder: { Rye(6) }, safeDIOverrides: .init(\#(order.arranged(#"ovenBuilder: .init(heat: 2)"#, #"cartBuilder: .init(wheels: 3)"#)))))
 		"""# },
 	)
 
@@ -95,7 +95,7 @@ extension MockLibraryTypesApplication {
 		program: { _ in #"""
 		final class Coin: Token { init(_ worth: Int) { self.worth = worth }; let worth: Int }
 		final class Seal: Stamp { init(_ ink: String) { self.ink = ink }; let ink: String }
-		describe("Depot.mock, tokens 5, stamps blue", Depot.mock(stampBuilder: { Seal("blue") }, tokenBuilder: { Coin(5) }))
+		describe("Depot.mock, token 5, token 6 in a thread-safe builder, stamps blue", Depot.mock(stampSendableBuilder: { Seal("blue") }, tokenBuilder: { Coin(5) }, tokenSendableBuilder: { Coin(6) }))
 		"""# },
 	)
 
@@ -134,7 +134,7 @@ extension MockLibraryTypesApplication {
 		describe("Editor.mock", Editor.mock(title: "own"))
 		describe("Editor.mock, spelling 5", Editor.mock(title: "own", safeDIOverrides: .init(spelling: Dictionary(5))))
 		describe("Desk.mock", Desk.mock())
-		describe("Desk.mock, spelling 6, width 9", Desk.mock(spellingOptionalBuilder: { Dictionary(6) }, width: 9))
+		describe("Desk.mock, spelling 6, width 9", Desk.mock(width: 9, spellingOptionalSendableBuilder: { Dictionary(6) }))
 		"""# },
 	)
 
@@ -223,11 +223,139 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in #"""
+		program: { _ in #"""
 		final class Dye: Ink { init(_ shade: Int) { self.shade = shade }; let shade: Int }
 		var shade = 0
 		describe("Press.mock, a new shade each time", Press.mock(inkBuilder: { shade += 1; return Dye(shade) }))
-		describe("Press.mock, shade 9, cover 5, front 6", Press.mock(inkBuilder: { Dye(9) }, safeDIOverrides: .init(\#(order.arranged(#"cover: .init(margin: 5)"#, #"sheetBuilder: .init(front: .init(margin: 6))"#)))))
+		describe("Press.mock, shade 9, cover 5, front 6", Press.mock(inkBuilder: { Dye(9) }, safeDIOverrides: .init(cover: .init(margin: 5), sheetBuilder: .init(front: .init(margin: 6)))))
+		"""# },
+	)
+
+	/// A public mock above two loops. One loop holds a place in both of its types, and the other has two ways around it that
+	/// meet in one type. The last call hands the mock a builder per position, as a mock of
+	/// another module does: a list a sailor leads back to builds its sailors with the builder the first list opened, so the
+	/// builder of a sailor's position is opened once per list built outside the loop.
+	static let publishedPlaceTwiceInLoopBesideLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Signaling: AnyObject {}
+
+			@Instantiable
+			public final class Memos: Instantiable {
+			    public init(listBuilder: Instantiator<MemoList>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<MemoList>
+			}
+
+			@Instantiable
+			public final class MemoList: Instantiable {
+			    public init(editorBuilder: Instantiator<MemoEditor>, detailBuilder: Instantiator<MemoDetail>) {
+			        self.editorBuilder = editorBuilder
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated public let editorBuilder: Instantiator<MemoEditor>
+			    @Instantiated public let detailBuilder: Instantiator<MemoDetail>
+			}
+
+			@Instantiable
+			public final class MemoSummary: Instantiable {
+			    public init(backBuilder: Instantiator<MemoList>) {
+			        self.backBuilder = backBuilder
+			    }
+
+			    @Instantiated public let backBuilder: Instantiator<MemoList>
+			}
+
+			@Instantiable
+			public final class MemoEditor: Instantiable {
+			    public init(summaryBuilder: Instantiator<MemoSummary>) {
+			        self.summaryBuilder = summaryBuilder
+			    }
+
+			    @Instantiated public let summaryBuilder: Instantiator<MemoSummary>
+			}
+
+			@Instantiable
+			public final class MemoDetail: Instantiable {
+			    public init(summaryBuilder: Instantiator<MemoSummary>) {
+			        self.summaryBuilder = summaryBuilder
+			    }
+
+			    @Instantiated public let summaryBuilder: Instantiator<MemoSummary>
+			}
+
+			@Instantiable
+			public final class Crew: Instantiable {
+			    public init(listBuilder: Instantiator<SailorList>) {
+			        self.listBuilder = listBuilder
+			    }
+
+			    @Instantiated public let listBuilder: Instantiator<SailorList>
+			}
+
+			@Instantiable
+			public final class SailorList: Instantiable {
+			    public init(signaling: any Signaling, sailorBuilder: Instantiator<Sailor>) {
+			        self.signaling = signaling
+			        self.sailorBuilder = sailorBuilder
+			    }
+
+			    @Instantiated public let signaling: any Signaling
+			    @Instantiated public let sailorBuilder: Instantiator<Sailor>
+			}
+
+			@Instantiable
+			public final class Sailor: Instantiable {
+			    public init(id: String, signaling: any Signaling, backBuilder: Instantiator<SailorList>) {
+			        self.id = id
+			        self.signaling = signaling
+			        self.backBuilder = backBuilder
+			    }
+
+			    @Forwarded public let id: String
+			    @Instantiated public let signaling: any Signaling
+			    @Instantiated public let backBuilder: Instantiator<SailorList>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Lobby: Instantiable {
+			    public init(memosBuilder: Instantiator<Memos>, crewBuilder: Instantiator<Crew>) {
+			        self.memosBuilder = memosBuilder
+			        self.crewBuilder = crewBuilder
+			    }
+
+			    @Instantiated let memosBuilder: Instantiator<Memos>
+			    @Instantiated let crewBuilder: Instantiator<Crew>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		final class Flag: Signaling { init(_ height: Int) { self.height = height }; let height: Int }
+		var height = 0
+		describe("Lobby.mock, a new height each time", Lobby.mock(signalingBuilder: { height += 1; return Flag(height) }))
+		let lobby = Lobby.mock(signalingBuilder: { height += 1; return Flag(height) })
+		let list = lobby.crewBuilder.instantiate().listBuilder.instantiate()
+		describe("the list a sailor of the list leads back to", list.sailorBuilder.instantiate("bow").backBuilder.instantiate())
+		typealias Scope = Lobby.SafeDIMockScope_Signaling
+		func openedBuilders() -> String {
+		    var openedLists = 0
+		    var openedSailors = 0
+		    func openSailor() -> Scope.Sailor_Scope.__safeDI_Builder<any Signaling> {
+		        openedSailors += 1
+		        return .init(\#(order.arranged("signaling: { _ in Flag(20) }", "backBuilder: { _ in openList() }")))
+		    }
+		    func openList() -> Scope.SailorList_Scope.__safeDI_Builder<any Signaling> {
+		        openedLists += 1
+		        return .init(\#(order.arranged("signaling: { _ in Flag(10) }", "sailorBuilder: { _ in openSailor() }")))
+		    }
+		    var current = Lobby.__safeDI_mock(signalingBuilder: .init(crewBuilder: { _ in .init(listBuilder: { _ in openList() }) })).crewBuilder.instantiate().listBuilder.instantiate()
+		    for _ in 0 ..< 3 { current = current.sailorBuilder.instantiate("bow").backBuilder.instantiate() }
+		    return "three rounds open \(openedLists) builders of a list and \(openedSailors) of a sailor"
+		}
+		print(openedBuilders())
 		"""# },
 	)
 
