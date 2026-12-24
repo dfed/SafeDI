@@ -149,6 +149,30 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// The type a loop takes a label for is looked up among the types on the way to a place, once for each place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksOnceAtEachTypeOnTheWay_whenLibrarysLoopHoldsItsPlaceBeneathOtherTypes() async {
+		var steps = [Int]()
+		for typesOnTheWay in [10, 20, 40] {
+			let modules = [
+				Self.module("Feature", [
+					"public protocol Api: AnyObject, Sendable {}",
+					Self.type("Tag"),
+					Self.type("Reader", ["@Received let tag: Tag"]),
+					Self.type("A", ["@Instantiated let link0: Link0", "@Instantiated let reader: Reader", "@Instantiated let bBuilder: SendableInstantiator<B>"]),
+					Self.type("B", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let aBuilder: SendableInstantiator<A>"]),
+					Self.type("Hub", isSeam: true, ["@Instantiated let aBuilder: SendableInstantiator<A>"]),
+				] + (0..<typesOnTheWay).map { index in
+					Self.type("Link\(index)", [index + 1 < typesOnTheWay ? "@Instantiated let link\(index + 1): Link\(index + 1)" : "@Instantiated let api: any Api"])
+				}),
+				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+			]
+			await steps.append(stepsAnsweringReads(of: modules, countedAs: .comparingLibraryLevels))
+		}
+		#expect(steps == [90, 150, 270])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtNoTypeOutsideTheLoop_whenLibraryHoldsTypesTheLoopDoesNotBuild() async {
@@ -310,7 +334,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 	/// The steps SafeDI takes to answer the reads of the bodies of `modules`’ types, which it refuses.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsAnsweringReads(of modules: [ModuleFixture]) async -> Int {
+	private mutating func stepsAnsweringReads(of modules: [ModuleFixture], countedAs step: GenerationWork.Step = .answeringReadsFromAbove) async -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -319,6 +343,6 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 			}
 		}
-		return work.recorded.filter { $0.step == .answeringReadsFromAbove }.reduce(0) { $0 + $1.elementCount }
+		return work.recorded.filter { $0.step == step }.reduce(0) { $0 + $1.elementCount }
 	}
 }
