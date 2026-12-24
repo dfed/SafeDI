@@ -838,13 +838,18 @@ extension TypeKeyLayout {
 
 	/// What a view's key holds of `value`, the declaration outside it that `label` resolves to: the declaration itself, or,
 	/// keyed `byKind`, whether there is one, and for one outside the root's body its kind and type.
+	///
+	/// A statement the walk has not read yet has no type to key it by, so it is keyed as itself: a member of a loop of
+	/// builders whose function closes on a member declared after it reads declarations that stand before that member.
 	func keyed(_ value: PathValue, label: String, byKind: Bool) -> KeyedDeclaration {
 		guard byKind else { return .absolute(value) }
 		switch value {
 		case .none:
 			return .none
 		case let .statement(body, index):
-			return body == 0 ? .root(index: index) : .outside(kind: .statement, type: type(of: value, label: label)?.asSource)
+			guard body != 0 else { return .root(index: index) }
+			guard index < bodies[body].statements.count else { return .absolute(value) }
+			return .outside(kind: .statement, type: type(of: value, label: label)?.asSource)
 		case .forwarded:
 			return .outside(kind: .forwarded, type: type(of: value, label: label)?.asSource)
 		case .cycleParameter:
