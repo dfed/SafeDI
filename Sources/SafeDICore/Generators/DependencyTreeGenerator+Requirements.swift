@@ -192,7 +192,7 @@ extension DependencyTreeGenerator {
 		facts: MockParameterFacts,
 		publicFacts: PublicMockParameterFacts?,
 		mayHoldUnpassableCycleLabel: Bool,
-		erasedInstantiatorErrors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
+		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 		mockScopes: MockScopes,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> TypeRequirements {

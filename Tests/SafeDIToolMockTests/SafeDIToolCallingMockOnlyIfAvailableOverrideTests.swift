@@ -1751,37 +1751,37 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    nonisolated public struct SafeDIOverrides {
 		        public init(
-		            session_Mark: (() -> Mark)? = nil,
 		            cache: Cache.SafeDIOverrides = .init(),
-		            session_Session: (() -> Session)? = nil
+		            session_Session: (() -> Session)? = nil,
+		            session_Mark: (() -> Mark)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                session_Mark: session_Mark,
 		                cache: cache,
-		                session_Session: session_Session
+		                session_Session: session_Session,
+		                session_Mark: session_Mark
 		            )
 		        }
 
-		        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 		        public var cache: Cache.SafeDIOverrides { __safeDI_storage.cache }
 		        public var session_Session: (() -> Session)? { __safeDI_storage.session_Session }
+		        public var session_Mark: (() -> Mark)? { __safeDI_storage.session_Mark }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                session_Mark: (() -> Mark)?,
 		                cache: Cache.SafeDIOverrides,
-		                session_Session: (() -> Session)?
+		                session_Session: (() -> Session)?,
+		                session_Mark: (() -> Mark)?
 		            ) {
-		                self.session_Mark = session_Mark
 		                self.cache = cache
 		                self.session_Session = session_Session
+		                self.session_Mark = session_Mark
 		            }
 
-		            let session_Mark: (() -> Mark)?
 		            let cache: Cache.SafeDIOverrides
 		            let session_Session: (() -> Session)?
+		            let session_Mark: (() -> Mark)?
 		        }
 		    }
 

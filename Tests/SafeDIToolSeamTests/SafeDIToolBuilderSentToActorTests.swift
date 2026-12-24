@@ -2208,33 +2208,6 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		#expect(failure.standardError.contains("sending 'crewBuilder' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
-	// MARK: Private
-
-	private var filesToDelete: [URL]
-
-	private static func harborWithActorThatRenamesSignal(onlyIfAvailable: Bool) -> [ModuleFixture] {
-		let rename = "@Received(fulfilledByDependencyNamed: \"signal\", ofType: (any Signal).self, erasedToConcreteExistential: true\(onlyIfAvailable ? ", onlyIfAvailable: true" : "")) public let signal: AnySignal\(onlyIfAvailable ? "?" : "")"
-		return [ModuleFixture(
-			name: "Library",
-			packageName: "shop",
-			swiftFileContent: [
-				"public protocol Signal: Sendable {}",
-				"""
-				public final class AnySignal: Signal {
-				    public init(_ signal: any Signal) {
-				        self.signal = signal
-				    }
-
-				    let signal: any Signal
-				}
-				""",
-				seamFixtureType(named: "Harbor", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let pilot: Pilot"]),
-				actor(named: "Pilot", declarations: ["@Instantiated public let crewBuilder: Instantiator<Crew>", rename]),
-				seamFixtureType(named: "Crew", isFinalClass: true, declarations: ["@Instantiated public let harborBuilder: Instantiator<Harbor>"]),
-			],
-		)]
-	}
-
 	/// `Library` declares `Holder` `Sendable`, which its module info file tells the app’s run.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2335,8 +2308,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		#if DEBUG
 		extension Root {
 		    /// Overrides for the mock dependency tree.
-		    public struct SafeDIOverrides {
-		        public init(
+		    struct SafeDIOverrides {
+		        init(
 		            serviceBuilder: ((Instantiator<Screen>) -> Service)? = nil,
 		            screenBuilder: Screen.SafeDIMockConfiguration = .init()
 		        ) {
@@ -2346,8 +2319,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		            )
 		        }
 
-		        public var serviceBuilder: ((Instantiator<Screen>) -> Service)? { __safeDI_storage.serviceBuilder }
-		        public var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var serviceBuilder: ((Instantiator<Screen>) -> Service)? { __safeDI_storage.serviceBuilder }
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2365,7 +2338,7 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		        }
 		    }
 
-		    public static func mock(
+		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_screenBuilder(serviceBuilder: Instantiator<Service>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
@@ -2409,5 +2382,28 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 	private static func actor(named name: String, isSeam: Bool = false, declarations: [String]) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations)
 			.replacingOccurrences(of: "public final class \(name)", with: "public actor \(name)")
+	}
+
+	private static func harborWithActorThatRenamesSignal(onlyIfAvailable: Bool) -> [ModuleFixture] {
+		let rename = "@Received(fulfilledByDependencyNamed: \"signal\", ofType: (any Signal).self, erasedToConcreteExistential: true\(onlyIfAvailable ? ", onlyIfAvailable: true" : "")) public let signal: AnySignal\(onlyIfAvailable ? "?" : "")"
+		return [ModuleFixture(
+			name: "Library",
+			packageName: "shop",
+			swiftFileContent: [
+				"public protocol Signal: Sendable {}",
+				"""
+				public final class AnySignal: Signal {
+				    public init(_ signal: any Signal) {
+				        self.signal = signal
+				    }
+
+				    let signal: any Signal
+				}
+				""",
+				seamFixtureType(named: "Harbor", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let pilot: Pilot"]),
+				actor(named: "Pilot", declarations: ["@Instantiated public let crewBuilder: Instantiator<Crew>", rename]),
+				seamFixtureType(named: "Crew", isFinalClass: true, declarations: ["@Instantiated public let harborBuilder: Instantiator<Harbor>"]),
+			],
+		)]
 	}
 }
