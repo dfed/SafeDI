@@ -701,7 +701,8 @@ extension ScopeGenerator {
 		// autoclosure parameter is then read into its local, and the value of each the mocked type instantiates bound from it,
 		// as the walk binds them before the overrides. A public mock takes each override as a `T? = nil` parameter of `mock()`
 		// under its name, which declares it, as the walk reads it
-		// (`MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)`): only an internal mock binds it.
+		// (`MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)`): only an internal mock binds it,
+		// but for one a forwarded value stands in for, which a public mock binds again under the parameter's own name.
 		// A builder only for the places its calls fill, or for places inside their fills, is bound apart so too, as the walk
 		// binds it before the root's nodes.
 		let passedUpBuilderLabels = Set(signature.passedUpBuilders.map(\.label))
@@ -715,8 +716,9 @@ extension ScopeGenerator {
 		bindingLines += MockLowering.passedUpBuilderAdapterLines(of: signature, bodyIndent: bodyIndent)
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
-		bindingLines += (publicMockRoot == nil ? root.inputs.overridesRead(among: overridesBoundBeforeNodes) : []).map { override in
-			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
+		let overridesSource = publicMockRoot == nil ? "\(ReservedName.mockOverridesParameterName)." : ""
+		bindingLines += root.inputs.overridesRead(among: overridesBoundBeforeNodes).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
+			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
 			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
