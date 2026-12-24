@@ -36,8 +36,7 @@ struct VerdictFromLookups {
 			case hiddenUngiven
 			/// As `hidden`, for a read only if available whose nearest declaration is the one being built round it.
 			case hiddenWhileBuilt
-			/// As `hiddenWhileBuilt`, where the read asks for that very value in another form, and the value's type is in a
-			/// loop with the type that declares it.
+			/// As `hiddenWhileBuilt`, where the value the read asks for is itself still being built further out: it is `nil`.
 			case otherFormOfValueBuiltInLoop
 			/// In a mock, a required read beneath, or later in, a type that requires the label in a form no one declaration
 			/// gives together with it.
@@ -73,6 +72,7 @@ struct VerdictFromLookups {
 		isGiven = [Bool](repeating: false, count: count)
 		isUngiven = isGiven
 		isGivenInexactly = isGiven
+		isValueBuiltRound = isGiven
 		isReadAsItself = isGiven
 		receivesItself = isGiven
 		receivesItselfRequired = isGiven
@@ -91,12 +91,16 @@ struct VerdictFromLookups {
 	private var isUngiven: [Bool]
 	/// Whether some chain gives a value of the non-optional type alone where the row reads the optional one.
 	private var isGivenInexactly: [Bool]
+	/// Whether some chain hands the row on from beneath the very declaration that gives it, which is still being built.
+	private var isValueBuiltRound: [Bool]
 	/// Whether a read that is no rename under its own label is among those beneath the row.
 	private var isReadAsItself: [Bool]
 	private var receivesItself: [Bool]
 	private var receivesItselfRequired: [Bool]
 	private(set) var findings = [Finding]()
 	/// Rows a type's own required receive of another form pins, and the body and read of a reader beneath each.
+	/// By the row of a type's own required read of a label: a read only if available beneath the type, in another form.
+	private var besideOwnRead = [Int: (body: Int, read: Int)]()
 	private var pinned = [Int: (body: Int, read: Int)]()
 	private(set) var work = 0
 
@@ -124,7 +128,7 @@ struct VerdictFromLookups {
 
 	private mutating func judge() {
 		var inexact = [(row: Int, declaring: Int, value: Int32)]()
-		var given = [Int](), ungiven = [Int](), readAsItself = [Int]()
+		var builtRound = [Int](), given = [Int](), ungiven = [Int](), readAsItself = [Int]()
 		for (index, body) in module.bodies.enumerated() {
 			for row in body.rows.indices {
 				bodyOfRow[firstRows[index] + row] = index
@@ -156,7 +160,12 @@ struct VerdictFromLookups {
 						declared = body.items[Int(item)].property
 					case let .forwarded(position):
 						declared = body.forwarded[Int(position)]
-					case .nothing, .row, .notBoundYet, .field, .handed:
+					case .nothing:
+						if TypeBodies.form(of: value, givenBy: declaredProperty(ofItem: Int(call.spot), in: body)) != nil, body.items[Int(call.spot)].property.label == value.property.label {
+							builtRound.append(handedTo)
+						}
+						continue
+					case .row, .notBoundYet, .field, .handed:
 						continue
 					}
 					given.append(handedTo)
@@ -169,6 +178,7 @@ struct VerdictFromLookups {
 			}
 		}
 		spread(given, over: \.isGiven, stopsAt: nil)
+		spread(builtRound, over: \.isValueBuiltRound, stopsAt: nil)
 		spread(ungiven, over: \.isUngiven, stopsAt: \.receivesItselfRequired)
 		var lackingByValue = [Int32: [Bool]]()
 		let unbacked = inexact.filter { entry in
@@ -200,6 +210,7 @@ struct VerdictFromLookups {
 			judgeForms(of: index, body)
 		}
 		judgeRoots(callersOfRow)
+		judgeDeclarationsHiding(besideOwnRead, callersOfRow)
 		findRings()
 	}
 
@@ -215,7 +226,7 @@ struct VerdictFromLookups {
 				pending.append(caller)
 			}
 		}
-		for (index, body) in module.bodies.enumerated() where body.isRoot {
+		for body in module.bodies where body.isRoot {
 			var own = [String: Property]()
 			for dependency in body.scope.instantiable.dependencies {
 				switch dependency.source {
@@ -248,6 +259,43 @@ struct VerdictFromLookups {
 					}
 					if isForwardedValue, let reader = readerPinned[handedTo] {
 						findings.append(Finding(kind: .forwardedPastOtherForm, body: reader.body, read: reader.read, call: position))
+					}
+				}
+			}
+		}
+	}
+
+	/// The declaration that answers a type's own read hides the readers beside it, too.
+	private mutating func judgeDeclarationsHiding(_ readersByRow: [Int: (body: Int, read: Int)], _ callersOfRow: [[Int]]) {
+		guard !readersByRow.isEmpty else { return }
+		var readersByRow = readersByRow
+		var pending = readersByRow.keys.sorted()
+		while let row = pending.popLast() {
+			for caller in callersOfRow[row] where readersByRow[caller] == nil {
+				work += 1
+				readersByRow[caller] = readersByRow[row]
+				pending.append(caller)
+			}
+		}
+		for (index, body) in module.bodies.enumerated() {
+			for (position, call) in body.calls.enumerated() {
+				for (row, answer) in call.answers.enumerated() {
+					work += 1
+					guard let reader = readersByRow[firstRows[Int(call.body)] + row] else { continue }
+					let bound: Property
+					switch answer {
+					case let .item(item), let .made(item): bound = body.items[Int(item)].property
+					case let .forwarded(position): bound = body.forwarded[Int(position)]
+					case .nothing, .notBoundYet, .row, .field, .handed: continue
+					}
+					let isDeclared = body.scope.instantiable.dependencies.contains { dependency in
+						if case .received = dependency.source {
+							return false
+						}
+						return dependency.property == bound
+					}
+					if isDeclared, TypeBodies.form(of: module.values[Int(module.bodies[reader.body].reads[reader.read].value)], givenBy: bound) == nil {
+						findings.append(Finding(kind: .hiddenUngiven, body: reader.body, read: reader.read, declaringBody: index, call: position))
 					}
 				}
 			}
@@ -296,6 +344,15 @@ struct VerdictFromLookups {
 		}
 	}
 
+	/// The item's property as its type spells it: a mock may hold as a lazy wrapper what the mocked type declares as the value.
+	private func declaredProperty(ofItem position: Int, in body: TypeBody) -> Property {
+		let bound = body.items[position].property
+		guard body.isRoot, let instance = bound.asLazilyInstantiatedInstanceProperty,
+		      body.scope.instantiable.dependencies.contains(where: { $0.property == instance })
+		else { return bound }
+		return instance
+	}
+
 	private mutating func judgeCalls(of index: Int, _ body: TypeBody) {
 		var declarationByLabel: [String: (position: Int, isForwarded: Bool)]?
 		for (call, called) in body.calls.enumerated() {
@@ -309,10 +366,10 @@ struct VerdictFromLookups {
 					kind = .beingBuilt
 				case let .row(above) where body.ownNames.contains(value.property.label):
 					kind = isGiven[firstRows[index] + Int(above)] ? .hidden : .hiddenUngiven
-				case .nothing where body.ownNames.contains(value.property.label):
+				case .nothing:
 					// Without a value above, or bound only later: only a declaration that doesn't give the value hides it.
 					kind = .hiddenUngiven
-				case .nothing, .notBoundYet, .row, .item, .made, .forwarded, .field, .handed:
+				case .notBoundYet, .row, .item, .made, .forwarded, .field, .handed:
 					continue
 				}
 				if declarationByLabel == nil {
@@ -327,7 +384,7 @@ struct VerdictFromLookups {
 							}
 						}
 					}
-					for (position, item) in body.items.enumerated() where !body.isRoot || own.contains(item.property) {
+					for (position, item) in body.items.enumerated() where !body.isRoot || own.contains(item.property) || item.property.asLazilyInstantiatedInstanceProperty.map(own.contains) ?? false {
 						declarations[item.property.label] = (position, false)
 					}
 					for (position, forwarded) in body.forwarded.enumerated() where !body.isRoot || own.contains(forwarded) {
@@ -336,9 +393,12 @@ struct VerdictFromLookups {
 					work += declarations.count
 					declarationByLabel = declarations
 				}
-				guard let declaration = declarationByLabel?[value.property.label] ?? (kind == .beingBuilt ? self.declaration(of: value.property.label, in: body) : nil) else { continue }
-				if case .nothing = answer, TypeBodies.form(of: value, givenBy: declaration.isForwarded ? body.forwarded[declaration.position] : body.items[declaration.position].property) != nil {
-					continue
+				guard let declaration = declarationByLabel?[value.property.label] ?? (kind == .beingBuilt ? declaration(of: value.property.label, in: body) : nil) else { continue }
+				if case .nothing = answer {
+					let declared = declaration.isForwarded ? body.forwarded[declaration.position] : declaredProperty(ofItem: declaration.position, in: body)
+					if TypeBodies.form(of: value, givenBy: declared) != nil {
+						continue
+					}
 				}
 				var onlyReadsAsItself = false
 				if kind != .beingBuilt, !declaration.isForwarded, case let .alias(of: renamed, _, _, _) = body.items[declaration.position].kind,
@@ -348,9 +408,17 @@ struct VerdictFromLookups {
 					onlyReadsAsItself = true
 					guard isReadAsItself[firstRows[Int(called.body)] + row] else { continue }
 				}
+				let isValueOnlyBuiltRound: Bool = if case let .row(above) = answer, !declaration.isForwarded,
+				                                     !ScopeGenerator.isBuilder(body.items[declaration.position].property),
+				                                     body.items[declaration.position].property.typeDescription.asInstantiatedType == value.property.typeDescription.asInstantiatedType
+				{
+					isValueBuiltRound[firstRows[index] + Int(above)] && !isGiven[firstRows[index] + Int(above)]
+				} else {
+					false
+				}
 				for reader in readers(beneathRow: Int32(row), of: Int(called.body), onlyRequired: kind == .beingBuilt, onlyReadsAsItself: onlyReadsAsItself) {
 					let isBuiltRound = kind != .beingBuilt && !declaration.isForwarded && declaration.position == Int(called.spot) && !module.bodies[reader.body].reads[reader.read].isRequired
-					findings.append(Finding(kind: isBuiltRound ? (isInLoop(index, Int(called.body)) && value.property.typeDescription.asInstantiatedType == body.items[declaration.position].property.typeDescription.asInstantiatedType ? .otherFormOfValueBuiltInLoop : .hiddenWhileBuilt) : kind, body: reader.body, read: reader.read, declaringBody: index, declaration: declaration.position, isForwarded: declaration.isForwarded, call: call))
+					findings.append(Finding(kind: isBuiltRound ? (isValueOnlyBuiltRound ? .otherFormOfValueBuiltInLoop : .hiddenWhileBuilt) : kind, body: reader.body, read: reader.read, declaringBody: index, declaration: declaration.position, isForwarded: declaration.isForwarded, call: call))
 				}
 			}
 		}
@@ -384,9 +452,13 @@ struct VerdictFromLookups {
 			guard isAlias || Int(read.spot) >= body.items.count else { continue }
 			switch read.answer {
 			case .forwarded:
-				if declaredLabels.contains(property.label) { continue }
+				if declaredLabels.contains(property.label) {
+					continue
+				}
 			case let .item(item), let .made(item):
-				if isTypesOwn(item) { continue }
+				if isTypesOwn(item) {
+					continue
+				}
 			case .row, .nothing, .notBoundYet, .field, .handed:
 				break
 			}
@@ -416,6 +488,16 @@ struct VerdictFromLookups {
 				case .nothing: body.rows.firstIndex { $0.value == row.value }.map(Int32.init)
 				case .notBoundYet, .item, .made, .forwarded, .field, .handed: nil
 				}
+				if case .nothing = call.answers[position] {
+					// The type's own read keeps the other form from its callers: the reader goes with that read's row.
+					for read in body.reads where read.isRequired && module.values[Int(read.value)].property.label == property.label {
+						if case let .row(own) = read.answer,
+						   let reader = readers(beneathRow: Int32(position), of: Int(call.body), onlyRequired: false, onlyReadsAsItself: false).first
+						{
+							besideOwnRead[firstRows[index] + Int(own)] = reader
+						}
+					}
+				}
 				if let above,
 				   let reader = readers(beneathRow: Int32(position), of: Int(call.body), onlyRequired: false, onlyReadsAsItself: false).first
 				{
@@ -431,15 +513,6 @@ struct VerdictFromLookups {
 				findings.append(Finding(kind: .otherForm, body: reader.body, read: reader.read))
 			}
 		}
-	}
-
-	private var loops: [Int]?
-	/// Only asked beneath a declaration that hides a read only if available.
-	private mutating func isInLoop(_ body: Int, _ other: Int) -> Bool {
-		if loops == nil {
-			loops = ScopeGenerator.stronglyConnectedComponents(of: module.bodies.map { Set($0.calls.map { Int($0.body) }) })
-		}
-		return loops.map { $0[body] == $0[other] } ?? false
 	}
 
 	private func declaration(of label: String, in body: TypeBody) -> (position: Int, isForwarded: Bool)? {

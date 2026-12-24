@@ -10,12 +10,16 @@ enum MockVerdictTrial {
 	nonisolated(unsafe) static var errors = [(check: String, error: any Error)]()
 	nonisolated(unsafe) static var module: String?
 
-	static var keptErrors: [(check: String, error: any Error)] { module == VerdictTrialTag.current ? errors : [] }
+	static var keptErrors: [(check: String, error: any Error)] {
+		module == VerdictTrialTag.current ? errors : []
+	}
 
 	/// Throws `error` again, or keeps it where the trial is on.
 	static func keep(_ error: any Error, of check: String) throws {
 		guard isOn else { throw error }
-		if module != VerdictTrialTag.current { errors = []; module = VerdictTrialTag.current }
+		if module != VerdictTrialTag.current {
+			errors = []; module = VerdictTrialTag.current
+		}
 		errors.append((check, error))
 	}
 
@@ -31,7 +35,9 @@ enum MockVerdictTrial {
 
 	static func log(bodies: TypeBodies?) {
 		guard let path else { return }
-		if module != VerdictTrialTag.current { errors = [] }
+		if module != VerdictTrialTag.current {
+			errors = []
+		}
 		let verdict = bodies.map { VerdictFromLookups(of: $0) }
 		let old = errors.map { entry -> [String] in
 			guard let error = entry.error as? DependencyTreeGenerator.DependencyTreeGeneratorError else { return [entry.check, "?", "\(entry.error)"] }

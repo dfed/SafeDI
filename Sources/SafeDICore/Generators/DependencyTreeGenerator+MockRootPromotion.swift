@@ -191,14 +191,14 @@ extension DependencyTreeGenerator {
 			)
 		}
 		do {
-		try validatePropertiesAreFulfillable(
-			onRootScopes: mockRootChildrenRequiringEachOther != nil
-				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
-				: [],
-			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-			cyclesOnly: true,
-			receivedCycleFacts: receivedCycleFacts,
-		)
+			try validatePropertiesAreFulfillable(
+				onRootScopes: mockRootChildrenRequiringEachOther != nil
+					? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
+					: [],
+				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+				cyclesOnly: true,
+				receivedCycleFacts: receivedCycleFacts,
+			)
 		} catch {
 			try MockVerdictTrial.keep(error, of: "rootTree")
 		}
@@ -240,11 +240,11 @@ extension DependencyTreeGenerator {
 				compareCheckOfScopes(named: "children’s trees", scopes: scopes, records: records)
 			}
 			do {
-			try Self.validateChildrenDoNotRequireEachOther(
-				inTreesRootedAt: mockRootChildren.map(\.record),
-				rows: rows,
-				validation: &childrenRequiringEachOtherValidation,
-			)
+				try Self.validateChildrenDoNotRequireEachOther(
+					inTreesRootedAt: mockRootChildren.map(\.record),
+					rows: rows,
+					validation: &childrenRequiringEachOtherValidation,
+				)
 			} catch {
 				try MockVerdictTrial.keep(error, of: "children")
 			}
