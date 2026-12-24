@@ -287,8 +287,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
-	/// `Screen` uses the builder for `Panel` after the actor got it, so nothing may take it away. That compiles because `Cache` is `Sendable`, which
-	/// SafeDI doesn’t know.
+	/// `Screen` uses the builder for `Panel` too. The app compiles because `Cache`, which holds the builder in the actor, is
+	/// `Sendable`. SafeDI can’t know that, so it leaves the parameter as it is.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresNoParameterSending_whenTypeAboveActorsOwnerUsesBuilderForAnotherType() async throws {
@@ -347,8 +347,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
-	/// `Screen` builds `Panel`, which uses the builder too, before the actor, so the actor may take it. That compiles because
-	/// `Panel` is `Sendable`.
+	/// `Screen` builds `Panel` with the builder before the actor takes the builder itself, which compiles because `Panel` is
+	/// `Sendable`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresBuilderSending_whenLoopHandsBuilderToAnotherTypeBeforeActor() async throws {
