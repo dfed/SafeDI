@@ -3153,36 +3153,36 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    /// Overrides for the mock dependency tree.
 			    struct SafeDIOverrides {
 			        init(
-			            value_Token: (() -> Token)? = nil,
 			            reader: ((Token?) -> Reader)? = nil,
+			            value_Token: (() -> Token)? = nil,
 			            value_Holder: Holder.SafeDIMockConfiguration = .init()
 			        ) {
 			            __safeDI_storage = __safeDI_Storage(
-			                value_Token: value_Token,
 			                reader: reader,
+			                value_Token: value_Token,
 			                value_Holder: value_Holder
 			            )
 			        }
 
-			        var value_Token: (() -> Token)? { __safeDI_storage.value_Token }
 			        var reader: ((Token?) -> Reader)? { __safeDI_storage.reader }
+			        var value_Token: (() -> Token)? { __safeDI_storage.value_Token }
 			        var value_Holder: Holder.SafeDIMockConfiguration { __safeDI_storage.value_Holder }
 
 			        private let __safeDI_storage: __safeDI_Storage
 
 			        private final class __safeDI_Storage {
 			            init(
-			                value_Token: (() -> Token)?,
 			                reader: ((Token?) -> Reader)?,
+			                value_Token: (() -> Token)?,
 			                value_Holder: Holder.SafeDIMockConfiguration
 			            ) {
-			                self.value_Token = value_Token
 			                self.reader = reader
+			                self.value_Token = value_Token
 			                self.value_Holder = value_Holder
 			            }
 
-			            let value_Token: (() -> Token)?
 			            let reader: ((Token?) -> Reader)?
+			            let value_Token: (() -> Token)?
 			            let value_Holder: Holder.SafeDIMockConfiguration
 			        }
 			    }
@@ -3190,8 +3190,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let value_Token = if let safeDIBuilder = safeDIOverrides.value_Token { safeDIBuilder() } else { Token() }
 			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
+			        let value_Token = if let safeDIBuilder = safeDIOverrides.value_Token { safeDIBuilder() } else { Token() }
 			        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 			            let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Token) } else { Keeper(value: value_Token) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(keeper) } else { Holder(keeper: keeper) }
