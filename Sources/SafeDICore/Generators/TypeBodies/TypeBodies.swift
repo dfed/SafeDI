@@ -222,6 +222,8 @@ struct TypeBodies: Sendable {
 		var readsOfTakenValues = [String: Int]()
 		var rowByValue = [Int32: Int32]()
 		var callers = [(body: Int, call: Int)]()
+		/// Whether a call of another library's initializer is handed the level the body builds.
+		var isHandedToLibraryCall = false
 	}
 
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), level: SeamSignature.ScopeEnum.Key? = nil, takesPlaceBuilder: Bool = false, levelsHeldAtPlaces: [SeamSignature.ScopeEnum.Key] = [], library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
@@ -789,6 +791,9 @@ struct TypeBodies: Sendable {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
 				unsettled[Int(called.body)].callers.append((index, call))
+				if case .libraryCall = bodies[index].kind {
+					unsettled[Int(called.body)].isHandedToLibraryCall = true
+				}
 			}
 		}
 		var lookUps = 0
@@ -1014,10 +1019,14 @@ struct TypeBodies: Sendable {
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
-				// A level of the `Sendable` family holds a plain one only where the library hands on such a level. Elsewhere it
+				guard var held = kept else { break }
+				// A level of the `Sendable` family holds a plain one only where the library hands on such a level, and none holds
+				// itself: a fill that calls its library again would ask for one level more in each round. Elsewhere the function
 				// reads what it needs of a plain level from a closure.
-				let held = key.isSendable && kept?.isEmpty == false && libraries[library]?.levelsHolding.contains([key] + (kept ?? [])) != true ? [] : kept
-				guard let held else { break }
+				let levelsHeldInSendable = unsettled[index].isHandedToLibraryCall ? libraries[library]?.levelsReturned : libraries[library]?.levelsHolding
+				if held.contains(key) || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
+					held = []
+				}
 				if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
 				} else if !level.keys[level.keys.count - 1].isSendable {

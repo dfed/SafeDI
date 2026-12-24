@@ -278,6 +278,7 @@ struct TypeBody: Sendable {
 				for (position, enumCase) in scopeEnum.cases.enumerated() {
 					if case let .fill(innerKey, _?, heldKey, _, _) = enumCase.kind {
 						chainsToVisit.append([innerKey, heldKey])
+						levelsReturned.insert([innerKey, heldKey])
 					}
 					guard let label = enumCase.propertyLabel else { continue }
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
@@ -319,6 +320,9 @@ struct TypeBody: Sendable {
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
+		/// Those of `levelsHolding` that a member of the library's own levels returns, for a type of the tree to hand on. Only the
+		/// function of a level of another library can read the rest, of the level it is handed itself.
+		private(set) var levelsReturned = Set<[SeamSignature.ScopeEnum.Key]>()
 		/// The enums of other libraries whose levels the tree's functions form, whether or not the library publishes a way there.
 		private var enumsOfCalledLibraries = [TypeDescription: [SeamSignature.ScopeEnum]]()
 		private var typeOfEnumOfCalledLibrary = [SeamSignature.ScopeEnum.Key: TypeDescription]()
