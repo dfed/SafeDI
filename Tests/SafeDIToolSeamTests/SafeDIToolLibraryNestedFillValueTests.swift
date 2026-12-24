@@ -366,6 +366,27 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		"""])
 	}
 
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachCabinetsOwnClock_whenClockBuildsCabinetWhoseTwoPlacesOneTypeFills(isDrawerFirst: Bool, rootHoldsClock: Bool) async throws {
+		// `TimedLabel` fills the `label` of `Cabinet` and that of the drawer inside it, and reads the clock the cabinet declares
+		// before both. The clock builds the next cabinet, so both places are met inside the clock’s own fill.
+		// Reversed, the cabinet declares its clock after the places that read it, which is an error.
+		try await expectSameValuesAsOneModule(
+			text: Self.cabinetText(isDrawerFirst: isDrawerFirst, rootHoldsClock: rootHoldsClock),
+			openedValues: """
+			{
+				let cabinet = Root().study.cabinet
+				let nextCabinet = (cabinet.clock.instance as! WallClock).cabinetBuilder.instantiate()
+				return [cabinet, nextCabinet].flatMap { cabinet in
+					[cabinet.label, (cabinet.drawer as! WoodenDrawer).label].map { ($0 as! TimedLabel).clock === cabinet.clock }
+				}
+			}()
+			""",
+			reversed: false,
+		)
+	}
+
 	// MARK: Apps
 
 	/// How `LongList` of `twoRowsText(secondRow:)` holds its row, beside the plain one of `ShortList`.
@@ -699,6 +720,89 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    }
 
 		    @Instantiated public let home: Home
+		}
+		"""
+	}
+
+	private static func cabinetText(isDrawerFirst: Bool, rootHoldsClock: Bool) -> String {
+		let drawer = "    @Instantiated public let drawer: any Drawer"
+		let label = "    @Instantiated public let label: any Label"
+		return """
+		// module: Base package: shop
+		public protocol Drawer {}
+		public protocol Label {}
+		public protocol Clock {}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Cabinet: Instantiable {
+		    public init(clock: LazilyInstantiated<any Clock>, drawer: any Drawer, label: any Label) {
+		        self.clock = clock
+		        self.drawer = drawer
+		        self.label = label
+		    }
+
+		    @Instantiated public let clock: LazilyInstantiated<any Clock>
+		\(isDrawerFirst ? drawer : label)
+		\(isDrawerFirst ? label : drawer)
+		}
+
+		// module: Middle package: shop
+		import Base
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Drawer).self])
+		public final class WoodenDrawer: Instantiable, Drawer {
+		    public init(label: any Label) {
+		        self.label = label
+		    }
+
+		    @Instantiated public let label: any Label
+		}
+
+		// module: Upper package: shop
+		import Base
+		import Middle
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+		public final class TimedLabel: Instantiable, Label {
+		    public init(clock: LazilyInstantiated<any Clock>) {
+		        self.clock = clock
+		    }
+
+		    @Received public let clock: LazilyInstantiated<any Clock>
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Study: Instantiable {
+		    public init(cabinet: Cabinet) {
+		        self.cabinet = cabinet
+		    }
+
+		    @Instantiated public let cabinet: Cabinet
+		}
+
+		// module: App package: shop
+		import Base
+		import Middle
+		import Upper
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Clock).self])
+		public final class WallClock: Instantiable, Clock {
+		    public init(cabinetBuilder: Instantiator<Cabinet>) {
+		        self.cabinetBuilder = cabinetBuilder
+		    }
+
+		    @Instantiated public let cabinetBuilder: Instantiator<Cabinet>
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(\(rootHoldsClock ? "clock: LazilyInstantiated<any Clock>, " : "")study: Study) {
+		        \(rootHoldsClock ? "self.clock = clock" : "")
+		        self.study = study
+		    }
+
+		    \(rootHoldsClock ? "@Instantiated public let clock: LazilyInstantiated<any Clock>" : "")
+		    @Instantiated public let study: Study
 		}
 		"""
 	}
