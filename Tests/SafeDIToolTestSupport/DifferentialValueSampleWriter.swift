@@ -39,10 +39,12 @@ struct DifferentialValueSampleWriter {
 	/// - Parameter path: The path whose fixture files declare the types to sample.
 	init(path: DifferentialValuePath) {
 		var collector = DeclarationCollector(moduleNames: Set(path.modules.map(\.name)))
-		for module in path.modules {
+		// A path that forwards nothing needs no sample, and parsing is most of what writing one costs.
+		let forwardsValues = path.modules.contains { $0.fixtureFiles.values.contains { $0.contains("@Forwarded") } }
+		for module in path.modules where forwardsValues {
 			let activeConditions = Set(module.activeCompilationConditions + ["DEBUG", module.mockConditionalCompilation].compactMap(\.self))
 			for (_, contents) in module.fixtureFiles.sorted(by: { $0.key < $1.key }) {
-				collector.collect(Parser.parse(source: contents).statements, moduleName: module.name, activeConditions: activeConditions)
+				collector.collect(Parser.parse(source: Self.droppingTopLevelFunctions(of: contents)).statements, moduleName: module.name, activeConditions: activeConditions)
 			}
 		}
 		collector.applyExtensions()
@@ -52,17 +54,13 @@ struct DifferentialValueSampleWriter {
 		aliasByName = collector.aliasByName
 	}
 
-	/// The sample of each type that forwards a value and has one, in the order of the types' names, and then one of each
-	/// standard type that an erased builder may take where no type of the path forwards it.
+	/// The sample of each type that forwards a value and has one, in the order of the types' names.
 	var forwardedPropertiesSamples: [DifferentialValueSample] {
-		let samples = typeNames.sorted().compactMap { typeName -> DifferentialValueSample? in
+		typeNames.sorted().compactMap { typeName in
 			guard let declaration = declarationByName[typeName], !declaration.forwardedProperties.isEmpty, declaration.isVisibleToTheProbes else { return nil }
 			return forwardedPropertiesExpression(of: declaration, visiting: []).map { expression in
 				DifferentialValueSample(type: "\(spelling(of: declaration)).ForwardedProperties", expression: expression)
 			}
-		}
-		return samples + ["Int", "String"].compactMap { name in
-			Self.numberedExpression(ofStandardType: name).map { DifferentialValueSample(type: name, expression: $0) }
 		}
 	}
 
@@ -134,6 +132,20 @@ struct DifferentialValueSampleWriter {
 		let type: TypeSyntax
 		let scope: String
 		let genericArguments: [String: String]
+	}
+
+	/// `source` without its top-level functions, which declare no type and can be most of a fixture: a tree built by hand
+	/// calls every initializer in one. A function ends at the first line that is only its closing brace.
+	private static func droppingTopLevelFunctions(of source: String) -> String {
+		var isInsideFunction = false
+		return source.split(separator: "\n", omittingEmptySubsequences: false).filter { line in
+			guard !isInsideFunction else {
+				isInsideFunction = line != "}"
+				return false
+			}
+			isInsideFunction = line.hasPrefix("func ") && line.hasSuffix("{")
+			return !isInsideFunction
+		}.joined(separator: "\n")
 	}
 
 	private let moduleNames: Set<String>

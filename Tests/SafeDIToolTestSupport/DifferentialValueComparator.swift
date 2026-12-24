@@ -1519,10 +1519,13 @@ enum DifferentialValueOracle {
 		}
 
 		/// Begins a graph's probes: no instance an earlier graph's probe held is marked as seen in its probes, and no
-		/// sample value an earlier graph registered is used.
+		/// sample value an earlier graph registered is used. A builder of a string or an integer has a sample in every graph:
+		/// registered here, it is compiled once and not with each graph.
 		public func beginGraph() {
 			probeByIdentity.removeAll()
 			samples.removeAll()
+			registerSample(of: String.self) { "sample" }
+			registerSample(of: Int.self) { 0 }
 		}
 
 		/// Registers `make`, which builds a value of `type`, as the sample value to call an instantiator whose

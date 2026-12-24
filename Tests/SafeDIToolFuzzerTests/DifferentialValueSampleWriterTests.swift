@@ -147,8 +147,8 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 		probe Root.make()
 		<1> Root
 		  builder: ErasedInstantiator<Int, String>
-		    instantiate(sample): String "row 1000002"
-		    instantiate(sample) again: String "row 1000004"
+		    instantiate(sample): String "row 1000001"
+		    instantiate(sample) again: String "row 1000002"
 
 		""")
 	}
