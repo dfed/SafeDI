@@ -103,12 +103,12 @@ extension MockParameterFacts {
 		names.rootHoleSiteProperties = rootChildren.sites
 		return RootNames(
 			treeNames: ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))),
-			inputs: inputs(at: root, instantiable: instantiable, spelledAs: bound, surfacedByPublicMockCalls: surfacedByPublicMockCalls),
+			inputs: inputs(at: root, spelledAs: bound, surfacedByPublicMockCalls: surfacedByPublicMockCalls),
 		)
 	}
 
 	/// What the tree of the root at `node` receives from above it.
-	private func inputs(at node: Int, instantiable: Instantiable, spelledAs bound: Set<Property>, surfacedByPublicMockCalls: Set<Property>) -> MockRootParameterInputs {
+	private func inputs(at node: Int, spelledAs bound: Set<Property>, surfacedByPublicMockCalls: Set<Property>) -> MockRootParameterInputs {
 		func values(_ rows: BitRows) -> Set<Property> {
 			var values = Set<Property>()
 			values.formUnionKeepingMostExplicitSpelling(rows.columns(inRow: node).map { properties[Int($0)] })
@@ -116,22 +116,13 @@ extension MockParameterFacts {
 		}
 		// A type the promotion spells more explicitly is taken in that spelling.
 		var received = Set<Property>()
-		var omittedByEveryPublicMockCall = Set<Property>()
-		let forwarded = Set(instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil })
 		let required = values(receives.required)
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
 		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
 		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
 		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }) {
-			if let index = bound.firstIndex(of: property) {
-				received.insert(bound[index])
-			} else {
-				received.insert(property)
-				if !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
-					omittedByEveryPublicMockCall.insert(property)
-				}
-			}
+			received.insert(bound.firstIndex(of: property).map { bound[$0] } ?? property)
 		}
 		return MockRootParameterInputs(
 			receivedProperties: received,
@@ -141,7 +132,7 @@ extension MockParameterFacts {
 				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,
-			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls.union(omittedByEveryPublicMockCall),
+			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
 			mockBuilders: nil,
