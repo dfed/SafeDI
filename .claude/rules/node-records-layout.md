@@ -33,7 +33,7 @@ A layout has to give 2.4.5's values in both modes, compile, and leave everything
 - **A seam’s own root is a body too.** Its open places are items that start after their siblings (`WaysToPlaces`), its levels (`TypeBody.LevelUse`) are rows like any value, and a seam of the same module it builds is a call (`TypeBody.Library`). A level is handed on in the family the body was entered with; the way into a loop ends at the first type of the loop it reaches.
 - **A level read in a wrapper’s closure is bound before the closure** (`RootCode.namesOfLevelsReadFirst(in:)`), so that the closure keeps only what the level holds, unless that would make a lazy value early.
 - **Values a level hands its members in run structs are bound once** (`RootCode.bindRuns(in:)`): `seam-carriers.md`.
-- **Fills are judged once per module**, over the module’s declarations (`ModuleFillJudgeWorld`), and over every published place of a case (`everyPlace`), not only the one the call was made with. A label a seam’s loop hands on in another form than a fill reads is found in the bodies (`LoopLabelsHandedInOneForm`).
+- **Fills are judged once per module**, over the module’s declarations (`ModuleFillJudgeWorld`), and over every entry a library lists of a case, not only the one the call was made with. An entry stands for every way to its place (`SeamSignature.Hole.ways`), and what only another way has above it is told to the entry from the types (`SeamPlaceWays.declarationsOnOtherWays`). A label a seam’s loop hands on in another form than a fill reads is found in the bodies (`LoopLabelsHandedInOneForm`).
 - **`query graph`** lays nothing out: it reads what each receive is handed from the module’s bodies (`ReceivedValues`).
 
 ## What refuses a root

@@ -135,7 +135,7 @@ struct SeamPlaceWays {
 	///
 	/// Such a declaration leads to the place, whose fill leads to it: only a fill whose type is on a cycle with the place's
 	/// owner is looked at, and in its tree only what is on that cycle. So a module without such a fill does no more than find
-	/// the cycles of its types, once.
+	/// the cycles of the types its fills lead to, each type once.
 	struct DeclarationsOnOtherWays {
 		init(ways: SeamPlaceWays) {
 			self.ways = ways
@@ -145,8 +145,7 @@ struct SeamPlaceWays {
 		/// fill's tree builds again (`SeamSignature.Hole.declarationsOnOtherWays`), each with the declaration a lazily
 		/// instantiated property's instance is, as `SeamSignature.Hole.fillPropertyStack` holds them.
 		mutating func telling(_ hole: SeamSignature.Hole, filledBy type: TypeDescription) -> SeamSignature.Hole {
-			let componentByType = componentByType ?? ways.componentByType()
-			self.componentByType = componentByType
+			findComponents(reachedFrom: type)
 			guard let component = componentByType[type], component == componentByType[hole.ownerType] else { return hole }
 			let aboveOnFirstWay = Set(zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map { ScopeGenerator.BuiltDeclaration(property: $0, concreteType: $1).identity })
 			var declarations = [ScopeGenerator.BuiltDeclaration]()
@@ -176,8 +175,39 @@ struct SeamPlaceWays {
 		}
 
 		private let ways: SeamPlaceWays
-		/// The strongly connected component of each type in the graph of what each instantiates, found for the first place.
-		private var componentByType: [TypeDescription: Int]?
+		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
+		private var componentByType = [TypeDescription: Int]()
+		private var componentCount = 0
+
+		/// Finds the components of the types that `type` leads to and no earlier fill did. A type found before led to its whole
+		/// component then, so none of the new ones is in it.
+		private mutating func findComponents(reachedFrom type: TypeDescription) {
+			guard componentByType[type] == nil else { return }
+			var indexByType = [type: 0]
+			var types = [type]
+			var arrows = [Set<Int>]()
+			while arrows.count < types.count {
+				let type = types[arrows.count]
+				let steps = ways.steps(from: Stop(type: type, seamType: type), inTreeOf: nil)
+				GenerationWork.record(steps.count, by: .findingSeamWays)
+				var arrowsFromType = Set<Int>()
+				for built in steps.compactMap({ $0.stop?.type }) where componentByType[built] == nil {
+					if let index = indexByType[built] {
+						arrowsFromType.insert(index)
+					} else {
+						indexByType[built] = types.count
+						arrowsFromType.insert(types.count)
+						types.append(built)
+					}
+				}
+				arrows.append(arrowsFromType)
+			}
+			let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
+			for (type, component) in zip(types, components) {
+				componentByType[type] = componentCount + component
+			}
+			componentCount += types.count
+		}
 	}
 
 	/// How many ways lead from `seamType` to the place of each of `holes`, none of which builds a declaration again inside
@@ -335,33 +365,6 @@ struct SeamPlaceWays {
 			}
 		}
 		return nil
-	}
-
-	/// The strongly connected component of each type the module sees, in the graph of what each instantiates.
-	private func componentByType() -> [TypeDescription: Int] {
-		var indexByType = [TypeDescription: Int]()
-		var types = [TypeDescription]()
-		func index(of type: TypeDescription) -> Int {
-			if let index = indexByType[type] {
-				return index
-			} else {
-				indexByType[type] = types.count
-				types.append(type)
-				return types.count - 1
-			}
-		}
-		for instantiable in instantiables.values where !instantiable.mockOnly {
-			_ = index(of: instantiable.concreteInstantiable)
-		}
-		var arrows = [Set<Int>]()
-		while arrows.count < types.count {
-			let type = types[arrows.count]
-			let steps = steps(from: Stop(type: type, seamType: type), inTreeOf: nil)
-			GenerationWork.record(steps.count, by: .findingSeamWays)
-			arrows.append(Set(steps.compactMap { $0.stop.map { index(of: $0.type) } }))
-		}
-		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		return indexByType.mapValues { components[$0] }
 	}
 
 	/// Whether a way leaves `way` at one of its stops and comes back to it farther down.

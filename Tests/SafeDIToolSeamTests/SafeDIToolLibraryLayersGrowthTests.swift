@@ -53,8 +53,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		withKnownIssue("A library’s own module lists each place once for each way there and lays out its own root the same way, until its code is written once per type (piece 3’s head 3) and its walk enters each type once (landing 4a).") {
+		withKnownIssue("Where layers lead back to the first, a library’s walk enters a type once for each set of the loop’s types that it’s building above, until the list of places is written once per type (piece 3’s landing 4b).") {
 			#expect(stepsThatGrowFaster == [])
+		} when: {
+			library == .leadingBackToTheFirstLayer
 		}
 	}
 
@@ -66,7 +68,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await sizes.append(outputSize(of: library.module(layers: layers)).moduleInfoBytes)
 		}
 		let growsByAsMuch = (sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0])
-		withKnownIssue("A library’s `.safedi` lists its places once for each way there, until its walk enters each type once (piece 3’s landing 4a), and each place with the whole way to it, which gets longer with each layer, until the file names no way (landing 4c).") {
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(growsByAsMuch)
 		}
 	}
@@ -116,8 +118,9 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 	/// One library type builds the first layer, and each screen of the last layer holds a builder of a screen of the first.
 	case leadingBackToTheFirstLayer
 
-	/// Three equally spaced sizes: as large as the work that still multiplies lets a test run in seconds.
-	static let layerCounts = [4, 6, 8]
+	/// Three equally spaced sizes: as large as the work that still multiplies lets a test run in seconds, and with enough
+	/// layers that a place is reached with every form its labels take, which the first few layers don't bring yet.
+	static let layerCounts = [8, 10, 12]
 
 	var testDescription: String {
 		switch self {
