@@ -287,7 +287,6 @@ struct MockParameterHiding {
 			return way
 		}
 
-
 		/// The types a walk from `start` along `edges` enters, itself included, that enters none of `isAvoided`.
 		private func walk(from start: Int, along edges: [[Int32]], avoiding isAvoided: [Bool]) -> [Int] {
 			var isEntered = isAvoided
