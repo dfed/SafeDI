@@ -431,6 +431,142 @@ struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 		], reversed: reversed)
 	}
 
+	// MARK: Tests – a passed builder and an entry of its name
+
+	@Test(arguments: [(false, "Instantiator"), (true, "Instantiator"), (false, "SendableInstantiator"), (true, "SendableInstantiator")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedBuilderToEveryReader_whenOverrideOfSameNameIsSetToo(propertiesReversed: Bool, builder: String) async throws {
+		// No loop: `Panel` receives `rowBuilder`, and so does the `Desk` it builds.
+		try await expect("nothing: own, own; passed: passed, passed; entry: entry, entry; both: passed, passed", from: """
+		public func probe() -> String {
+			let passed = \(builder) { Row(name: "passed") }
+			let entry = Panel.SafeDIOverrides(rowBuilder: { Row(name: "entry") })
+			func rows(_ panel: Panel) -> String {
+				"\\(panel.rowBuilder.instantiate().name), \\(panel.desk.rowBuilder.instantiate().name)"
+			}
+			return "nothing: \\(rows(.mock())); passed: \\(rows(.mock(rowBuilder: passed))); entry: \\(rows(.mock(safeDIOverrides: entry))); both: \\(rows(.mock(rowBuilder: passed, safeDIOverrides: entry)))"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>, desk: Desk) {
+					self.rowBuilder = rowBuilder
+					self.desk = desk
+				}
+
+				\(Self.properties(["@Received let rowBuilder: \(builder)<Row>", "@Instantiated let desk: Desk"], reversed: propertiesReversed))
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Desk: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>) {
+					self.rowBuilder = rowBuilder
+				}
+
+				@Received let rowBuilder: \(builder)<Row>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+				public init() {
+					name = "own"
+				}
+
+				init(name: String) {
+					self.name = name
+				}
+
+				let name: String
+			}
+			""",
+		], reversed: false)
+	}
+
+	@Test(arguments: [(false, "Instantiator"), (true, "Instantiator"), (false, "SendableInstantiator"), (true, "SendableInstantiator")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedBuilderToEveryRoundOfLoop_whenOverrideOfSameNameIsSetToo(propertiesReversed: Bool, builder: String) async throws {
+		// `Page` is in a loop with `Row`, receives its own builder and a `noteBuilder` that its `Desk` builds. There 2.4.6
+		// hands `Page` no passed row: with both set, `Panel` reads the passed row and `Page` the entry’s.
+		try await expect("nothing: own, own, own; passed: passed, passed, passed; entry: entry, entry, entry; both: passed, passed, passed; entry’s next round: entry", from: """
+		public func probe() -> String {
+			let passed = \(builder) { Row(name: "passed", pageBuilder: \(builder) { fatalError() }) }
+			let entry = Panel.SafeDIOverrides(rowBuilder: .init(pageBuilder: .init(), { Row(name: "entry", pageBuilder: $0) }))
+			func rows(_ panel: Panel) -> String {
+				let page = panel.pageBuilder.instantiate()
+				return "\\(panel.rowBuilder.instantiate().name), \\(page.rowBuilder.instantiate().name), \\(page.pageBuilder.instantiate().rowBuilder.instantiate().name)"
+			}
+			let nextRound = Panel.mock(safeDIOverrides: entry).pageBuilder.instantiate().rowBuilder.instantiate().pageBuilder.instantiate()
+			return "nothing: \\(rows(.mock())); passed: \\(rows(.mock(rowBuilder: passed))); entry: \\(rows(.mock(safeDIOverrides: entry))); both: \\(rows(.mock(rowBuilder: passed, safeDIOverrides: entry))); entry’s next round: \\(nextRound.rowBuilder.instantiate().name)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>, pageBuilder: \(builder)<Page>) {
+					self.rowBuilder = rowBuilder
+					self.pageBuilder = pageBuilder
+				}
+
+				\(Self.properties(["@Received let rowBuilder: \(builder)<Row>", "@Instantiated let pageBuilder: \(builder)<Page>"], reversed: propertiesReversed))
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+				public init(pageBuilder: \(builder)<Page>) {
+					name = "own"
+					self.pageBuilder = pageBuilder
+				}
+
+				init(name: String, pageBuilder: \(builder)<Page>) {
+					self.name = name
+					self.pageBuilder = pageBuilder
+				}
+
+				@Instantiated let pageBuilder: \(builder)<Page>
+
+				let name: String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Page: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>, pageBuilder: \(builder)<Page>, noteBuilder: \(builder)<Note>?, deskBuilder: \(builder)<Desk>) {
+					self.rowBuilder = rowBuilder
+					self.pageBuilder = pageBuilder
+					self.noteBuilder = noteBuilder
+					self.deskBuilder = deskBuilder
+				}
+
+				\(Self.properties(["@Received let rowBuilder: \(builder)<Row>", "@Received let pageBuilder: \(builder)<Page>", "@Received(onlyIfAvailable: true) let noteBuilder: \(builder)<Note>?", "@Instantiated let deskBuilder: \(builder)<Desk>"], reversed: propertiesReversed))
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Desk: Instantiable, @unchecked Sendable {
+				public init(noteBuilder: \(builder)<Note>) {
+					self.noteBuilder = noteBuilder
+				}
+
+				@Instantiated let noteBuilder: \(builder)<Note>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Note: Instantiable, @unchecked Sendable {
+				public init(rowBuilder: \(builder)<Row>) {
+					self.rowBuilder = rowBuilder
+				}
+
+				@Instantiated let rowBuilder: \(builder)<Row>
+			}
+			""",
+		], reversed: false)
+	}
+
 	// MARK: Tests – a value another mock takes as a closure
 
 	@Test(arguments: [false, true])
@@ -627,6 +763,11 @@ struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The lines of `properties` in this order, or in the reversed one.
+	private static func properties(_ properties: [String], reversed: Bool) -> String {
+		(reversed ? properties.reversed() : properties).joined(separator: "\n\t")
+	}
 
 	/// Which of `Panel`’s and `Store`’s loops hold the row builder passed to `Panel.mock(rowBuilder:)`.
 	private static func probe(builder: String, store: String) -> String {
