@@ -28,6 +28,7 @@ import Testing
 /// without the root's world only where the world answers no to it, which the executors' oracle
 /// (`MockRootTreeChecksOracle`) checks on every test graph. These tests pin which questions it clears for the shapes it
 /// decides by, and that it folds each declaration once for the module.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	// MARK: Initialization
 

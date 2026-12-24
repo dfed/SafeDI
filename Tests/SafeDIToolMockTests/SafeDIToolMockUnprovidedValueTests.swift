@@ -997,8 +997,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: q:>SI<Root> feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["q_Q_Q", "q_Q_Q"],
-			valuesInReversedOrder: ["q_Q_Q", "q_Q_Q"],
+			valuesInDeclaredOrder: ["q_Q", "q_Q"],
+			valuesInReversedOrder: ["q_Q", "q_Q"],
 		),
 		Shape(
 			title: "type three levels beneath the builder, beside a second mock",

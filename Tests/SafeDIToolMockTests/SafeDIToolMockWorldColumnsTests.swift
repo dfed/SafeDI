@@ -28,6 +28,7 @@ import Testing
 /// top graph and the columns its frontiers carry, folded once per declaration of the shared graph
 /// (`MockWorldsSharedColumns`), must equal the answers of the world built whole. Each test reads the one report the
 /// module's mock generation hands the observer before any root decides, whose differences are the oracle.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockWorldColumnsTests: ~Copyable {
 	// MARK: Initialization
 

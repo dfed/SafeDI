@@ -8135,7 +8135,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		let fixture = [
 			"Service.swift": """
@@ -8196,7 +8196,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsEveryTreeToReportMismatch_whenSharedSubtreesErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		// As above, but the erased instantiator builds `NamedService`, which forwards a `String` it does not take: the
 		// shared subtree's column holds the mismatch, so each root keeps its tree, whose build reports it.
@@ -8224,7 +8224,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsEveryTreeToReportMismatch_whenErasedInstantiatorBeneathFrontierDoesNotForwardTheBuiltTypesProperties() async {
 		// As above, but `Shared` reaches the erased instantiator through `Link`, so the frontier `Link`'s column holds the
 		// mismatch of a declaration beneath it.

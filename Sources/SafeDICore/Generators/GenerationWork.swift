@@ -324,6 +324,10 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
+		/// Working out what the mock roots of a module leave to the parameters of `mock()` (`MockParameterFacts`): each
+		/// declaration and what it builds, each word a fold over them reads, each type of a loop once for each way into the
+		/// loop that is judged, and each state the walk that lists one root's parameters enters.
+		case workingOutMockParameters
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
 		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
 		case readingMockRootBuiltNodes

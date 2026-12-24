@@ -311,7 +311,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(work == [4: 260, 5: 472, 6: 771])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenOnlyRootOfNestedCyclesGeneratesMock() async throws {
 		// The shape above with only `Root` generating a mock: the mock root's own fold of its tree's `Sendable` names lays out

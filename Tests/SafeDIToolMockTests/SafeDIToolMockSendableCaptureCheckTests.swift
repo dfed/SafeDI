@@ -153,7 +153,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_findsNoCapture_whenRootPromotesTwoLazyWrapperKindsOfOneLabelAndSendableFunctionReadsTheInstance() async {
 		// The root promotes the `LazilyInstantiated` its panel receives before the `SendableLazilyInstantiated` its gauge
 		// receives, and the worker built in a `@Sendable` function reads the instance through the second, which captures
