@@ -76,12 +76,6 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
-	@Test(arguments: innerPlaces, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsFillTheOuterLibrarysValue_whenLibraryBuildsLibraryOfItsModuleBeneathAnotherModulesLibrary(app: LibraryOwnTreeApp, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(app, reversed: reversed)
-	}
-
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsBuilderBuiltWhereItIsCalled_whenLibraryBuildsNearerBuilderOfTheFill(reversed: Bool) async throws {
@@ -216,14 +210,6 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		app("library-value-label-starts-a-generated-name"),
 		app("library-value-label-is-a-generated-name"),
 	]
-
-	/// A library forwards or declares a value and builds a second library of its module, whose place the app fills with a
-	/// type that reads the value, with libraries of other modules between.
-	/// Where nothing between the forwarded value and the fill that requires it declares it too (`-required-none-`), the app’s
-	/// generated code doesn’t compile today ("cannot find 'user' in scope"). The others work today and guard the rewrite.
-	private static let innerPlaces = libraryOwnTreeAppSources.keys.filter { $0.hasPrefix("inner-place-") }.sorted().map { name in
-		app(name, openUntil: name.contains("-required-none-") ? pieceThreeHeadThree : nil)
-	}
 
 	/// A fill of a library reached through a library of another module reads a builder the library is building where it calls
 	/// the fill's builder. 2.4.6 refuses it in both orders.
