@@ -713,6 +713,7 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Expects `application`, with each type's properties in `order`, to print `expected`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectReleasedPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = application.moduleFixtures(order: order)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
