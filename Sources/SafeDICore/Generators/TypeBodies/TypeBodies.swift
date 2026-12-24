@@ -1023,7 +1023,7 @@ struct TypeBodies: Sendable {
 	/// The form the instance of `wrapper`, a lazy wrapper a library makes around a value it is handed, gives `value` in, or
 	/// `nil` where it does not give it. No type declares the wrapper, so a read of the wrapper itself finds one declared
 	/// further out, and no declaration can be made `Sendable` to fix a capture of it.
-	private static func form(of value: TypeBody.ReadValue, givenByInstanceOf wrapper: Property) -> ReadForm? {
+	static func form(of value: TypeBody.ReadValue, givenByInstanceOf wrapper: Property) -> ReadForm? {
 		guard let instanceType = wrapper.typeDescription.lazilyInstantiatedInstanceType,
 		      let form = form(of: value, givenBy: Property(label: wrapper.label, typeDescription: instanceType))
 		else { return nil }

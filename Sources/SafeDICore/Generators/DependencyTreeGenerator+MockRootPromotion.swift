@@ -163,7 +163,7 @@ extension DependencyTreeGenerator {
 		// This catches cycles that only become visible after @Received dependencies
 		// are promoted to the mock root (e.g., B @Receives Instantiator<A> where A
 		// instantiates B — the promotion creates a cycle in the mock root scope).
-		try validateMockRootForCycles(of: plan, rows: rows, mockRootScope: mockRootScope)
+		do { try validateMockRootForCycles(of: plan, rows: rows, mockRootScope: mockRootScope) } catch { try MockVerdictTrial.keep(error, of: "rootCycle") }
 		// Promotion can also make the mock root's children require one another
 		// (e.g., C @Receives B while B's subtree @Receives C — each must be built
 		// first), which no ancestor stack shows. Detecting that is cheap; production's
@@ -190,6 +190,7 @@ extension DependencyTreeGenerator {
 				records: mockRootChildrenRequiringEachOther.map { "\($0.error)" } ?? MockRootPromotionCheckOutcomes.passes,
 			)
 		}
+		do {
 		try validatePropertiesAreFulfillable(
 			onRootScopes: mockRootChildrenRequiringEachOther != nil
 				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
@@ -198,6 +199,9 @@ extension DependencyTreeGenerator {
 			cyclesOnly: true,
 			receivedCycleFacts: receivedCycleFacts,
 		)
+		} catch {
+			try MockVerdictTrial.keep(error, of: "rootTree")
+		}
 		// That walk does not follow a received `Instantiator` to the scope it builds, and
 		// promoted scopes' trees are walked by no cycle validation (below, each is walked for
 		// hidden received dependencies alone), so report what it leaves: children, here or
@@ -205,7 +209,7 @@ extension DependencyTreeGenerator {
 		// `validateChildrenDoNotRequireEachOther` checks them. The mock root's own children
 		// were checked above, so only their trees are left.
 		if let mockRootChildrenRequiringEachOther {
-			throw mockRootChildrenRequiringEachOther.error
+			try MockVerdictTrial.keep(mockRootChildrenRequiringEachOther.error, of: "rootChildren")
 		} else {
 			if MockRootPromotionObservation.comparesChecks != nil {
 				var mockRootChildScopes = [Scope]()
@@ -235,11 +239,15 @@ extension DependencyTreeGenerator {
 				}
 				compareCheckOfScopes(named: "children’s trees", scopes: scopes, records: records)
 			}
+			do {
 			try Self.validateChildrenDoNotRequireEachOther(
 				inTreesRootedAt: mockRootChildren.map(\.record),
 				rows: rows,
 				validation: &childrenRequiringEachOtherValidation,
 			)
+			} catch {
+				try MockVerdictTrial.keep(error, of: "children")
+			}
 		}
 
 		// A forwarded parameter keeps its label, so a promoted dependency's tree must not read it under a receive of its label
@@ -251,7 +259,8 @@ extension DependencyTreeGenerator {
 			receivesPassedNil = try Self.receivesPassedNil(inMockTreeOf: plan, rows: rows)
 		} catch {
 			compareCheck(\.promotedTrees, named: "promoted trees", records: "\(error)")
-			throw error
+			try MockVerdictTrial.keep(error, of: "forms")
+			receivesPassedNil = MockReceivesPassedNil()
 		}
 		compareCheck(\.promotedTrees, named: "promoted trees", records: MockRootPromotionCheckOutcomes.text(of: receivesPassedNil))
 
@@ -300,7 +309,7 @@ extension DependencyTreeGenerator {
 					)
 				} catch {
 					comparison?(FulfillmentFoldComparison(routeThatMayFail: mayFail ? Self.promotedTreeMayHideReceive : nil, walkRejected: true))
-					throw error
+					try MockVerdictTrial.keep(error, of: "promotedTree")
 				}
 				comparison?(FulfillmentFoldComparison(routeThatMayFail: mayFail ? Self.promotedTreeMayHideReceive : nil, walkRejected: false))
 			}
