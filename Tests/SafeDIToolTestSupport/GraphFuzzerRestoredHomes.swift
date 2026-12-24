@@ -578,9 +578,10 @@ enum GraphFuzzerRestoredHomes {
 		}
 
 		func localName(of key: HomeKey, calledWith arguments: String) throws -> String {
-			if let name = nameByHome[key] {
-				return name
-			}
+			try nameByHome[key] ?? declareLocalFunction(of: key, calledWith: arguments)
+		}
+
+		func declareLocalFunction(of key: HomeKey, calledWith arguments: String) throws -> String {
 			guard let declaration = declared[key], let parameters = secondGroup(of: homeHeader, in: declaration[0]), let type = declaration[0].components(separatedBy: " -> ").last else { throw ClaimsDoNotFit.unexpected }
 			let field = firstGroup(of: configurationField, in: arguments.prefix { $0 != "\n" }.description) ?? key.type.components(separatedBy: ".").joined()
 			let name = "__safeDI_" + field
@@ -633,6 +634,40 @@ enum GraphFuzzerRestoredHomes {
 			let renamed = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, "__safeDI_\($0.offset)") })
 			return renaming((order.flatMap { handed.functions[$0] ?? [] } + handed.statements).joined(separator: "\n"), by: renamed).components(separatedBy: "\n")
 		}
+	}
+
+	/// `text` with the places each `mock()` enters by number numbered in the order the `mock()` names them. A module numbers
+	/// the places of its mocks' loops once, for all of its mocks in the order of their names, so a renaming of types gives a
+	/// place another number, and only which calls name the same place says what a mock builds. A call names the place it
+	/// enters first and those that share something with it after, in the order of their numbers, so each such list is
+	/// sorted again.
+	static func numberingPlacesAsFirstEntered(_ text: String) -> String {
+		transformingMockBodies(of: text) { body in
+			let code = body.joined(separator: "\n")
+			var numbers = [String: Int]()
+			for match in placeEntered.matches(in: code, range: NSRange(location: 0, length: (code as NSString).length)) {
+				let place = (code as NSString).substring(with: match.range(at: 2))
+				numbers[place] = numbers[place] ?? numbers.count
+			}
+			func numbered(_ pattern: NSRegularExpression, in text: String) -> String {
+				var output = text
+				for match in pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).reversed() {
+					let places = (text as NSString).substring(with: match.range(at: 2)).components(separatedBy: ", ")
+					let known = places.compactMap { numbers[$0] }.sorted().map(String.init)
+					let list = (known + places.filter { numbers[$0] == nil }.map { "unentered \($0)" }).joined(separator: ", ")
+					output = (output as NSString).replacingCharacters(in: match.range(at: 2), with: list)
+				}
+				return output
+			}
+			return numbered(placesNamedBesideEntered, in: numbered(placeEntered, in: code)).components(separatedBy: "\n")
+		}
+	}
+
+	/// `text` with each `mock()`'s places as a module of other mocks would write them too: numbered as the `mock()` enters
+	/// them (`numberingPlacesAsFirstEntered(_:)`), and without `nearestOfType: true`, which a place is entered with in every
+	/// mock of the module once any of its mocks builds the place's type through a second dependency in a loop.
+	static func readingPlacesAsOneMocks(_ text: String) -> String {
+		numberingPlacesAsFirstEntered(text).replacingOccurrences(of: ", nearestOfType: true", with: "")
 	}
 
 	/// A parameter of a local function: the function's name and the value's.
@@ -861,6 +896,10 @@ enum GraphFuzzerRestoredHomes {
 		try! NSRegularExpression(pattern: pattern, options: options)
 	}
 
+	/// The place a call enters by its number, `.entering(3, …`.
+	private static let placeEntered = expression("(\\.entering(?:FieldFirst)?\\()([0-9]+)(?=[,)])")
+	/// The places a call names beside the one it enters, `sharingWalkKeyWith: 2, 5`.
+	private static let placesNamedBesideEntered = expression("((?:sharingWalkKeyWith|builtAlikeIn): )([0-9]+(?:, [0-9]+)*)")
 	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
 	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
 	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)

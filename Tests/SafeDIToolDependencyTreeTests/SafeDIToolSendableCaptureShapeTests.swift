@@ -2236,7 +2236,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4, t2) } else { T3(t4: t4, t2: t2) }
 		        }
-		        @Sendable nonisolated func __safeDI_leaf(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_t4(leaf: SendableLazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<T4.SafeDIMockConfiguration>) -> T4 {

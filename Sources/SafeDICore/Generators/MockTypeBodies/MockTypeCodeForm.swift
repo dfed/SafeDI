@@ -27,6 +27,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 		self.types = types
 	}
 
+	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. No
+	/// other name that begins so stands around the functions: a mock that reads a parameter into a local of such a name,
+	/// which only a `@Sendable` autoclosure needs, is not written from the bodies.
+	let namesAroundFunctions = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
+
 	private let types: MockTypeBodies
 
 	private var bodies: [TypeBody] {
@@ -43,7 +48,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
 				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(body.isSendable ? "@Sendable " : "")\(closure))?"))]
+			// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+			// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells
+			// `@Sendable` and a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(closure))?"))]
 		}
 	}
 
@@ -160,7 +168,15 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	private func localName(of call: TypeCodeCall) -> String {
-		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))__overrides".spelledAsJoinedIdentifier
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overridesLocalSuffix = "__overrides"
+
+	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
+	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
+	func mayNameLocal(_ name: String) -> Bool {
+		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
 	}
 
 	// MARK: Constructions
