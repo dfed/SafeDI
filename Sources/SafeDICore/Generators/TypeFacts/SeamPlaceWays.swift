@@ -135,7 +135,7 @@ struct SeamPlaceWays {
 	///
 	/// Such a declaration leads to the place, whose fill leads to it: only a fill whose type is on a cycle with the place's
 	/// owner is looked at, and in its tree only what is on that cycle. So a module without such a fill does no more than find
-	/// the cycles of the types its fills lead to, each type once.
+	/// the cycles of the types its fills lead to, each type once. A place that many libraries pass up is looked at once.
 	struct DeclarationsOnOtherWays {
 		init(ways: SeamPlaceWays) {
 			self.ways = ways
@@ -148,6 +148,36 @@ struct SeamPlaceWays {
 			findComponents(reachedFrom: type)
 			guard let component = componentByType[type], component == componentByType[hole.ownerType] else { return hole }
 			let aboveOnFirstWay = Set(zip(hole.fillPropertyStack, hole.fillConcreteTypeStack).map { ScopeGenerator.BuiltDeclaration(property: $0, concreteType: $1).identity })
+			let filledPlace = FilledPlace(place: Place(hole), fillType: type, aboveOnFirstWay: aboveOnFirstWay)
+			let declarations: [ScopeGenerator.BuiltDeclaration]
+			if let found = declarationsByFilledPlace[filledPlace] {
+				declarations = found
+			} else {
+				declarations = self.declarations(above: hole, filledBy: type, onCycle: component, besides: aboveOnFirstWay)
+				declarationsByFilledPlace[filledPlace] = declarations
+			}
+			guard !declarations.isEmpty else { return hole }
+			var told = hole
+			told.declarationsOnOtherWays = declarations
+			return told
+		}
+
+		/// A place, the type that fills it, and what stands above the place on the first way there.
+		private struct FilledPlace: Hashable {
+			let place: Place
+			let fillType: TypeDescription
+			let aboveOnFirstWay: Set<ScopeGenerator.BuiltDeclaration>
+		}
+
+		private let ways: SeamPlaceWays
+		private var declarationsByFilledPlace = [FilledPlace: [ScopeGenerator.BuiltDeclaration]]()
+		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
+		private var componentByType = [TypeDescription: Int]()
+		private var componentCount = 0
+
+		/// What the tree of the fill `type` builds, on the cycle `component`, that stands above the place of `hole` on some way
+		/// and isn't one of `aboveOnFirstWay`.
+		private func declarations(above hole: SeamSignature.Hole, filledBy type: TypeDescription, onCycle component: Int, besides aboveOnFirstWay: Set<ScopeGenerator.BuiltDeclaration>) -> [ScopeGenerator.BuiltDeclaration] {
 			var declarations = [ScopeGenerator.BuiltDeclaration]()
 			var visited: Set = [type]
 			var asked = Set<ScopeGenerator.BuiltDeclaration>()
@@ -168,16 +198,8 @@ struct SeamPlaceWays {
 					}
 				}
 			}
-			guard !declarations.isEmpty else { return hole }
-			var told = hole
-			told.declarationsOnOtherWays = declarations
-			return told
+			return declarations
 		}
-
-		private let ways: SeamPlaceWays
-		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
-		private var componentByType = [TypeDescription: Int]()
-		private var componentCount = 0
 
 		/// Finds the components of the types that `type` leads to and no earlier fill did. A type found before led to its whole
 		/// component then, so none of the new ones is in it.
@@ -323,14 +345,15 @@ struct SeamPlaceWays {
 	}
 
 	/// The properties on a way to the place of `hole` through one that builds `declaration`, of the type at `owner` where one
-	/// is given, none building a declaration another of them builds (`closedWay(to:through:)`).
+	/// is given, none building a declaration another of them builds (`closedWay(to:through:)`), and none building the library
+	/// itself: that calls its initializer again, and the call's places have ways of their own.
 	private func steps(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration, builtBy owner: Stop? = nil) -> [Step]? {
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		let place = Place(hole)
 		let isPlace = { (step: Step) in step.place == place }
-		let buildsDeclaration = { (step: Step) in step.identity == declaration && (owner == nil || step.owner == owner) }
+		let buildsDeclaration = { (step: Step) in !step.isPlace && step.identity == declaration && (owner == nil || step.owner == owner) }
 		guard let nearest = shortestSteps(from: start, inTreeOf: start, to: buildsDeclaration, avoiding: [declaration]),
-		      let built = nearest.last?.stop
+		      let built = nearest.last?.stop, built != start
 		else { return nil }
 		if let onward = shortestSteps(from: built, inTreeOf: start, to: isPlace, avoiding: Set(nearest.map(\.identity))) {
 			return nearest + onward
@@ -344,11 +367,11 @@ struct SeamPlaceWays {
 	}
 
 	/// The fewest properties that lead from `start` to one that `isEnd` accepts, that one last, the first in declaration
-	/// order among equally few: none before it leads through a place of `library` or builds a declaration of `avoided`.
-	/// Each type once.
+	/// order among equally few: none before it leads through a place of `library`, builds that library, or builds a declaration
+	/// of `avoided`. Each type once.
 	private func shortestSteps(from start: Stop, inTreeOf library: Stop, to isEnd: (Step) -> Bool, avoiding avoided: Set<ScopeGenerator.BuiltDeclaration>) -> [Step]? {
 		var stepTo = [Stop: Step]()
-		var visited: Set = [start]
+		var visited: Set = [start, library]
 		var pending = [start]
 		var next = 0
 		while next < pending.count {

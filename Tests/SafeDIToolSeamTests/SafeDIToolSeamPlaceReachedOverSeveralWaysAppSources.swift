@@ -2033,4 +2033,1840 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		@Instantiated public let mid: Mid
 	}
 	"""#,
+	"library-built-again-beneath-itself-and-by-the-fill": #"""
+	// module: Lib package: Shop
+	public protocol Prop: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class L: Instantiable, @unchecked Sendable {
+		public init(xBuilder: Instantiator<X>, prop: any Prop) {
+			self.xBuilder = xBuilder
+			self.prop = prop
+		}
+
+		@Instantiated public let xBuilder: Instantiator<X>
+
+		@Instantiated(fulfilledByType: "Fill") public let prop: any Prop
+	}
+
+	@Instantiable
+	public final class X: Instantiable, @unchecked Sendable {
+		public init(lBuilder: Instantiator<L>) {
+			self.lBuilder = lBuilder
+		}
+
+		@Instantiated public let lBuilder: Instantiator<L>
+	}
+
+	// module: App package: Shop
+	import Lib
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(l: L) {
+			self.l = l
+		}
+
+		@Instantiated public let l: L
+	}
+
+	@Instantiable
+	public final class Fill: Instantiable, Prop, @unchecked Sendable {
+		public init(lBuilder: Instantiator<L>) {
+			self.lBuilder = lBuilder
+		}
+
+		@Instantiated public let lBuilder: Instantiator<L>
+	}
+	"""#,
+	"owner-of-the-place-built-again-by-the-fill": #"""
+	// module: Lib package: Shop
+	public protocol Prop: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class L: Instantiable, @unchecked Sendable {
+		public init(xBuilder: Instantiator<X>) {
+			self.xBuilder = xBuilder
+		}
+
+		@Instantiated public let xBuilder: Instantiator<X>
+	}
+
+	@Instantiable
+	public final class X: Instantiable, @unchecked Sendable {
+		public init(lBuilder: Instantiator<L>, prop: any Prop) {
+			self.lBuilder = lBuilder
+			self.prop = prop
+		}
+
+		@Instantiated public let lBuilder: Instantiator<L>
+
+		@Instantiated(fulfilledByType: "Fill") public let prop: any Prop
+	}
+
+	// module: App package: Shop
+	import Lib
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(l: L) {
+			self.l = l
+		}
+
+		@Instantiated public let l: L
+	}
+
+	@Instantiable
+	public final class Fill: Instantiable, Prop, @unchecked Sendable {
+		public init(xBuilder: SendableInstantiator<X>) {
+			self.xBuilder = xBuilder
+		}
+
+		@Instantiated public let xBuilder: SendableInstantiator<X>
+	}
+	"""#,
+	"middle-library-values-made-in-two-orders": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Clock: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(session: Session, clock: Clock, api: any Api) {
+			self.session = session
+			self.clock = clock
+			self.api = api
+		}
+
+		@Received public let session: Session
+
+		@Received public let clock: Clock
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, clock: Clock, avatar: Avatar) {
+			self.session = session
+			self.clock = clock
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let clock: Clock
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(clock: Clock, session: Session, avatar: Avatar) {
+			self.clock = clock
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let clock: Clock
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session, clock: Clock) {
+			self.session = session
+			self.clock = clock
+		}
+
+		@Received public let session: Session
+
+		@Received public let clock: Clock
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-made-after-the-place-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(avatar: Avatar, session: Session) {
+			self.avatar = avatar
+			self.session = session
+		}
+
+		@Instantiated public let avatar: Avatar
+
+		@Instantiated public let session: Session
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-built-from-another-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Clock: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init(clock: Clock?) {
+			self.clock = clock
+		}
+
+		@Received(onlyIfAvailable: true) public let clock: Clock?
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(session: Session, api: any Api) {
+			self.session = session
+			self.api = api
+		}
+
+		@Received public let session: Session
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(clock: Clock, session: Session, avatar: Avatar) {
+			self.clock = clock
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let clock: Clock
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-optional-value-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session?, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Forwarded public let session: Session?
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Forwarded public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(homeBuilder: Instantiator<Home>, settingsBuilder: Instantiator<Settings>) {
+			self.homeBuilder = homeBuilder
+			self.settingsBuilder = settingsBuilder
+		}
+
+		@Instantiated public let homeBuilder: Instantiator<Home>
+
+		@Instantiated public let settingsBuilder: Instantiator<Settings>
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session?) {
+			self.session = session
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-received-only-if-available-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session?, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Received public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(session: Session, shell: Shell) {
+			self.session = session
+			self.shell = shell
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-received-only-if-available-on-every-way-but-declared-on-one": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session?, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session?) {
+			self.session = session
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-internal-type-on-one-way-shop": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	final class Settings: Instantiable {
+		init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated let session: Session
+
+		@Instantiated let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-internal-type-that-declares-nothing-on-one-way-shop": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	final class Settings: Instantiable {
+		init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		init(session: Session, home: Home, settings: Settings) {
+			self.session = session
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let home: Home
+
+		@Instantiated let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-internal-type-on-one-way-other": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	final class Settings: Instantiable {
+		init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated let session: Session
+
+		@Instantiated let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: other
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-internal-type-that-declares-nothing-on-one-way-other": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	final class Settings: Instantiable {
+		init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		init(session: Session, home: Home, settings: Settings) {
+			self.session = session
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let home: Home
+
+		@Instantiated let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: other
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-declared-again-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(session: Session, home: Home, settings: Settings) {
+			self.session = session
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-declared-again-two-types-above-the-place": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(panel: Panel) {
+			self.panel = panel
+		}
+
+		@Instantiated public let panel: Panel
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, panel: Panel) {
+			self.session = session
+			self.panel = panel
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let panel: Panel
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(session: Session, home: Home, settings: Settings) {
+			self.session = session
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-declared-again-beneath-builder": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(panelBuilder: Instantiator<Panel>) {
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, panelBuilder: Instantiator<Panel>) {
+			self.session = session
+			self.panelBuilder = panelBuilder
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let panelBuilder: Instantiator<Panel>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(session: Session, home: Home, settings: Settings) {
+			self.session = session
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-missing-on-one-way": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session?) {
+			self.session = session
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-missing-two-types-above-the-place": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, panel: Panel) {
+			self.session = session
+			self.panel = panel
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let panel: Panel
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(panel: Panel) {
+			self.panel = panel
+		}
+
+		@Instantiated public let panel: Panel
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session?) {
+			self.session = session
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-value-missing-on-one-way-and-declared-by-the-app": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(session: Session, shell: Shell) {
+			self.session = session
+			self.shell = shell
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
+	"middle-library-each-way-declares-another-value": #"""
+	// module: Library package: shop
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Clock: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Home: Instantiable {
+		public init(session: Session, avatar: Avatar) {
+			self.session = session
+			self.avatar = avatar
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(clock: Clock, avatar: Avatar) {
+			self.clock = clock
+			self.avatar = avatar
+		}
+
+		@Instantiated public let clock: Clock
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(home: Home, settings: Settings) {
+			self.home = home
+			self.settings = settings
+		}
+
+		@Instantiated public let home: Home
+
+		@Instantiated public let settings: Settings
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Deep: AnyObject {}
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(deep: any Deep) {
+			self.deep = deep
+		}
+
+		@Instantiated(fulfilledByType: "LiveDeep") public let deep: any Deep
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Shell: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable
+	public final class LiveDeep: Instantiable, Deep {
+		public init(session: Session?, clock: Clock?) {
+			self.session = session
+			self.clock = clock
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+
+		@Received(onlyIfAvailable: true) public let clock: Clock?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(shell: Shell) {
+			self.shell = shell
+		}
+
+		@Instantiated public let shell: Shell
+	}
+	"""#,
 ]
