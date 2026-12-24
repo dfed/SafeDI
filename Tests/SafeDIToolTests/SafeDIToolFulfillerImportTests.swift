@@ -3008,11 +3008,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Feature {
-				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> AnyThing {
+				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> DefaultThing {
 				            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-				            return AnyThing(DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder))
+				            return DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+				        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 				        return Feature(thing: thing)
 				    }
 				}
@@ -3111,11 +3111,11 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Feature {
-				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> AnyThing {
+				        func __safeDI_thing(safeDIOverrides: __safeDI_App_DefaultThing_MockConfiguration) -> DefaultThing {
 				            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
-				            return AnyThing(DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder))
+				            return DefaultThing.__safeDI_init(clock: clock, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let thing: AnyThing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
+				        let thing = AnyThing(__safeDI_thing(safeDIOverrides: safeDIOverrides.thing))
 				        return Feature(thing: thing)
 				    }
 				}
