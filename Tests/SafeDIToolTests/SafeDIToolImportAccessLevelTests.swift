@@ -2558,10 +2558,10 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 	    static func mock(
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Root {
-	        func __safeDI_child() -> Child {
-	            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.date) } else { Child(date: safeDIOverrides.child.date) }
+	        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.date) } else { Child(date: safeDIOverrides.date) }
 	        }
-	        let child: Child = __safeDI_child()
+	        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 	        return Root(child: child)
 	    }
 	}

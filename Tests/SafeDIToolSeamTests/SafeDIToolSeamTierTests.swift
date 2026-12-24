@@ -1206,12 +1206,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_outer(logger: Logger) -> Outer {
+				            _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
+				            return Outer(__safeDI_logger: logger)
+				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
-				            func __safeDI_outer() -> Outer {
-				                _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
-				                return Outer(__safeDI_logger: logger)
-				            }
-				            let outer: Outer = __safeDI_outer()
+				            let outer: Outer = __safeDI_outer(logger: logger)
 				            return Holder(logger: logger, outer: outer)
 				        }
 				        let holderBuilder = Instantiator<Holder> {
@@ -1248,12 +1248,12 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 
 				extension MidRoot {
 				    public convenience init() {
+				        func __safeDI_outer(logger: Logger) -> Outer {
+				            _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
+				            return Outer(__safeDI_logger: logger)
+				        }
 				        func __safeDI_holderBuilder(logger: Logger) -> Holder {
-				            func __safeDI_outer() -> Outer {
-				                _ = Outer.__safeDI_Outer_4FF58FD9C96A28C4.self
-				                return Outer(__safeDI_logger: logger)
-				            }
-				            let outer: Outer = __safeDI_outer()
+				            let outer: Outer = __safeDI_outer(logger: logger)
 				            return Holder(logger: logger, outer: outer)
 				        }
 				        let holderBuilder = Instantiator<Holder> {
@@ -1533,10 +1533,7 @@ struct SafeDIToolSeamTierTests: ~Copyable {
 		    package init(__safeDI_serviceBuilder: @autoclosure @escaping () -> Thing?, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
 		        let serviceBuilder = LazilyInstantiated<Thing?>(__safeDI_serviceBuilder)
 		        let badge = Badge(serviceBuilder: serviceBuilder.instance)
-		        @inline(never) @Sendable nonisolated func __safeDI_service() -> any Service {
-		            __safeDI_serviceSendableBuilder.service()
-		        }
-		        let service = SendableLazilyInstantiated<any Service>(__safeDI_service)
+		        let service = SendableLazilyInstantiated<any Service> { __safeDI_serviceSendableBuilder.service() }
 		        self.init(service: service, badge: badge)
 		    }
 		}

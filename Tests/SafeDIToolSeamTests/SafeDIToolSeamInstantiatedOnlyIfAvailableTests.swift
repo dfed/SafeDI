@@ -81,13 +81,12 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
-			        let __safeDI_analyticsOptionalBuilder_detail = __safeDI_analyticsOptionalBuilder.detail
-			        @inline(never) func __safeDI_detail() -> Detail {
-			            let analytics: Analytics? = __safeDI_analyticsOptionalBuilder_detail.analytics()
+			        @inline(never) func __safeDI_detail(up: __safeDI_AnalyticsOptionalCarrier_Detail<Analytics?>) -> Detail {
+			            let analytics: Analytics? = up.analytics()
 			            let footer = Footer(analytics: analytics)
 			            return Detail(analytics: analytics, footer: footer)
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        let detail: Detail = __safeDI_detail(up: __safeDI_analyticsOptionalBuilder.detail)
 			        self.init(detail: detail)
 			    }
 			}
@@ -303,11 +302,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
-			        @inline(never) func __safeDI_screenBuilder() -> Screen {
+			        @inline(never) func __safeDI_screenBuilder(up: Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?>) -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self\(Self.callComment(integration, seam: "Screen", module: "Feature"))
-			            return Screen(__safeDI_analyticsOptionalBuilder: __safeDI_analyticsOptionalBuilder.screenBuilder)
+			            return Screen(__safeDI_analyticsOptionalBuilder: up)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(up: __safeDI_analyticsOptionalBuilder.screenBuilder)
+			        }
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
@@ -515,17 +516,15 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension FeatureRoot {
 			    public init() {
+			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			            .init(detail: __safeDI_detail())
+			        }
+			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			            .init(analytics: { nil })
+			        }
 			        func __safeDI_screen() -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self
-			            return Screen(__safeDI_analyticsOptionalBuilder: {
-			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
-			                    .init(detail: __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope(__safeDI_builder))
-			                }
-			                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
-			                    .init(analytics: { __safeDI_builder() })
-			                }
-			                return __safeDI_noScope_Screen_SafeDICarrierScope_AnalyticsOptional({ nil })
-			            }())
+			            return Screen(__safeDI_analyticsOptionalBuilder: __safeDI_analyticsOptionalBuilder())
 			        }
 			        let screen: Screen = __safeDI_screen()
 			        self.init(screen: screen)
@@ -554,13 +553,12 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
-			        let __safeDI_analyticsOptionalBuilder_detail = __safeDI_analyticsOptionalBuilder.detail
-			        @inline(never) func __safeDI_detail() -> Detail {
-			            let analytics: Analytics? = __safeDI_analyticsOptionalBuilder_detail.analytics()
+			        @inline(never) func __safeDI_detail(up: __safeDI_AnalyticsOptionalCarrier_Detail<Analytics?>) -> Detail {
+			            let analytics: Analytics? = up.analytics()
 			            let footer = Footer(analytics: analytics)
 			            return Detail(analytics: analytics, footer: footer)
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        let detail: Detail = __safeDI_detail(up: __safeDI_analyticsOptionalBuilder.detail)
 			        self.init(detail: detail)
 			    }
 			}
@@ -661,13 +659,14 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalSendableBuilder: __safeDI_AnalyticsOptionalSendableCarrier<Analytics?>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
-			            let __safeDI_analyticsOptionalSendableBuilder_detailBuilder = __safeDI_analyticsOptionalSendableBuilder.detailBuilder()
-			            let analytics: Analytics? = __safeDI_analyticsOptionalSendableBuilder_detailBuilder.analytics()
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_AnalyticsOptionalCarrier_Detail<Analytics?>) -> Detail {
+			            let analytics: Analytics? = up.analytics()
 			            let footer = Footer(analytics: analytics)
 			            return Detail(analytics: analytics, footer: footer)
 			        }
-			        let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
+			        let detailBuilder = SendableInstantiator<Detail> {
+			            __safeDI_detailBuilder(up: __safeDI_analyticsOptionalSendableBuilder.detailBuilder())
+			        }
 			        self.init(detailBuilder: detailBuilder)
 			    }
 			}

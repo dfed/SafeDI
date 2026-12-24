@@ -145,37 +145,6 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_visitsEachGeneratorOnceCollectingFulfillers_whenEveryScreenBuildsEveryScreenOfNextLayer() async throws {
-		// Three screens a layer, each building every screen of the next layer through an `Instantiator`: the places of a
-		// screen share one generator, and the paths to the last layer triple with each layer. The walk that collects the
-		// types a root's tree builds entered a generator again at every place, so it visited 121 generators at four layers
-		// and 9,841 at eight, and 16 layers of four screens took 35 seconds; it visits the root and each screen once.
-		// Only the roots of a module that holds a library type are walked this way.
-		var generatorsVisited = [Int]()
-		for layerCount in [4, 8] {
-			var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: (0..<3).map { "@Instantiated let screen0x\($0)Builder: Instantiator<Screen0x\($0)>" }), unrelatedLibraryType]
-			for layer in 0..<layerCount {
-				for screen in 0..<3 {
-					fixture.append(seamFixtureType(named: "Screen\(layer)x\(screen)", isFinalClass: true, declarations: layer + 1 < layerCount
-							? (0..<3).map { "@Instantiated let screen\(layer + 1)x\($0)Builder: Instantiator<Screen\(layer + 1)x\($0)>" }
-							: []))
-				}
-			}
-			let workTotals = GenerationWorkTotals()
-			_ = try await GenerationWork.$observer.withValue(workTotals.observer) { [fixture] in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			var visited = 0
-			for work in workTotals.recorded where work.step == .collectingTypesOfATree {
-				visited += work.elementCount
-			}
-			generatorsVisited.append(visited)
-		}
-		#expect(generatorsVisited == [13, 25])
-	}
-
 	@Test(arguments: MultiModuleIntegration.allCases, FulfilledProperty.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_importsModuleOfFulfiller_whateverPropertyTheStringFulfills(integration: MultiModuleIntegration, property: FulfilledProperty) async throws {

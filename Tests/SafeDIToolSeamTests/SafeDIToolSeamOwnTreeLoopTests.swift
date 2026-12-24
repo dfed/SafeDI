@@ -25,8 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Loops in the tree a library type builds in its own module, where the loop goes through another library or through
-/// builders its types receive from one another. The app around each is right: what is wrong is in the library type’s own
-/// initializer, which the module's facts don't write yet.
+/// builders its types receive from one another. Each tests the library type’s own initializer.
 struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,18 +43,13 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async {
-		guard compileVerificationIsEnabled else { return }
-		var files = [URL]()
-		defer { filesToDelete += files }
-		await withKnownIssue("A library type’s own tree is not written from the module’s facts yet, and names a loop’s builders and wrappers where they are not in scope (piece 3 of the generator’s rewrite).") {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: shape.modules, integration: .moduleInfo, filesToDelete: &files)
-		}
+	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(modules: shape.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async {
+	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async throws {
 		// `Top`, a library type of `Middle`, builds `Stage`, a library type of `Loops`, and fills its `hole` with `Fill`,
 		// which builds `Stage` again. The app declares the type of `gone`, which every `Stage` reads if it is available.
 		let modules = [
@@ -67,9 +61,7 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 			LoopShape.appDeclaringGone,
 		]
 		guard compileVerificationIsEnabled else { return }
-		await withKnownIssue("`Top`’s own tree hands `nil` to every `Stage` its fill builds (piece 3 of the generator’s rewrite).") {
-			try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
-		}
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
 	}
 
 	// MARK: Fixtures

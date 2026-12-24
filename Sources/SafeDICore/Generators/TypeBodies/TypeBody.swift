@@ -41,6 +41,40 @@ struct TypeBody: Sendable {
 		/// value was taken from. A fill reads so at a place that holds that declaration's value itself, where the wrapper is one
 		/// another library makes further out, for the fill that holds the place (`Member.labelsPassingWrappers`).
 		var passesWrappers = false
+		/// What the value is where it is a level of a library's own tree, for a type of the tree that leads to an open place:
+		/// what holds the places beneath the type, handed by the type's caller. No declaration gives it.
+		var level: Level?
+	}
+
+	/// A level of the library whose own tree is built, as a function takes it: the level `keys` ends in, which each level
+	/// before it, of a library this one calls, holds where its places are.
+	struct Level: Hashable, Sendable {
+		/// Never empty; the outermost first.
+		let keys: [SeamSignature.ScopeEnum.Key]
+		/// Whether a function takes a `@Sendable` closure that returns the level, and not the level: what a `@Sendable` function
+		/// inside another library builds reads a level that isn't `Sendable`, which the function can't capture.
+		var isReturnedByClosure = false
+	}
+
+	/// A read of a level: of one the body is handed or, where `member` is a case of its enum, of what that member returns.
+	struct LevelUse: Sendable {
+		/// The level the body is handed, by its index among the values.
+		let level: Int32
+		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
+		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
+		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
+		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
+		var way = [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]()
+		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
+		/// member what its own member is handed.
+		var fields = [Int32]()
+		/// The item the read is made for.
+		let spot: Int32
+		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
+		var isMadeInClosure = false
+		/// Whether what the body is handed is a closure that returns the level.
+		var callsClosure = false
+		var answer = Answer.nothing
 	}
 
 	/// One property the body binds.
@@ -53,6 +87,8 @@ struct TypeBody: Sendable {
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
+			/// An open place of a library's own tree, by the given index among the body's uses of levels.
+			case place(use: Int32)
 		}
 
 		let property: Property
@@ -81,11 +117,21 @@ struct TypeBody: Sendable {
 		/// What a level's function hands the closure that builds what its places hold (`Kind.placeBuilder`), in which a later
 		/// call of the same member is made: the index of the call of that level's function, and the closure's row.
 		case handed(call: Int32, row: Int32)
+		/// A level of a library's own tree, by its index among the body's uses of levels.
+		case level(Int32)
 		/// `nil`: the nearest declaration is bound after the read, which takes a value only if available.
 		case nothing
 		/// The nearest declaration is bound after a read that needs a value, which is an error before any body is made
 		/// (`validateChildrenDoNotRequireEachOther`).
 		case notBoundYet
+
+		var isLevel: Bool {
+			if case .level = self {
+				true
+			} else {
+				false
+			}
+		}
 	}
 
 	/// A read, with what answers it.
@@ -117,6 +163,8 @@ struct TypeBody: Sendable {
 		var within = [Int32]()
 		/// Whether the closure the call hands the function it calls, in which the member's later calls are made, is `@Sendable`.
 		var handsSendableClosure = false
+		/// Whether the call is on a way around a loop, some way around which goes through a `Sendable` builder.
+		var isInLoopWithSendableWay = false
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -164,6 +212,124 @@ struct TypeBody: Sendable {
 		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
 		var declaredByType = Set<Property>()
 		var namesApart = [Property: String]()
+		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
+		var library: Library?
+	}
+
+	/// A library type whose own tree a root builds, as its signature describes it.
+	struct Library: Sendable {
+		init(of seamRoot: ScopeGenerator.SeamRoot, type: TypeDescription, positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>) {
+			self.type = type
+			self.positionByBuilder = positionByBuilder
+			self.labelsOfMemos = labelsOfMemos
+			let signature = seamRoot.signature
+			enumsByKey = Dictionary(signature.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+			for scopeEnum in signature.scopeEnums where scopeEnum.key.seamType == type {
+				for (position, enumCase) in scopeEnum.cases.enumerated() {
+					guard let label = enumCase.propertyLabel else { continue }
+					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
+					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
+				}
+			}
+			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
+				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
+			}
+			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
+			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
+		}
+
+		let type: TypeDescription
+		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
+		let parameterNames: Set<String>
+		/// Where each builder the library's initializer takes is among the values the root binds.
+		let positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]
+		let labelsOfMemos: Set<String>
+		/// The library's enums, and those of the libraries it calls.
+		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
+		let carrierValues: SeamCarrierValues
+		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
+		/// the labels of its values, all bound before the property.
+		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
+		/// The properties of each type that start after their siblings in the library's own tree
+		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
+		var propertiesStartingLast = [TypeDescription: Set<Property>]()
+		private var casesByLabel = [LabelInEnum: [Int]]()
+		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
+
+		private struct LabelInEnum: Hashable {
+			let key: SeamSignature.ScopeEnum.Key
+			let label: String
+		}
+
+		/// The first case of the enum `key`, for the property `label`, whose member returns `level`, or that is the place where
+		/// `level` is `nil`.
+		func member(returning level: Level?, for label: String, of key: SeamSignature.ScopeEnum.Key) -> (scopeEnum: SeamSignature.ScopeEnum, position: Int)? {
+			guard let scopeEnum = enumsByKey[key] else { return nil }
+			let position = casesByLabel[LabelInEnum(key: key, label: label)]?.first { position in
+				switch scopeEnum.cases[position].kind {
+				case .place:
+					level == nil
+				case let .nested(heldKey, _, _),
+				     let .inner(heldKey, _, _):
+					level?.keys == [heldKey]
+				case let .fill(innerKey, innerEnumType, heldKey, _, _):
+					level?.keys == (innerEnumType == nil ? [heldKey] : [innerKey, heldKey])
+				}
+			}
+			return position.map { (scopeEnum, $0) }
+		}
+
+		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
+		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
+		/// where every way takes some.
+		///
+		/// Every level of one enum fills the same places, whichever way leads to it.
+		func way(to level: Level, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+			guard level.keys.count == 1 else { return nil }
+			let target = level.keys[0]
+			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
+			for isSendable in onlyThroughSendable ? [true] : [false, true] {
+				ways.append((SeamSignature.ScopeEnum.Key(seamType: type, holeType: target.holeType, isSendable: isSendable, describedType: nil), []))
+			}
+			var seen = Set(ways.map(\.key))
+			var next = 0
+			while next < ways.count {
+				let (key, way) = ways[next]
+				next += 1
+				guard let scopeEnum = enumsByKey[key] else { continue }
+				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+					let heldKey: SeamSignature.ScopeEnum.Key
+					switch enumCase.kind {
+					case let .nested(nestedKey, _, _):
+						heldKey = nestedKey
+					case let .fill(_, innerEnumType, nestedKey, _, _) where innerEnumType == nil:
+						heldKey = nestedKey
+					case .place, .inner, .fill:
+						continue
+					}
+					guard seen.insert(heldKey).inserted else { continue }
+					let wayToHeld = way + [(scopeEnum, position)]
+					guard heldKey != target else { return wayToHeld }
+					ways.append((heldKey, wayToHeld))
+				}
+			}
+			return nil
+		}
+
+		/// The type of `level`, as the library's extension spells it.
+		func type(of level: Level) -> TypeDescription {
+			let type = typeOfHeldLevel(level)
+			return level.isReturnedByClosure ? .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: type), specifiers: [], attributes: ["Sendable"]) : type
+		}
+
+		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
+			let builtType = level.keys[0].holeType.builtType
+			return level.keys.reversed().reduce(level.keys.last.flatMap { builtTypeByHoleType[$0.holeType] } ?? builtType) { built, key in
+				guard let scopeEnum = enumsByKey[key] else { return built }
+				let enumType = key.seamType == type ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
+				return ReservedName.levelType(ofEnum: enumType, built: built)
+			}
+		}
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
@@ -248,12 +414,15 @@ struct TypeBody: Sendable {
 		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings()) {
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings(), leadsToPlaceOf library: TypeDescription? = nil) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
 		self.kind = kind
 		self.mockConstruction = mockConstruction
+		self.library = library
+		labelsOfMemos = boundByRoot.library?.labelsOfMemos ?? []
+		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
 		namesApart = boundByRoot.namesApart
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
@@ -269,6 +438,14 @@ struct TypeBody: Sendable {
 
 	let scope: ConstructionScope
 	let kind: Kind
+	/// The library whose own tree the body is built in, where the body leads to an open place of it.
+	let library: TypeDescription?
+	/// For a library's own root, the labels of the values it takes in a wrapper the library makes around what its caller
+	/// hands it, and where each of its builders is among what it takes.
+	let labelsOfMemos: Set<String>
+	let positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]
+	/// The levels of the library's tree the body reads.
+	var levelUses = [LevelUse]()
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for
@@ -278,6 +455,10 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
+	/// For a level of a library the called library calls, in a library's own tree whose caller fills places beneath what the
+	/// level's places hold: the levels that its places hold, the outermost first, which its function then builds itself.
+	/// What leads to those open places is handed level by level, so no closure of the caller's can build what the places hold.
+	var levelsHeldAtPlaces = [SeamSignature.ScopeEnum.Key]()
 	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders); -1 for any other
 	/// body.
 	var levelPosition: Int32 = -1
@@ -345,7 +526,7 @@ struct TypeBody: Sendable {
 		case let .handed(handing, _):
 			// The closure of the call that hands the value binds it, and those within it capture it.
 			call.within.contains { $0 > handing && calls[Int($0)].handsSendableClosure }
-		case .item, .made, .forwarded, .field, .row, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .row, .level, .nothing, .notBoundYet:
 			call.isInSendableFunction || call.within.contains { calls[Int($0)].handsSendableClosure }
 		}
 	}
@@ -410,4 +591,12 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+}
+
+extension TypeBody.ReadValue {
+	/// The value a level of a library's own tree is.
+	init(level: TypeBody.Level, type: TypeDescription) {
+		self.init(property: Property(label: ReservedName.levelParameterName, typeDescription: type), acceptsOptional: false)
+		self.level = level
+	}
 }

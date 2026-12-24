@@ -27,7 +27,7 @@ extension DependencyTreeGenerator {
 	/// (`unfulfilledReceiveLocations`), the receives of their labels read what each path leaves in scope.
 	/// - Throws: The error `generate` reports when the trees are not valid.
 	public func receivedValueSupplies() async throws -> ReceivedValueSupplies {
-		let trees = try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: ownAccessProof(), plansCyclesPerType: false, readersOfEveryTree: [], readsSuppliesOnly: true)
+		let trees = try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: ownAccessProof(), readsSuppliesOnly: true)
 		return trees.receivedValueSupplies ?? ReceivedValueSupplies(supplies: [], constructedTypes: [])
 	}
 }
