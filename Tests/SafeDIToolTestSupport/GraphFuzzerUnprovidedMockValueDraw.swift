@@ -38,7 +38,7 @@ import Testing
 /// changes with it.
 enum GraphFuzzerUnprovidedMockValueDraw {
 	/// "Unprovid" in ASCII.
-	static let randomSeedMask: UInt64 = 0x556E_7072_6F76_6964
+	static let randomSeedMask: UInt64 = 0x556E70726F766964
 
 	/// How a type builds another.
 	enum Edge: String, CaseIterable, Equatable {
