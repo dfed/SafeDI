@@ -51,7 +51,8 @@ struct RootReads {
 		static let noItem: Int32 = -1
 		/// The calls hand different values, or one that is no item of the root's.
 		static let severalItems: Int32 = -2
-		/// Every call hands a member of a loop of builders that is made for the call.
+		/// Every call hands a member of a loop of builders that is made for the call and shares nothing with what is outside
+		/// the call, or `nil`, which shares nothing either.
 		static let madeForCall: Int32 = -3
 
 		var exists: Bool {
@@ -287,6 +288,7 @@ struct RootReads {
 	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
 	/// taking: the function is declared after the item, and no name of its own hides the item's.
 	private mutating func findRootItems() {
+		let membersThatShare = findMembersThatShareWrappers()
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
 			let item: Int32
@@ -296,10 +298,12 @@ struct RootReads {
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
-				item = above.exists ? above.rootItem : Row.severalItems
-			case .made:
+				item = above.exists ? above.rootItem : Row.madeForCall
+			case let .made(member):
+				item = membersThatShare[caller]?.contains(member) == true ? Row.severalItems : Row.madeForCall
+			case .nothing:
 				item = Row.madeForCall
-			case .forwarded, .nothing, .notBoundYet, .field, .handed:
+			case .forwarded, .notBoundYet, .field, .handed:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
@@ -320,5 +324,59 @@ struct RootReads {
 				rows[row].capturedItem = item
 			}
 		}
+	}
+
+	/// The members of loops of builders, by function, that hold a wrapper that isn’t `Sendable` from outside the loop, such
+	/// as a second builder the function around the loop is handed. Swift 6.2 lets nothing take such a member away, even one
+	/// made for the call: "sending value of non-Sendable type 'Instantiator<Screen>' risks causing data races".
+	///
+	/// It asks each answer of the calls that make members once, and nothing where no actor takes a value.
+	private mutating func findMembersThatShareWrappers() -> [Int: Set<Int32>] {
+		guard rows.contains(where: \.isSentToActor) else { return [:] }
+		var membersThatShare = [Int: Set<Int32>]()
+		for (index, function) in functions.enumerated() {
+			let body = bodies[function.body]
+			var sharing = Set<Int32>()
+			var makers = [Int32: [Int32]]()
+			for call in body.calls where body.items[Int(call.spot)].loop >= 0 {
+				for (row, answer) in call.answers.enumerated() {
+					rowSteps += 1
+					if case let .made(mate) = answer {
+						makers[mate, default: []].append(call.spot)
+					} else if holdsNonSendableWrapper(answer, given: call.forms[row], in: index) {
+						sharing.insert(call.spot)
+					}
+				}
+			}
+			var toVisit = Array(sharing)
+			while let member = toVisit.popLast() {
+				for maker in makers[member, default: []] {
+					rowSteps += 1
+					if sharing.insert(maker).inserted {
+						toVisit.append(maker)
+					}
+				}
+			}
+			if !sharing.isEmpty {
+				membersThatShare[index] = sharing
+			}
+		}
+		return membersThatShare
+	}
+
+	/// Whether `answer`, in the function `function`, is a wrapper that isn’t `Sendable`, bound outside the call it answers.
+	private func holdsNonSendableWrapper(_ answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Bool {
+		let body = bodies[functions[function].body]
+		let property: Property
+		switch answer {
+		case let .item(item):
+			property = body.items[Int(item)].property
+		case let .row(row):
+			property = values[Int(body.rows[Int(row)].value)].property
+		case .made, .forwarded, .field, .handed, .nothing, .notBoundYet:
+			return false
+		}
+		let form = self.form(of: answer, given: form, in: function)
+		return form.contains(.exists) && (property.propertyType.isNonSendableWrapper || form.isSuperset(of: [.isLazy, .isNotSendableWrapper]))
 	}
 }

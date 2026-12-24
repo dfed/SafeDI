@@ -49,6 +49,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		moduleName: String? = nil,
 		packageName: String? = nil,
 		conformanceListNamesSendable: Bool = false,
+		conformanceListNamesUncheckedSendable: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
 	) {
 		storage = Storage(Fields(
@@ -81,6 +82,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 			moduleName: moduleName,
 			packageName: packageName,
 			conformanceListNamesSendable: conformanceListNamesSendable,
+			conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 			conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 		))
 	}
@@ -452,6 +454,19 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.conformanceListNamesSendable = newValue } }
 	}
 
+	/// Whether the type’s declaration lists `@unchecked Sendable` among what it conforms to.
+	public var conformanceListNamesUncheckedSendable: Bool {
+		get { storage.fields.conformanceListNamesUncheckedSendable }
+		set { updateFields { $0.conformanceListNamesUncheckedSendable = newValue } }
+	}
+
+	/// Whether the type’s own declaration says that the type is `Sendable`: an `actor`, or a type that lists `Sendable` or
+	/// `@unchecked Sendable`. `false` says nothing: an extension, a superclass, a protocol or a global actor may make the
+	/// type `Sendable` too.
+	public var isDeclaredSendable: Bool {
+		declarationType == .actorType || conformanceListNamesSendable || conformanceListNamesUncheckedSendable
+	}
+
 	/// Whether the type’s declaration lists a type besides `Instantiable` and a counted `Sendable`, such as a protocol
 	/// or `@unchecked Sendable`, which may or may not make the type `Sendable`: only that type’s declaration says, and a
 	/// module’s generation may not read it. Advice that depends on whether the type is `Sendable` names both forms.
@@ -574,6 +589,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var packageName: String?
 		var isInsideCompilerDecidedBlock = false
 		var conformanceListNamesSendable: Bool
+		var conformanceListNamesUncheckedSendable: Bool
 		var conformanceListNamesOtherTypes: Bool
 		var dependencyLabelsInUnselectedClauses = [DependencyLabelInUnselectedClause]()
 		var dependencyLabelsInsideConditionalBlocks = [String]()
@@ -694,6 +710,7 @@ extension Instantiable {
 		case packageName
 		case isInsideCompilerDecidedBlock
 		case conformanceListNamesSendable
+		case conformanceListNamesUncheckedSendable
 		case conformanceListNamesOtherTypes
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
@@ -736,6 +753,7 @@ extension Instantiable {
 			packageName: container.decodeIfPresent(String.self, forKey: .packageName),
 			isInsideCompilerDecidedBlock: container.decode(Bool.self, forKey: .isInsideCompilerDecidedBlock),
 			conformanceListNamesSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesSendable) ?? false,
+			conformanceListNamesUncheckedSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesUncheckedSendable) ?? false,
 			conformanceListNamesOtherTypes: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesOtherTypes) ?? false,
 			dependencyLabelsInUnselectedClauses: container.decode([DependencyLabelInUnselectedClause].self, forKey: .dependencyLabelsInUnselectedClauses),
 			dependencyLabelsInsideConditionalBlocks: container.decode([String].self, forKey: .dependencyLabelsInsideConditionalBlocks),
@@ -769,9 +787,12 @@ extension Instantiable {
 		try container.encodeIfPresent(moduleName, forKey: .moduleName)
 		try container.encodeIfPresent(packageName, forKey: .packageName)
 		try container.encode(isInsideCompilerDecidedBlock, forKey: .isInsideCompilerDecidedBlock)
-		// Written only when set, as the conformance lists of most declarations name neither.
+		// Written only when set, as the conformance lists of most declarations name none of them.
 		if conformanceListNamesSendable {
 			try container.encode(conformanceListNamesSendable, forKey: .conformanceListNamesSendable)
+		}
+		if conformanceListNamesUncheckedSendable {
+			try container.encode(conformanceListNamesUncheckedSendable, forKey: .conformanceListNamesUncheckedSendable)
 		}
 		if conformanceListNamesOtherTypes {
 			try container.encode(conformanceListNamesOtherTypes, forKey: .conformanceListNamesOtherTypes)

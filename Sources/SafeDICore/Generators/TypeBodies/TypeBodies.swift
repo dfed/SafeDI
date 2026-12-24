@@ -1490,9 +1490,11 @@ struct TypeBodies: Sendable {
 	/// constructs one, and each row above that hands its value to such a row.
 	///
 	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
-	/// fills a library's open place. Whether what holds the value is `Sendable`, so that nothing takes the value away, SafeDI
-	/// can't know. So a row that is only taken inside another value stays unmarked where a body on the way uses the value a
-	/// second time, and so does each row beneath it that takes the value on.
+	/// fills a library's open place. An instance that is `Sendable` shares the value, and nothing takes it away. SafeDI knows
+	/// that only of a type that declares it (`Instantiable.isDeclaredSendable`): a row that reaches the initializer only
+	/// inside plain instances of such types stays unmarked. Of any other value SafeDI can't know it, so a row that is only
+	/// taken inside one stays unmarked where a body on the way uses the value a second time, and so does each row beneath it
+	/// that takes the value on.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
 	/// module that builds no actor.
@@ -1525,7 +1527,12 @@ struct TypeBodies: Sendable {
 
 		var takenInside = Set<RowOfBody>()
 		for index in actors {
-			toVisit += bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) }.filter { !takenItself.contains($0) }
+			for row in bodies[index].rows.indices where !takenItself.contains(RowOfBody(body: index, row: row)) {
+				steps += 1 + bodies[index].uses(ofRow: row).count
+				if !isTakenOnlyByDeclaredSendableInstances(row, of: index) {
+					toVisit.append(RowOfBody(body: index, row: row))
+				}
+			}
 		}
 		takenInside.formUnion(toVisit)
 		var usedTwice = [RowOfBody]()
@@ -1550,6 +1557,19 @@ struct TypeBodies: Sendable {
 			bodies[taken.body].rows[taken.row].isSentToActor = true
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether the body of index `index` uses its row `row` only to build plain instances of types that declare themselves
+	/// `Sendable` (`Instantiable.isDeclaredSendable`).
+	private func isTakenOnlyByDeclaredSendableInstances(_ row: Int, of index: Int) -> Bool {
+		let body = bodies[index]
+		return body.reads(ofRow: row).isEmpty && body.uses(ofRow: row).allSatisfy { use in
+			let call = body.calls[Int(use.call)]
+			let called = bodies[Int(call.body)]
+			return !called.formsLevel
+				&& body.items[Int(call.spot)].property.propertyType.isConstant
+				&& called.scope.instantiable.isDeclaredSendable
+		}
 	}
 
 	/// How many calls hand on the value of `taken`.

@@ -2869,4 +2869,47 @@ struct FileVisitorTests {
 		#expect(records.allSatisfy { $0 == records[0] })
 		#expect(records[0].map(\.typeName) == ["SafeDIScope_A", "SafeDISendableScope_B", "SafeDIMockScope_C", "SafeDISendableMockScope_D", "__safeDI_E"])
 	}
+
+	@Test
+	func walk_findsTypeDeclaredSendable_onlyWhereItsOwnDeclarationSaysSo() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Checked: Instantiable, Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Unchecked: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class UncheckedWithModule: Instantiable, @unchecked Swift.Sendable {
+		    public init() {}
+		}
+		@Instantiable
+		public actor Actor: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class InExtension: Instantiable {
+		    public init() {}
+		}
+		extension InExtension: @unchecked Sendable {}
+		@Instantiable
+		public final class ByProtocol: Instantiable, SendableProtocol {
+		    public init() {}
+		}
+		@Instantiable
+		public final class ByImportedProtocol: Instantiable, @preconcurrency SendableProtocol {
+		    public init() {}
+		}
+		@MainActor
+		@Instantiable
+		public final class OnGlobalActor: Instantiable {
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.filter(\.isDeclaredSendable).map(\.concreteInstantiable.asSource) == ["Checked", "Unchecked", "UncheckedWithModule", "Actor"])
+	}
 }
