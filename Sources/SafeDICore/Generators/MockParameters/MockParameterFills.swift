@@ -122,6 +122,15 @@ struct MockParameterFills {
 			}
 		}
 		self.fillStatesByCall = fillStatesByCall
+		var sharedBuildersByCall = [Int: SharedFilledCallBuilders]()
+		// A call inside a fill is one of several its root’s builders are made from, so it shares none.
+		for node in fillStatesByCall.keys where !isInFill[node] {
+			guard let call = graph.nodes[node].scope.publicMockCall else { continue }
+			for isInside in [false, true] {
+				sharedBuildersByCall[2 * node + (isInside ? 1 : 0)] = SharedFilledCallBuilders(families: FilledFamily.families(ofCallsFillingEveryBuilder: [(call, ObjectIdentifier(graph.nodes[node].scope.identity), isInside)]))
+			}
+		}
+		self.sharedBuildersByCall = sharedBuildersByCall
 	}
 
 	/// The declarations the fills of the call at `node` build.
@@ -137,6 +146,12 @@ struct MockParameterFills {
 	/// Whether the call at `node` fills a builder.
 	func fillsBuilders(atCall node: Int) -> Bool {
 		fillStatesByCall[node] != nil
+	}
+
+	/// The builders a mock takes for the call at `node` where it is the only call of the mock that fills builders, made once
+	/// for every mock that makes the call; `nil` for a call inside a fill.
+	func sharedBuilders(ofCallAt node: Int, isInsideSendableFunction: Bool) -> SharedFilledCallBuilders? {
+		sharedBuildersByCall[2 * node + (isInsideSendableFunction ? 1 : 0)]
 	}
 
 	/// What the fills of one call hold that `mock()` reads, each in the order the fills' trees are built.
@@ -188,4 +203,6 @@ struct MockParameterFills {
 	private let lists: MockParameterLists<Item>
 	/// The states of the fills each call that passes one passes, the call made outside every `@Sendable` function.
 	private let fillStatesByCall: [Int: [Int32]]
+	/// What `sharedBuilders(ofCallAt:isInsideSendableFunction:)` answers, by the call’s state.
+	private let sharedBuildersByCall: [Int: SharedFilledCallBuilders]
 }

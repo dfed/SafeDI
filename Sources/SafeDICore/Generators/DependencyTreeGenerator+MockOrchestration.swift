@@ -261,6 +261,7 @@ extension DependencyTreeGenerator {
 		if let rootsFromFacts {
 			unbuiltMockRoots = rootsFromFacts.roots.roots
 			mockRootErrors += rootsFromFacts.roots.errors
+			publicMockTierOmissionsByMockedType = rootsFromFacts.roots.publicMockTierOmissionsByMockedType
 			ownPublicMockTypes = Set(rootsFromFacts.roots.ownPublicMockPlans.keys)
 			ownPublicMockPlansOfWorlds = rootsFromFacts.roots.ownPublicMockPlans
 			foreignPublicMockTypesUnbuiltRootsBuildInline = rootsFromFacts.roots.foreignPublicMockTypesBuiltInline
@@ -427,7 +428,7 @@ extension DependencyTreeGenerator {
 					// production's twin does, where the tree reported them before it was deleted.
 					if refusal == .treeCheck {
 						let world = worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts)
-						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
 							try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
 						}
 					}

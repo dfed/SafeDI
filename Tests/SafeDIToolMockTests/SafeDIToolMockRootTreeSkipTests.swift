@@ -1153,7 +1153,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(comparedWithRootForwarding.files == sharedWithRootForwarding.files)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsKeyOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders. Each root's lowering asks
@@ -1265,7 +1265,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_judgesFillsOfOneCallOnceForTheModule_whenManyRootsMakeTheCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, whose tree holds a chain of constants. The module judges the
@@ -1362,7 +1362,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(moreApart.worldDeclarationsBuilt > fewerApart.worldDeclarationsBuilt)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, so the call and the fill's tree are records every root's world
@@ -1381,7 +1381,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(fewer.dispatchersMade > 0)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesNoTopGraphBeforeNamesForWorldItsRootDoesNotRead_whenRootMakingNoCallIsMockedBesideRootsReadingTheirs() async throws {
 		// `Cache`'s mock makes no call, so its root reads no join while it is named: the batch before the naming makes the
@@ -1408,7 +1408,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(morePlaces[.sharingFillFieldsAsPrefixes, default: 0] <= 2 * fewerRootsFields + 2)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_handsEachWorldsTopGraphToItsRootOnce_whenManyRootsLowerFromTheirWorlds() async throws {
 		// Each world's top graph is handed to its own root's lowering, once per module, so that no world's top graph is held
@@ -1421,7 +1421,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(more.standingInForWorldsNotAdded == 0)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
 		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
@@ -6531,7 +6531,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
 		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
@@ -8459,7 +8459,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(worlds == screenCount)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsCallersOwnValue() async throws {
 		let modules = [

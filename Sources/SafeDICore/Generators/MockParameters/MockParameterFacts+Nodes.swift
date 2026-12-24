@@ -63,9 +63,9 @@ extension MockParameterFacts {
 	/// The declarations hold the routes of every root at once, so a read that one root's route to a call leaves unbound is
 	/// found for each root that reaches the call: a root in none of these positions holds no finding, and one that is in
 	/// them holds one where its own world says so.
-	func rootsThatMayHoldFillFindings(callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> Set<Int> {
+	func rootsThatMayHoldFillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Set<Int> {
 		guard let fillJudgeWorld else { return [] }
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 		return Set(judgements.indices.filter { judgements[$0] != nil })
 	}
 
