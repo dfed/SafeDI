@@ -1,2 +1,0 @@
-2
-mini-part-run.sh ended with status -15 and wrote no status
