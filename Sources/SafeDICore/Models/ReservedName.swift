@@ -206,12 +206,6 @@ public enum ReservedName: Hashable, Sendable {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
-	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
-	/// named `functionName` of the loop's first member (see `ScopeGenerator.boxedLoops`).
-	static func loopLevelsName(of functionName: String) -> String {
-		"\(functionName)_loopLevels".spelledAsJoinedIdentifier
-	}
-
 	/// The name of the function a fill of a seam call that reads nothing of the code around the call calls with what it binds
 	/// (`ScopeGenerator.generateFillCode`), after the hash of the function's text: every fill whose tree writes that text
 	/// calls one function, which the root declares once (`RootFunctionHoisting`).
@@ -222,9 +216,6 @@ public enum ReservedName: Hashable, Sendable {
 	/// What every `fillBodyFunctionName(hash:)` starts with.
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
-	/// The start of the name of each private final class a seam declares beside its initializers when its tree holds a
-	/// loop's levels in one box, which the hash of what the class holds follows (`LoopLevelsType`).
-	static let loopLevelsTypeName = "\(builderFunctionNamePrefix)LoopLevels"
 	/// The name of the class a generated `mock()` whose tree holds a cycle declares: a place a function on a path has
 	/// entered, which points at the one above it (`MockEnteredSlot.mockEnteredPlacesDeclaration`).
 	static let mockEnteredPlaceTypeName = "\(builderFunctionNamePrefix)Place"

@@ -86,7 +86,7 @@ extension DependencyTreeGenerator {
 		var callRoutes = [SeamSignature.CallRoute]()
 		/// The member call each step of a site's route makes (`enumPlaceBySite`'s `route`), in the route's order.
 		var routeMembersBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]()
-		/// The member calls the seam's tree makes where the enums declare builder structs, each for the last property of its
+		/// The member calls a public mock's tree makes, none for a seam's, whose code names no path, each for the last property of its
 		/// path: one per case on a route, whether or not it carries values, by whether the route is the `@Sendable` root's,
 		/// each with the nodes of the seam's graph bound there, which name it (`memberBindingNames(of:reservedNames:)`).
 		var memberBindingKeysByFamily = [Bool: [ValuesBindingKey: Set<BindingNode>]]()
@@ -163,8 +163,9 @@ extension DependencyTreeGenerator {
 	/// type has a `@Sendable` enum when one of its declarations reaches a place built inside a `@Sendable` function: its case
 	/// `p` holds the plain enum of the type `p`'s own `@Sendable` builder function builds, or is a place held in a `Sendable`
 	/// wrapper; its case `p_Sendable` holds the `@Sendable` enum of the type `p` builds. A call of an inner seam whose enum
-	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, its `@Sendable` enum
-	/// in the `@Sendable` family, and no value. A call one of whose builders the seam's tree fills with a type whose tree
+	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, with what its type
+	/// binds before the call where the tree is a seam's, and its `@Sendable` enum in the `@Sendable` family, with no value. A
+	/// public mock's tree hands the inner enum alone. A call one of whose builders the seam's tree fills with a type whose tree
 	/// leads to a place has a case per such builder after its own, `<call>_<builder>`, which holds the scope value the inner
 	/// seam handed the fill and the enum of the type the fill builds, nested by type as any type of the tree: a place inside a
 	/// fill is a place of that type. A place the inner seam passes up from a seam it calls has a case per such seam,
@@ -551,7 +552,7 @@ extension DependencyTreeGenerator {
 			// the function built at its first opening with the struct bound there, which carries nothing bound above the
 			// reopened level. A read of such a value stays rejected (`declarationBoundOnCycleReentry`); do not lift that
 			// rejection before the member exists.
-			if let bindingPrefix, let enumType, let memberValuesTypeName = enumCase.memberValuesTypeName, let heldEnumType {
+			if bindsReceivesAgain, let bindingPrefix, let enumType, let memberValuesTypeName = enumCase.memberValuesTypeName, let heldEnumType {
 				member = .init(
 					bindingName: "",
 					valuesType: .nested(name: memberValuesTypeName, parentType: enumType, generics: []),
@@ -737,7 +738,9 @@ extension DependencyTreeGenerator {
 							route: steps,
 							values: enumCase.values?.fields ?? [],
 						)
-						result.routeMembersBySite[site] = members
+						if bindsReceivesAgain {
+							result.routeMembersBySite[site] = members
+						}
 					}
 				}
 			}
@@ -948,9 +951,7 @@ extension DependencyTreeGenerator {
 		/// The graph of `holeType`'s places in the tree `generator` roots, read from the graph of every hole type's places,
 		/// which one walk of the tree reads the first time a hole type asks (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
 		/// A place of a hole type is a site of it, or a call that hands up an inner enum of it. A fill is left out with what it
-		/// builds. A call's case holds the inner enum and nothing its type binds before the call: no generated fill could read
-		/// such a value, since the inner seam's root dispatcher takes no parameters, and a fill that would read what this seam
-		/// binds before the call is `boundByPassingUpSeam`. Nor is the call a carrier in the start order (`SeamDeclarationGraph`).
+		/// builds. A call is no carrier in the start order (`SeamDeclarationGraph`).
 		/// A call's fill is entered where it is the fill whose code is generated and builds a place or a call that passes one
 		/// up (`reenteredFillsByKey`): an edge from the call's declaration to the type the fill builds.
 		mutating func placeHolding(of holeType: SeamSignature.HoleType, inTreeRootedAt generator: Node, reenteredFillsByKey: [String: Node]) -> SeamDeclarationGraph.PlaceHolding<Node> {
@@ -1430,7 +1431,7 @@ extension SeamSignature.ScopeEnum {
 	}
 }
 
-/// A step of a route with the member call it makes, which only the seam's own tree reads and no module info file stores
+/// A step of a route with the member call it makes, which only a public mock's own tree reads and no module info file stores
 /// (`SeamSignature.Hole.RouteStep.Member`).
 public struct SeamRouteStepAndMember: Sendable {
 	public let step: SeamSignature.Hole.RouteStep
