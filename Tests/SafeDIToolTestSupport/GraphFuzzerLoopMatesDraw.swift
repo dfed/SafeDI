@@ -55,11 +55,9 @@
 /// - Wrapper kinds: drawn. `Panel` holds `Row` by value in a fifth of the graphs and in each of the six builder and
 ///   lazy wrappers in the rest (`panelRowWrapper`, each `Sendable` where the types are); the loop's builders
 ///   (`screenBuilder`, `panelBuilder`) are plain or erased (`loopWrapper`, each `Sendable` where the types are). A
-///   `Sendable` graph of the fix's shape where `Child` builds its own `screenBuilder` is refused today ("production
-///   root tree (kind notLaidOut)", "seam own root tree (not laid out)" beneath a seam, or "seam-world root tree (kind
-///   notLaidOut)" in a fill) on the line with the fix and without it, where 2.4.5 generates it, board cause
-///   loopmates-sendable; where its loop builders are received only if available it may generate instead and pass a
-///   builder `nil` (seed 13), board cause renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable`
+///   `Sendable` graph of the fix's shape where `Child` builds its own `screenBuilder` is refused beneath a seam
+///   ("seam own root tree (not laid out)"), where 2.4.5 generates it, board cause loopmates-sendable; where its loop
+///   builders are received only if available it may generate instead and pass a builder `nil` (seed 13), board cause renamed-onlyIfAvailable-nil-at-hub: the tests' `knownIssues`. The `Sendable`
 ///   half's wrappers are judged only where a seed of it generates (seeds 1 and 23, where `Child` receives
 ///   `screenBuilder`); the rest of it waits on that known issue, whose fix moves the entries and then judges each
 ///   `Sendable` wrapper. The `Sendable` half is drawn so that its fix fails

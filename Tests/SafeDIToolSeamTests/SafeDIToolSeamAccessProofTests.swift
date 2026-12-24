@@ -2090,12 +2090,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(theme: Theme?) -> Service {
+			            _ = Service.__safeDI_Service_5CF188DE6A83E906.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
+			            return Service(__safeDI_theme: theme)
+			        }
 			        func __safeDI_shellBuilder(theme: Theme) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_5CF188DE6A83E906.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			                return Service(__safeDI_theme: theme)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(theme: theme)
 			            return Shell(theme: theme, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -2252,12 +2252,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(theme: Hub.Theme?) -> Service {
+			            _ = Service.__safeDI_Service_9D6698F9EB89E77B.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
+			            return Service(__safeDI_theme: theme)
+			        }
 			        func __safeDI_shellBuilder(theme: Hub.Theme) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_9D6698F9EB89E77B.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			                return Service(__safeDI_theme: theme)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(theme: theme)
 			            return Shell(theme: theme, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -2755,13 +2755,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_shell(session: Session?, theme: Theme?) -> Shell {
+			            _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Shell(__safeDI_session: session, __safeDI_theme: theme)
+			        }
 			        func __safeDI_holderBuilder(theme: Theme) -> Holder {
 			            let session = Session()
-			            func __safeDI_shell() -> Shell {
-			                _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Shell(__safeDI_session: session, __safeDI_theme: theme)
-			            }
-			            let shell: Shell = __safeDI_shell()
+			            let shell: Shell = __safeDI_shell(session: session, theme: theme)
 			            return Holder(theme: theme, session: session, shell: shell)
 			        }
 			        let holderBuilder = Instantiator<Holder> {
@@ -3278,12 +3278,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(token: Token) -> Service {
+			            _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+			            return Service(__safeDI_token: token)
+			        }
 			        func __safeDI_shellBuilder(token: Token) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-			                return Service(__safeDI_token: token)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(token: token)
 			            return Shell(token: token, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -3370,12 +3370,12 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        func __safeDI_service(token: Token) -> Service {
+			            _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Service(__safeDI_token: token)
+			        }
 			        func __safeDI_shellBuilder(token: Token) -> Shell {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_F2F345803C710CE2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                return Service(__safeDI_token: token)
-			            }
-			            let service: Service = __safeDI_service()
+			            let service: Service = __safeDI_service(token: token)
 			            return Shell(token: token, service: service)
 			        }
 			        let shellBuilder = Instantiator<Shell> {
@@ -3679,17 +3679,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_feedServiceBuilder_FeedScreen() -> FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
-			            .init(service: { scope in
-			                let shared = scope.shared
-			                let service: FeedService = AppFeedService(shared: shared)
-			                return service
-			            })
-			        }
 			        let shared = SharedThing()
+			        func __safeDI_feedServiceBuilder() -> FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
+			            .init(service: { values in AppFeedService(shared: values.shared) })
+			        }
 			        func __safeDI_feed() -> FeedScreen {
 			            _ = FeedScreen.__safeDI_FeedScreen_85043BBDC9C9C9BD.self\(integration.seamCallComment(type: "FeedScreen", declaringModule: "FeedModule"))
-			            return FeedScreen(__safeDI_shared: shared, __safeDI_feedServiceBuilder: __safeDI_feedServiceBuilder_FeedScreen())
+			            return FeedScreen(__safeDI_shared: shared, __safeDI_feedServiceBuilder: __safeDI_feedServiceBuilder())
 			        }
 			        let feed: FeedScreen = __safeDI_feed()
 			        self.init(shared: shared, feed: feed)

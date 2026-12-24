@@ -107,6 +107,21 @@ final class Scope: Hashable {
 	/// each place the builders it passes reach, in the order they reach them. Empty for every other scope.
 	var holeArguments = [HoleArgument]()
 
+	/// `holeArguments` for each place the called seam publishes, in the order it publishes them, where the call holds one
+	/// place per case of the seam's enums (`CalledBuilders.everyPlace`): a place is filled with what fills its case.
+	var argumentsOfEveryPlace: [HoleArgument] {
+		guard let everyPlace = calledBuilders?.everyPlace else { return holeArguments }
+		var fulfillingScopeByCaseKey = [String: Scope]()
+		for case let .fill(hole, fulfillingScope) in holeArguments {
+			fulfillingScopeByCaseKey[hole.fillCaseKey] = fulfillingScope
+		}
+		return everyPlace.holes.map { publishedPlace in
+			// The call passes each builder under the label of the tier it calls, as `holeArguments` has it.
+			let hole = seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
+			return fulfillingScopeByCaseKey[hole.fillCaseKey].map { .fill(hole, $0) } ?? .passUp(hole)
+		}
+	}
+
 	/// For a scope that calls another module's public mock, by each filled place's site, what the tree of the type that
 	/// fills it receives: the forms its fill reads, which type the fill's parameters (see `parameterField(of:reading:)`).
 	/// Empty for every other scope.
