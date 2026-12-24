@@ -360,6 +360,126 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A builder passed to `mock()` builds the places of a public mock that is built inline, and of the types beneath it, and nothing else.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPlacesOfPublicMockWithPassedBuilder_whenItBuildsPublicMockInlineBesideCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockBuildsPublicMockInlineBesideCall,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  crate: Crate 2
+			    label: Tag 3 text=tag
+			    labelBuilder(): Tag 4 text=tag
+			    lid: Lid 5
+			      label: Tag 6 text=tag
+			  lid: Lid 7
+			    label: Tag 8 text=tag
+			  shelf: Shelf 9
+			    label: Tag 10 text=tag
+			    labelBuilder(): Tag 11 text=tag
+			Home.mock, builder: Home 1
+			  crate: Crate 2
+			    label: Tag 3 text=passed
+			    labelBuilder(): Tag 4 text=erased
+			    lid: Lid 5
+			      label: Tag 6 text=passed
+			  lid: Lid 7
+			    label: Tag 8 text=tag
+			  shelf: Shelf 9
+			    label: Tag 10 text=passed
+			    labelBuilder(): Tag 11 text=erased
+			Home.mock, builder and override: Home 1
+			  crate: Crate 2
+			    label: Tag 3 text=passed
+			    labelBuilder(): Tag 4 text=erased
+			    lid: Lid 5
+			      label: Tag 6 text=passed
+			  lid: Lid 7
+			    label: Tag 8 text=tag
+			  shelf: Shelf 9
+			    label: Tag 10 text=passed
+			    labelBuilder(): Tag 11 text=erased
+			"""#,
+		)
+	}
+
+	/// In a public mock, a passed builder builds what the wrappers of a public mock built inline make.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsWrappersOfPublicMockWithPassedBuilder_whenItBuildsPublicMockInlineBesideCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPublicMockInlineBesideCall,
+			order: order,
+			printed: #"""
+			Yard.mock: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    label: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 text=tag
+			      ink: Ink 3 again
+			    lid: Lid 6
+			      label: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    label: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    label: Tag 11 ink=nil text=tag
+			    labelBuilder(): Tag 12 ink=nil text=tag
+			Yard.mock, builder: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    label: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      label: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    label: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    label: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			Yard.mock, builder and override: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    label: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      label: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    label: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    label: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			"""#,
+		)
+	}
+
+	/// A type that fills a place of a called public mock gets what nothing fulfills from the builders the mock takes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPlacesInsideFillWithItsBuilders_whenNothingFulfillsThem(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillInstantiatesWhatNothingFulfills,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    labelBuilder(): Tag 3 text=tag
+			      ink: Ink 4
+			        glossBuilder(): Wax 5 text=g
+			        polish: Wax 6 text=w
+			        shelfBuilder(): Shelf 7
+			        wax(): Wax 8 text=w
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

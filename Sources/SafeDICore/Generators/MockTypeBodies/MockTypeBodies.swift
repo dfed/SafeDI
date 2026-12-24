@@ -205,11 +205,9 @@ struct MockTypeBodies: Sendable {
 		}
 		// Where no mock takes a builder of one form, the functions of that form read the other's: a `@Sendable` function is
 		// in none of the mocks that take only the plain one.
-		return Dictionary(uniqueKeysWithValues: sendable.map { place, read in
-			(place, TypeBodies.BuildersOfFillPlace(sendable: read, plain: plain[place] ?? read))
-		} + plain.filter { sendable[$0.key] == nil }.map { place, read in
-			(place, TypeBodies.BuildersOfFillPlace(sendable: read, plain: read))
-		})
+		return sendable.merging(plain) { sendable, _ in sendable }.reduce(into: [:]) { builders, place in
+			builders[place.key] = TypeBodies.BuildersOfFillPlace(sendable: place.value, plain: plain[place.key] ?? place.value)
+		}
 	}
 
 	/// What `mock()` binds before the root's items, and the names it binds apart from their labels. `nil` where two of its
