@@ -1,0 +1,546 @@
+control-2c1b6be5006b8c33-183436-stamped: 1 apps with rows; 1 equal (0 from the cache), 1 of them kept a walk; of the kept: 1 budget spent, 0 breadth cap (0 breadth-cap.txt), 1 lap limit, 1 reversed walk gone; 0 cut apps with another row
+Apps of piece 1's 1,817 (candidate 2c9f221b53) with a cut walk, and in which mode:
+control	stamped
+ra-base-1005	stamped row differs, unstamped
+ra-base-1042	stamped, unstamped
+ra-base-1043	stamped, unstamped
+ra-base-1052	stamped, unstamped
+ra-base-1053	stamped, unstamped
+ra-base-1062	stamped
+ra-base-1065	stamped
+ra-base-107	stamped, unstamped
+ra-base-1095	stamped, unstamped
+ra-base-1109	stamped
+ra-base-1118	stamped, unstamped
+ra-base-1136	stamped, unstamped
+ra-base-114	stamped, unstamped
+ra-base-1142	stamped, unstamped
+ra-base-116	stamped, unstamped
+ra-base-1193	stamped, unstamped
+ra-base-121	stamped, unstamped
+ra-base-1225	stamped, unstamped
+ra-base-1255	stamped, unstamped
+ra-base-1277	stamped
+ra-base-1283	stamped, unstamped
+ra-base-1328	stamped
+ra-base-133	stamped, unstamped
+ra-base-1350	stamped, unstamped
+ra-base-136	stamped, unstamped
+ra-base-1366	stamped, unstamped
+ra-base-141	stamped, unstamped
+ra-base-1421	stamped, unstamped
+ra-base-1428	stamped, unstamped
+ra-base-1432	stamped
+ra-base-1447	stamped, unstamped
+ra-base-1463	stamped
+ra-base-1471	stamped, unstamped
+ra-base-1484	stamped, unstamped
+ra-base-1485	stamped, unstamped
+ra-base-1489	stamped, unstamped
+ra-base-1492	stamped, unstamped
+ra-base-15	stamped, unstamped
+ra-base-1538	stamped, unstamped
+ra-base-1545	stamped, unstamped
+ra-base-1548	stamped, unstamped
+ra-base-1553	stamped, unstamped
+ra-base-1564	stamped, unstamped
+ra-base-1571	stamped
+ra-base-1585	stamped, unstamped
+ra-base-1596	stamped, unstamped
+ra-base-16	stamped, unstamped
+ra-base-1601	stamped, unstamped
+ra-base-1612	stamped, unstamped
+ra-base-1659	stamped, unstamped
+ra-base-1677	stamped, unstamped
+ra-base-1678	stamped, unstamped
+ra-base-1699	stamped, unstamped
+ra-base-172	stamped, unstamped
+ra-base-1740	stamped, unstamped
+ra-base-1785	stamped, unstamped
+ra-base-1798	stamped, unstamped
+ra-base-1812	stamped, unstamped
+ra-base-1837	stamped, unstamped
+ra-base-1853	stamped, unstamped
+ra-base-1865	stamped, unstamped
+ra-base-1877	stamped, unstamped
+ra-base-1908	stamped
+ra-base-1962	stamped, unstamped
+ra-base-2016	stamped, unstamped
+ra-base-2060	stamped, unstamped
+ra-base-2076	stamped
+ra-base-2095	stamped, unstamped
+ra-base-21	unstamped
+ra-base-2103	stamped, unstamped
+ra-base-215	stamped, unstamped
+ra-base-2152	stamped, unstamped
+ra-base-2176	stamped, unstamped
+ra-base-2188	stamped, unstamped
+ra-base-2217	stamped, unstamped
+ra-base-2229	stamped
+ra-base-2257	stamped, unstamped
+ra-base-2258	stamped, unstamped
+ra-base-2285	stamped
+ra-base-2325	stamped, unstamped
+ra-base-2403	stamped, unstamped
+ra-base-2415	stamped, unstamped
+ra-base-2426	stamped, unstamped
+ra-base-2444	stamped, unstamped
+ra-base-2464	stamped, unstamped
+ra-base-2482	stamped, unstamped
+ra-base-2483	stamped, unstamped
+ra-base-2496	stamped, unstamped
+ra-base-252	stamped, unstamped
+ra-base-2521	stamped, unstamped
+ra-base-2564	stamped, unstamped
+ra-base-2573	stamped, unstamped
+ra-base-2611	stamped, unstamped
+ra-base-2616	stamped, unstamped
+ra-base-2645	stamped, unstamped
+ra-base-267	stamped, unstamped
+ra-base-2675	stamped, unstamped
+ra-base-2691	stamped, unstamped
+ra-base-2716	stamped
+ra-base-2729	stamped, unstamped
+ra-base-2732	stamped, unstamped
+ra-base-2762	stamped, unstamped
+ra-base-2764	stamped
+ra-base-2788	stamped, unstamped
+ra-base-2808	stamped, unstamped
+ra-base-281	stamped, unstamped
+ra-base-2867	stamped, unstamped
+ra-base-2870	stamped, unstamped
+ra-base-288	stamped, unstamped
+ra-base-2890	stamped, unstamped
+ra-base-2891	stamped, unstamped
+ra-base-290	stamped, unstamped
+ra-base-2931	stamped, unstamped
+ra-base-2937	stamped, unstamped
+ra-base-294	stamped, unstamped
+ra-base-2949	stamped, unstamped
+ra-base-295	stamped, unstamped
+ra-base-2964	stamped, unstamped
+ra-base-2974	stamped, unstamped
+ra-base-2987	stamped, unstamped
+ra-base-30	stamped, unstamped
+ra-base-3004	stamped, unstamped
+ra-base-3014	stamped, unstamped
+ra-base-3037	stamped, unstamped
+ra-base-3048	stamped, unstamped
+ra-base-3102	stamped, unstamped
+ra-base-3142	stamped, unstamped
+ra-base-3146	stamped, unstamped
+ra-base-3194	stamped, unstamped
+ra-base-3196	stamped, unstamped
+ra-base-3197	stamped, unstamped
+ra-base-3225	stamped, unstamped
+ra-base-3245	stamped, unstamped
+ra-base-3252	stamped, unstamped
+ra-base-327	stamped, unstamped
+ra-base-3276	stamped, unstamped
+ra-base-328	stamped, unstamped
+ra-base-3284	stamped, unstamped
+ra-base-3288	stamped, unstamped
+ra-base-33	stamped, unstamped
+ra-base-3344	stamped, unstamped
+ra-base-3351	stamped, unstamped
+ra-base-3352	stamped
+ra-base-3360	stamped, unstamped
+ra-base-3378	stamped, unstamped
+ra-base-338	stamped, unstamped
+ra-base-3394	stamped, unstamped
+ra-base-3417	stamped, unstamped
+ra-base-3428	stamped, unstamped
+ra-base-3455	stamped, unstamped
+ra-base-3477	stamped, unstamped
+ra-base-3479	stamped, unstamped
+ra-base-3484	stamped, unstamped
+ra-base-349	stamped, unstamped
+ra-base-3502	stamped, unstamped
+ra-base-3513	stamped, unstamped
+ra-base-352	stamped, unstamped
+ra-base-3522	stamped, unstamped
+ra-base-3547	stamped, unstamped
+ra-base-3579	stamped, unstamped
+ra-base-3580	stamped, unstamped
+ra-base-3589	stamped, unstamped
+ra-base-3599	stamped, unstamped
+ra-base-3607	stamped
+ra-base-3673	stamped
+ra-base-3687	stamped
+ra-base-3704	stamped, unstamped
+ra-base-3718	stamped, unstamped
+ra-base-3749	stamped, unstamped
+ra-base-3775	stamped, unstamped
+ra-base-3803	stamped, unstamped
+ra-base-3805	stamped, unstamped
+ra-base-3814	stamped, unstamped
+ra-base-3822	stamped, unstamped
+ra-base-3832	stamped, unstamped
+ra-base-384	stamped, unstamped
+ra-base-3843	stamped, unstamped
+ra-base-385	stamped, unstamped
+ra-base-3857	stamped, unstamped
+ra-base-3858	stamped, unstamped
+ra-base-3876	stamped, unstamped
+ra-base-3880	stamped, unstamped
+ra-base-3883	stamped, unstamped
+ra-base-3894	stamped, unstamped
+ra-base-3905	stamped, unstamped
+ra-base-3907	stamped, unstamped
+ra-base-3924	stamped, unstamped
+ra-base-3956	stamped, unstamped
+ra-base-3985	stamped, unstamped
+ra-base-4025	stamped, unstamped
+ra-base-4033	stamped, unstamped
+ra-base-4044	stamped, unstamped
+ra-base-4056	stamped, unstamped
+ra-base-4087	stamped, unstamped
+ra-base-4088	stamped, unstamped
+ra-base-4117	stamped
+ra-base-4122	stamped
+ra-base-413	stamped, unstamped
+ra-base-4134	stamped, unstamped
+ra-base-4147	stamped, unstamped
+ra-base-4179	stamped, unstamped
+ra-base-4182	stamped, unstamped
+ra-base-4201	stamped, unstamped
+ra-base-4207	stamped, unstamped
+ra-base-4257	stamped
+ra-base-4275	stamped
+ra-base-4297	stamped, unstamped
+ra-base-4322	stamped, unstamped
+ra-base-434	stamped, unstamped
+ra-base-4358	stamped, unstamped
+ra-base-4365	stamped, unstamped
+ra-base-4428	stamped, unstamped
+ra-base-4434	stamped
+ra-base-4438	stamped, unstamped
+ra-base-4450	stamped, unstamped
+ra-base-4462	stamped, unstamped
+ra-base-447	unstamped
+ra-base-4484	stamped, unstamped
+ra-base-4487	stamped
+ra-base-4531	stamped, unstamped
+ra-base-4540	stamped, unstamped
+ra-base-4548	stamped, unstamped
+ra-base-4549	stamped, unstamped
+ra-base-4576	stamped, unstamped
+ra-base-461	stamped, unstamped
+ra-base-4613	stamped, unstamped
+ra-base-4623	stamped, unstamped
+ra-base-4636	stamped, unstamped
+ra-base-4680	stamped
+ra-base-4687	stamped, unstamped
+ra-base-4690	stamped, unstamped
+ra-base-4692	stamped, unstamped
+ra-base-472	stamped, unstamped
+ra-base-4723	stamped, unstamped
+ra-base-4732	stamped, unstamped
+ra-base-4738	stamped, unstamped
+ra-base-4779	stamped, unstamped
+ra-base-480	stamped, unstamped
+ra-base-4852	stamped, unstamped
+ra-base-4869	stamped, unstamped
+ra-base-4875	stamped, unstamped
+ra-base-4890	stamped, unstamped
+ra-base-490	stamped, unstamped
+ra-base-4934	stamped
+ra-base-497	stamped, unstamped
+ra-base-4994	stamped
+ra-base-4999	stamped, unstamped
+ra-base-519	stamped
+ra-base-520	stamped, unstamped
+ra-base-525	stamped, unstamped
+ra-base-528	stamped, unstamped
+ra-base-550	stamped, unstamped
+ra-base-564	stamped, unstamped
+ra-base-575	stamped, unstamped
+ra-base-576	stamped, unstamped
+ra-base-618	stamped, unstamped
+ra-base-632	stamped, unstamped
+ra-base-644	stamped, unstamped
+ra-base-653	stamped, unstamped
+ra-base-663	stamped, unstamped
+ra-base-664	stamped, unstamped
+ra-base-696	stamped, unstamped
+ra-base-724	stamped, unstamped
+ra-base-731	unstamped
+ra-base-735	stamped, unstamped
+ra-base-742	stamped, unstamped
+ra-base-744	stamped, unstamped
+ra-base-764	stamped, unstamped
+ra-base-772	stamped
+ra-base-774	stamped, unstamped
+ra-base-796	stamped, unstamped
+ra-base-801	stamped, unstamped
+ra-base-829	stamped, unstamped
+ra-base-847	stamped
+ra-base-866	stamped, unstamped
+ra-base-869	stamped, unstamped
+ra-base-89	stamped, unstamped
+ra-base-891	stamped, unstamped
+ra-base-897	stamped, unstamped
+ra-base-966	stamped, unstamped
+ra-base-976	stamped, unstamped
+ra-base-993	stamped, unstamped
+ra-base-995	stamped, unstamped
+ra-base-large-1019	stamped, unstamped
+ra-base-large-1032	stamped, unstamped
+ra-base-large-1036	stamped, unstamped
+ra-base-large-1043	stamped, unstamped
+ra-base-large-1078	stamped, unstamped
+ra-base-large-1087	stamped
+ra-base-large-1091	stamped, unstamped
+ra-base-large-1093	stamped, unstamped
+ra-base-large-1097	stamped, unstamped
+ra-base-large-1108	stamped, unstamped
+ra-base-large-1110	stamped, unstamped
+ra-base-large-1116	stamped, unstamped
+ra-base-large-1122	stamped, unstamped
+ra-base-large-1138	stamped, unstamped
+ra-base-large-1164	stamped, unstamped
+ra-base-large-1170	stamped, unstamped
+ra-base-large-1175	stamped
+ra-base-large-1182	stamped, unstamped
+ra-base-large-1203	stamped, unstamped
+ra-base-large-1220	stamped, unstamped
+ra-base-large-1242	stamped, unstamped
+ra-base-large-1264	stamped, unstamped
+ra-base-large-1272	unstamped
+ra-base-large-1282	stamped, unstamped
+ra-base-large-1288	stamped, unstamped
+ra-base-large-1313	stamped, unstamped
+ra-base-large-1325	stamped, unstamped
+ra-base-large-1357	stamped, unstamped
+ra-base-large-1358	stamped, unstamped
+ra-base-large-1372	stamped row differs
+ra-base-large-1375	stamped, unstamped
+ra-base-large-1389	stamped, unstamped
+ra-base-large-1407	stamped, unstamped
+ra-base-large-1487	stamped, unstamped
+ra-base-large-1502	stamped, unstamped
+ra-base-large-1510	stamped, unstamped
+ra-base-large-1512	stamped, unstamped
+ra-base-large-1519	stamped, unstamped
+ra-base-large-1542	stamped
+ra-base-large-1545	stamped, unstamped
+ra-base-large-1562	stamped, unstamped
+ra-base-large-1566	stamped, unstamped
+ra-base-large-1605	stamped, unstamped
+ra-base-large-1638	stamped, unstamped
+ra-base-large-1647	stamped, unstamped
+ra-base-large-1676	stamped, unstamped
+ra-base-large-1700	stamped, unstamped
+ra-base-large-1701	stamped, unstamped
+ra-base-large-1738	stamped, unstamped
+ra-base-large-1743	stamped, unstamped
+ra-base-large-1746	stamped, unstamped
+ra-base-large-1749	stamped, unstamped
+ra-base-large-1765	stamped, unstamped
+ra-base-large-1805	stamped, unstamped
+ra-base-large-1850	stamped, unstamped
+ra-base-large-1866	stamped, unstamped
+ra-base-large-1906	stamped
+ra-base-large-1922	stamped, unstamped
+ra-base-large-1959	stamped, unstamped
+ra-base-large-1962	stamped, unstamped
+ra-base-large-1989	stamped, unstamped
+ra-base-large-1991	stamped, unstamped
+ra-base-large-1998	stamped, unstamped
+ra-base-large-2002	stamped, unstamped
+ra-base-large-2024	stamped, unstamped
+ra-base-large-2026	stamped, unstamped
+ra-base-large-2044	stamped, unstamped
+ra-base-large-2046	stamped
+ra-base-large-2073	stamped, unstamped
+ra-base-large-2089	stamped, unstamped
+ra-base-large-2097	stamped, unstamped
+ra-base-large-2109	stamped, unstamped
+ra-base-large-2111	stamped, unstamped
+ra-base-large-2135	stamped, unstamped
+ra-base-large-2161	stamped, unstamped
+ra-base-large-2177	stamped, unstamped
+ra-base-large-2190	stamped, unstamped
+ra-base-large-2200	stamped, unstamped
+ra-base-large-2208	stamped, unstamped
+ra-base-large-2209	stamped, unstamped
+ra-base-large-2268	stamped, unstamped
+ra-base-large-2275	stamped, unstamped
+ra-base-large-2310	stamped, unstamped
+ra-base-large-2316	stamped, unstamped
+ra-base-large-2321	stamped, unstamped
+ra-base-large-2352	stamped, unstamped
+ra-base-large-2380	stamped, unstamped
+ra-base-large-2398	stamped, unstamped
+ra-base-large-2411	stamped, unstamped
+ra-base-large-2414	stamped, unstamped
+ra-base-large-2439	stamped
+ra-base-large-2459	stamped, unstamped
+ra-base-large-250	stamped, unstamped
+ra-base-large-2503	stamped, unstamped
+ra-base-large-2508	stamped, unstamped
+ra-base-large-2514	stamped, unstamped
+ra-base-large-2515	stamped, unstamped
+ra-base-large-2535	stamped, unstamped
+ra-base-large-256	stamped, unstamped
+ra-base-large-2578	stamped, unstamped
+ra-base-large-2595	stamped, unstamped
+ra-base-large-260	stamped, unstamped
+ra-base-large-2618	stamped, unstamped
+ra-base-large-2624	stamped, unstamped
+ra-base-large-2659	stamped, unstamped
+ra-base-large-2672	stamped, unstamped
+ra-base-large-2679	stamped, unstamped
+ra-base-large-2686	stamped, unstamped
+ra-base-large-2696	stamped, unstamped
+ra-base-large-2703	stamped, unstamped
+ra-base-large-2721	stamped, unstamped
+ra-base-large-2763	stamped, unstamped
+ra-base-large-2794	stamped, unstamped
+ra-base-large-2818	stamped, unstamped
+ra-base-large-2849	stamped, unstamped
+ra-base-large-2862	stamped, unstamped
+ra-base-large-287	stamped, unstamped
+ra-base-large-2873	stamped, unstamped
+ra-base-large-2894	stamped, unstamped
+ra-base-large-2895	stamped, unstamped
+ra-base-large-2907	stamped
+ra-base-large-2946	stamped, unstamped
+ra-base-large-2966	stamped, unstamped
+ra-base-large-2981	stamped row differs
+ra-base-large-3009	stamped, unstamped
+ra-base-large-301	stamped, unstamped
+ra-base-large-3017	stamped, unstamped
+ra-base-large-3044	stamped, unstamped
+ra-base-large-305	stamped, unstamped
+ra-base-large-3060	stamped, unstamped
+ra-base-large-3089	stamped, unstamped
+ra-base-large-3125	stamped, unstamped
+ra-base-large-3148	stamped, unstamped
+ra-base-large-3155	stamped, unstamped
+ra-base-large-3160	stamped
+ra-base-large-3183	stamped, unstamped
+ra-base-large-3219	stamped, unstamped
+ra-base-large-325	stamped
+ra-base-large-3253	stamped, unstamped
+ra-base-large-327	stamped, unstamped
+ra-base-large-3309	stamped, unstamped
+ra-base-large-3316	stamped, unstamped
+ra-base-large-3364	stamped, unstamped
+ra-base-large-3375	stamped, unstamped
+ra-base-large-3394	stamped, unstamped
+ra-base-large-340	stamped, unstamped
+ra-base-large-3402	stamped, unstamped
+ra-base-large-3424	stamped
+ra-base-large-3427	stamped, unstamped
+ra-base-large-3459	stamped, unstamped
+ra-base-large-3484	stamped, unstamped
+ra-base-large-3516	stamped, unstamped
+ra-base-large-3517	stamped
+ra-base-large-3528	stamped, unstamped
+ra-base-large-3546	stamped, unstamped
+ra-base-large-3553	stamped
+ra-base-large-3602	stamped
+ra-base-large-3603	stamped, unstamped
+ra-base-large-3631	stamped, unstamped
+ra-base-large-3643	stamped row differs, unstamped row differs
+ra-base-large-3658	stamped, unstamped
+ra-base-large-3660	stamped, unstamped
+ra-base-large-3675	stamped, unstamped
+ra-base-large-3676	stamped, unstamped
+ra-base-large-3678	stamped
+ra-base-large-3691	stamped, unstamped
+ra-base-large-3693	stamped, unstamped
+ra-base-large-3695	stamped, unstamped
+ra-base-large-3696	stamped, unstamped
+ra-base-large-3718	stamped, unstamped
+ra-base-large-3756	stamped, unstamped
+ra-base-large-376	stamped, unstamped
+ra-base-large-3765	stamped, unstamped
+ra-base-large-3775	stamped, unstamped
+ra-base-large-3782	stamped, unstamped
+ra-base-large-3792	stamped
+ra-base-large-3806	stamped, unstamped
+ra-base-large-3818	stamped, unstamped
+ra-base-large-382	stamped, unstamped
+ra-base-large-3820	stamped
+ra-base-large-3840	stamped, unstamped
+ra-base-large-3849	stamped, unstamped
+ra-base-large-389	stamped, unstamped
+ra-base-large-3896	stamped
+ra-base-large-3930	stamped, unstamped
+ra-base-large-3974	stamped, unstamped
+ra-base-large-4008	stamped row differs, unstamped
+ra-base-large-4030	stamped, unstamped
+ra-base-large-4048	stamped, unstamped
+ra-base-large-407	stamped row differs, unstamped
+ra-base-large-411	stamped, unstamped
+ra-base-large-4127	stamped, unstamped
+ra-base-large-4175	stamped, unstamped
+ra-base-large-4190	stamped
+ra-base-large-4242	stamped, unstamped
+ra-base-large-4254	stamped, unstamped
+ra-base-large-4261	stamped, unstamped
+ra-base-large-4290	stamped, unstamped
+ra-base-large-4306	stamped, unstamped
+ra-base-large-4318	stamped, unstamped
+ra-base-large-4368	stamped
+ra-base-large-4387	stamped, unstamped
+ra-base-large-4410	stamped, unstamped
+ra-base-large-4412	stamped, unstamped
+ra-base-large-4456	stamped, unstamped
+ra-base-large-447	stamped, unstamped
+ra-base-large-4471	stamped, unstamped
+ra-base-large-4496	stamped, unstamped
+ra-base-large-4521	stamped, unstamped
+ra-base-large-4522	stamped, unstamped
+ra-base-large-4524	stamped, unstamped
+ra-base-large-4529	stamped, unstamped
+ra-base-large-465	stamped, unstamped
+ra-base-large-4651	stamped, unstamped
+ra-base-large-4653	stamped, unstamped
+ra-base-large-4664	stamped, unstamped
+ra-base-large-4692	stamped, unstamped
+ra-base-large-4702	stamped
+ra-base-large-4706	stamped
+ra-base-large-4711	stamped, unstamped
+ra-base-large-4726	stamped, unstamped
+ra-base-large-4744	stamped, unstamped
+ra-base-large-4769	stamped, unstamped
+ra-base-large-4793	stamped, unstamped
+ra-base-large-4799	stamped, unstamped
+ra-base-large-4802	stamped, unstamped
+ra-base-large-4804	stamped, unstamped
+ra-base-large-481	stamped, unstamped
+ra-base-large-4820	stamped, unstamped
+ra-base-large-483	stamped, unstamped
+ra-base-large-4846	stamped
+ra-base-large-4847	stamped
+ra-base-large-4865	stamped, stamped row incomplete, unstamped, unstamped row incomplete
+ra-base-large-4876	stamped, unstamped
+ra-base-large-488	stamped, unstamped
+ra-base-large-4912	stamped, unstamped
+ra-base-large-4948	stamped, unstamped
+ra-base-large-4954	stamped
+ra-base-large-4994	stamped, unstamped
+ra-base-large-507	stamped, unstamped
+ra-base-large-517	stamped, unstamped
+ra-base-large-608	stamped
+ra-base-large-642	stamped
+ra-base-large-664	stamped, unstamped
+ra-base-large-673	stamped
+ra-base-large-692	stamped, unstamped
+ra-base-large-715	stamped
+ra-base-large-739	stamped, unstamped
+ra-base-large-772	stamped, unstamped
+ra-base-large-805	stamped, unstamped
+ra-base-large-830	stamped
+ra-base-large-839	stamped, unstamped
+ra-base-large-846	stamped
+ra-base-large-858	stamped, unstamped
+ra-base-large-882	stamped, unstamped
+ra-base-large-898	stamped, unstamped
+ra-base-large-899	stamped, unstamped
+ra-base-large-932	stamped, unstamped
+ra-base-large-958	unstamped
+ra-base-large-972	stamped, unstamped
