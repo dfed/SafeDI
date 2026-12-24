@@ -448,7 +448,9 @@ struct UnrolledProductionTree {
 
 	// MARK: The walk
 
-	/// A type with a function for each type, which lists what an instance holds and calls every builder in turn.
+	/// A type with a function for each type, which lists what an instance holds and calls every builder in turn, down to
+	/// `depth` calls in a row. Each builder an instance holds is called once, so the walk does not notice a builder that
+	/// returns one instance again and again.
 	private var walkDeclaration: String {
 		let functions = declarations.map { declaration -> String in
 			// Builders last, once the walk has met the instances it hands them.

@@ -31,7 +31,8 @@ import Testing
 ///   the right instances, so it stands for `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`,
 ///   `outcomes_failOnlyAsKnownIssues…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`. There is no known issue, so no
 ///   `knownIssues_…`.
-/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: every app has its walk of the whole tree, so none is without a probe.
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: every app has its walk, so none is without a probe. The walk makes four
+///   calls of builders in a row, which reach every reader of the loop’s second round.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…` test the template’s own oracle; `UnrolledProductionTree.outcomes(of:)` reports code
 ///   that does not compile as `.differs`, and `nil` where compile verification is off, which skips these tests.
@@ -78,8 +79,8 @@ struct SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests {
 
 	/// Every seed is judged, so the floor of ten judged apps is the seeds themselves.
 	///
-	/// SafeDI refused 38 of these 40 apps while a root’s function took one value per label (“SafeDI hands each `A` one
-	/// value”).
+	/// SafeDI refused all of these 40 apps but seeds 5 and 24 while it laid a root out from one value per label for each
+	/// function, before it built app roots from each type’s own body (“SafeDI hands each `A` one value”).
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_holdTheSameInstances_inTheFloorsSeeds() async throws {
@@ -94,53 +95,116 @@ struct SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_differ_whenGeneratedCodeHandsAReaderNil() async throws {
+		let report = try #require(try await Self.reportHandingInstanceReaderNil(isHeldInBuilder: false))
+		#expect(report == """
+		Feature path:
+		probe S0
+		Array<String>
+		  0: String "root S0Root#1"
+		  1: String "root.aBuilder() S0A#4"
+		  2: String "root.aBuilder().reader0 S0Reader0#2"
+		  3: String "root.aBuilder().reader0.x nil"
+		  4: String "root.aBuilder().reader1 S0Reader1#3"
+		  5: String "root.aBuilder().reader1.x nil"
+		  6: String "root.aBuilder().s1Builder() S0S1#6"
+		  7: String "root.aBuilder().s1Builder().x S0X#5"
+		  8: String "root.aBuilder().s1Builder().aBuilder() S0A#9"
+		  9: String "root.aBuilder().s1Builder().aBuilder().reader0 S0Reader0#7"
+		  10: String "root.aBuilder().s1Builder().aBuilder().reader0.x nil"
+		  11: String "root.aBuilder().s1Builder().aBuilder().reader1 S0Reader1#8"
+		  12: String "root.aBuilder().s1Builder().aBuilder().reader1.x nil"
+		  13: String "root.aBuilder().s1Builder().aBuilder().s1Builder() S0S1#11"
+		  14: String "root.aBuilder().s1Builder().aBuilder().s1Builder().x S0X#10"
+		Known-right path:
+		probe S0
+		Array<String>
+		  0: String "root S0Root#1"
+		  1: String "root.aBuilder() S0A#4"
+		  2: String "root.aBuilder().reader0 S0Reader0#2"
+		  3: String "root.aBuilder().reader0.x nil"
+		  4: String "root.aBuilder().reader1 S0Reader1#3"
+		  5: String "root.aBuilder().reader1.x nil"
+		  6: String "root.aBuilder().s1Builder() S0S1#6"
+		  7: String "root.aBuilder().s1Builder().x S0X#5"
+		  8: String "root.aBuilder().s1Builder().aBuilder() S0A#9"
+		  9: String "root.aBuilder().s1Builder().aBuilder().reader0 S0Reader0#7"
+		  10: String "root.aBuilder().s1Builder().aBuilder().reader0.x S0X#5"
+		  11: String "root.aBuilder().s1Builder().aBuilder().reader1 S0Reader1#8"
+		  12: String "root.aBuilder().s1Builder().aBuilder().reader1.x nil"
+		  13: String "root.aBuilder().s1Builder().aBuilder().s1Builder() S0S1#11"
+		  14: String "root.aBuilder().s1Builder().aBuilder().s1Builder().x S0X#10"
+
+		""")
+	}
+
+	/// A reader that the loop’s second round holds in a builder is walked too, though only the fourth call of a builder in a
+	/// row makes it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_differ_whenGeneratedCodeHandsAReaderHeldInABuilderNil() async throws {
+		let report = try #require(try await Self.reportHandingInstanceReaderNil(isHeldInBuilder: true))
+		#expect(report == """
+		Feature path:
+		probe S0
+		Array<String>
+		  0: String "root S0Root#1"
+		  1: String "root.aBuilder() S0A#3"
+		  2: String "root.aBuilder().reader1 S0Reader1#2"
+		  3: String "root.aBuilder().reader1.x nil"
+		  4: String "root.aBuilder().reader0Builder() S0Reader0#4"
+		  5: String "root.aBuilder().reader0Builder().x nil"
+		  6: String "root.aBuilder().s1Builder() S0S1#6"
+		  7: String "root.aBuilder().s1Builder().x S0X#5"
+		  8: String "root.aBuilder().s1Builder().aBuilder() S0A#8"
+		  9: String "root.aBuilder().s1Builder().aBuilder().reader1 S0Reader1#7"
+		  10: String "root.aBuilder().s1Builder().aBuilder().reader1.x nil"
+		  11: String "root.aBuilder().s1Builder().aBuilder().reader0Builder() S0Reader0#9"
+		  12: String "root.aBuilder().s1Builder().aBuilder().reader0Builder().x nil"
+		  13: String "root.aBuilder().s1Builder().aBuilder().s1Builder() S0S1#11"
+		  14: String "root.aBuilder().s1Builder().aBuilder().s1Builder().x S0X#10"
+		Known-right path:
+		probe S0
+		Array<String>
+		  0: String "root S0Root#1"
+		  1: String "root.aBuilder() S0A#3"
+		  2: String "root.aBuilder().reader1 S0Reader1#2"
+		  3: String "root.aBuilder().reader1.x nil"
+		  4: String "root.aBuilder().reader0Builder() S0Reader0#4"
+		  5: String "root.aBuilder().reader0Builder().x nil"
+		  6: String "root.aBuilder().s1Builder() S0S1#6"
+		  7: String "root.aBuilder().s1Builder().x S0X#5"
+		  8: String "root.aBuilder().s1Builder().aBuilder() S0A#8"
+		  9: String "root.aBuilder().s1Builder().aBuilder().reader1 S0Reader1#7"
+		  10: String "root.aBuilder().s1Builder().aBuilder().reader1.x nil"
+		  11: String "root.aBuilder().s1Builder().aBuilder().reader0Builder() S0Reader0#9"
+		  12: String "root.aBuilder().s1Builder().aBuilder().reader0Builder().x S0X#5"
+		  13: String "root.aBuilder().s1Builder().aBuilder().s1Builder() S0S1#11"
+		  14: String "root.aBuilder().s1Builder().aBuilder().s1Builder().x S0X#10"
+
+		""")
+	}
+
+	/// How an app fares whose generated code hands its reader of the instance `nil` at every place, where only the places
+	/// from the loop’s second round on have a value to read. Its other reader, held by value, finds nothing anywhere.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func reportHandingInstanceReaderNil(isHeldInBuilder: Bool) async throws -> String? {
 		let draw = GraphFuzzerSeveralFormsInLoopDraw.Draw(
 			seed: 0,
 			rootForm: nil,
 			declaredForms: [.instance],
 			readers: [
-				GraphFuzzerSeveralFormsInLoopDraw.Reader(form: .instance, isRequired: false, isRenamed: false, isHeldInBuilder: false),
+				GraphFuzzerSeveralFormsInLoopDraw.Reader(form: .instance, isRequired: false, isRenamed: false, isHeldInBuilder: isHeldInBuilder),
 				GraphFuzzerSeveralFormsInLoopDraw.Reader(form: .builder, isRequired: false, isRenamed: false, isHeldInBuilder: false),
 			],
 			hasTwoWaysIn: false,
 			isSendable: false,
 			reversesProperties: false,
 		)
-		let outcomes = try #require(try await UnrolledProductionTree.outcomes(of: [(GraphFuzzerSeveralFormsInLoopDraw.tree(of: draw), "6")], editingGeneratedCode: { generatedCode in
+		let outcomes = try await UnrolledProductionTree.outcomes(of: [(GraphFuzzerSeveralFormsInLoopDraw.tree(of: draw), "6")], editingGeneratedCode: { generatedCode in
 			generatedCode.replacing("S0Reader0(x: x)", with: "S0Reader0(x: nil)")
-		}))
-		guard case let .differs(report) = try #require(outcomes.first) else {
-			Issue.record("The edited code holds the same instances: \(outcomes)")
-			return
-		}
-		#expect(report == """
-		Feature path:
-		\(Self.probe(secondRoundsInstanceReaderHolds: "nil"))
-		Known-right path:
-		\(Self.probe(secondRoundsInstanceReaderHolds: "S0X#5"))
-
-		""")
-	}
-
-	/// What the comparison prints of the app `outcomes_differ_whenGeneratedCodeHandsAReaderNil` edits.
-	private static func probe(secondRoundsInstanceReaderHolds value: String) -> String {
-		let secondRound = "root.aBuilder().s1Builder().aBuilder()"
-		let lines = [
-			"root S0Root#1",
-			"root.aBuilder() S0A#4",
-			"root.aBuilder().reader0 S0Reader0#2",
-			"root.aBuilder().reader0.x nil",
-			"root.aBuilder().reader1 S0Reader1#3",
-			"root.aBuilder().reader1.x nil",
-			"root.aBuilder().s1Builder() S0S1#6",
-			"root.aBuilder().s1Builder().x S0X#5",
-			"\(secondRound) S0A#9",
-			"\(secondRound).reader0 S0Reader0#7",
-			"\(secondRound).reader0.x \(value)",
-			"\(secondRound).reader1 S0Reader1#8",
-			"\(secondRound).reader1.x nil",
-		]
-		return "probe S0\nArray<String>\n" + lines.enumerated().map { index, line in "  \(index): String \"\(line)\"" }.joined(separator: "\n")
+		})
+		guard case let .differs(report) = outcomes?.first else { return nil }
+		return report
 	}
 
 	private static let floorSeedCount: UInt64 = 40

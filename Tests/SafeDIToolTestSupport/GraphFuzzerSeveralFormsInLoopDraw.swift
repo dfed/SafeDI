@@ -36,8 +36,8 @@
 /// - Declaration order: drawn (`reversesProperties`).
 /// - The form of the declaration, and the form each reader receives: drawn (`Form`), with `Root`'s declaration apart from
 ///   the types' own.
-/// - A type reached under two parents, only one of which provides the label: every graph. `A` is built beneath `Root` and
-///   beneath the last type of the loop, and in the graphs with two ways in beneath `Other` too.
+/// - A type reached under two parents, only one of which provides the label: every graph where `Root` declares no `x`. `A` is
+///   built beneath `Root` and beneath the last type of the loop, and in the graphs with two ways in beneath `Other` too.
 /// - The type's own property versus the tree's: every graph. Each `S1` to `S3` declares the label its loop hands on.
 /// - The receive: required, only if available and renamed are drawn.
 ///
@@ -46,12 +46,19 @@
 ///   code. With every type but `Root` in a second module, the root’s code differs only in its `import`.
 /// - A position inside a fill, a module that declares or uses a type declared with `generateDependencyTree: true`, and a
 ///   mock: SafeDI rejects forms there that one value cannot provide together, as the Manual’s “Dependency cycles” says.
-/// - A declaration only if available: it is `nil` where nothing fulfills it, in whichever form it is read.
+/// - A declaration only if available: it is `nil` where nothing fulfills it, in whichever form it is read, and where
+///   something does it is handed on as a required one is, only optional.
 /// - Other spellings of the type (a closure, a tuple, a nested or generic type): one that differs from the declaration’s is
 ///   another type, as `Y` is, and one that equals it is the same form.
 /// - A reader that a nearer declaration of the label hides from the one it could read (`x: LazilyInstantiated<X>` above
 ///   `x: X`, read as the wrapper): the tool rejects it as hidden, on purpose.
-/// - A plain wrapper beneath a `Sendable` builder: the compiler refuses the capture, whatever form is read.
+/// - A plain wrapper declared outside a `Sendable` builder and read beneath it: the compiler refuses the capture, whatever
+///   form is read.
+/// - A receive of the other lazy wrapper than the declared one, and a reader inside `x`’s own tree: the shapes
+///   `OtherWrapperBeside`, `OtherWrapperAbove` and `InsideItself` of `SafeDIToolReadsFromAboveValueTests` hold them
+///   outside a loop.
+/// - A builder that erases its type, one that forwards a value, and a forwarded `x`: the draw is about the forms of `x`,
+///   and a forwarded value has only the form it is handed in.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.
 enum GraphFuzzerSeveralFormsInLoopDraw {
@@ -207,8 +214,12 @@ enum GraphFuzzerSeveralFormsInLoopDraw {
 	}
 
 	/// `draw`'s app and its tree written out.
+	///
+	/// Four calls of builders in a row reach the readers of the loop’s second round: `Root`’s builder of `A`, `A`’s of `S1`,
+	/// the last type’s of `A` again, and that `A`’s of a reader it holds in a builder. Those readers are the first that find
+	/// what the loop’s own types declare.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func tree(of draw: Draw) -> UnrolledProductionTree {
-		UnrolledProductionTree("S\(draw.seed)", lines(of: draw), reversesProperties: draw.reversesProperties)
+		UnrolledProductionTree("S\(draw.seed)", lines(of: draw), reversesProperties: draw.reversesProperties, depth: 4)
 	}
 }
