@@ -9314,7 +9314,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child(source: Source, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_child(source: Source?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let first: FirstGreeter? = source // Declared as Child.first
 		            let second: SecondGreeter? = source // Declared as Child.second
 		            let firstReceiver = if let safeDIBuilder = safeDIOverrides.firstReceiver { safeDIBuilder(first) } else { FirstReceiver(first: first) }

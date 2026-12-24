@@ -961,10 +961,12 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature.Root {
-		        func __safeDI_serviceBuilder() -> Feature.Service {
-		            if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder() } else { Feature.Service() }
+		        func __safeDI_serviceBuilder(safeDIBuilder: (() -> Feature.Service)?) -> Feature.Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { Feature.Service() }
 		        }
-		        let serviceBuilder = Instantiator<Feature.Service>(__safeDI_serviceBuilder)
+		        let serviceBuilder = Instantiator<Feature.Service> {
+		            __safeDI_serviceBuilder(safeDIBuilder: safeDIOverrides.serviceBuilder)
+		        }
 		        return Feature.Root(serviceBuilder: serviceBuilder)
 		    }
 		}
@@ -1034,10 +1036,12 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature.Consumer {
-		        func __safeDI_serviceBuilder() -> Feature.Service {
-		            if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder() } else { Feature.Service() }
+		        func __safeDI_serviceBuilder(safeDIBuilder: (() -> Feature.Service)?) -> Feature.Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { Feature.Service() }
 		        }
-		        let serviceBuilder = Instantiator<Feature.Service>(__safeDI_serviceBuilder)
+		        let serviceBuilder = Instantiator<Feature.Service> {
+		            __safeDI_serviceBuilder(safeDIBuilder: safeDIOverrides.serviceBuilder)
+		        }
 		        return Feature.Consumer(serviceBuilder: serviceBuilder)
 		    }
 		}
@@ -1385,10 +1389,12 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature.Root {
-		        func __safeDI_service() -> Feature.Service {
-		            if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Feature.Service() }
+		        func __safeDI_service(safeDIBuilder: (() -> Feature.Service)?) -> Feature.Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { Feature.Service() }
 		        }
-		        let service = LazilyInstantiated<Feature.Service>(__safeDI_service)
+		        let service = LazilyInstantiated<Feature.Service> {
+		            __safeDI_service(safeDIBuilder: safeDIOverrides.service)
+		        }
 		        return Feature.Root(service: service)
 		    }
 		}
@@ -1458,10 +1464,12 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature.Consumer {
-		        func __safeDI_service() -> Feature.Service {
-		            if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Feature.Service() }
+		        func __safeDI_service(safeDIBuilder: (() -> Feature.Service)?) -> Feature.Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { Feature.Service() }
 		        }
-		        let service = LazilyInstantiated<Feature.Service>(__safeDI_service)
+		        let service = LazilyInstantiated<Feature.Service> {
+		            __safeDI_service(safeDIBuilder: safeDIOverrides.service)
+		        }
 		        return Feature.Consumer(service: service)
 		    }
 		}
@@ -1555,11 +1563,11 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder(config: Child.Config) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(config) } else { Child(config: config) }
+		        func __safeDI_childBuilder(config: Child.Config, safeDIBuilder: ((Child.Config) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(config) } else { Child(config: config) }
 		        }
 		        let childBuilder = Instantiator<Child> {
-		            __safeDI_childBuilder(config: $0)
+		            __safeDI_childBuilder(config: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
 		        return Root(childBuilder: childBuilder)
 		    }
@@ -1733,11 +1741,11 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature.Root {
-		        func __safeDI_childBuilder(config: Feature.Child.Config) -> Feature.Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(config) } else { Feature.Child(config: config) }
+		        func __safeDI_childBuilder(config: Feature.Child.Config, safeDIBuilder: ((Feature.Child.Config) -> Feature.Child)?) -> Feature.Child {
+		            if let safeDIBuilder { safeDIBuilder(config) } else { Feature.Child(config: config) }
 		        }
 		        let childBuilder = Instantiator<Feature.Child> {
-		            __safeDI_childBuilder(config: $0)
+		            __safeDI_childBuilder(config: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
 		        return Feature.Root(childBuilder: childBuilder)
 		    }
@@ -1835,11 +1843,11 @@ struct SafeDIToolNestedTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder(services: [Child.Service]) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(services) } else { Child(services: services) }
+		        func __safeDI_childBuilder(services: [Child.Service], safeDIBuilder: (([Child.Service]) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(services) } else { Child(services: services) }
 		        }
 		        let childBuilder = Instantiator<Child> {
-		            __safeDI_childBuilder(services: $0)
+		            __safeDI_childBuilder(services: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
 		        return Root(childBuilder: childBuilder)
 		    }

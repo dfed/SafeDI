@@ -1329,10 +1329,12 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+			        }
 			        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
 			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
