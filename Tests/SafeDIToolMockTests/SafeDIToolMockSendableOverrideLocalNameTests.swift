@@ -184,7 +184,7 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		        let screenBuilder = SendableInstantiator<Screen> {
 		            __safeDI_screenBuilder(safeDIOverrides: __safeDI_screenBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder__safeDIBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_screenBuilder__safeDIBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        let __safeDI_screenBuilder__safeDIBuilder__overrides = safeDIOverrides.screenBuilder__safeDIBuilder
@@ -279,7 +279,7 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, screenBuilder__screenBuilder_header_safeDIBuilder) } else { Header(leaf: leaf, screenBuilder__screenBuilder_header_safeDIBuilder: screenBuilder__screenBuilder_header_safeDIBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder__screenBuilder_header_safeDIBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_screenBuilder__screenBuilder_header_safeDIBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {

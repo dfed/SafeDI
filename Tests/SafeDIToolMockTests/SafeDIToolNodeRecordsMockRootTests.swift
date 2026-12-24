@@ -1774,7 +1774,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        func __safeDI_dial(safeDIBuilder: ((Ticker) -> Dial)?) -> Dial {
 		            if let safeDIBuilder { safeDIBuilder(clock_Ticker) } else { Dial(clock: clock_Ticker) }
 		        }
-		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: (@Sendable (Ticker) -> Hand)?) -> Hand {
+		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: ((Ticker) -> Hand)?) -> Hand {
 		            if let safeDIBuilder { safeDIBuilder(clock_Ticker) } else { Hand(clock: clock_Ticker) }
 		        }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
@@ -1862,7 +1862,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        func __safeDI_dial(safeDIBuilder: ((LazilyInstantiated<Session>) -> Dial)?) -> Dial {
 		            if let safeDIBuilder { safeDIBuilder(session_lazilyInstantiated) } else { Dial(session: session_lazilyInstantiated) }
 		        }
-		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: (@Sendable (SendableLazilyInstantiated<Token>) -> Hand)?) -> Hand {
+		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: ((SendableLazilyInstantiated<Token>) -> Hand)?) -> Hand {
 		            if let safeDIBuilder { safeDIBuilder(token_sendableLazilyInstantiated) } else { Hand(token: token_sendableLazilyInstantiated) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
@@ -3884,7 +3884,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		            __safeDI_token(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
 		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
-		        @Sendable nonisolated func __safeDI_token_(safeDIBuilder: (@Sendable () -> Token)?) -> Token {
+		        @Sendable nonisolated func __safeDI_token_(safeDIBuilder: (() -> Token)?) -> Token {
 		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
 		        let __safeDI_token_SendableLazilyInstantiated__Token__overrides = safeDIOverrides.token_SendableLazilyInstantiated__Token
@@ -3892,7 +3892,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		            __safeDI_token_(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
 		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
-		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: (@Sendable (Token) -> Worker)?) -> Worker {
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
 		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
@@ -4007,7 +4007,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        let value_LazilyInstantiated__Value = LazilyInstantiated<Value> {
 		            __safeDI_value(safeDIBuilder: safeDIOverrides.value_LazilyInstantiated__Value)
 		        }
-		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: (@Sendable (Value) -> Worker)?) -> Worker {
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Value) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(value) } else { Worker(value: value) }
 		        }
 		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder

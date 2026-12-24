@@ -129,7 +129,7 @@ struct SafeDIToolMockQualifiedSpellingTests: ~Copyable {
 		        let screenBuilder = Instantiator<Screen> {
 		            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_sendableScreenBuilder(safeDIBuilder: (@Sendable (Session) -> Screen)?) -> Screen {
+		        @Sendable nonisolated func __safeDI_sendableScreenBuilder(safeDIBuilder: ((Session) -> Screen)?) -> Screen {
 		            if let safeDIBuilder { safeDIBuilder(session) } else { Screen(session: session) }
 		        }
 		        let __safeDI_sendableScreenBuilder__overrides = safeDIOverrides.sendableScreenBuilder
@@ -142,7 +142,7 @@ struct SafeDIToolMockQualifiedSpellingTests: ~Copyable {
 		        let profileBuilder = ErasedInstantiator<User, AnyObject> {
 		            __safeDI_profileBuilder(user: $0, safeDIBuilder: safeDIOverrides.profileBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_sendableProfileBuilder(user: User, safeDIBuilder: (@Sendable (User) -> Profile)?) -> Profile {
+		        @Sendable nonisolated func __safeDI_sendableProfileBuilder(user: User, safeDIBuilder: ((User) -> Profile)?) -> Profile {
 		            if let safeDIBuilder { safeDIBuilder(user) } else { Profile(user: user) }
 		        }
 		        let __safeDI_sendableProfileBuilder__overrides = safeDIOverrides.sendableProfileBuilder
@@ -155,7 +155,7 @@ struct SafeDIToolMockQualifiedSpellingTests: ~Copyable {
 		        let settings = LazilyInstantiated<Settings> {
 		            __safeDI_settings(safeDIBuilder: safeDIOverrides.settings)
 		        }
-		        @Sendable nonisolated func __safeDI_sendableSettings(safeDIBuilder: (@Sendable () -> Settings)?) -> Settings {
+		        @Sendable nonisolated func __safeDI_sendableSettings(safeDIBuilder: (() -> Settings)?) -> Settings {
 		            if let safeDIBuilder { safeDIBuilder() } else { Settings() }
 		        }
 		        let __safeDI_sendableSettings__overrides = safeDIOverrides.sendableSettings

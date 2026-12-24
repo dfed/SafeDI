@@ -818,7 +818,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: (@Sendable ((any Analytics)?) -> Child)?) -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
 		            let analytics: (any Analytics)? = nil
 		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }

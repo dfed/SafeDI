@@ -48,7 +48,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
 				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(body.isSendable ? "@Sendable " : "")\(closure))?"))]
+			// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+			// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells
+			// `@Sendable` and a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(closure))?"))]
 		}
 	}
 
