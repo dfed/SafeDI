@@ -100,6 +100,39 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Client`, which builds `Feed` again, requires `token` as a builder. The override of `token` that `mock()` offers for the
+	/// types that receive it only if available reaches the `Badge` of `Feed` in every round, but neither the one `Client`
+	/// builds itself nor the one in its `Panel`, which stand beside the loop, as in 2.4.6. Without it each `Badge` gets `nil`.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverrideAroundLoopAndNotBesideIt_whenTypeOfLoopRequiresLabelInAnotherForm(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.loopRequiresOtherFormFixture : Self.loopRequiresOtherFormReversedFixture,
+			running: Self.loopRequiresOtherFormProgram,
+			printed: #"""
+			Screen.mock: 1 badge=nil client=nil panel=nil | 2 badge=nil client=nil panel=nil | 3 badge=nil client=nil panel=nil
+			Screen.mock, token T: 1 badge=T client=nil panel=nil | 2 badge=T client=nil panel=nil | 3 badge=T client=nil panel=nil
+			Screen.mock, builder's token B: 1 badge=nil client=nil panel=nil | 2 badge=nil client=nil panel=nil | 3 badge=nil client=nil panel=nil
+			"""#,
+		)
+	}
+
+	/// `Feed` requires `token` as a value, and each type that goes on around the loop is built in a `@Sendable` function, which
+	/// cannot capture the `Instantiator<Token>` of the override. The mock compiles, and the override reaches only the `Badge`
+	/// beside the loop, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesBuilderOverrideOnlyOutsideSendableFunctions_whenTypeOfLoopRequiresLabelAsValue(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.sendableLoopRequiresOtherFormFixture : Self.sendableLoopRequiresOtherFormReversedFixture,
+			running: Self.sendableLoopRequiresOtherFormProgram,
+			printed: #"""
+			Screen.mock: badge=nil | 1 token=token client=nil | 2 token=token client=nil
+			Screen.mock, token's builder B: badge=B | 1 token=token client=nil | 2 token=token client=nil
+			"""#,
+		)
+	}
+
 	/// A mock's functions read the values `mock()` holds from around them, except where another call hands a different value of
 	/// the same label: `Detail`, two levels down in a loop, forwards `user` again, and `Item` and `Row`, in `Sendable` builders,
 	/// declare `tracker` and `user` again. Each type holds the value of the nearest place above it, in every round, as in 2.4.6.
@@ -1316,6 +1349,254 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	describe("Screen.mock", Screen.mock())
 	describe("Screen.mock, account A", Screen.mock(safeDIOverrides: .init(user_Account: User(name: "A"))))
 	describe("Screen.mock, user U, account A", Screen.mock(safeDIOverrides: .init(user: .init(name: "U"), user_Account: User(name: "A"))))
+	"""#
+
+	private static let loopRequiresOtherFormFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(feedBuilder: Instantiator<Feed>) {
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(badge: Badge, client: Client) {
+	        self.badge = badge
+	        self.client = client
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let client: Client
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(token: Instantiator<Token>, feedBuilder: Instantiator<Feed>, badge: Badge, panel: Panel) {
+	        self.token = token
+	        self.feedBuilder = feedBuilder
+	        self.badge = badge
+	        self.panel = panel
+	    }
+	    @Received let token: Instantiator<Token>
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Instantiated let badge: Badge
+	    @Instantiated let panel: Panel
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(badge: Badge) {
+	        self.badge = badge
+	    }
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Token?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Token?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let loopRequiresOtherFormReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(feedBuilder: Instantiator<Feed>) {
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(client: Client, badge: Badge) {
+	        self.client = client
+	        self.badge = badge
+	    }
+	    @Instantiated let client: Client
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(panel: Panel, badge: Badge, feedBuilder: Instantiator<Feed>, token: Instantiator<Token>) {
+	        self.panel = panel
+	        self.badge = badge
+	        self.feedBuilder = feedBuilder
+	        self.token = token
+	    }
+	    @Instantiated let panel: Panel
+	    @Instantiated let badge: Badge
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Received let token: Instantiator<Token>
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable {
+	    public init(badge: Badge) {
+	        self.badge = badge
+	    }
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Token?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Token?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let loopRequiresOtherFormProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    func text(_ badge: Badge) -> String { badge.token?.name ?? "nil" }
+	    var feed = screen.feedBuilder.instantiate()
+	    var rounds = [String]()
+	    for round in 1...3 {
+	        rounds.append("\(round) badge=\(text(feed.badge)) client=\(text(feed.client.badge)) panel=\(text(feed.client.panel.badge))")
+	        feed = feed.client.feedBuilder.instantiate()
+	    }
+	    print("\(name): \(rounds.joined(separator: " | "))")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, token T", Screen.mock(safeDIOverrides: .init(token_Token: Token(name: "T"))))
+	describe("Screen.mock, builder's token B", Screen.mock(safeDIOverrides: .init(token: .init(name: "B"))))
+	"""#
+
+	private static let sendableLoopRequiresOtherFormFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(feedBuilder: Instantiator<Feed>, badge: Badge) {
+	        self.feedBuilder = feedBuilder
+	        self.badge = badge
+	    }
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(token: Token, clientBuilder: SendableInstantiator<Client>, feedBuilder: SendableInstantiator<Feed>) {
+	        self.token = token
+	        self.clientBuilder = clientBuilder
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Received let token: Token
+	    @Instantiated let clientBuilder: SendableInstantiator<Client>
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(badge: Badge, feedBuilder: SendableInstantiator<Feed>) {
+	        self.badge = badge
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Instantiator<Token>?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let sendableLoopRequiresOtherFormReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(badge: Badge, feedBuilder: Instantiator<Feed>) {
+	        self.badge = badge
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(feedBuilder: SendableInstantiator<Feed>, clientBuilder: SendableInstantiator<Client>, token: Token) {
+	        self.feedBuilder = feedBuilder
+	        self.clientBuilder = clientBuilder
+	        self.token = token
+	    }
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	    @Instantiated let clientBuilder: SendableInstantiator<Client>
+	    @Received let token: Token
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(feedBuilder: SendableInstantiator<Feed>, badge: Badge) {
+	        self.feedBuilder = feedBuilder
+	        self.badge = badge
+	    }
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Instantiator<Token>?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let sendableLoopRequiresOtherFormProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    func text(_ badge: Badge) -> String { badge.token?.instantiate().name ?? "nil" }
+	    var feed = screen.feedBuilder.instantiate()
+	    var rounds = ["badge=\(text(screen.badge))"]
+	    for round in 1...2 {
+	        let client = feed.clientBuilder.instantiate()
+	        rounds.append("\(round) token=\(feed.token.name) client=\(text(client.badge))")
+	        feed = round == 1 ? client.feedBuilder.instantiate() : feed.feedBuilder.instantiate()
+	    }
+	    print("\(name): \(rounds.joined(separator: " | "))")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token_Instantiator__Token: .init { Token(name: "B") })))
 	"""#
 
 	private static let declaredAgainFixture = #"""
