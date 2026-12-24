@@ -587,7 +587,7 @@ public struct GenerationWork: Sendable {
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
-		/// only through one another, each member the loop's one walk meets and each row.
+		/// only through one another, each row a call of the loop hands on.
 		case orderingRowsOfTypeBodies
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
