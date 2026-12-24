@@ -27,6 +27,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 		self.types = types
 	}
 
+	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. No
+	/// other name that begins so stands around the functions: a mock that reads a parameter into a local of such a name,
+	/// which only a `@Sendable` autoclosure needs, is not written from the bodies.
+	let namesAroundFunctions = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
+
 	private let types: MockTypeBodies
 
 	private var bodies: [TypeBody] {
@@ -160,7 +165,15 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	private func localName(of call: TypeCodeCall) -> String {
-		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))__overrides".spelledAsJoinedIdentifier
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overridesLocalSuffix = "__overrides"
+
+	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
+	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
+	func mayNameLocal(_ name: String) -> Bool {
+		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
 	}
 
 	// MARK: Constructions
