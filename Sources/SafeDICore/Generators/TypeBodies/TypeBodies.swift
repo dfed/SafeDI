@@ -56,7 +56,12 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
-		markRowsSentToActors()
+		// A function of a mock may be handed a builder that holds an override the test passed. Nobody can give that away, so a
+		// mock's function takes every builder plain: with `sending`, Swift 6.2 reports "sending value of non-Sendable type
+		// 'Instantiator<Service>' risks causing data races" at the call, also where the plain parameter compiles.
+		if !declarations.forMockGeneration {
+			markRowsSentToActors()
+		}
 		findFunctionsDeclaredOncePerModule()
 	}
 
