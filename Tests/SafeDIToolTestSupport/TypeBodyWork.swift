@@ -43,7 +43,7 @@ enum TypeBodyWork {
 	}
 
 	/// The steps that every fixture with a value received from above takes.
-	static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
+	static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
 
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 

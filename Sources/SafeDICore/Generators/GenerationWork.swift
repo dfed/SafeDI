@@ -611,6 +611,10 @@ public struct GenerationWork: Sendable {
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
+		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
+		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
+		/// types, once for the module. Read again for every root, it grew with the roots times the types.
+		case findingWrappersAndSendableBuilders
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part
