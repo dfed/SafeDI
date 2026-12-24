@@ -4512,7 +4512,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let text = try #require(output.mockFiles["Root+SafeDIMock.swift"])
-		#expect(text.matches(of: /static func mock\([^)]*\) -> Root/).map { String($0.output) } == ["""
+		#expect(text.matches(of: /static func mock\((?s:.*?)\) -> Root/).map { String($0.output) } == ["""
 		static func mock(
 		        engine: Engine,
 		        safeDIOverrides: SafeDIOverrides = .init()

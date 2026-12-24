@@ -506,6 +506,42 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		    }
 		}
 		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? = nil,
+		            _ safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                rowBuilder: rowBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)? { __safeDI_storage.rowBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?,
+		                safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)?
+		            ) {
+		                self.rowBuilder = rowBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let rowBuilder: ((Instantiator<Page>, Part) -> AnyRow)?
+		            let safeDIBuilder: ((ErasedInstantiator<(), AnyRow>, LazilyInstantiated<Value>?, Part?) -> Screen)?
+		        }
+		    }
+		}
+		#endif
 		""", "Unexpected output \(output.mockFiles["Types+SafeDIMock.swift"] ?? "")")
 	}
 

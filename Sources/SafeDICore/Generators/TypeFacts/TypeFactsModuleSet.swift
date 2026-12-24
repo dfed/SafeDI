@@ -51,8 +51,12 @@ extension TypeFactsGraph {
 	/// The worlds of the mock roots `roots`, joined into one graph with each declaration once, however many of them reach
 	/// it. It answers what a world holds beneath one root (`cycleFunctionParameters(in:beneath:)`), and lays no root out.
 	init(joiningMockWorldsRootedAt roots: [ConstructionScope], recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		// A graph reads its records' IDs in the table of its first root. A mock root's table holds a snapshot of the module's
+		// IDs taken once what its promotion respells was interned, so the root whose snapshot was taken last comes first.
+		let newest = roots.indices.max { roots[$0].interner.internedCount < roots[$1].interner.internedCount }
+		let newestFirst = (newest.map { [roots[$0]] } ?? []) + roots.indices.filter { $0 != newest }.map { roots[$0] }
 		self.init(
-			roots: roots.map(TypeFactsDeclaration.init(mockWorldRoot:)),
+			roots: newestFirst.map(TypeFactsDeclaration.init(mockWorldRoot:)),
 			forMockGeneration: true,
 			mockRootNames: MockRootNames(),
 			seeds: [],

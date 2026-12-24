@@ -50,30 +50,30 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolTest(
-				swiftFileContent: Self.cycle(isScreenMocked: entry == .mockedScreen) + [Self.home(0, building: "Screen"), Self.home(1, building: entry == .editor ? "Editor" : "Screen")],
+				swiftFileContent: Self.cycle(isScreenMocked: entry == .mockedScreen) + [Self.home(0, building: "Editor"), Self.home(1, building: entry == .screen ? "Screen" : "Editor")],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
 	}
 
-	/// The mocks enter the cycle by `Screen`, which closes it before `Editor` is built again, so no value is handed on in
-	/// two forms. Only the cycle's own types say that it might be.
+	/// The mocks enter the cycle by `Editor`, above `Screen`, so each builds the `tag` its `Editor` reads itself and nothing is
+	/// reported. Only the cycle's own types say that a value might be handed on in two forms.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_solvesCycleOnceForAllMocks_whenEveryMockEntersItByScreen() async throws {
+	mutating func mock_solvesCycleOnceForAllMocks_whenEveryMockEntersItByEditor() async throws {
 		var counts = [Int]()
 		for size in [16, 32, 64] {
 			let totals = GenerationWorkTotals()
 			let output = try await GenerationWork.$observer.withValue(totals.observer) {
 				try await executeSafeDIToolTest(
-					swiftFileContent: Self.cycle(isScreenMocked: false) + (0..<size).map { Self.home($0, building: "Screen") },
+					swiftFileContent: Self.cycle(isScreenMocked: false) + (0..<size).map { Self.home($0, building: "Editor") },
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: size > 16,
 				)
 			}
-			#expect(output.mockFiles.count == size + 1)
+			#expect(output.mockFiles.count == size)
 			let elementCounts = Dictionary(totals.recorded.map { ($0.step, $0.elementCount) }, uniquingKeysWith: +)
 			#expect(elementCounts[.askingMockRootWorld, default: 0] == 0)
 			#expect(elementCounts[.buildingMockRootWorld, default: 0] == 0)
@@ -88,8 +88,8 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 
 	/// Where a mock enters the cycle so that `Editor` is built again beneath the `tag` that `Screen` declares.
 	enum CycleEntry: CaseIterable {
-		/// One mock builds `Editor`.
-		case editor
+		/// One mock builds `Screen`.
+		case screen
 		/// `Screen` is mocked itself, which builds `Editor`, `Screen` again and `Editor` again.
 		case mockedScreen
 	}

@@ -6183,7 +6183,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension ValueCard {
-		    static func __safeDI_init(service: any Service, safeDIBuilder: ((any Service) -> ValueCard)?) -> ValueCard {
+		    static func __safeDI_init(service: any Service, safeDIBuilder: (@Sendable (any Service) -> ValueCard)?) -> ValueCard {
 		        if let safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
 		    }
 		}
@@ -6221,7 +6221,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension ErasedCard {
-		    static func __safeDI_init(service: AnyService, safeDIBuilder: ((AnyService) -> ErasedCard)?) -> ErasedCard {
+		    static func __safeDI_init(service: AnyService, safeDIBuilder: (@Sendable (AnyService) -> ErasedCard)?) -> ErasedCard {
 		        if let safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
 		    }
 		}
@@ -6259,7 +6259,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension BuilderCard {
-		    static func __safeDI_init(serviceBuilder: SendableErasedInstantiator<(), AnyService>, safeDIBuilder: ((SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?) -> BuilderCard {
+		    static func __safeDI_init(serviceBuilder: SendableErasedInstantiator<(), AnyService>, safeDIBuilder: (@Sendable (SendableErasedInstantiator<(), AnyService>) -> BuilderCard)?) -> BuilderCard {
 		        if let safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
 		    }
 		}
@@ -6297,7 +6297,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension LazyCard {
-		    static func __safeDI_init(service: LazilyInstantiated<any Service>, safeDIBuilder: ((LazilyInstantiated<any Service>) -> LazyCard)?) -> LazyCard {
+		    static func __safeDI_init(service: LazilyInstantiated<any Service>, safeDIBuilder: (@Sendable (LazilyInstantiated<any Service>) -> LazyCard)?) -> LazyCard {
 		        if let safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
 		    }
 		}
@@ -6353,7 +6353,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension Row {
-		    static func __safeDI_init(valueCardBuilder: SendableInstantiator<ValueCard>, erasedCardBuilder: SendableInstantiator<ErasedCard>, builderCardBuilder: SendableInstantiator<BuilderCard>, lazyCardBuilder: SendableInstantiator<LazyCard>, safeDIBuilder: ((SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?) -> Row {
+		    static func __safeDI_init(valueCardBuilder: SendableInstantiator<ValueCard>, erasedCardBuilder: SendableInstantiator<ErasedCard>, builderCardBuilder: SendableInstantiator<BuilderCard>, lazyCardBuilder: SendableInstantiator<LazyCard>, safeDIBuilder: (@Sendable (SendableInstantiator<ValueCard>, SendableInstantiator<ErasedCard>, SendableInstantiator<BuilderCard>, SendableInstantiator<LazyCard>) -> Row)?) -> Row {
 		        if let safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
 		    }
 		}
@@ -6391,7 +6391,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		}
 
 		extension Feed {
-		    static func __safeDI_init(onRefresh: @escaping Refresh, row: Row, safeDIBuilder: ((@escaping Refresh, Row) -> Feed)?) -> Feed {
+		    static func __safeDI_init(onRefresh: @escaping Refresh, row: Row, safeDIBuilder: (@Sendable (@escaping Refresh, Row) -> Feed)?) -> Feed {
 		        if let safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
 		    }
 		}
