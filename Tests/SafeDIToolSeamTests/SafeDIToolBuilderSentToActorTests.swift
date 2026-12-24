@@ -2308,8 +2308,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		#if DEBUG
 		extension Root {
 		    /// Overrides for the mock dependency tree.
-		    public struct SafeDIOverrides {
-		        public init(
+		    struct SafeDIOverrides {
+		        init(
 		            serviceBuilder: ((Instantiator<Screen>) -> Service)? = nil,
 		            screenBuilder: Screen.SafeDIMockConfiguration = .init()
 		        ) {
@@ -2319,8 +2319,8 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		            )
 		        }
 
-		        public var serviceBuilder: ((Instantiator<Screen>) -> Service)? { __safeDI_storage.serviceBuilder }
-		        public var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var serviceBuilder: ((Instantiator<Screen>) -> Service)? { __safeDI_storage.serviceBuilder }
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
@@ -2338,7 +2338,7 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		        }
 		    }
 
-		    public static func mock(
+		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_screenBuilder(serviceBuilder: Instantiator<Service>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
