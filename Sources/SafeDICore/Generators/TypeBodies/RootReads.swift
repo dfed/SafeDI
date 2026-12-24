@@ -55,12 +55,16 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
-		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
+		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
+		var isSentToActor = false
+		/// The value of the root's that every call hands, or one of the three below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
 		static let noValue: Int32 = -1
 		/// The calls hand different values, or one that is no value of the root's.
 		static let severalValues: Int32 = -2
+		/// Every call hands a member of a loop of builders that is made for the call.
+		static let madeForCall: Int32 = -3
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -70,6 +74,13 @@ struct RootReads {
 		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
 			isCaptured && !form.contains(.isDeclaredLazy)
+		}
+
+		/// Whether the function takes the value as `sending`. A parameter without it can't be handed to an actor’s initializer:
+		/// Swift 6.2 reports "sending 'serviceBuilder' risks causing data races" in the Swift 6 language mode. Only a value made
+		/// for the call can be handed to a `sending` parameter, since nothing else holds it.
+		var isSending: Bool {
+			isSentToActor && rootValue == Self.madeForCall
 		}
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
@@ -137,6 +148,7 @@ struct RootReads {
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
+				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 			}
 		}
 		for (function, shared) in sharedRows {
@@ -359,7 +371,9 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
 				value = caller > 0 && above.exists ? above.rootValue : Row.severalValues
-			case .made, .field, .handed, .level, .nothing, .notBoundYet:
+			case .made:
+				value = Row.madeForCall
+			case .field, .handed, .level, .nothing, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
