@@ -477,6 +477,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
 		// its dirty declarations'.
 		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
+		// A world spells a key only for the declarations its own places reorder.
+		.keyingRowsReorderedByPlaces: Unit(of: .world, asserting: .noInteraction),
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
