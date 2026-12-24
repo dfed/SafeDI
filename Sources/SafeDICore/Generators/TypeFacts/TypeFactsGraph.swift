@@ -3710,9 +3710,9 @@ struct TypeFactsGraph: Sendable {
 	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
 	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
 	/// there rather than closing on it, which the variant's walk cannot say: where some call opens a `@Sendable`
-	/// function, without which nothing is marked on any path, the variant's loop is walked again on that path in a
-	/// library's own tree, once at most, and a later meeting is resolved against both walks. A closing dropped after that
-	/// stays dropped, as every one in a mock's world is, whose old layout reads the marks of one walk. Either way
+	/// function, without which nothing is marked on any path, the variant's loop is walked again on that path, once at
+	/// most, and a later meeting is resolved against both walks: which of two ways into a loop comes first follows the
+	/// order of a type's properties, which no mark may. A closing dropped after that stays dropped. Either way
 	/// the fold says so (`dropsClosingOfVariantMetAgain`), so that the records refuse a mock's world rather than read
 	/// marks that hold for one path. The other way round, a variant a walk built beneath the shared one, first of its
 	/// identity there, is a closing call on a path whose stack holds that identity: each such identity on the stack is
@@ -3870,7 +3870,7 @@ struct TypeFactsGraph: Sendable {
 			/// The loop of a variant met again, where this path builds a node the variant's walk closed on and the loop
 			/// wasn't walked again yet.
 			func loopToWalkAgain(at variant: Int) -> (index: Int, variants: [Int])? {
-				guard isLibrarysOwnTree, buildsNodeClosedOnBefore(at: variant) else { return nil }
+				guard buildsNodeClosedOnBefore(at: variant) else { return nil }
 				let foundLoops = loops ?? variantsByLoop(of: variants)
 				loops = foundLoops
 				let index = foundLoops.loopByVariant[variant]

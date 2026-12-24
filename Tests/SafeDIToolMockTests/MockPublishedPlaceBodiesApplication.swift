@@ -249,4 +249,71 @@ extension MockLibraryTypesApplication {
 		describe("Bench.mock, glue 2, ruler 40 passed", Bench.mock(glueBuilder: { Paste(2) }, ruler: Ruler(length: 40)))
 		"""# },
 	)
+
+	/// A public mock that enters a loop at two of its types, once in a thread-safe builder and once in a plain one, with a
+	/// place in the loop: which types the loop builds in thread-safe functions, and so the form of the levels of their
+	/// places, must not follow which way in the mocked type declares first.
+	static let publishedPlaceInLoopEnteredAtTwoTypes = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Moss: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Garden: Instantiable {
+			    public init(pathBuilder: SendableInstantiator<Path>, lakeBuilder: Instantiator<Pond>) {
+			        self.pathBuilder = pathBuilder
+			        self.lakeBuilder = lakeBuilder
+			    }
+			    @Instantiated let pathBuilder: SendableInstantiator<Path>
+			    @Instantiated let lakeBuilder: Instantiator<Pond>
+			}
+
+			@Instantiable
+			public final class Path: Instantiable {
+			    public init(benchBuilder: SendableInstantiator<Bench>) {
+			        self.benchBuilder = benchBuilder
+			    }
+			    @Instantiated let benchBuilder: SendableInstantiator<Bench>
+			}
+
+			@Instantiable
+			public final class Bench: Instantiable {
+			    public init(fern: Fern) {
+			        self.fern = fern
+			    }
+			    @Instantiated let fern: Fern
+			}
+
+			@Instantiable
+			public final class Fern: Instantiable {
+			    public init(pondBuilder: Instantiator<Pond>) {
+			        self.pondBuilder = pondBuilder
+			    }
+			    @Instantiated let pondBuilder: Instantiator<Pond>
+			}
+
+			@Instantiable
+			public final class Pond: Instantiable, Sendable {
+			    public init(moss: (any Moss)?, fernBuilder: SendableInstantiator<Fern>) {
+			        self.moss = moss
+			        self.fernBuilder = fernBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let moss: (any Moss)?
+			    @Instantiated let fernBuilder: SendableInstantiator<Fern>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		final class Tuft: Moss { init(_ height: Int) { self.height = height }; let height: Int }
+		describe("Garden.mock, moss 1 in a plain builder, 2 in a thread-safe one", Garden.mock(mossOptionalBuilder: { Tuft(1) }, mossOptionalSendableBuilder: { Tuft(2) }))
+		typealias Levels = Garden.SafeDISendableMockScope_MossOptional
+		let path = { @Sendable (_: Levels.pathBuilder_Sendable_Values) in
+		    Levels.Path_Scope.__safeDI_Builder<(any Moss)?>(benchBuilder_Sendable: { _ in
+		        .init(fern_Sendable: { _ in .init(pondBuilder: { _ in .init(__safeDI_noScope: { Tuft(3) }) }, pondBuilder_Sendable: { _ in .init(__safeDI_noScope: { Tuft(4) }) }) })
+		    })
+		}
+		let lake = { @Sendable (_: Levels.lakeBuilder_Sendable_Values) in Levels.Pond_Scope.__safeDI_Builder<(any Moss)?>(__safeDI_noScope: { Tuft(5) }) }
+		describe("Garden.mock, moss 3 beneath the path", Garden.__safeDI_mock(mossOptionalSendableBuilder: \#(order == .declared ? ".init(pathBuilder_Sendable: path, lakeBuilder_Sendable: lake)" : ".init(lakeBuilder_Sendable: lake, pathBuilder_Sendable: path)")))
+		"""# },
+	)
 }
