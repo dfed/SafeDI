@@ -55,7 +55,8 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 		// The run that reads the file throws, so `generate` runs again computing the library's signature itself. The harness
 		// records what the first run threw.
-		let error = "error: SafeDI cannot find what this module gives `Screen` for `detail`. Please file an issue with this graph."
+		// A type's position isn't part of its module's file, so the error names the file alone.
+		let error = "/Shop/Sources/Lib/Screen.swift: error: SafeDI cannot find what this module gives `Screen` for `detail`. Please file an issue with this graph."
 		var files = [URL]()
 		defer { filesToDelete += files }
 		var code: [String: String]?
