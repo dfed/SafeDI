@@ -1920,6 +1920,22 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// The sites of the place the case is, or none where it holds a level.
+			var placeSites: [Hole.Site] {
+				switch kind {
+				case let .place(sites): sites
+				case .nested, .inner, .fill: []
+				}
+			}
+
+			/// Whether the case is a place whose value an instantiator of the seam's tree holds.
+			var isHeldInInstantiator: Bool {
+				switch kind {
+				case let .place(sites): sites.first?.path.last?.propertyType.isAnyInstantiator == true
+				case .nested, .inner, .fill: false
+				}
+			}
+
 			public let name: String
 			public internal(set) var kind: Kind
 			/// What the type the enum describes binds before the case's property; `nil` for a case of a `@Sendable` enum.

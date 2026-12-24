@@ -151,7 +151,7 @@ struct SeamCarrierValues: Sendable {
 	}
 
 	/// How a member takes its case's values.
-	struct Use: Sendable {
+	struct Use: Hashable, Sendable {
 		let level: String
 		/// Where the run whose struct the member takes ends, or `nil` where it takes none.
 		let structEnd: Int?
