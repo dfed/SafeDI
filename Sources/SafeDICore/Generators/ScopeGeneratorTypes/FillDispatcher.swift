@@ -691,12 +691,11 @@ struct FillDispatcher: Sendable {
 				cases: cases.map { dispatcherCase in
 					var dispatcherCase = dispatcherCase
 					dispatcherCase.carriesDeferredFields = carriesDeferredFields
-					// As `calledBuilders.carrierUse(ofEnum:count:)` finds it.
-					let count = dispatcherCase.values?.count ?? 0
-					if count > 0, let carrierValues {
+					// As `calledBuilders.carrierUse(ofEnum:fields:)` finds it.
+					if let fields = dispatcherCase.values, !fields.isEmpty, let carrierValues {
 						let level = carrierLevel ?? SeamCarrierValues.level(ofEnum: scopeEnum.type)
 						carrierLevel = level
-						dispatcherCase.carrierUse = level.map { carrierValues.use(ofLevel: $0, count: count) }
+						dispatcherCase.carrierUse = level.map { carrierValues.use(ofLevel: $0, fields: fields) }
 					}
 					return dispatcherCase
 				},
@@ -832,7 +831,7 @@ struct FillDispatcher: Sendable {
 						// The called seam's levels are bound by calls the caller's seam makes.
 						dispatcherCase.carriesDeferredFields = true
 						dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
-						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: enumCase.values?.fields.count ?? 0)
+						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, fields: enumCase.values?.fields ?? [])
 						// A place's site path ends at its property.
 						if case let .place(sites) = enumCase.kind {
 							dispatcherCase.returnsWrapperBuilder = sites.first?.path.last?.propertyType.isAnyInstantiator ?? false

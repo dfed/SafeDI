@@ -3500,7 +3500,8 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. A fact of the parent's type, so every declaration of it starts its children in one order.
+	/// left. A fact of the parent's type in one tree, so every declaration of it there starts its children in one order. The
+	/// graph's trees share no node, and what one says of a type says nothing of another's.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> Set<Int> {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3529,16 +3530,26 @@ struct TypeFactsGraph: Sendable {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
+		/// A type as one tree builds it.
+		struct TypeInTree: Hashable {
+			let tree: Int32
+			let type: Int32
+		}
+		func typeInTree(builtBy node: Int) -> TypeInTree {
+			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
+		}
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
 		// closes at the other.
-		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: { builtTypes[$0] })
+		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: typeInTree(builtBy:))
 		var successorsByValue = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				successorsByValue[declarationsByValue[source]].append(declarationsByValue[Int(graph.edgeTargets[edge])])
 			}
 		}
-		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: nodes.count, root: 0, successors: successorsByValue)
+		// One node above the roots, last, which leads to each.
+		successorsByValue.append(graph.rootNodes.map { declarationsByValue[$0] })
+		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: nodes.count, successors: successorsByValue)
 		func dominates(_ dominator: Int, _ node: Int, _ dominators: [Int]) -> Bool {
 			var current = node
 			while current != dominator {
@@ -3561,18 +3572,18 @@ struct TypeFactsGraph: Sendable {
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
 		// By the parent's type and the child's property, whether some declaration's edge holds a place.
 		struct TypeProperty: Hashable {
-			let type: Int32
+			let type: TypeInTree
 			let property: Int32
 		}
 		var holdsPlace = Set<TypeProperty>()
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
-				holdsPlace.insert(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])]))
+				holdsPlace.insert(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])]))
 			}
 		}
 		var carrierEdges = Set<Int>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where holdsPlace.contains(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])])) {
+			for edge in graph.edgeIndices(from: source) where holdsPlace.contains(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])) {
 				carrierEdges.insert(edge)
 			}
 		}

@@ -106,10 +106,9 @@ struct RootCode {
 	/// The uses bound so before each item, in the order the body reads them.
 	private var levelsReadFirst = [Spot: [Int32]]()
 
-	/// The struct of a run of a level's values (`SeamCarrierValues`) that a function binds.
+	/// The struct of a run of a level's values that a function binds.
 	private struct BoundRun {
-		/// Where the run ends among the level's values.
-		let end: Int
+		let run: SeamCarrierValues.Run
 		let name: String
 	}
 
@@ -189,7 +188,6 @@ struct RootCode {
 		struct Binding {
 			let spot: Spot
 			let run: BoundRun
-			let type: String
 			let previous: String?
 			let values: [String]
 			/// The binding's place among the reads of runs.
@@ -213,34 +211,34 @@ struct RootCode {
 		for index in usesAsWritten {
 			let use = body.levelUses[index]
 			guard !use.isMadeInClosure, let member = use.member, let level = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) else { continue }
-			let taken = carrierValues.use(ofLevel: level, count: use.fields.count)
-			guard let structEnd = taken.structEnd else { continue }
+			let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
+			let taken = carrierValues.use(ofLevel: level, fields: fields)
+			guard let takenRun = taken.run else { continue }
 			let item = Self.itemWritten(with: use.spot, in: body)
 			let isReadInPlace = body.items[Int(use.spot)].property.propertyType.isConstant
 			var previous: BoundRun?
-			for end in taken.ends where end <= structEnd {
-				let start = previous?.end ?? 0
-				let made = use.fields[start..<end].map { body.reads[Int($0)] }
+			for run in taken.runs where run.end <= takenRun.end {
+				let positions = (previous?.run.end ?? 0)..<run.end
+				let made = use.fields[positions].map { body.reads[Int($0)] }
 				guard isReadInPlace || made.allSatisfy({ isBoundOrMade($0, before: item, firstItemsReading: firstItemsReading, in: function) }) else { break }
-				let values = zip(member.scopeEnum.cases[member.position].values?.fields[start..<end] ?? [], made).map { field, read in
+				let values = zip(fields[positions], made).map { field, read in
 					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
 				}
-				let run = BoundRun(end: end, name: InventedName(.run, of: SeamCarrierValues.bindingName(ofLevel: level, end: end)).free { namesAround.contains($0) })
-				if let bound = bindingByRun[run.name] {
-					guard bindings[bound].previous == previous?.name, bindings[bound].values == values else { break }
+				let bound = BoundRun(run: run, name: InventedName(.run, of: run.bindingName).free { namesAround.contains($0) })
+				if let binding = bindingByRun[bound.name] {
+					guard bindings[binding].previous == previous?.name, bindings[binding].values == values else { break }
 				} else {
-					bindingByRun[run.name] = bindings.count
+					bindingByRun[bound.name] = bindings.count
 					bindings.append(Binding(
 						spot: Spot(function: function, item: use.spot),
-						run: run,
-						type: SeamCarrierValues.structType(ofLevel: level, end: end, qualifiedBy: nil).asSource,
+						run: bound,
 						previous: previous?.name,
 						values: values,
 						position: position,
 					))
 					read(previous?.name)
 				}
-				previous = run
+				previous = bound
 			}
 			if let previous {
 				runs[index] = previous
@@ -255,7 +253,7 @@ struct RootCode {
 			let previous = binding.previous.map { name in
 				["\(SeamCarrierValues.previousName): \(lastReadByName[name] == binding.position ? "consume " : "")\(name)"]
 			} ?? []
-			linesOfRuns[binding.spot, default: []].append("let \(binding.run.name) = \(binding.type)(\((previous + binding.values).joined(separator: ", ")))")
+			linesOfRuns[binding.spot, default: []].append("let \(binding.run.name) = \(binding.run.run.typeName)(\((previous + binding.values).joined(separator: ", ")))")
 		}
 		return runs
 	}
@@ -805,7 +803,7 @@ struct RootCode {
 			return [fields.isEmpty && !handsValuesOn ? "_" : valuesNames[function]]
 		} else if fields.isEmpty {
 			return []
-		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, fields: fields) {
 			return use.parameterNames(of: fields, inPayloadNamed: valuesNames[function])
 		} else {
 			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: valuesNames[function]) }
@@ -823,7 +821,7 @@ struct RootCode {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
 			let member = readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
 			return ("\(valuesNames[function]).\(member)", "\(valuesNames[function])_\(member)".spelledAsJoinedIdentifier)
-		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, fields: fields) {
 			let nameInsideClosure = use.hops(toFieldAt: Int(field)).map { hops in
 				"\(valuesNames[function])\(hops > 0 ? String(hops) : "")\(fields[Int(field)].isDeferredParameter && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
 			}
@@ -1192,15 +1190,15 @@ struct RootCode {
 		if isCarrier {
 			var arguments = [String]()
 			let use = body.library.flatMap { module.libraries[$0] }.flatMap { library in
-				SeamCarrierValues.level(ofEnum: scopeEnum.type).map { library.carrierValues.use(ofLevel: $0, count: fields.count) }
+				SeamCarrierValues.level(ofEnum: scopeEnum.type).map { library.carrierValues.use(ofLevel: $0, fields: fields) }
 			}
-			if let use, let structEnd = use.structEnd {
+			if let use, let taken = use.run {
 				var spelled = run?.name ?? ""
-				var start = run?.end ?? 0
-				for end in use.ends where start < end && end <= structEnd {
-					let run = (start == 0 ? [] : ["\(SeamCarrierValues.previousName): \(spelled)"]) + values[start..<end].map { "\($0.label): \($0.value)" }
-					spelled = "\(SeamCarrierValues.structType(ofLevel: use.level, end: end, qualifiedBy: nil).asSource)(\(run.joined(separator: ", ")))"
-					start = end
+				var start = run?.run.end ?? 0
+				for run in use.runs where start < run.end && run.end <= taken.end {
+					let arguments = (start == 0 ? [] : ["\(SeamCarrierValues.previousName): \(spelled)"]) + values[start..<run.end].map { "\($0.label): \($0.value)" }
+					spelled = "\(run.typeName)(\(arguments.joined(separator: ", ")))"
+					start = run.end
 				}
 				arguments.append(spelled)
 			}
@@ -1276,9 +1274,8 @@ struct RootCode {
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
 	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
 	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
-		let count = enumCase.values?.fields.count ?? 0
-		guard let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, count: count) }) else { return ["_"] }
-		return [String](repeating: "_", count: (use.structEnd == nil ? 0 : 1) + use.extras.count)
+		guard let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, fields: enumCase.values?.fields ?? []) }) else { return ["_"] }
+		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
 	}
 
 	/// What a member that takes no values is called with: nothing, or the struct of its values, which holds none.

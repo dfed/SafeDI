@@ -137,6 +137,18 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		""")
 	}
 
+	/// The value built after the place builds the place again. The fill of both takes nothing but the value, so the value
+	/// can move above the place.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsAdviceToDeclareValueBeforePlace_whenValueBuiltAfterPlaceBuildsPlaceAgain() async throws {
+		let diagnostics = try await diagnostics(of: Self.app("value-built-after-the-place-leads-back-to-it"), reversed: false)
+		#expect(diagnostics == """
+		App.swift:9:2: error: `LiveUploader` receives `clock: Clock`, which `Menu` builds only after `Feature`’s tree calls the builder for `Menu`’s `uploader: any Uploader` (`uploader` of `uploaderBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Uploader` in module `Library` or a module it lists among its SafeDI dependencies, or declare `clock` before `uploader` in `Menu`.
+		Library.swift:21:2: note: `Menu` declares `clock: Clock` here.
+		""")
+	}
+
 	/// A way that builds the library again calls its initializer, whose places have ways of their own, and a place’s fill
 	/// closes no cycle on the place it fills: neither is a way to the place that the fill could repeat.
 	@Test(arguments: ["library-built-again-beneath-itself-and-by-the-fill", "owner-of-the-place-built-again-by-the-fill"], [false, true])

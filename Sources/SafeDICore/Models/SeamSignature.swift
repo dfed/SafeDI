@@ -1006,6 +1006,9 @@ public struct SeamSignature: Sendable {
 			/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
 			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Made for the module that calls the seam, never stored.
 			var waysFromOtherRoot = [SeamSignature.Hole]()
+			/// The sites of the other places of the hole's case, which the hole's fill fills too
+			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Made for the module that calls the seam, never stored.
+			var sitesOfOtherPlaces = [Site]()
 			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
 			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
 			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
@@ -1324,6 +1327,17 @@ public struct SeamSignature: Sendable {
 			set {
 				var fields = storage.fields
 				fields.waysFromOtherRoot = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The sites of the other places of the hole's case, which the hole's fill fills too
+		/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Only a hole handed to a call of the seam holds them.
+		var sitesOfOtherPlaces: [Site] {
+			get { storage.fields.sitesOfOtherPlaces }
+			set {
+				var fields = storage.fields
+				fields.sitesOfOtherPlaces = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
 		}
@@ -1758,6 +1772,7 @@ public struct SeamSignature: Sendable {
 			let isOfFirstRoot = { (place: Hole) in ScopeEnum.rootKey(of: place) == ScopeEnum.rootKey(of: first) }
 			var handed = Hole.joining(places.filter(isOfFirstRoot)) ?? first
 			handed.waysFromOtherRoot = Hole.joining(places.filter { !isOfFirstRoot($0) }).map { [$0] } ?? []
+			handed.sitesOfOtherPlaces = places.dropFirst().map(\.site)
 			return handed
 		}
 		return (keptHoles, keptEnums, keptCaseIndices)
@@ -2809,13 +2824,13 @@ struct CalledBuilders: Sendable {
 	/// How a fill of `hole`'s place takes its case's values, where the case is a seam's carrier's.
 	func carrierUse(ofPlace hole: SeamSignature.Hole) -> SeamCarrierValues.Use? {
 		guard let enumPlace = hole.enumPlace, !enumPlace.values.isEmpty, let values = carrierValuesBySeam[hole.scopeSeamType], let level = SeamCarrierValues.level(ofEnum: enumPlace.enumType(qualifiedBy: nil)) else { return nil }
-		return values.use(ofLevel: level, count: enumPlace.values.count)
+		return values.use(ofLevel: level, fields: enumPlace.values)
 	}
 
-	/// How a member of `scopeEnum`, a carrier's, takes `count` values, or `nil` where it takes them positionally.
-	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, count: Int) -> SeamCarrierValues.Use? {
-		guard count > 0, let values = carrierValuesBySeam[scopeEnum.key.seamType], let level = SeamCarrierValues.level(ofEnum: scopeEnum.type) else { return nil }
-		return values.use(ofLevel: level, count: count)
+	/// How a member of `scopeEnum`, a carrier's, takes `fields`, its case's values, or `nil` where it takes them positionally.
+	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, fields: [SeamSignature.Hole.Field]) -> SeamCarrierValues.Use? {
+		guard !fields.isEmpty, let values = carrierValuesBySeam[scopeEnum.key.seamType], let level = SeamCarrierValues.level(ofEnum: scopeEnum.type) else { return nil }
+		return values.use(ofLevel: level, fields: fields)
 	}
 
 	/// The enum key of the first builder of `hole`'s hole type, in builder order, whose enum reaches `hole`'s site, or `nil`

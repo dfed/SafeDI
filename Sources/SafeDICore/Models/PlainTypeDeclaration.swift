@@ -84,12 +84,7 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	/// extension it is directly inside – capped by the level of each type declaration enclosing it in its file, the
 	/// outermost of which follows the same rule. The extended type is declared elsewhere, so it is not part of this.
 	public var levelBeforeExtendedTypeCap: AccessLevel {
-		(enclosingTypeAccess + [access]).enumerated().reduce(AccessLevel.open) { effectiveLevel, enclosingDeclaration in
-			effectiveLevel.capped(by: AccessLevel.ownLevel(
-				of: enclosingDeclaration.element,
-				directlyInside: enclosingDeclaration.offset == 0 ? enclosingExtensionAccess : nil,
-			))
-		}
+		AccessLevel.effective(of: access, enclosedBy: enclosingTypeAccess, directlyInside: enclosingExtensionAccess)
 	}
 
 	/// The type the extension the declaration is inside extends, or `nil` for a declaration outside every extension.

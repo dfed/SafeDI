@@ -226,7 +226,8 @@ final class Scope: Hashable {
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
 	private(set) lazy var createdBindings: [Property: Property] = {
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -249,7 +250,7 @@ final class Scope: Hashable {
 	private(set) lazy var instantiatedDependenciesNotGenerated: [Dependency] = {
 		// A mock root can generate the dependency as the `LazilyInstantiated` its tree receives. One set, not a scan of the
 		// children per dependency: a record freezes this for every scope of its map, a root of a thousand children included.
-		var generatedProperties = Set<Property>()
+		var generatedProperties = Set<Property>(minimumCapacity: propertiesToGenerate.count)
 		for propertyToGenerate in propertiesToGenerate {
 			generatedProperties.insert(propertyToGenerate.property)
 			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
@@ -529,8 +530,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
-				for way in hole.ways {
-					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: hole.ways), fulfillingScope, fillContext))
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				let ways = hole.ways
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
 				}
 				continue
 			}
@@ -564,7 +567,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
 			// What the place holds on another way to it is judged as a further place of its case.
 			for way in hole.ways.dropFirst() {
-				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: hole.ways), fulfillingScope, fillContext))
+				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
 			}
 		}
 		if let madeDispatchers {

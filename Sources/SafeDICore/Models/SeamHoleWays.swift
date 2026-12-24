@@ -100,6 +100,7 @@ extension SeamSignature.Hole {
 				factsByWay[way].append(facts)
 			}
 		}
+		GenerationWork.record(factsByWay.count, by: .findingSeamWays)
 		return [first] + factsByWay.map(first.telling) + waysFromOtherRoot.flatMap(\.ways)
 	}
 
