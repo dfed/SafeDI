@@ -382,7 +382,7 @@ struct RootCode {
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].name(of:))
+			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -912,7 +912,7 @@ struct RootCode {
 				let constructed = module.bodies[Int(built)]
 				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 				}
 			}
 			let called = reads.function(ofBody: built)
@@ -965,7 +965,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedValue == nil else { return nil }
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
@@ -1190,7 +1190,8 @@ struct RootCode {
 		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: forwarded.isEmpty ? "(())" : "($0)")
 	}
 
-	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
+	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
+	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
 		case let .item(item):
@@ -1198,7 +1199,7 @@ struct RootCode {
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)]), form: form)
+			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)], isHandedOn: isHandedOn), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
