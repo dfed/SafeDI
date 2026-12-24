@@ -379,6 +379,15 @@ extension VerdictFromLookups {
 	}
 
 	private func callsInDeclarationOrder(of body: TypeBody) -> [Int] {
+		// Trial: the order of labels instead gives a chain that doesn’t follow the order of the properties.
+		if VerdictTrial.namesChainsInLabelOrder {
+			body.calls.indices.sorted { (body.items[Int(body.calls[$0].spot)].property.label, $0) < (body.items[Int(body.calls[$1].spot)].property.label, $1) }
+		} else {
+			declarationOrder(of: body)
+		}
+	}
+
+	private func declarationOrder(of body: TypeBody) -> [Int] {
 		body.calls.indices.sorted { (body.items[Int(body.calls[$0].spot)].dependency, $0) < (body.items[Int(body.calls[$1].spot)].dependency, $1) }
 	}
 

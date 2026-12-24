@@ -14,6 +14,8 @@ struct VerdictTrial {
 	/// checks out.
 	static let logPath = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_LOG"]
 	static let isAlone = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_ALONE"] != nil
+	/// SAFEDI_VERDICT_LABEL_ORDER=1 names chains in the order of labels instead of the order of the properties.
+	static let namesChainsInLabelOrder = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_LABEL_ORDER"] != nil
 	static var isOn: Bool {
 		logPath != nil || isAlone
 	}
