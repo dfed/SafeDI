@@ -86,7 +86,7 @@ struct TypeBodies: Sendable {
 					if case let .row(row) = answer, let level = levels[Int(row)] {
 						bodies[root].calls[call].answers[position] = .level(Int32(bodies[root].levelUses.count))
 						bodies[root].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
-						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, spot: bodies[root].calls[call].spot))
+						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, forwardedCount: level.forwarded.count, spot: bodies[root].calls[call].spot))
 					}
 				}
 			}
@@ -339,7 +339,9 @@ struct TypeBodies: Sendable {
 			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: describedType)
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
-			for field in member.scopeEnum.cases[member.position].values?.fields ?? [] {
+			// A member of the `Sendable` family takes what the library it leads to is forwarded, which the call of that library hands
+			// it (`TypeBody.Level.forwarded`).
+			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
 				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency))
 			}
@@ -525,7 +527,8 @@ struct TypeBodies: Sendable {
 				// What this module fills with nothing, the library's own caller is handed the level of.
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
-				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey]), of: library), spot: spot))
+				let forwarded = builder.enumKey.isSendable ? body.forwarded.map(\.typeDescription) : []
+				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, spot: spot))
 				continue
 			}
 			let level = self.index(of: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, isRoot: false, level: builder.enumKey, library: body.library, pending: &pending)
@@ -839,7 +842,7 @@ struct TypeBodies: Sendable {
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
-				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
+				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure, level.forwarded.isEmpty {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
 				} else {
 					return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
@@ -1024,7 +1027,11 @@ struct TypeBodies: Sendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
 				}
 			}
-			if let use {
+			if use == nil, !level.forwarded.isEmpty, bodies[index].positionByBuilder[level.keys[0]] != nil {
+				use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: bodies[index].library ?? level.keys[0].seamType), spot: made.spot)
+			}
+			if var use {
+				use.forwardedCount = level.forwarded.count
 				bodies[index].levelUses.append(use)
 				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)

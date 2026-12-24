@@ -54,6 +54,11 @@ struct TypeBody: Sendable {
 		/// Whether a function takes a `@Sendable` closure that returns the level, and not the level: what a `@Sendable` function
 		/// inside another library builds reads a level that isn't `Sendable`, which the function can't capture.
 		var isReturnedByClosure = false
+		/// The types of what a function takes that returns the level, where a function takes such a function and not the level:
+		/// what the library whose level it is is forwarded. A level of the `Sendable` family is read outside the
+		/// `@Sendable` function that a fill beneath it is built in, so each call of the library asks for the level of what it is
+		/// forwarded itself. Empty where the library is forwarded nothing.
+		var forwarded = [TypeDescription]()
 
 		/// Whether the places in the level are those that a library's own initializer takes, built only if available. Such a
 		/// place may hold nothing in a later round of a loop. A place of a fill's level may not: what the fill builds would
@@ -98,6 +103,11 @@ struct TypeBody: Sendable {
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
+		/// How many values the function takes that the body hands on in the level's place (`Level.forwarded`).
+		var forwardedCount = 0
+		/// Whether what the body is handed is a function that returns the level, which the body calls with what it is forwarded
+		/// itself (`Level.forwarded`).
+		var callsWithForwarded = false
 		/// The item the read is made for.
 		let spot: Int32
 		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
@@ -112,7 +122,7 @@ struct TypeBody: Sendable {
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member, made == nil, !isMadeInClosure {
+			if let member, made == nil, !isMadeInClosure, forwardedCount == 0 {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -348,8 +358,8 @@ struct TypeBody: Sendable {
 			return position.map { (scopeEnum, $0) }
 		}
 
-		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
-		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
+		/// The shortest way from what the library is handed itself to `level`, through members that take no values, but for what
+		/// `level` is a function of: the first found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
 		/// where every way takes some.
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it.
@@ -366,7 +376,7 @@ struct TypeBody: Sendable {
 				let (key, way) = ways[next]
 				next += 1
 				guard let scopeEnum = enumsByKey[key] else { continue }
-				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+				for (position, enumCase) in scopeEnum.cases.enumerated() {
 					let heldKey: SeamSignature.ScopeEnum.Key
 					switch enumCase.kind {
 					case let .nested(nestedKey, _, _):
@@ -376,7 +386,9 @@ struct TypeBody: Sendable {
 					case .place, .inner, .fill:
 						continue
 					}
-					guard seen.insert(heldKey).inserted else { continue }
+					// The function that takes what the level's library is forwarded hands it to the member that returns the level.
+					let takesNoValue = enumCase.values?.fields.isEmpty ?? true
+					guard takesNoValue || key.isSendable && heldKey == target && !level.forwarded.isEmpty, seen.insert(heldKey).inserted else { continue }
 					let wayToHeld = way + [(scopeEnum, position)]
 					guard heldKey != target else { return wayToHeld }
 					ways.append((heldKey, wayToHeld))
@@ -463,7 +475,7 @@ struct TypeBody: Sendable {
 		/// The type of `level`, as the library's extension spells it.
 		func type(of level: Level) -> TypeDescription {
 			let type = typeOfHeldLevel(level)
-			return level.isReturnedByClosure ? .attributed(.closure(arguments: [], isAsync: false, doesThrow: false, returnType: type), specifiers: [], attributes: ["Sendable"]) : type
+			return level.isReturnedByClosure || !level.forwarded.isEmpty ? .attributed(.closure(arguments: level.forwarded, isAsync: false, doesThrow: false, returnType: type), specifiers: [], attributes: ["Sendable"]) : type
 		}
 
 		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
