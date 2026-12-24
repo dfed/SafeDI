@@ -49,9 +49,10 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			#expect(work[5][step] > 0, "\(step)")
 			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
 		}
-		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
-		// it builds reads nothing from it.
-		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 2)
+		// Another root adds its own body and the one property it binds, and to the walk that numbers the declarations itself,
+		// its edge and the declaration it reaches again, never the bodies of the types beneath, and the type it builds reads
+		// nothing from it.
+		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 5)
 		#expect(work[10][.answeringReadsFromAbove] - work[5][.answeringReadsFromAbove] == 0)
 	}
 
@@ -144,6 +145,41 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Cache", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
 			] + (0..<size).map { link in
 				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Instantiated let link\(link + 1): Link\(link + 1)"] + (link == 0 ? ["@Received let serviceBuilder: Instantiator<Service>"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenBuildersAnActorTakesOneOfHoldABuilderFromOutsideIt() async throws {
+		// The last type of the loop holds a builder from outside it and one in the middle an instance, so each builder that makes
+		// one, through however many others, shares both, the one the actor takes included.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let settingsBuilder: Instantiator<Settings>", "@Instantiated let settings: Settings"] + (0...size).map { "@Instantiated let link\($0)Builder: Instantiator<Link\($0)>" }),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Received let settingsBuilder: Instantiator<Settings>", "@Received let link0Builder: Instantiator<Link0>"]),
+				seamFixtureType(named: "Link0", isFinalClass: true, declarations: ["@Instantiated let holder: Holder"]).replacingOccurrences(of: "public final class", with: "public actor"),
+				seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Received let link1Builder: Instantiator<Link1>"]),
+				"extension Holder: @unchecked Sendable {}",
+			] + (1..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let link\(link + 1)Builder: Instantiator<Link\(link + 1)>"] + (link == size / 2 ? ["@Received let settings: Settings"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenActorSharesValuesWithTwiceAsManyTypesThatTakeABuilder() async throws {
+		// Each type takes the loop’s builder and a value of the actor’s own, and shares that value with the next type.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: (0...size).map { "@Instantiated let settings\($0): Settings" } + (0..<size).map { "@Instantiated let holder\($0): Holder\($0)" }).replacingOccurrences(of: "public final class", with: "public actor"),
+			] + (0..<size).map { holder in
+				seamFixtureType(named: "Holder\(holder)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>", "@Received let settings\(holder): Settings", "@Received let settings\(holder + 1): Settings"], conformances: ", @unchecked Sendable")
 			}
 		}
 	}

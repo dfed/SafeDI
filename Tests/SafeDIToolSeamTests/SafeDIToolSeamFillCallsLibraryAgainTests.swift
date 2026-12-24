@@ -95,6 +95,43 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		}
 	}
 
+	/// `Relay` builds `Page` beneath `Shelf`, whose `token` no place of `Page` carries, and `FillC` reads `token` in the fills
+	/// of both. Whichever other way leads to `Relay`, from another call of the same root or from another root, the call of
+	/// `Page` that makes the fills is where the value is lost.
+	@Test(arguments: WaysToRelay.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenFillInsideTwoFillsTheLibraryPassesOnReadsWhatItDeclaresAboveThem(ways: WaysToRelay, declaresInReverse: Bool) async {
+		func inOrder(_ declarations: [String]) -> [String] {
+			declaresInReverse ? declarations.reversed() : declarations
+		}
+		let modules = [
+			Self.module("Feature", [
+				Self.placeProtocol("A"), Self.placeProtocol("B"), Self.placeProtocol("C"), Self.placeProtocol("D"),
+				Self.type("Token"),
+				Self.type("Page", isSeam: true, inOrder(["@Instantiated public let a: any A", "@Instantiated public let b: any B"])),
+				Self.type("Shelf", inOrder(["@Instantiated public let page: Page", "@Instantiated public let token: Token"])),
+				Self.type("Relay", isSeam: true, inOrder(["@Instantiated public let shelf: Shelf", "@Instantiated public let c: any C"])),
+				Self.type("Outer", isSeam: true, inOrder(["@Instantiated public let page: Page", "@Instantiated public let d: any D"])),
+			]),
+			Self.module("App", [
+				Self.fill("FillA", of: "A", ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
+				Self.fill("FillB", of: "B", ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
+				Self.fill("FillC", of: "C", ["@Received let token: Token"]),
+				Self.fill("FillD", of: "D", []),
+			] + ways.librariesOfRoots.enumerated().map { index, libraries in
+				seamFixtureType(named: "Root\(index)", isRoot: true, isFinalClass: true, declarations: inOrder(["@Instantiated let token: Token"] + libraries.map { "@Instantiated let \($0.lowercased()): \($0)" }))
+			}, importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["FillC.swift"]):9:5: error: `FillC` receives `token: Token`, which `Shelf` builds on the path where `Relay` calls `Page`, but `Relay` passes the builders for `Page`’s `a: any A` (`a` of `aBuilder`) and `Page`’s `b: any B` (`b` of `bBuilder`) on from its own caller, which cannot hand them that value. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `A` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself and declare an @Instantiable type that fulfills `B` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself.
+			\(fixtures["Feature"]!["Shelf.swift"]):\(declaresInReverse ? 8 : 9):5: note: `Shelf` declares `token: Token` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsCaptureError_whenOnlyOneOfTwoWaysToAPlaceCrossesASendableBuilder() async {
@@ -287,6 +324,27 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		"""#)])
 	}
 
+	/// The library types each root of an app builds, of those that lead to `Relay`.
+	enum WaysToRelay: CaseIterable {
+		case page
+		case pageAndRelay
+		case pageAndRelayOfAnotherRoot
+		case outer
+		case pageAndOuter
+		case pageAndOuterOfAnotherRoot
+
+		var librariesOfRoots: [[String]] {
+			switch self {
+			case .page: [["Page"]]
+			case .pageAndRelay: [["Page", "Relay"]]
+			case .pageAndRelayOfAnotherRoot: [["Page"], ["Relay"]]
+			case .outer: [["Outer"]]
+			case .pageAndOuter: [["Page", "Outer"]]
+			case .pageAndOuterOfAnotherRoot: [["Page"], ["Outer"]]
+			}
+		}
+	}
+
 	/// An app whose fill closes a loop with the library type it calls, joined with libraries that open one another at every
 	/// place and lead back to the first. With `n` places on each library type the app has about `n * n` places, and the
 	/// steps grow with those, not with the ways through them. The analysis this replaced didn't end within a minute at
@@ -304,7 +362,14 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_651, 7_155, 10_619, 15_286])
+		#expect(steps == [4_622, 6_838, 9_641, 13_058])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeThatCompiles_whenFillClosesLoopBesideLibrariesThatLeadBackToTheirCaller() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: 3), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles.isEmpty == false)
 	}
 
 	// MARK: Fixtures

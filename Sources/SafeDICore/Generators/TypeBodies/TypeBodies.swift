@@ -58,6 +58,7 @@ struct TypeBodies: Sendable {
 			}
 			self.waysToPlaces = waysToPlaces
 		}
+		positionsAsFirstReached = positionsAsFirstReached(in: declarations)
 		var pending = [(body: Int, declaration: Int)]()
 		for (position, root) in declarations.roots.enumerated() {
 			let boundByRoot = boundByRoots.indices.contains(position) ? boundByRoots[position] : TypeBody.RootBindings()
@@ -222,6 +223,10 @@ struct TypeBodies: Sendable {
 
 	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
 	private var positionsByLabelAndType = [TypeDescription: [String: Int]]()
+
+	/// The position of each of the module's declarations as a walk from its roots first reaches it
+	/// (`positionsAsFirstReached(in:)`), by the declaration.
+	private var positionsAsFirstReached = [Int]()
 
 	private var indexByKey = [Key: Int32]()
 	private struct Spelling: Hashable {
@@ -607,10 +612,6 @@ struct TypeBodies: Sendable {
 	private mutating func bindLevel(_ index: Int, _ level: LibraryLevel, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level.key], groups.indices.contains(body.levelGroup), let facts = groups[body.levelGroup].facts.factsByLevel[level] else { return }
-		let builtByPlaces = facts.builtType ?? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-		body.carrierType = ReservedName.levelType(ofEnum: facts.enumType, built: level.levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
-			places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
-		})
 		var steps = 1 + level.levelsHeldAtPlaces.count
 		var items = [TypeBody.Item?](repeating: nil, count: scopeEnum.cases.count)
 		var members = [TypeBody.Member?](repeating: nil, count: scopeEnum.cases.count)
@@ -690,7 +691,9 @@ struct TypeBodies: Sendable {
 			let level = levels[arrows.count]
 			var held = Set<Int>()
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
-				if !level.takesPlaceBuilder, level.levelsHeldAtPlaces.isEmpty, isLeftUnfilled(enumCase, by: call, places: places) {
+				// The first is enough, whichever a walk of the calls meets first: no app and no library's source can lead here, only
+				// a fault of SafeDI's, which the message asks to be told of.
+				guard level.takesPlaceBuilder || !level.levelsHeldAtPlaces.isEmpty || !isLeftUnfilled(enumCase, by: call, places: places) else {
 					throw PlaceWithoutFillError(label: enumCase.name, library: declarations.graph.nodes[declaration].scope.instantiable)
 				}
 				for heldLevel in Self.levelsHeld(by: enumCase, of: level, places: places, isInLibrarysOwnTree: library != nil) {
@@ -725,8 +728,12 @@ struct TypeBodies: Sendable {
 				indexByGroup[group] = index
 				groups.append((group, CallsOfLibraryLevelGroup(widest: places.reach, narrowest: places.reach)))
 			} else {
-				groups[index].calls.widest = max(groups[index].calls.widest, places.reach)
-				groups[index].calls.narrowest = min(groups[index].calls.narrowest, places.reach)
+				if places.reach.isWider(than: groups[index].calls.widest) {
+					groups[index].calls.widest = places.reach
+				}
+				if places.reach.isNarrower(than: groups[index].calls.narrowest) {
+					groups[index].calls.narrowest = places.reach
+				}
 			}
 			for level in levels {
 				groupByLevel[level] = index
@@ -813,7 +820,8 @@ struct TypeBodies: Sendable {
 		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
 	}
 
-	/// The labels some type of `declarations` receives as a lazy wrapper.
+	/// The labels some type of `declarations` receives as a lazy wrapper: a look at each dependency of each declaration, once
+	/// for the module.
 	private static func labelsReadAsLazyWrappers(in declarations: TypeFactsModuleDeclarations) -> Set<String> {
 		var labels = Set<String>()
 		for node in declarations.graph.nodes {
@@ -832,12 +840,13 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
-	/// bound from: the order of the levels around it, the names spelled `@escaping`, and where what it hands is declared. One
-	/// step for each value handed at each case of a level, and for each value in reach of each of the case's places.
+	/// bound from: the order of the levels around it, the names spelled `@escaping`, how its result is spelled, and where what
+	/// it hands is declared. What names its function is read through the call that reaches the fewest. One step for each value
+	/// handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
-		for reach in placesByCall.values.map(\.reach).sorted(by: >) {
+		for reach in placesByCall.values.map(\.reach).sorted(by: { $0.isWider(than: $1) }) {
 			firstPositionByCall[reach.declaration] = positions
 			positions += Int32(reach.levelCount)
 		}
@@ -851,6 +860,17 @@ struct TypeBodies: Sendable {
 				bodies[Int(bodies[index].placeBuilder)].scope = bodies[index].scope
 			}
 			bodies[index].namingType = calls.narrowest.calledType
+			// Two calls can spell one type with and without `any`, which the facts read as equal. So the function's name and its
+			// result follow these calls' spellings, not that of the call the body was bound from, which the roots' names decide.
+			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
+			let levelsHeldAtPlaces = bodies[index].levelsHeldAtPlaces
+			let innermostHoleType = (levelsHeldAtPlaces.last ?? scopeEnum.key).holeType
+			let builtByPlaces = bodies[index].placeBuilder >= 0
+				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
+				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
+				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
+			})
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
@@ -918,7 +938,7 @@ struct TypeBodies: Sendable {
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),
-			reach: LibraryCallReach(levelCount: positionByLevel.count, calledType: declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable, declaration: declaration),
+			reach: LibraryCallReach(levelCount: positionByLevel.count, calledType: declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable, declaration: declaration, position: positionsAsFirstReached[declaration]),
 		)
 	}
 
@@ -933,7 +953,7 @@ struct TypeBodies: Sendable {
 		var firstPathByHoleType = [SeamSignature.HoleType: [Int]]()
 		var steps = 0
 		for hole in calledBuilders.holes where firstPathByHoleType[hole.holeType] == nil {
-			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+			let path = pathAsDeclared(to: hole)
 			steps += path.count
 			firstPathByHoleType[hole.holeType] = path
 		}
@@ -966,7 +986,7 @@ struct TypeBodies: Sendable {
 		var positionByName = [SeamSignature.ScopeEnum.Key: [String: Int]]()
 		var firstPaths = fillCases.mapValues { _ in [Int: [Int]]() }
 		for hole in calledBuilders.everyPlace?.holes ?? calledBuilders.holes {
-			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+			let path = pathAsDeclared(to: hole)
 			steps += path.count
 			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
 			for step in hole.enumPlace?.route ?? [] {
@@ -999,6 +1019,57 @@ struct TypeBodies: Sendable {
 			}
 			order[entry.key] = positions
 		}
+	}
+
+	/// The position of each of the module's declarations as a walk from its roots first reaches it, the roots in the order
+	/// their files declare them, each declaration's children in the order it builds them, and the fills of a library's call by
+	/// the nearest place each fills, equally near ones in the order the library's types declare them. The declarations
+	/// themselves are numbered from the roots in the order of their names, and a signature lists its places by label. One
+	/// step for each declaration, each edge and each property on the way to the nearest places, so the places a library passes
+	/// up through many others cost one step each. A look at each place a called library's file lists is counted with the
+	/// comparing of the levels it lists.
+	private mutating func positionsAsFirstReached(in declarations: TypeFactsModuleDeclarations) -> [Int] {
+		var positions = [Int](repeating: declarations.graph.nodes.count, count: declarations.graph.nodes.count)
+		var reachedCount = 0
+		var steps = 0
+		var placesListed = 0
+		var pending = declarations.roots.enumerated().sorted { first, second in
+			let (location, otherLocation) = (declarations.graph.nodes[first.element].scope.instantiable.declarationLocation, declarations.graph.nodes[second.element].scope.instantiable.declarationLocation)
+			return location == otherLocation ? first.offset < second.offset : Dependency.DeclarationLocation.precedesInSourceOrder(location, otherLocation)
+		}.reversed().map(\.element)
+		while let declaration = pending.popLast() {
+			steps += 1
+			guard positions[declaration] == declarations.graph.nodes.count else { continue }
+			positions[declaration] = reachedCount
+			reachedCount += 1
+			let children = declarations.children(of: declaration)
+			let places = children.enumerated().compactMap { offset, child in
+				child.filledHole.map { (hole: $0, distance: $0.passedUpRoute.count + $0.declaredSitePath.count, offset: offset, declaration: child.declaration) }
+			}
+			let nearestDistances = places.reduce(into: [Int: Int]()) { $0[$1.declaration] = min($0[$1.declaration, default: $1.distance], $1.distance) }
+			let fills = places.filter { nearestDistances[$0.declaration] == $0.distance }
+				.map { (path: pathAsDeclared(to: $0.hole), offset: $0.offset, declaration: $0.declaration) }
+				.sorted { first, second in
+					if first.path.count != second.path.count {
+						first.path.count < second.path.count
+					} else if first.path != second.path {
+						first.path.lexicographicallyPrecedes(second.path)
+					} else {
+						first.offset < second.offset
+					}
+				}
+			steps += fills.reduce(children.count - places.count) { $0 + $1.path.count }
+			placesListed += places.count
+			pending += (children.filter { $0.filledHole == nil }.map(\.declaration) + fills.map(\.declaration)).reversed()
+		}
+		GenerationWork.record(steps, by: .bindingTypeBodies)
+		GenerationWork.record(placesListed, by: .comparingLibraryLevels)
+		return positions
+	}
+
+	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
+	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
+		(hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
 	}
 
 	/// Where the type that declares `declared` declares it among its dependencies: a location says so only in the type's
@@ -1279,7 +1350,7 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<caller.reads.count {
 						answer(read: read, in: index)
 					}
-				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure), let last = way.last,
+				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, for: item.property.label, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure), let last = way.last,
 				          bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable
 				{
 					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.
@@ -1372,26 +1443,26 @@ struct TypeBodies: Sendable {
 			let isHeldLevel = bodies[body].formsLevel
 			if let level = values[Int(called.value)].level {
 				answerLevel(level, atRow: row, ofBody: body, atCall: call, of: index)
-				return
-			}
-			let value = if !bodies[index].formsLevel {
-				besideNoInstance(called.value)
-			} else if isHeldLevel {
-				called.value
-			} else if Self.readPassesWrappers(of: values[Int(called.value)].property.label, at: bodies[index].calls[call].spot, inLevel: bodies[index]) {
-				pastWrappers(called.value)
 			} else {
-				besideInstance(called.value, ofBody: body)
+				let value = if !bodies[index].formsLevel {
+					besideNoInstance(called.value)
+				} else if isHeldLevel {
+					called.value
+				} else if Self.readPassesWrappers(of: values[Int(called.value)].property.label, at: bodies[index].calls[call].spot, inLevel: bodies[index]) {
+					pastWrappers(called.value)
+				} else {
+					besideInstance(called.value, ofBody: body)
+				}
+				// The nearest level around the call that hands the value on some of its ways to its places: on its other ways the
+				// level's function reads the value from above itself.
+				let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
+				let (answer, form) = if let handing {
+					(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
+				} else {
+					answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+				}
+				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
-			// The nearest level around the call that hands the value on some of its ways to its places: on its other ways the
-			// level's function reads the value from above itself.
-			let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
-			let (answer, form) = if let handing {
-				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
-			} else {
-				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
-			}
-			set(answer, form, atRow: row, ofCall: call, of: index)
 		}
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
@@ -1612,18 +1683,19 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
-	/// bind it in several forms, for the types beneath it that ask for each. What the root's type declares itself comes
-	/// first, as in an app. Then a read made only if available takes the override the mock offers for it, and not what the
-	/// mock takes for a type that instantiates the value itself. Then a read by value takes the binding of the value itself,
-	/// and only without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it.
-	/// Every such wrapper stands before the read.
+	/// bind it in several forms, for the types beneath it that ask for each. What the root hands on comes first from a value
+	/// that `mock()` takes for the types beneath in front of a forwarded one. Then comes what the root's type declares itself,
+	/// as in an app. Then a read made only if available takes the override the mock offers for it, and not what the mock takes
+	/// for a type that instantiates the value itself. Then a read by value takes the binding of the value itself, and only
+	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
+	/// wrapper stands before the read.
 	private func nearestFirst(_ bindings: [Binding], giving value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
 		guard body.isRoot, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
-		let isReadInSendableFunction = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
-			bodies[Int(built)].isSendable
+		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
+			(bodies[Int(built)].isSendable, true)
 		} else {
-			false
+			(false, false)
 		}
 		func rank(_ binding: Binding) -> Int {
 			let property: Property
@@ -1638,12 +1710,13 @@ struct TypeBodies: Sendable {
 				isDeclaredByType = self.isDeclaredByType(.forwarded(position), in: body)
 				isOverride = body.overridesOfOnlyIfAvailable.contains(property)
 			}
-			guard let form = Self.form(of: value, givenBy: property) else { return 5 }
-			guard !isDeclaredByType else { return 0 }
-			guard form.contains(.isLazy) else { return isOverride ? 1 : 2 }
-			return property.propertyType.isSendable == isReadInSendableFunction ? 3 : 4
+			guard let form = Self.form(of: value, givenBy: property) else { return 6 }
+			guard !isHandedOn || !body.valuesHandedOnFirst.contains(property) else { return 0 }
+			guard !isDeclaredByType else { return 1 }
+			guard form.contains(.isLazy) else { return isOverride ? 2 : 3 }
+			return property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 		}
-		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	/// Whether a read of a body of `kind` finds the body's items.
@@ -2243,12 +2316,13 @@ struct TypeBodies: Sendable {
 	/// constructs one, and each row above that hands its value to such a row.
 	///
 	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
-	/// fills a library's open place. Whether what holds the value is `Sendable`, so that nothing takes the value away, SafeDI
-	/// can't know. So a row that is only taken inside another value stays unmarked where a body on the way uses the value a
-	/// second time, and so does each row beneath it that takes the value on.
+	/// fills a library's open place. Swift takes the value away with it, unless what holds the value is `Sendable`. Where each
+	/// holder’s declaration says so, the row is marked for that too (`TypeBody.Row.isSentOnlyInsideSendable`). Of any other
+	/// holder SafeDI can’t know it. So a row that is only taken inside another value stays unmarked where a body on the way uses
+	/// the value a second time, and so does each row beneath it that takes the value on.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
-	/// module that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:calledBy:)`).
+	/// module that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:ofActors:calledBy:)`).
 	private mutating func markRowsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
@@ -2277,8 +2351,17 @@ struct TypeBodies: Sendable {
 		}
 
 		var takenInside = Set<RowOfBody>()
+		var takenInsideSendable = Set<RowOfBody>()
+		var rowsTakenByActor = [Int: Set<Int>]()
 		for index in actors {
-			toVisit += bodies[index].rows.indices.filter { !holdsLevel($0, ofBody: index) }.map { RowOfBody(body: index, row: $0) }.filter { !takenItself.contains($0) }
+			let taken = rowsTaken(byInitializerOfActor: index, countingStepsIn: &steps)
+			rowsTakenByActor[index] = taken
+			for row in bodies[index].rows.indices.filter({ !holdsLevel($0, ofBody: index) }).map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) {
+				toVisit.append(row)
+				if !taken.contains(row.row) {
+					takenInsideSendable.insert(row)
+				}
+			}
 		}
 		takenInside.formUnion(toVisit)
 		var usedTwice = [RowOfBody]()
@@ -2290,6 +2373,9 @@ struct TypeBodies: Sendable {
 					usedTwice.append(taken)
 				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
 					toVisit.append(handed)
+					if takenInsideSendable.contains(taken) {
+						takenInsideSendable.insert(handed)
+					}
 				}
 			}
 		}
@@ -2301,9 +2387,10 @@ struct TypeBodies: Sendable {
 
 		for taken in takenItself.union(takenInside) {
 			bodies[taken.body].rows[taken.row].isSentToActor = true
+			bodies[taken.body].rows[taken.row].isSentOnlyInsideSendable = takenInsideSendable.contains(taken)
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-		markLevelsSentToActors(actors, calledBy: callers)
+		markLevelsSentToActors(rowsTakenByActor, ofActors: actors, calledBy: callers)
 	}
 
 	/// Marks each row whose level goes to the initializer of an `actor`, because what the initializer takes holds on to the
@@ -2311,7 +2398,9 @@ struct TypeBodies: Sendable {
 	/// the read, so unlike another value it may go to an actor however often its row is read.
 	///
 	/// It visits each call of the module once, and each row at most once for each call of its body.
-	private mutating func markLevelsSentToActors(_ actors: [Int], calledBy callers: [[(body: Int, call: Int)]]) {
+	/// - Parameter rowsTaken: The rows whose values each actor’s initializer takes (`rowsTaken(byInitializerOfActor:countingStepsIn:)`).
+	///   A level that only instances of `Sendable` types hold on to stays where it is.
+	private mutating func markLevelsSentToActors(_ rowsTaken: [Int: Set<Int>], ofActors actors: [Int], calledBy callers: [[(body: Int, call: Int)]]) {
 		var toVisit = [RowOfBody]()
 		/// Marks the row that `answer` takes a level from, where what the answer is handed to holds on to that level.
 		/// - Parameter closuresReadMembers: Whether the closure of a builder or a lazy wrapper calls the level's member itself.
@@ -2321,7 +2410,7 @@ struct TypeBodies: Sendable {
 				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
 				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
 			}
-			guard let sent = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[sent.body].rows[sent.row].value), !bodies[sent.body].rows[sent.row].isSentToActor else { return }
+			guard let sent = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[sent.body].rows[sent.row].value)].holdsPlainLevel, !bodies[sent.body].rows[sent.row].isSentToActor else { return }
 			bodies[sent.body].rows[sent.row].isSentToActor = true
 			toVisit.append(sent)
 		}
@@ -2330,6 +2419,9 @@ struct TypeBodies: Sendable {
 			for call in bodies[index].calls {
 				steps += 1 + call.answers.count
 				for answer in call.answers {
+					if case let .row(row) = bodies[index].handedOn(answer), rowsTaken[index]?.contains(Int(row)) != true {
+						continue
+					}
 					mark(answer, for: call.spot, closuresReadMembers: false, in: index)
 				}
 			}
@@ -2363,18 +2455,80 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether `value` is a level that isn't `Sendable`. One that is can be handed to any initializer, and so can the `@Sendable`
-	/// closure that returns a level.
-	private func isPlainLevel(_ value: Int32) -> Bool {
-		if let level = values[Int(value)].level {
-			!level.isReturnedByClosure && level.keys.last?.isSendable == false
-		} else {
-			false
-		}
-	}
-
 	private func holdsLevel(_ row: Int, ofBody body: Int) -> Bool {
 		values[Int(bodies[body].rows[row].value)].level != nil
+	}
+
+	/// The rows of the body of index `index`, which constructs an `actor`, whose values its initializer takes, themselves or
+	/// inside other values.
+	///
+	/// Swift takes all of a group of values that may refer to one another. What one call is handed is such a group, and what it
+	/// builds joins the group unless its type is `Sendable`, which SafeDI knows of a type that declares it
+	/// (`Instantiable.isDeclaredSendable`) or is on the main actor (`Instantiable.attributesNameMainActor`). A `Sendable` value
+	/// is in no group.
+	///
+	/// It visits each answer of the body’s calls and each of its reads once, which `steps` counts.
+	private func rowsTaken(byInitializerOfActor index: Int, countingStepsIn steps: inout Int) -> Set<Int> {
+		let body = bodies[index]
+		// The items built by a type that is `Sendable` by what its declaration says, whatever type the item is declared as.
+		var builtBySendableType = Set<Int32>()
+		// Those of a type that declares itself `Sendable`, and that are declared as that type, not as a protocol it fulfills or
+		// a type that erases it.
+		var declaredSendable = Set<Int32>()
+		for call in body.calls {
+			let called = bodies[Int(call.body)]
+			let property = body.items[Int(call.spot)].property
+			let instantiable = called.scope.instantiable
+			guard !called.formsLevel, property.propertyType.isConstant, instantiable.isDeclaredSendable || instantiable.attributesNameMainActor else { continue }
+			builtBySendableType.insert(call.spot)
+			if instantiable.isDeclaredSendable, property.typeDescription.unwrapped == instantiable.concreteInstantiable {
+				declaredSendable.insert(call.spot)
+			}
+		}
+		// The body’s items, and then its rows.
+		var groups = DisjointGroups(elementCount: body.items.count + body.rows.count)
+		func element(readBy answer: TypeBody.Answer) -> Int? {
+			switch answer {
+			case let .item(item), let .made(item):
+				declaredSendable.contains(item) || body.items[Int(item)].property.propertyType.isSendable ? nil : Int(item)
+			case let .row(row):
+				values[Int(body.rows[Int(row)].value)].property.propertyType.isSendable ? nil : body.items.count + Int(row)
+			case let .level(use):
+				if case let .row(row) = body.levelUses[Int(use)].answer, body.levelUses[Int(use)].isOfLevelItself, !body.levelUses[Int(use)].callsClosure, values[Int(body.rows[Int(row)].value)].holdsPlainLevel {
+					body.items.count + Int(row)
+				} else {
+					nil
+				}
+			case .forwarded, .field, .handed, .nothing, .notBoundYet:
+				nil
+			}
+		}
+		/// Whether `element` is an instance from above. An actor takes none unless its type is `Sendable`, so it joins no others.
+		func isInstanceFromAbove(_ element: Int) -> Bool {
+			element >= body.items.count && !holdsLevel(element - body.items.count, ofBody: index) && values[Int(body.rows[element - body.items.count].value)].property.propertyType.isConstant
+		}
+		for call in body.calls {
+			steps += 1 + call.answers.count
+			let handed = call.answers.compactMap(element(readBy:))
+			if builtBySendableType.contains(call.spot) {
+				groups.join(handed.filter { !isInstanceFromAbove($0) })
+			} else {
+				groups.join([Int(call.spot)] + handed)
+			}
+		}
+		// The initializer takes each item, and what it reads itself.
+		var takenValues = body.items.indices.compactMap { element(readBy: .item(Int32($0))) }
+		for read in body.reads {
+			steps += 1
+			guard let element = element(readBy: read.answer) else { continue }
+			if Int(read.spot) == body.items.count {
+				takenValues.append(element)
+			} else {
+				groups.join([Int(read.spot), element])
+			}
+		}
+		let takenGroups = Set(takenValues.map { groups.group(of: $0) })
+		return Set(body.rows.indices.filter { takenGroups.contains(groups.group(of: body.items.count + $0)) })
 	}
 
 	/// How many calls hand on the value of `taken`.
@@ -2388,6 +2542,33 @@ struct TypeBodies: Sendable {
 		let body = bodies[taken.body]
 		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
 			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
+	}
+
+	/// Elements, by index, in groups that each start with one element and join.
+	private struct DisjointGroups {
+		private var parents: [Int]
+
+		init(elementCount: Int) {
+			parents = Array(0..<elementCount)
+		}
+
+		/// The element that stands for the group `element` is in. It shortens the way there by half each time, so that joining and
+		/// asking stay logarithmic at most.
+		mutating func group(of element: Int) -> Int {
+			var element = element
+			while parents[element] != element {
+				parents[element] = parents[parents[element]]
+				element = parents[element]
+			}
+			return element
+		}
+
+		mutating func join(_ elements: [Int]) {
+			guard let first = elements.first else { return }
+			for element in elements.dropFirst() {
+				parents[group(of: element)] = group(of: first)
+			}
+		}
 	}
 
 	/// A row of a body, by the indexes of both.

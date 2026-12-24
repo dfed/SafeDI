@@ -80,6 +80,94 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		)])
 	}
 
+	/// The two homes open `G`, then `F`, which opens `G` too, and the other way round, so each leads to as many levels as the
+	/// other, and to the values the fill reads in another order. The roots that open them stand in one file.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameDeclarationsButForTheNames_whenLibraryTypesAndRootsAreRenamed(opensEachInARootOfItsOwn: Bool) async throws {
+		var files = Set<[String]>()
+		for names in Self.namesInEveryOrder {
+			let homes = names.prefix(2).map { "@Instantiated let page\($0): Home\($0)" }
+			let roots = opensEachInARootOfItsOwn ? zip(names, homes).map { Self.root("Root\($0)", [$1]) } : [Self.root("Root\(names[2])", homes)]
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.module("Lib0", [
+					"public protocol PlaceOfG: AnyObject {}",
+					Self.type("Y"),
+					seamFixtureType(named: "G", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let y: Y", "@Instantiated public let placeOfG: any PlaceOfG"]),
+				], importing: []),
+				Self.module("Lib1", [
+					"public protocol PlaceOfF: AnyObject {}",
+					Self.type("X"),
+					LibraryAppType("PartOfG", .fulfilling("PlaceOfG"), ["@Instantiated public let placeOfF: any PlaceOfF"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "F", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let x: X", "@Instantiated public let g: G"]),
+				], importing: ["Lib0"]),
+				Self.module("Lib2", [
+					"public protocol PlaceOfHome: AnyObject {}",
+					LibraryAppType("PartOfF", .fulfilling("PlaceOfF"), ["@Instantiated public let placeOfHome: any PlaceOfHome"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "Home\(names[0])", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let g: G", "@Instantiated public let f: F"]),
+					seamFixtureType(named: "Home\(names[1])", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
+				], importing: ["Lib0", "Lib1"]),
+				Self.module("App", [([
+					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				] + roots).joined(separator: "\n\n")], importing: ["Lib0", "Lib1", "Lib2"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.insert(Self.declarations(of: file, withRolesForNames: names, hidingHashes: true))
+		}
+		#expect(files.count == 1)
+	}
+
+	/// The roots of a module are generated beside one another and end in any order. Each of these calls a library type of its
+	/// own, whose level is a function that the file declares once for all roots.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresSharedFunctionsInTheOrderOfTheRootsThatCallThem_whenOneFileHoldsManyRoots() async throws {
+		let numbers = 10..<34
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			Self.module("Lib0", numbers.flatMap { number in [
+				"public protocol PlaceOfPage\(number): AnyObject {}",
+				seamFixtureType(named: "Page\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let place: any PlaceOfPage\(number)"]),
+			] }, importing: []),
+			Self.module("Lib1", ["public protocol Detail: AnyObject {}"] + numbers.flatMap { number in [
+				LibraryAppType("PartOfPage\(number)", .fulfilling("PlaceOfPage\(number)"), ["@Instantiated public let detail: any Detail"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				seamFixtureType(named: "Hall\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let page: Page\(number)"]),
+			] }, importing: ["Lib0"]),
+			Self.module("App", [([
+				LibraryAppType("LiveDetail", .fulfilling("Detail"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+			] + numbers.map { Self.root("Root\($0)", ["@Instantiated let hall: Hall\($0)"]) }).joined(separator: "\n\n")], importing: ["Lib0", "Lib1"]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		#expect(file.matches(of: #/func __safeDI_level_Page([0-9]+)_/#).map { String($0.1) } == numbers.map(String.init))
+	}
+
+	/// `Screen` spells its place `Detail` and `Home`, which holds `Screen` too, spells its own `any Detail`. One function forms
+	/// the level of `Screen`'s place for both, whichever root the generator meets first.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameDeclarationsButForTheNames_whenRootsAreRenamedAndLibrariesSpellOneTypeWithAndWithoutAny() async throws {
+		var files = Set<[String]>()
+		for names in Self.namesInEveryOrder {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.module("Lib0", [
+					"public protocol Detail: AnyObject {}",
+					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detail: Detail"]),
+				], importing: []),
+				Self.module("Lib1", [
+					seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let other: any Detail", "@Instantiated public let screen: Screen"]),
+				], importing: ["Lib0"]),
+				Self.module("App", [[
+					LibraryAppType("LiveDetail", .fulfilling("Detail"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					Self.root("Root\(names[0])", ["@Instantiated let screen: Screen"]),
+					Self.root("Root\(names[1])", ["@Instantiated let home: Home"]),
+					Self.root("Root\(names[2])", ["@Instantiated let screen: Screen", "@Instantiated let home: Home"]),
+				].joined(separator: "\n\n")], importing: ["Lib0", "Lib1"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.insert(Self.declarations(of: file, withRolesForNames: names, hidingHashes: false))
+		}
+		#expect(files.count == 1)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
@@ -412,6 +500,259 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		])
 	}
 
+	/// Two equally short ways lead to the level that the first round of `twin`’s loop reads: through `twin` itself, and through
+	/// `midBuilder`, which `Root` declares first. The round reads it through `twin`, as it does where `twin` is declared first.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsFirstRoundsLevelThroughLoopsOwnProperty_whenAnotherPropertyIsDeclaredFirst() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(
+					name: "Library",
+					packageName: "shop",
+					swiftFileContent: [
+						"""
+						public protocol Engine: Sendable {}
+						""",
+						"""
+						@Instantiable
+						public final class Leaf: Instantiable, @unchecked Sendable {
+						    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+						    @Instantiated public let aBuilder: Instantiator<A>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class A: Instantiable, @unchecked Sendable {
+						    public init(b: B, readerBuilder: Instantiator<Reader>, engine: any Engine) { self.b = b; self.readerBuilder = readerBuilder; self.engine = engine }
+						    @Instantiated public let engine: any Engine
+						    @Instantiated public let readerBuilder: Instantiator<Reader>
+						    @Instantiated public let b: B
+						}
+						""",
+						"""
+						@Instantiable
+						public final class B: Instantiable, @unchecked Sendable {
+						    public init(leaf: SendableInstantiator<Leaf>, twin: SendableInstantiator<Leaf>, engine: any Engine) { self.leaf = leaf; self.twin = twin; self.engine = engine }
+						    @Instantiated public let engine: any Engine
+						    @Received public let twin: SendableInstantiator<Leaf>
+						    @Instantiated public let leaf: SendableInstantiator<Leaf>
+						}
+						""",
+						"""
+						@Instantiable(generateDependencyTree: true)
+						public final class Root: Instantiable, @unchecked Sendable {
+						    public init(twin: SendableInstantiator<Leaf>, midBuilder: Instantiator<Mid>) { self.twin = twin; self.midBuilder = midBuilder }
+						    @Instantiated public let midBuilder: Instantiator<Mid>
+						    @Instantiated public let twin: SendableInstantiator<Leaf>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Mid: Instantiable, @unchecked Sendable {
+						    public init(otherBuilder: Instantiator<A>) { self.otherBuilder = otherBuilder }
+						    @Instantiated public let otherBuilder: Instantiator<A>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Reader: Instantiable, @unchecked Sendable {
+						    public init(renamed: SendableInstantiator<Leaf>?) { self.renamed = renamed }
+						    @Received(fulfilledByDependencyNamed: "leaf", ofType: SendableInstantiator<Leaf>.self, onlyIfAvailable: true) public let renamed: SendableInstantiator<Leaf>?
+						}
+						""",
+					],
+				),
+			],
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Library"]?.generatedFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier<__safeDI_Built> {
+		        public let midBuilder: (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>) -> __safeDI_EngineCarrier_Mid<__safeDI_Built>
+
+		        public init(midBuilder: @escaping (SendableInstantiator<Leaf>?, SendableInstantiator<Leaf>) -> __safeDI_EngineCarrier_Mid<__safeDI_Built>) {
+		            self.midBuilder = midBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier_Mid<__safeDI_Built> {
+		        public let otherBuilder: __safeDI_EngineCarrier_A<__safeDI_Built>
+
+		        public init(otherBuilder: __safeDI_EngineCarrier_A<__safeDI_Built>) {
+		            self.otherBuilder = otherBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier_A<__safeDI_Built> {
+		        public let engine: (SendableInstantiator<Leaf>?, Instantiator<Reader>) -> __safeDI_Built
+		        public let b: (SendableInstantiator<Leaf>?, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>
+
+		        public init(engine: @escaping (SendableInstantiator<Leaf>?, Instantiator<Reader>) -> __safeDI_Built, b: @escaping (SendableInstantiator<Leaf>?, Instantiator<Reader>, any Engine) -> __safeDI_EngineCarrier_B<__safeDI_Built>) {
+		            self.engine = engine
+		            self.b = b
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier_B<__safeDI_Built> {
+		        public let engine: () -> __safeDI_Built
+
+		        public init(engine: @escaping () -> __safeDI_Built) {
+		            self.engine = engine
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineCarrier_Leaf<__safeDI_Built> {
+		        public let aBuilder: (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>
+
+		        public init(aBuilder: @escaping (SendableInstantiator<Leaf>, SendableInstantiator<Leaf>?) -> __safeDI_EngineCarrier_A<__safeDI_Built>) {
+		            self.aBuilder = aBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineSendableCarrier<__safeDI_Built>: Sendable {
+		        public let midBuilder_Sendable: __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>
+		        public let twin_Sendable: __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>
+
+		        public init(midBuilder_Sendable: __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>, twin_Sendable: __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>) {
+		            self.midBuilder_Sendable = midBuilder_Sendable
+		            self.twin_Sendable = twin_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineSendableCarrier_Mid<__safeDI_Built>: Sendable {
+		        public let otherBuilder_Sendable: __safeDI_EngineSendableCarrier_A<__safeDI_Built>
+
+		        public init(otherBuilder_Sendable: __safeDI_EngineSendableCarrier_A<__safeDI_Built>) {
+		            self.otherBuilder_Sendable = otherBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>: Sendable {
+		        public let aBuilder: @Sendable () -> __safeDI_EngineCarrier_A<__safeDI_Built>
+		        public let aBuilder_Sendable: @Sendable () -> __safeDI_EngineSendableCarrier_A<__safeDI_Built>
+
+		        public init(aBuilder: @escaping @Sendable () -> __safeDI_EngineCarrier_A<__safeDI_Built>, aBuilder_Sendable: @escaping @Sendable () -> __safeDI_EngineSendableCarrier_A<__safeDI_Built>) {
+		            self.aBuilder = aBuilder
+		            self.aBuilder_Sendable = aBuilder_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineSendableCarrier_A<__safeDI_Built>: Sendable {
+		        public let b: @Sendable () -> __safeDI_EngineCarrier_B<__safeDI_Built>
+		        public let b_Sendable: @Sendable () -> __safeDI_EngineSendableCarrier_B<__safeDI_Built>
+
+		        public init(b: @escaping @Sendable () -> __safeDI_EngineCarrier_B<__safeDI_Built>, b_Sendable: @escaping @Sendable () -> __safeDI_EngineSendableCarrier_B<__safeDI_Built>) {
+		            self.b = b
+		            self.b_Sendable = b_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_EngineSendableCarrier_B<__safeDI_Built>: Sendable {
+		        public let leaf: @Sendable () -> __safeDI_EngineCarrier_Leaf<__safeDI_Built>
+		        public let leaf_Sendable: @Sendable () -> __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>
+
+		        public init(leaf: @escaping @Sendable () -> __safeDI_EngineCarrier_Leaf<__safeDI_Built>, leaf_Sendable: @escaping @Sendable () -> __safeDI_EngineSendableCarrier_Leaf<__safeDI_Built>) {
+		            self.leaf = leaf
+		            self.leaf_Sendable = leaf_Sendable
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_leaf leaf: SendableInstantiator<Leaf>?, __safeDI_engineBuilder: __safeDI_EngineCarrier<any Engine>, __safeDI_engineSendableBuilder: __safeDI_EngineSendableCarrier<any Engine>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_twin(twin: SendableInstantiator<Leaf>, leaf: SendableInstantiator<Leaf>?, up: __safeDI_EngineCarrier_Leaf<any Engine>, up_above: __safeDI_EngineSendableCarrier_Leaf<any Engine>) -> Leaf {
+		            let up_above_aBuilder_Sendable = up_above.aBuilder_Sendable()
+		            let up_aBuilder = up.aBuilder(twin, leaf)
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(leaf: leaf, up: up_aBuilder, twin: twin, up_above: up_above_aBuilder_Sendable)
+		            }
+		            return Leaf(aBuilder: aBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(leaf: SendableInstantiator<Leaf>?, up: __safeDI_EngineCarrier_A<any Engine>, twin: SendableInstantiator<Leaf>, up_above: __safeDI_EngineSendableCarrier_A<any Engine>) -> A {
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(leaf: leaf)
+		            }
+		            let engine: any Engine = up.engine(leaf, readerBuilder)
+		            let b: B = __safeDI_b(twin: twin, up: up_above.b(), up_above: up_above.b_Sendable())
+		            return A(b: b, readerBuilder: readerBuilder, engine: engine)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_b(twin: SendableInstantiator<Leaf>, up: __safeDI_EngineCarrier_B<any Engine>, up_above: __safeDI_EngineSendableCarrier_B<any Engine>) -> B {
+		            let engine: any Engine = up.engine()
+		            @inline(never) @Sendable nonisolated func __safeDI_make_leaf() -> SendableInstantiator<Leaf> {
+		                SendableInstantiator<Leaf> {
+		                    __safeDI_twin(twin: twin, leaf: __safeDI_make_leaf(), up: up_above.leaf(), up_above: up_above.leaf_Sendable())
+		                }
+		            }
+		            let leaf = __safeDI_make_leaf()
+		            return B(leaf: leaf, twin: twin, engine: engine)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_readerBuilder(leaf: SendableInstantiator<Leaf>?) -> Reader {
+		            let renamed: SendableInstantiator<Leaf>? = leaf // Declared as Reader.renamed
+		            return Reader(renamed: renamed)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_make_twin() -> SendableInstantiator<Leaf> {
+		            SendableInstantiator<Leaf> {
+		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin_Sendable.aBuilder_Sendable().b_Sendable().leaf(), up_above: __safeDI_engineSendableBuilder.twin_Sendable)
+		            }
+		        }
+		        let twin = __safeDI_make_twin()
+		        @inline(never) func __safeDI_otherBuilder(up: __safeDI_EngineCarrier_A<any Engine>, up_above: __safeDI_EngineSendableCarrier_A<any Engine>) -> A {
+		            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder_)
+		            let engine: any Engine = up.engine(leaf, readerBuilder)
+		            let b: B = __safeDI_b_(up: up.b(leaf, readerBuilder, engine), up_above: up_above.b_Sendable())
+		            return A(b: b, readerBuilder: readerBuilder, engine: engine)
+		        }
+		        @inline(never) func __safeDI_readerBuilder_() -> Reader {
+		            let renamed: SendableInstantiator<Leaf>? = leaf // Declared as Reader.renamed
+		            return Reader(renamed: renamed)
+		        }
+		        @inline(never) func __safeDI_b_(up: __safeDI_EngineCarrier_B<any Engine>, up_above: __safeDI_EngineSendableCarrier_B<any Engine>) -> B {
+		            let engine: any Engine = up.engine()
+		            @inline(never) @Sendable nonisolated func __safeDI_make_leaf_() -> SendableInstantiator<Leaf> {
+		                SendableInstantiator<Leaf> {
+		                    __safeDI_twin(twin: twin, leaf: __safeDI_make_leaf_(), up: up_above.leaf(), up_above: up_above.leaf_Sendable())
+		                }
+		            }
+		            let leaf = __safeDI_make_leaf_()
+		            return B(leaf: leaf, twin: twin, engine: engine)
+		        }
+		        @inline(never) func __safeDI_midBuilder(up: __safeDI_EngineCarrier_Mid<any Engine>, up_above: __safeDI_EngineSendableCarrier_Mid<any Engine>) -> Mid {
+		            let otherBuilder = Instantiator<A> {
+		                __safeDI_otherBuilder(up: up.otherBuilder, up_above: up_above.otherBuilder_Sendable)
+		            }
+		            return Mid(otherBuilder: otherBuilder)
+		        }
+		        let __safeDI_engineBuilder_midBuilder = __safeDI_engineBuilder.midBuilder(leaf, twin)
+		        let midBuilder = Instantiator<Mid> {
+		            __safeDI_midBuilder(up: __safeDI_engineBuilder_midBuilder, up_above: __safeDI_engineSendableBuilder.midBuilder_Sendable)
+		        }
+		        self.init(twin: twin, midBuilder: midBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_A22491DFF48051ED {}
+		}
+		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
 	/// The work of an app's bodies and roots, and the code of its file, grow with the levels where the fill reads nothing
 	/// of them, and with the values it reads of the first library where the levels stay. Before a level had a function of its
 	/// own for every level that holds it, two places on each of eight libraries wrote 2^8 of them.
@@ -426,13 +767,14 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 202, names: 278), Cost(steps: 538, names: 566), Cost(steps: 1_138, names: 1_142)])
-		#expect(valueCosts == [Cost(steps: 714, names: 554), Cost(steps: 1_154, names: 739), Cost(steps: 2_034, names: 1_099)])
+		#expect(levelCosts == [Cost(steps: 221, names: 278), Cost(steps: 573, names: 566), Cost(steps: 1_205, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 741, names: 554), Cost(steps: 1_181, names: 739), Cost(steps: 2_061, names: 1_099)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
 	/// through every feature above it. Before one function formed a level for every library call that gives it the same facts,
-	/// each call wrote its own.
+	/// each call wrote its own. The steps leave out `comparingLibraryLevels`, which grows faster and is held to its count in
+	/// `generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack`.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheFeatures_whenRootOpensEachFeatureOfAStack() async throws {
@@ -443,13 +785,22 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 208, names: 495), Cost(steps: 428, names: 955), Cost(steps: 868, names: 1_875), Cost(steps: 1_748, names: 3_715)])
+		#expect(costs == [Cost(steps: 231, names: 495), Cost(steps: 471, names: 955), Cost(steps: 951, names: 1_875), Cost(steps: 1_911, names: 3_715)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
 	}
 
-	/// The levels a library's file lists grow with the libraries beneath it, and each call looks at each of them once.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenRootOpensEachFeatureOfAStack() async throws {
+		try await expectInlineValues(of: Self.stackedFeatures(4))
+	}
+
+	/// Counted is a look at each level, case and value that a called library's file lists, once for each call. Each file repeats
+	/// the levels of the libraries beneath it, so the text of a stack's files grows with the square of the stack, and the count
+	/// with it: linear in the text, fourfold for twice the features. A file that only refers to the levels of the libraries
+	/// beneath it removes this.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack() async throws {
@@ -457,10 +808,27 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for features in [4, 8, 16, 32] {
 			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		#expect(steps == [64, 266, 1_102, 4_502])
+		#expect(steps == [74, 302, 1_238, 5_030])
 	}
 
 	// MARK: Fixtures
+
+	/// Three names in each of their six orders.
+	private static let namesInEveryOrder = [["Ant", "Bee", "Cat"], ["Ant", "Cat", "Bee"], ["Bee", "Ant", "Cat"], ["Bee", "Cat", "Ant"], ["Cat", "Ant", "Bee"], ["Cat", "Bee", "Ant"]]
+
+	/// The declarations of `file` with each of `names` replaced by its position among them, so that two files that differ in the
+	/// names alone read the same. A file declares its roots in the order of their names, and before each the functions it is
+	/// the first to call, so the declarations are sorted.
+	/// - Parameter hidingHashes: Whether the hashes, which follow the names of the library types a name is made from, read as
+	///   one word.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func declarations(of file: String, withRolesForNames names: [String], hidingHashes: Bool) -> [String] {
+		let file = names.enumerated().reduce(file) { $0.replacing($1.element, with: "\($1.offset)") }
+		return (hidingHashes ? file.replacing(#/_[0-9A-F]{16}/#, with: "_hash") : file)
+			.components(separatedBy: "\n\n")
+			.map { $0.trimmingCharacters(in: .newlines) }
+			.sorted()
+	}
 
 	/// What an app’s module costs beyond the libraries beneath it: the steps its bodies and roots take, and the names its
 	/// file holds.
