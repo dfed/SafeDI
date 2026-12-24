@@ -609,13 +609,18 @@ struct MockHomes: Sendable {
 	/// hosted once, and each home's calls are read once per pass, of which there are two. Each declaration comes with the
 	/// rows its text spells (`Declaration.heldRows`), whose own imports its host's file takes.
 	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]] {
+		Self.declarationsByHost(callers: callers, selfHostedTypes: selfHostedTypes, typeByRow: homeByRow.mapValues(\.type), declarationByRow: declarationByRow)
+	}
+
+	/// The same, of the homes whose types are `typeByRow`'s and whose declarations are `declarationByRow`'s.
+	static func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription], typeByRow: [Int32: TypeDescription], declarationByRow: [Int32: Declaration]) -> [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]] {
 		let selfHosted = Set(selfHostedTypes)
 		var hostByRow = [Int32: TypeDescription]()
 		var queue = [Int32]()
 		var next = 0
 		func host(_ row: Int32, by candidate: TypeDescription) {
-			guard hostByRow[row] == nil, let home = homeByRow[row], declarationByRow[row] != nil else { return }
-			hostByRow[row] = selfHosted.contains(home.type) ? home.type : candidate
+			guard hostByRow[row] == nil, let type = typeByRow[row], declarationByRow[row] != nil else { return }
+			hostByRow[row] = selfHosted.contains(type) ? type : candidate
 			queue.append(row)
 		}
 		func hostingCalls() {
@@ -634,9 +639,11 @@ struct MockHomes: Sendable {
 			guard reached.insert(row).inserted else { continue }
 			pendingReached += declarationByRow[row]?.calledRows ?? []
 		}
+		// A type has at most one home.
+		let rowByType = Dictionary(reached.compactMap { row in typeByRow[row].map { ($0, row) } }, uniquingKeysWith: min)
 		for type in selfHostedTypes {
-			guard let home = homeByType[type], reached.contains(home.row) else { continue }
-			host(home.row, by: type)
+			guard let row = rowByType[type] else { continue }
+			host(row, by: type)
 		}
 		hostingCalls()
 		var calledByHome = Set<Int32>()
@@ -657,8 +664,8 @@ struct MockHomes: Sendable {
 		hostingCalls()
 		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]]()
 		for row in queue {
-			guard let home = homeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
-			textsByHost[host, default: []].append((type: home.type, text: declaration.text, rows: declaration.heldRows))
+			guard let type = typeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
+			textsByHost[host, default: []].append((type: type, text: declaration.text, rows: declaration.heldRows))
 		}
 		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
 	}
