@@ -117,7 +117,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [4, 8, 16])
-		// Five readers ask for the ways besides the first, each once.
+		// The run asks for the ways of the place five times, however many there are, and makes each but the first.
 		#expect(work == listedPlaces.map { 5 * ($0 - 1) })
 	}
 
