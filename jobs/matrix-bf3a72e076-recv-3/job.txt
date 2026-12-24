@@ -1,5 +1,0 @@
-kind matrix
-set recv
-texts 55
-limit 5400
-asked 2026-12-24T05:16:11Z
