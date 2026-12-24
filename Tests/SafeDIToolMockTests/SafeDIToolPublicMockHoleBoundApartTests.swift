@@ -1492,7 +1492,7 @@ struct HoleBoundApartShape: CustomTestStringConvertible, Sendable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let __safeDI_gadget = gadget
-			        @Sendable nonisolated func __safeDI_panel(safeDIBuilder: (@Sendable (Gadget) -> Panel)?) -> Panel {
+			        @Sendable nonisolated func __safeDI_panel(safeDIBuilder: ((Gadget) -> Panel)?) -> Panel {
 			            let gadget = __safeDI_gadget()
 			            return if let safeDIBuilder { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
 			        }

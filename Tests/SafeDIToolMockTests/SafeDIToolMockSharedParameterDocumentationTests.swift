@@ -859,7 +859,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_userService = userService
-		        @Sendable nonisolated func __safeDI_zebraBuilder(safeDIBuilder: (@Sendable (AnyUserService) -> Zebra)?) -> Zebra {
+		        @Sendable nonisolated func __safeDI_zebraBuilder(safeDIBuilder: ((AnyUserService) -> Zebra)?) -> Zebra {
 		            let userService = __safeDI_userService()
 		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
@@ -980,7 +980,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
 		        }
 		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
-		        @Sendable nonisolated func __safeDI_truckBuilder(safeDIBuilder: (@Sendable (Engine) -> Truck)?) -> Truck {
+		        @Sendable nonisolated func __safeDI_truckBuilder(safeDIBuilder: ((Engine) -> Truck)?) -> Truck {
 		            let engine = __safeDI_engine_Engine()
 		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Truck(engine: engine) }
 		        }
