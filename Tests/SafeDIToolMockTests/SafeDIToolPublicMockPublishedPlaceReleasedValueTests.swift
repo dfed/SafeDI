@@ -268,6 +268,183 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A child of the mocked type holds a place of both builders. The mock's own child takes what the plain builder builds,
+	/// and what the thread-safe one builds where the caller hands in no plain one. 2.4.6 reads the thread-safe builder alone
+	/// there, so it hands the plain builder's value to nothing.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenCallerHandsNoPlainBuilderForPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfBothBuildersInChildOfMockedType,
+			order: order,
+			printed: #"""
+			Garden.mock, gnome 1 in a plain builder: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 gnome=nil seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 gnome=nil seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 gnome=nil seats=2
+			              shedBuilder(): Shed 12 shelves=3
+			                garden: Garden 13
+			                  bench: Bench 14 gnome=nil seats=2
+			        shedBuilder(): Shed 15 shelves=3
+			          garden: Garden 16
+			            bench: Bench 17 gnome=nil seats=2
+			              annexBuilder(): Shed 18 shelves=3
+			                garden: Garden 19
+			                  bench: Bench 20 gnome=nil seats=2
+			            shedBuilder(): Shed 21 shelves=3
+			              garden: Garden 22
+			                bench: Bench 23 gnome=nil seats=2
+			    gnome: Statue 24 height=1
+			  shedBuilder(): Shed 25 shelves=3
+			    garden: Garden 26
+			      bench: Bench 27 gnome=nil seats=2
+			        annexBuilder(): Shed 28 shelves=3
+			          garden: Garden 29
+			            bench: Bench 30 gnome=nil seats=2
+			              annexBuilder(): Shed 31 shelves=3
+			                garden: Garden 32
+			                  bench: Bench 33 gnome=nil seats=2
+			            shedBuilder(): Shed 34 shelves=3
+			              garden: Garden 35
+			                bench: Bench 36 gnome=nil seats=2
+			      shedBuilder(): Shed 37 shelves=3
+			        garden: Garden 38
+			          bench: Bench 39 gnome=nil seats=2
+			            annexBuilder(): Shed 40 shelves=3
+			              garden: Garden 41
+			                bench: Bench 42 gnome=nil seats=2
+			          shedBuilder(): Shed 43 shelves=3
+			            garden: Garden 44
+			              bench: Bench 45 gnome=nil seats=2
+			Garden.mock, gnome 2 in a thread-safe builder: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 seats=2
+			                      gnome: Statue 12 height=2
+			                gnome: Statue 13 height=2
+			              shedBuilder(): Shed 14 shelves=3
+			                garden: Garden 15
+			                  bench: Bench 16 seats=2
+			                    gnome: Statue 17 height=2
+			          gnome: Statue 18 height=2
+			        shedBuilder(): Shed 19 shelves=3
+			          garden: Garden 20
+			            bench: Bench 21 seats=2
+			              annexBuilder(): Shed 22 shelves=3
+			                garden: Garden 23
+			                  bench: Bench 24 seats=2
+			                    gnome: Statue 25 height=2
+			              gnome: Statue 26 height=2
+			            shedBuilder(): Shed 27 shelves=3
+			              garden: Garden 28
+			                bench: Bench 29 seats=2
+			                  gnome: Statue 30 height=2
+			    gnome: Statue 31 height=2
+			  shedBuilder(): Shed 32 shelves=3
+			    garden: Garden 33
+			      bench: Bench 34 seats=2
+			        annexBuilder(): Shed 35 shelves=3
+			          garden: Garden 36
+			            bench: Bench 37 seats=2
+			              annexBuilder(): Shed 38 shelves=3
+			                garden: Garden 39
+			                  bench: Bench 40 seats=2
+			                    gnome: Statue 41 height=2
+			              gnome: Statue 42 height=2
+			            shedBuilder(): Shed 43 shelves=3
+			              garden: Garden 44
+			                bench: Bench 45 seats=2
+			                  gnome: Statue 46 height=2
+			        gnome: Statue 47 height=2
+			      shedBuilder(): Shed 48 shelves=3
+			        garden: Garden 49
+			          bench: Bench 50 seats=2
+			            annexBuilder(): Shed 51 shelves=3
+			              garden: Garden 52
+			                bench: Bench 53 seats=2
+			                  gnome: Statue 54 height=2
+			            gnome: Statue 55 height=2
+			          shedBuilder(): Shed 56 shelves=3
+			            garden: Garden 57
+			              bench: Bench 58 seats=2
+			                gnome: Statue 59 height=2
+			Garden.mock, gnome 1 in a plain builder, 2 in a thread-safe one: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 seats=2
+			                      gnome: Statue 12 height=2
+			                gnome: Statue 13 height=2
+			              shedBuilder(): Shed 14 shelves=3
+			                garden: Garden 15
+			                  bench: Bench 16 seats=2
+			                    gnome: Statue 17 height=2
+			          gnome: Statue 18 height=2
+			        shedBuilder(): Shed 19 shelves=3
+			          garden: Garden 20
+			            bench: Bench 21 seats=2
+			              annexBuilder(): Shed 22 shelves=3
+			                garden: Garden 23
+			                  bench: Bench 24 seats=2
+			                    gnome: Statue 25 height=2
+			              gnome: Statue 26 height=2
+			            shedBuilder(): Shed 27 shelves=3
+			              garden: Garden 28
+			                bench: Bench 29 seats=2
+			                  gnome: Statue 30 height=2
+			    gnome: Statue 31 height=1
+			  shedBuilder(): Shed 32 shelves=3
+			    garden: Garden 33
+			      bench: Bench 34 seats=2
+			        annexBuilder(): Shed 35 shelves=3
+			          garden: Garden 36
+			            bench: Bench 37 seats=2
+			              annexBuilder(): Shed 38 shelves=3
+			                garden: Garden 39
+			                  bench: Bench 40 seats=2
+			                    gnome: Statue 41 height=2
+			              gnome: Statue 42 height=2
+			            shedBuilder(): Shed 43 shelves=3
+			              garden: Garden 44
+			                bench: Bench 45 seats=2
+			                  gnome: Statue 46 height=2
+			        gnome: Statue 47 height=2
+			      shedBuilder(): Shed 48 shelves=3
+			        garden: Garden 49
+			          bench: Bench 50 seats=2
+			            annexBuilder(): Shed 51 shelves=3
+			              garden: Garden 52
+			                bench: Bench 53 seats=2
+			                  gnome: Statue 54 height=2
+			            gnome: Statue 55 height=2
+			          shedBuilder(): Shed 56 shelves=3
+			            garden: Garden 57
+			              bench: Bench 58 seats=2
+			                gnome: Statue 59 height=2
+			"""#,
+		)
+	}
+
 	/// The mocked type receives a thread-safe builder of itself, which a type beside the place instantiates under the same
 	/// label. The mock takes both builders of the place.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
