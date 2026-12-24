@@ -1,5 +1,0 @@
-mini-part-run: tests run in the clone /Users/dfed/Library/Caches/SafeDIMini/part-clone-33679 of /Users/dfed/Library/Caches/SafeDIMini/gate-1
-2026-12-24T08:11:43Z
-user gate-1.33679 age 1 s
-user gate-1.6347 age 301 s
- 2682       08:02 /Users/dfed/Library/Caches/SafeDIMini/swift-6.2.3/usr/bin/swift-build -c release --product SafeDITool
