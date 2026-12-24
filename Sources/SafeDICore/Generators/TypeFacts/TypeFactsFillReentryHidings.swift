@@ -166,7 +166,7 @@ extension TypeFactsGraph {
 			}
 		}
 		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
-		/// starts with (`SeamSignature.Hole.fillPropertyStack`), a declaration of which closes a cycle on that path.
+		/// starts with (`SeamSignature.Hole.declarationsAboveFill`), a declaration of which closes a cycle on that path.
 		struct PathEntry: Hashable {
 			let property: Property
 			let concreteType: TypeDescription
@@ -174,7 +174,7 @@ extension TypeFactsGraph {
 		var pathEntriesByFillKey = [String: Set<PathEntry>]()
 		func recordPath(of fill: ReentryFillEdge) {
 			guard pathEntriesByFillKey[fill.key] == nil else { return }
-			pathEntriesByFillKey[fill.key] = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
+			pathEntriesByFillKey[fill.key] = Set(fill.hole.declarationsAboveFill.map { PathEntry(property: $0.property.asValidatedForDependencyCycles, concreteType: $0.concreteType) })
 		}
 		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: Int) -> Bool {
 			guard let entries = pathEntriesByFillKey[fillKeys[fillKey]], !entries.isEmpty, let property = property(of: declaration) else { return false }

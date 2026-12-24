@@ -83,10 +83,12 @@ extension SeamSignature.Hole {
 	/// The hole as ways to its place hold it, together every fact the hole holds of each label: the hole's own way first,
 	/// then as many as the label told in the most forms needs. A reader that judges what a fill reads label by label reads
 	/// these as it would read the hole of every way; two labels' facts beside one another say nothing of one real way.
+	/// Those from the seam's other root enum come last, told of the hole that holds them.
 	var ways: [Self] {
-		guard !factsOfOtherWays.isEmpty else { return [self] }
+		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [self] }
 		var first = self
 		first.factsOfOtherWays = []
+		first.waysFromOtherRoot = []
 		var factsByWay = [[FactsOfOtherWay]]()
 		var countByLabel = [String: Int]()
 		for facts in factsOfOtherWays {
@@ -98,17 +100,17 @@ extension SeamSignature.Hole {
 				factsByWay[way].append(facts)
 			}
 		}
-		return [first] + factsByWay.map(first.telling)
+		return [first] + factsByWay.map(first.telling) + waysFromOtherRoot.flatMap(\.ways)
 	}
 
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
 	var fieldsOfEveryWay: [Field] {
-		factsOfOtherWays.isEmpty ? fields : fields + factsOfOtherWays.flatMap(\.fields)
+		fields + factsOfOtherWays.flatMap(\.fields) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
 	}
 
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
-		factsOfOtherWays.isEmpty ? uncarriedDeclarations : uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations)
+		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
 	}
 
 	/// Each of the hole's own labels, in the order its lists first hold it, and what the lists hold of each.

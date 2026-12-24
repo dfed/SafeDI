@@ -91,6 +91,12 @@ enum FillFindingsFromFacts {
 		let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
 		/// What the fills' trees receive of each seam's parameters, which completes a seam's two forms of a label.
 		let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
+
+		/// These with each cycle a fill closes named by the shortest way to its place (`FillFinding.namingShortestWays`), before
+		/// they are merged with other roots'.
+		func namingShortestWays(readFrom placeWays: SeamPlaceWays) -> Self {
+			Self(findings: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.namingShortestWays(in: findings, readFrom: placeWays), seamTreeReceives: seamTreeReceives)
+		}
 	}
 
 	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
@@ -726,10 +732,10 @@ enum FillFindingsFromFacts {
 			}
 			// The declarations of the path the tree builds again, as cycle validation sees them, each with the type it is built for.
 			var closedOnByIdentity = [ScopeGenerator.BuiltDeclaration: ScopeGenerator.BuiltDeclaration]()
-			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-				let identity = ScopeGenerator.BuiltDeclaration(property: property.asValidatedForDependencyCycles, concreteType: concreteType)
+			for declaration in hole.declarationsAboveFill {
+				let identity = ScopeGenerator.BuiltDeclaration(property: declaration.property.asValidatedForDependencyCycles, concreteType: declaration.concreteType)
 				if openTree.builtIdentities.contains(identity), closedOnByIdentity[identity] == nil {
-					closedOnByIdentity[identity] = ScopeGenerator.BuiltDeclaration(property: property, concreteType: concreteType)
+					closedOnByIdentity[identity] = declaration
 				}
 			}
 			guard !closedOnByIdentity.isEmpty else { return openTree.reads }

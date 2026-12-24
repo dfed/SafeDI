@@ -100,8 +100,9 @@ enum BinaryFile {
 	/// Version 3 writes each module's seam signatures as an encoding of their own, with its own string table, behind its
 	/// length (``BinaryWriter/writeEncoding(_:)``), so a run decodes only those of the seams it reaches. Version 4 writes
 	/// the lists a seam signature or a public mock plan holds for each place as differences from one another
-	/// (``BinaryWriter/writeDifference(of:in:)``).
-	static let formatVersion: UInt16 = 4
+	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
+	/// hold, where version 4 listed it once for each way.
+	static let formatVersion: UInt16 = 5
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {

@@ -1003,6 +1003,12 @@ public struct SeamSignature: Sendable {
 			/// What the place holds of single labels on the other ways that lead to it (see `FactsOfOtherWay`). A copy a seam
 			/// passes up keeps them.
 			var factsOfOtherWays = [FactsOfOtherWay]()
+			/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
+			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Made for the module that calls the seam, never stored.
+			var waysFromOtherRoot = [SeamSignature.Hole]()
+			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
+			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
+			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
 			/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 			/// seam's own tree.
 			let innerSeamType: TypeDescription?
@@ -1311,6 +1317,34 @@ public struct SeamSignature: Sendable {
 			}
 		}
 
+		/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
+		/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Only a hole handed to a call of the seam holds it.
+		var waysFromOtherRoot: [SeamSignature.Hole] {
+			get { storage.fields.waysFromOtherRoot }
+			set {
+				var fields = storage.fields
+				fields.waysFromOtherRoot = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
+		/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Only a hole that a call fills holds them.
+		var declarationsOnOtherWays: [ScopeGenerator.BuiltDeclaration] {
+			get { storage.fields.declarationsOnOtherWays }
+			set {
+				var fields = storage.fields
+				fields.declarationsOnOtherWays = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The declarations the place's fill is built beneath on any way to it, which a scope of the fill closes a cycle on:
+		/// those of `fillPropertyStack` and `fillConcreteTypeStack`, then those of its other ways.
+		var declarationsAboveFill: [ScopeGenerator.BuiltDeclaration] {
+			zip(fillPropertyStack, fillConcreteTypeStack).map { ScopeGenerator.BuiltDeclaration(property: $0, concreteType: $1) } + declarationsOnOtherWays
+		}
+
 		/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 		/// seam's own tree.
 		public var innerSeamType: TypeDescription? {
@@ -1538,6 +1572,7 @@ public struct SeamSignature: Sendable {
 			var hole = self
 			hole.builderLabel = builderLabel(inTierAt: tier)
 			hole.narrowerTierBuilderLabels = [:]
+			hole.waysFromOtherRoot = waysFromOtherRoot.map { $0.atTier(tier) }
 			return hole
 		}
 
@@ -1682,15 +1717,15 @@ public struct SeamSignature: Sendable {
 		CasePlace.casePlaces(of: holes)
 	}
 
-	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them,
-	/// every place where `onePlacePerCase` is `false`.
+	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
+	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
+	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
 	///
-	/// Where `onePlacePerCase` is `true`, one place for each case of the seam's enums (`Hole.fillCaseKey`: the seam, the enum
-	/// and the case): the case's first place in builder order, the one a name made from a path is made from
-	/// (`CasePlace.hole`), with what the case's other places hold of each label beside it (`Hole.joining(_:)`), and in each
-	/// enum's case of places only one site, that place's, or the first of a place of another library, which the seam fills.
-	/// So what the caller does for each place it holds grows with the seam's cases. Choosing them is one look at each place
-	/// the signature publishes, as decoding the signature is.
+	/// A case's place is its first in builder order, the one a name made from a path is made from (`CasePlace.hole`), with
+	/// what the case's other places hold of each label beside it (`Hole.joining(_:)`). Those of the other root enum, whose
+	/// builder is another, are joined apart from it (`Hole.waysFromOtherRoot`). A place of another library that the seam
+	/// fills is none of the seam's own: its case keeps its first site. So what the caller does for each place it holds grows
+	/// with the seam's cases. Choosing them is one look at each place the signature publishes, as decoding it is.
 	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int]) {
 		guard onePlacePerCase else { return (holes, scopeEnums, caseIndexByHole) }
 		var indicesByCase = [String: [Int]]()
@@ -1708,7 +1743,6 @@ public struct SeamSignature: Sendable {
 			var scopeEnum = scopeEnum
 			for (index, enumCase) in scopeEnum.cases.enumerated() {
 				if case let .place(sites) = enumCase.kind {
-					// A place of a library the seam calls, which the seam fills, is none of the seam's own: its case keeps its first site.
 					let keptSitesOfCase = sites.filter(keptSites.contains)
 					scopeEnum.cases[index].kind = .place(sites: keptSitesOfCase.isEmpty ? Array(sites.prefix(1)) : keptSitesOfCase)
 				}
@@ -1718,7 +1752,12 @@ public struct SeamSignature: Sendable {
 		// A signature made in a test may number no case (`caseIndexByHole` is empty), and then the call numbers none either.
 		let keptCaseIndices = caseIndexByHole.isEmpty ? [] : kept.map { caseIndexByHole[$0] }
 		let keptHoles = kept.map { index in
-			Hole.joining((indicesByCase[holes[index].fillCaseKey] ?? [index]).map { holes[$0] }) ?? holes[index]
+			let first = holes[index]
+			let places = (indicesByCase[first.fillCaseKey] ?? [index]).map { holes[$0] }
+			let isOfFirstRoot = { (place: Hole) in ScopeEnum.rootKey(of: place) == ScopeEnum.rootKey(of: first) }
+			var handed = Hole.joining(places.filter(isOfFirstRoot)) ?? first
+			handed.waysFromOtherRoot = Hole.joining(places.filter { !isOfFirstRoot($0) }).map { [$0] } ?? []
+			return handed
 		}
 		return (keptHoles, keptEnums, keptCaseIndices)
 	}

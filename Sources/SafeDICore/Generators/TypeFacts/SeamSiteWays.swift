@@ -218,8 +218,8 @@ struct SeamSiteWays {
 			return visits.count - 1
 		}
 
-		/// Visits `scope` on its first route and on each of `routes` that brings a label in a form no visit before it did, those
-		/// that bring the most such labels first, so that few visits bring every form.
+		/// Visits `scope` on its first route and on routes of `routes` that each bring labels in forms no visit before did,
+		/// whichever brings the most such labels next, so that few visits bring every form.
 		private mutating func visit(_ scope: Int, along routes: [(parent: Int, child: Int)], firstReachedThrough: (scope: Int, child: Int)) {
 			GenerationWork.record(routes.count, by: .findingSeamWays)
 			let firstParent = firstVisitByScope[firstReachedThrough.scope]
@@ -256,17 +256,17 @@ struct SeamSiteWays {
 				}
 				return brought
 			}
-			let broughtByCandidate = candidates.map { formsUnlikeTheFirst(of: $0.visit) }
-			var known = Set<BroughtForm>()
-			let mostFirst = candidates.indices.filter { !broughtByCandidate[$0].isEmpty }.sorted { left, right in
-				let (leftCount, rightCount) = (broughtByCandidate[left].count, broughtByCandidate[right].count)
-				return leftCount == rightCount ? left < right : leftCount > rightCount
-			}
-			for candidate in mostFirst {
-				let formCount = known.count
-				known.formUnion(broughtByCandidate[candidate])
-				if known.count > formCount {
-					_ = enter(candidates[candidate])
+			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
+			// visits several routes that each repeat most of another's forms.
+			var remaining = candidates.map { (candidate: $0, brings: Set(formsUnlikeTheFirst(of: $0.visit))) }
+			while true {
+				remaining.removeAll { $0.brings.isEmpty }
+				let count = remaining.map(\.brings.count).max() ?? 0
+				guard let next = remaining.firstIndex(where: { $0.brings.count == count }) else { return }
+				let (candidate, brought) = remaining.remove(at: next)
+				_ = enter(candidate)
+				for index in remaining.indices {
+					remaining[index].brings.subtract(brought)
 				}
 			}
 		}

@@ -118,14 +118,14 @@ enum FillFindingFacts {
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator
 	/// that path is building (`receivesInstantiatorBuildingSite`), which the guess of `mayBeReported(_:in:)` does not judge
 	/// in a world that holds a cycle: only a fill beneath which the world holds a cycle (a closer on the path is an edge
-	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.fillPropertyStack`) or of
+	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.declarationsAboveFill`) or of
 	/// the place itself, can, and there the world's answer judges it. Whether the world holds a cycle is read
 	/// from its cycle facts, never a scan of its declarations, which for each filled call cost the many-seams row 2%; each
 	/// fill's subtree is walked once.
 	private static func mayCloseCycleInSeamTree(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		guard world.cycleFacts != nil else { return false }
 		return facts.contains { fill in
-			let pathLabels = Set(fill.hole.fillPropertyStack.map(\.label) + [fill.hole.property.label])
+			let pathLabels = Set(fill.hole.declarationsAboveFill.map(\.property.label) + [fill.hole.property.label])
 			var pending = [fill.declaration]
 			var visited: Set = [fill.declaration]
 			while let declaration = pending.popLast() {
