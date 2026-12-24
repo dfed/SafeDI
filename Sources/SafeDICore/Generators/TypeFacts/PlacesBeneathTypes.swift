@@ -27,14 +27,35 @@
 struct PlacesBeneathTypes: Sendable {
 	/// An open place, or a place of a called library or public mock that the call passes on to its own caller.
 	struct Place: Sendable {
+		/// The declaration that holds the place or makes the call that passes it on.
+		let declaration: Int
 		/// The type that declares the place.
 		let ownerType: TypeDescription
 		let property: Property
 		let holeType: SeamSignature.HoleType
 		let erasedToConcreteExistential: Bool
 		let declarationLocation: Dependency.DeclarationLocation?
-		/// The place of the called type that a call passes on, or `nil` for a place the declaration holds itself.
-		let passedOn: SeamSignature.Hole?
+		/// What a call passes on, or `nil` for a place the declaration holds itself.
+		let passedOn: PassedOn?
+	}
+
+	/// A place of a called type that a call passes on to its own caller, through one of the called type's builders: a place that
+	/// two of them reach is passed on twice.
+	struct PassedOn: Sendable {
+		let hole: SeamSignature.Hole
+		/// The key of the root enum of the called type's builder that reaches the place.
+		let builderKey: SeamSignature.ScopeEnum.Key
+		/// The enum beneath that root enum whose case builds the place, and the case's name.
+		let member: (enumKey: SeamSignature.ScopeEnum.Key, caseName: String)
+	}
+
+	/// A place beneath a root, with the builders that are asked for it.
+	struct PlaceBeneath: Sendable {
+		let place: Place
+		/// Whether some way to the place builds it outside every `@Sendable` function, with the plain builder.
+		fileprivate(set) var takesPlainBuilder: Bool
+		/// Whether some way to the place builds it with the `Sendable` builder.
+		fileprivate(set) var takesSendableBuilder: Bool
 	}
 
 	/// What a builder's form, type and access follow from: places that are alike in it are one kind, wherever they stand.
@@ -96,13 +117,15 @@ struct PlacesBeneathTypes: Sendable {
 		var ways = [[(target: Int, isSendable: Bool)]](repeating: [], count: nodes.count)
 		// A fill is built where its call's caller hands it over, so what leads back through one closes no loop of the module's own.
 		var waysThroughNoFill = [Set<Int>](repeating: [], count: nodes.count)
+		// The place that each way of a call fills, by the way's position.
+		var filledSites = [[(way: Int, site: SeamSignature.Hole.Site)]](repeating: [], count: nodes.count)
 		for (declaration, node) in nodes.enumerated() where node.key.leaf == .none {
 			for child in declarations.children(of: declaration) {
 				let childNode = nodes[child.declaration]
 				switch childNode.key.leaf {
 				case .hole:
 					guard let property = childNode.property else { continue }
-					let place = Place(of: property, erasedToConcreteExistential: childNode.key.erasedToConcreteExistential, heldBy: node.scope.instantiable)
+					let place = Place(of: property, erasedToConcreteExistential: childNode.key.erasedToConcreteExistential, heldBy: node.scope.instantiable, at: declaration)
 					ownPlaces[declaration].append(place)
 					ownKinds[declaration].append(kinds.id(of: Kind(
 						holeType: place.holeType,
@@ -114,22 +137,27 @@ struct PlacesBeneathTypes: Sendable {
 					break
 				case .none:
 					guard !childNode.scope.isUnavailableDependency else { continue }
+					if let filledHole = child.filledHole {
+						filledSites[declaration].append((ways[declaration].count, filledHole.site))
+					}
 					ways[declaration].append((child.declaration, child.filledHole?.isSendable == true || TypeFactsGraph.opens(childNode).isSendable))
 					if !node.key.isFill, !childNode.key.isFill {
 						waysThroughNoFill[declaration].insert(child.declaration)
 					}
 				}
 			}
-			for (hole, builder) in Self.placesPassedOn(by: node.scope) {
-				ownPlaces[declaration].append(Place(passingOn: hole))
+			for (passedOn, builder) in Self.placesPassedOn(by: node.scope) {
+				ownPlaces[declaration].append(Place(passingOn: passedOn, at: declaration))
 				ownKinds[declaration].append(kinds.id(of: Kind(
 					holeType: builder.enumKey.holeType,
 					isSendable: builder.enumKey.isSendable,
-					propertyType: hole.property.typeDescription,
+					propertyType: passedOn.hole.property.typeDescription,
 					origin: .passedOn(calledType: builder.enumKey.seamType, access: builder.tierAccess, accessCause: builder.accessCause),
 				)))
 			}
 		}
+
+		Self.buildInsideWhatACallBuildsAgainInside(filling: filledSites, along: &ways)
 
 		// Every way into a loop that some way round goes through a `@Sendable` function leads inside one.
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: waysThroughNoFill)
@@ -217,6 +245,8 @@ struct PlacesBeneathTypes: Sendable {
 		rows = beneath.rows
 		self.rowByState = rowByState
 		self.kinds = kinds.values
+		self.graph = graph
+		ownPlaceKinds = ownKinds
 		self.ownPlaces = ownPlaces
 		self.loopsByType = loopsByType
 		self.entryColumnsByLoop = entryColumnsByLoop
@@ -241,6 +271,48 @@ struct PlacesBeneathTypes: Sendable {
 	/// The places that each declaration of the module, by its index, holds itself or passes on from a call it is, in the order
 	/// it builds them.
 	let ownPlaces: [[Place]]
+
+	/// The places beneath the declaration at `root`, each once: a declaration's own before those of its children, and those in the
+	/// order the declaration builds them (`TypeFactsModuleDeclarations.children(of:)`), at the first way that leads there.
+	///
+	/// It steps into no declaration without a place beneath it, so its work is that of the levels that lead to the places. The plain
+	/// builder that only a mock's own type in a loop asks for (`builders(ofRoot:of:besides:scopeTypeNames:proof:instantiables:)`)
+	/// is not among the answers, which hold what the ways ask for.
+	func places(beneathRoot root: Int) -> [PlaceBeneath] {
+		var found = [PlaceBeneath]()
+		// Where `found` holds each declaration's first own place.
+		var firstIndexByDeclaration = [Int: Int]()
+		var visitedRows = Set<Int32>()
+		var rowsToVisit = [rowByState[2 * root]]
+		var work = 0
+		while let row = rowsToVisit.popLast() {
+			guard visitedRows.insert(row).inserted else { continue }
+			let (declaration, inside) = Int(graph.nodes[Int(row)]).quotientAndRemainder(dividingBy: 2)
+			let firstIndex = firstIndexByDeclaration[declaration] ?? found.count
+			if firstIndexByDeclaration.updateValue(firstIndex, forKey: declaration) == nil {
+				found.append(contentsOf: ownPlaces[declaration].map { PlaceBeneath(place: $0, takesPlainBuilder: false, takesSendableBuilder: false) })
+			}
+			for (position, kind) in ownPlaceKinds[declaration].enumerated() {
+				if inside == 1 || kinds[Int(kind)].isSendable {
+					found[firstIndex + position].takesSendableBuilder = true
+				} else {
+					found[firstIndex + position].takesPlainBuilder = true
+				}
+			}
+			let ways = graph.edgeIndices(from: Int(row))
+			work += 1 + ways.count + ownPlaceKinds[declaration].count
+			for way in ways.reversed() where leadsToPlace(fromRow: Int(graph.edgeTargets[way])) {
+				rowsToVisit.append(graph.edgeTargets[way])
+			}
+		}
+		GenerationWork.record(work, by: .listingPlacesBeneathTypes)
+		return found
+	}
+
+	/// Whether a place stands beneath the state of `row`.
+	private func leadsToPlace(fromRow row: Int) -> Bool {
+		rows.columns(inRow: row).contains { $0 < Int32(2 * kinds.count) }
+	}
 
 	/// A builder that a library or a public mock takes for the places beneath it.
 	struct Builder: Sendable {
@@ -349,6 +421,34 @@ struct PlacesBeneathTypes: Sendable {
 		return !columns.holdAnother(than: number, in: row)
 	}
 
+	/// Marks as `Sendable` each way from a call to a fill that one of the call's own fills leads back to from inside a
+	/// `@Sendable` function: the call is made again there with the same function for the fill, which is so `@Sendable` itself.
+	///
+	/// A call's fills are the module's own types, whichever call of the called type fills the place, so a fill leads back to a
+	/// call that fills a place exactly where it stands in a loop with one.
+	private static func buildInsideWhatACallBuildsAgainInside(
+		filling filledSites: [[(way: Int, site: SeamSignature.Hole.Site)]],
+		along ways: inout [[(target: Int, isSendable: Bool)]],
+	) {
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: ways.map { Set($0.map(\.target)) })
+		var loopsWithSendableWay = Set<Int>()
+		for (declaration, ways) in ways.enumerated() {
+			for way in ways where way.isSendable && loops[way.target] == loops[declaration] {
+				loopsWithSendableWay.insert(loops[declaration])
+			}
+		}
+		var sitesFilledByLoop = [Int: Set<SeamSignature.Hole.Site>]()
+		for (declaration, sites) in filledSites.enumerated() where !sites.isEmpty && loopsWithSendableWay.contains(loops[declaration]) {
+			sitesFilledByLoop[loops[declaration], default: []].formUnion(sites.lazy.map(\.site))
+		}
+		for (declaration, sites) in filledSites.enumerated() where !sites.isEmpty {
+			let loopsOfFills = Set(sites.map { loops[ways[declaration][$0.way].target] })
+			for (way, site) in sites where loopsOfFills.contains(where: { sitesFilledByLoop[$0]?.contains(site) == true }) {
+				ways[declaration][way].isSendable = true
+			}
+		}
+	}
+
 	/// The access of a builder of places of `kinds`, as `seam` takes it: that of the narrowest place, or of the narrowest
 	/// called type whose places it passes on where that is narrower, capped at the seam.
 	private static func access(
@@ -378,7 +478,7 @@ struct PlacesBeneathTypes: Sendable {
 	}
 
 	/// The places that `scope`, a call, passes on to its own caller, each with the called type's builder that reaches it.
-	private static func placesPassedOn(by scope: ConstructionScope) -> [(hole: SeamSignature.Hole, builder: SeamSignature.Builder)] {
+	private static func placesPassedOn(by scope: ConstructionScope) -> [(passedOn: PassedOn, builder: SeamSignature.Builder)] {
 		guard let calledBuilders = scope.calledBuilders else { return [] }
 		var holes = [SeamSignature.Hole]()
 		for argument in scope.holeArguments {
@@ -391,9 +491,41 @@ struct PlacesBeneathTypes: Sendable {
 		}
 		guard !holes.isEmpty else { return [] }
 		return calledBuilders.builders.flatMap { builder in
-			let sitesReached = SeamSignature.ScopeEnum.sitesReached(from: builder.enumKey, in: calledBuilders.enumsByKey)
-			return holes.filter { sitesReached.contains($0.site) }.map { ($0, builder) }
+			let memberBySite = membersBySite(from: builder.enumKey, in: calledBuilders.enumsByKey)
+			return holes.compactMap { hole in
+				memberBySite[hole.site].map { (PassedOn(hole: hole, builderKey: builder.enumKey, member: $0), builder) }
+			}
 		}
+	}
+
+	/// The first case that builds each place the enum of `key` reaches, its own cases before those of the enums they hold.
+	private static func membersBySite(
+		from key: SeamSignature.ScopeEnum.Key,
+		in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
+	) -> [SeamSignature.Hole.Site: (enumKey: SeamSignature.ScopeEnum.Key, caseName: String)] {
+		var memberBySite = [SeamSignature.Hole.Site: (enumKey: SeamSignature.ScopeEnum.Key, caseName: String)]()
+		var visitedKeys: Set = [key]
+		var keysToVisit = [key]
+		var nextIndex = 0
+		while nextIndex < keysToVisit.count {
+			let visitedKey = keysToVisit[nextIndex]
+			nextIndex += 1
+			for enumCase in enumsByKey[visitedKey]?.cases ?? [] {
+				switch enumCase.kind {
+				case let .place(sites):
+					for site in sites where memberBySite[site] == nil {
+						memberBySite[site] = (visitedKey, enumCase.name)
+					}
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _),
+				     let .fill(_, _, innerKey, _, _):
+					if visitedKeys.insert(innerKey).inserted {
+						keysToVisit.append(innerKey)
+					}
+				}
+			}
+		}
+		return memberBySite
 	}
 
 	private let kinds: [Kind]
@@ -401,6 +533,10 @@ struct PlacesBeneathTypes: Sendable {
 	/// columns of the entries into each loop.
 	private let rows: BitRows
 	private let rowByState: [Int32]
+	/// The states, in the order of their rows, with the ways between them.
+	private let graph: OrderedGraph<Int32>
+	/// The kind of each of a declaration's own places (`ownPlaces`).
+	private let ownPlaceKinds: [[Int32]]
 	/// The loops with a `Sendable` way round that each type stands in.
 	private let loopsByType: [TypeDescription: [Int]]
 	private let entryColumnsByLoop: [Int: NumberColumns]
@@ -412,9 +548,10 @@ struct PlacesBeneathTypes: Sendable {
 
 extension PlacesBeneathTypes.Place {
 	/// The place that `owner` holds for `property`.
-	fileprivate init(of property: Property, erasedToConcreteExistential: Bool, heldBy owner: Instantiable) {
+	fileprivate init(of property: Property, erasedToConcreteExistential: Bool, heldBy owner: Instantiable, at declaration: Int) {
 		let dependency = owner.dependencies.first { $0.property == property }
 		self.init(
+			declaration: declaration,
 			ownerType: owner.concreteInstantiable,
 			property: property,
 			holeType: SeamSignature.HoleType(
@@ -427,15 +564,17 @@ extension PlacesBeneathTypes.Place {
 		)
 	}
 
-	/// `hole`, a place of a called type, which the call passes on.
-	fileprivate init(passingOn hole: SeamSignature.Hole) {
+	/// The place of a called type that the call at `declaration` passes on.
+	fileprivate init(passingOn passedOn: PlacesBeneathTypes.PassedOn, at declaration: Int) {
+		let hole = passedOn.hole
 		self.init(
+			declaration: declaration,
 			ownerType: hole.ownerType,
 			property: hole.property,
 			holeType: hole.holeType,
 			erasedToConcreteExistential: hole.erasedToConcreteExistential,
 			declarationLocation: hole.declarationLocation,
-			passedOn: hole,
+			passedOn: passedOn,
 		)
 	}
 }
