@@ -27,6 +27,7 @@ import Testing
 /// The oracle of a mock root's names read from per-type facts (`MockRootNamesFromFactsObservation`): the mock worlds'
 /// pre-pass projects the names each root left unbuilt is named with today, from its whole world, and compares them with
 /// the names facts give, field by field (`MockRootNamesProjection.differences(from:ofMockedType:)`).
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 	// MARK: Initialization
 
