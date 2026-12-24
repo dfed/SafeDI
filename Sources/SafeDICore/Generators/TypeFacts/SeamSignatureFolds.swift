@@ -183,10 +183,18 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 			)
 		}
 		let worldProperties = boundByEdge.isEmpty ? [] : Self.propertiesNamed(byNodes: nodes, ownReceives: [ownRequired, ownOnlyIfAvailable], declared: declared, comparesForms: comparesForms)
-		/// The world's properties `properties` names, as a world's row of them holds them (`fillStructBindingWorldIDs`).
+		let namedProperties = Set(worldProperties)
+		let worldPropertiesByUnwrappedForm = Dictionary(grouping: worldProperties, by: \.asUnwrappedProperty)
+		/// The world's properties `properties` names and those whose unwrapped form is one of them (`isHidden`), as a
+		/// world's row of them holds them (`fillStructBindingWorldIDs`).
 		func worldRow(of properties: Set<Property>) -> [Property] {
-			let named = properties.intersection(worldProperties)
-			return worldProperties.filter { isHidden($0, by: named) }.sorted()
+			var row = Set<Property>()
+			for property in properties where namedProperties.contains(property) {
+				row.insert(property)
+				row.formUnion(worldPropertiesByUnwrappedForm[property, default: []])
+			}
+			GenerationWork.record(properties.count + row.count, by: .findingPropertiesFillsBind)
+			return row.sorted()
 		}
 		self.hiddenFromCallerByEdge = hiddenFromCallerByEdge.mapValues(worldRow(of:))
 		boundFromScopeStructByEdge = boundByEdge.mapValues(worldRow(of:))
