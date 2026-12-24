@@ -29,7 +29,7 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		var allocator = GeneratedNameAllocator(reserving: [])
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions)
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -41,12 +41,12 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(InventedName(.function, of: function.label))
+				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
@@ -859,4 +859,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
+	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+	}
 }
