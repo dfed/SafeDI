@@ -48,9 +48,9 @@ struct TypeBodies: Sendable {
 	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
 		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
-		positionsAsFirstReached = positionsAsFirstReached(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
+		positionsAsFirstReached = positionsAsFirstReached(in: declarations)
 		for library in boundByRoots.compactMap(\.library) {
 			libraries[library.type] = library
 		}
@@ -454,13 +454,14 @@ struct TypeBodies: Sendable {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
 		// A mock root may bind the label of its own dependency a second time, as another type, for the types beneath it.
+		let children = self.children(of: declaration, boundBy: body, in: declarations)
 		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
-			? Set(declarations.children(of: declaration).compactMap { declarations.graph.nodes[$0.declaration].property })
+			? Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
 			: []
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		if !closuresOfTakenValues.isEmpty, !body.isRoot {
-			let built = Set(declarations.children(of: declaration).compactMap { declarations.graph.nodes[$0.declaration].property })
+			let built = Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
 			for (position, dependency) in instantiable.dependencies.enumerated() where dependency.isInstantiated && !built.contains(dependency.property) {
 				guard let closures = closuresOfTakenValues[dependency.property] else { continue }
 				let closure = body.isSendable ? closures.sendable : closures.plain
@@ -469,11 +470,6 @@ struct TypeBodies: Sendable {
 				body.items.append(TypeBody.Item(property: dependency.property, kind: .evaluated(of: closure, read: Int32(body.reads.count)), dependency: Int32(position), loop: -1))
 				body.reads.append(read(closure, onlyIfAvailable: false, at: spot, for: Int32(position)))
 			}
-		}
-		let children = if let library = body.library.flatMap({ libraries[$0] }) {
-			Self.children(of: declaration, inTreeOf: library, isRoot: body.isRoot, in: declarations)
-		} else {
-			declarations.children(of: declaration)
 		}
 		for child in children where child.filledHole == nil {
 			let node = declarations.graph.nodes[child.declaration]
@@ -554,6 +550,23 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(1 + body.items.count + body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
+	}
+
+	/// The children of `declaration` in the order `body` builds them: the declarations' own, that of the library whose tree
+	/// `body` stands in, or, for a mock root, that of its world.
+	private func children(of declaration: Int, boundBy body: TypeBody, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
+		let children = if let library = body.library.flatMap({ libraries[$0] }) {
+			Self.children(of: declaration, inTreeOf: library, isRoot: body.isRoot, in: declarations)
+		} else {
+			declarations.children(of: declaration)
+		}
+		guard !body.placesOfChildren.isEmpty else { return children }
+		return children.map { child in
+			(child: child, place: declarations.graph.nodes[child.declaration].property.flatMap { body.placesOfChildren[$0] } ?? TypeBody.ChildPlace(position: children.count, loop: -1))
+		}
+		.enumerated()
+		.sorted { ($0.element.place.position, $0.offset) < ($1.element.place.position, $1.offset) }
+		.map { TypeFactsModuleDeclarations.Child(declaration: $0.element.child.declaration, loop: $0.element.place.loop, filledHole: $0.element.child.filledHole) }
 	}
 
 	/// Reads what the initializer of `body`'s type is handed from above, and spells the rest of its arguments.
@@ -1518,9 +1531,14 @@ struct TypeBodies: Sendable {
 				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
 				let dependency = Int(bodies[root].items[Int(call.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(dependency) && dependencies[dependency].isInstantiated
-				let rowsReadByType = isInstantiatedByType ? [] : Set(called.reads.map(\.answer))
+				var isReadByType = [Bool](repeating: false, count: called.rows.count)
+				if !isInstantiatedByType {
+					for case let .row(row) in called.reads.map(\.answer) {
+						isReadByType[Int(row)] = true
+					}
+				}
 				steps += called.reads.count + call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer == .nothing && !rowsReadByType.contains(.row(Int32(row))) {
+				for (row, answer) in call.answers.enumerated() where answer == .nothing && !isReadByType[row] {
 					let value = values[Int(called.rows[row].value)]
 					for parameter in positionsByLabel[value.property.label, default: []] {
 						// An item is built only where its own parameter is `nil`.

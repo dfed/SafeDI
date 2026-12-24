@@ -707,6 +707,54 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A value a test hands in for what a type declares only if available reaches the type in every round of its own loop, also where the module holds a public mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideInEveryRound_whenTypeBuildsItselfBesideUnrelatedPublicMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .ownThreadSafeLoopBesideUnrelatedPublicMock,
+			order: order,
+			printed: #"""
+			Page.mock: Page 1 tag=nil
+			  pageBuilder(): Page 2 tag=nil
+			    pageBuilder(): Page 3 tag=nil
+			      pageBuilder(): Page 4 tag=nil
+			Page.mock, tag red: Page 1
+			  pageBuilder(): Page 2
+			    pageBuilder(): Page 3
+			      pageBuilder(): Page 4
+			        tag: Ribbon 5 color=red
+			      tag: Ribbon 6 color=red
+			    tag: Ribbon 7 color=red
+			  tag: Ribbon 8 color=red
+			"""#,
+		)
+	}
+
+	/// `SafeDIOverrides.init` takes a value's override right before that of the first child that takes the value. A child that is passed `nil` for it stands before both, and the calls here compile only in that order.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenPublicMockPassesNilToTypeBuiltBeforeValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockPassesNilToTypeBuiltBeforeValue,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  dial: Dial 2
+			    lamp: Lamp 3 watts=1
+			  gauge: Gauge 4 name=gauge
+			    lamp(): Lamp 5 watts=1
+			    probe: Probe 6 lamp=nil
+			Screen.mock, gauge G, lamp 5: Screen 1
+			  dial: Dial 2
+			    lamp: Lamp 3 watts=5
+			  gauge: Gauge 4 name=G
+			    lamp(): Lamp 5 watts=1
+			    probe: Probe 6 lamp=nil
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
