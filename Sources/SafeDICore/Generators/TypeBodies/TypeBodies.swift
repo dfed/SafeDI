@@ -30,20 +30,23 @@ struct TypeBodies: Sendable {
 	///   the value's property.
 	/// - Throws: What an initializer's arguments throw.
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
-		try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables, makingLevelsInLoopsOf: [])
+		try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: [])
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
-		// bodies are then made once more, with the types of the loop making the levels they are handed none of.
-		let librariesLackingLevels = librariesLackingLevelsAtRoots
-		if !librariesLackingLevels.isEmpty {
-			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables, makingLevelsInLoopsOf: librariesLackingLevels)
+		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
+		// `Sendable` one where a place that fills another library's hands no plain one.
+		let levelsLacking = levelsLackingAtRoots
+		if !levelsLacking.isEmpty {
+			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
 		}
 		finish(forMockGeneration: declarations.forMockGeneration)
 	}
 
-	/// The bodies with their reads settled, where each type of a loop makes a level of `librariesMakingLevels` it is handed none of.
-	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], makingLevelsInLoopsOf librariesMakingLevels: Set<TypeDescription>) throws {
+	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
+	/// the bodies read before in vain, name one of its library's.
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
-		self.librariesMakingLevels = librariesMakingLevels
+		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
+		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
 		for library in boundByRoots.compactMap(\.library) {
 			libraries[library.type] = library
 		}
@@ -67,12 +70,10 @@ struct TypeBodies: Sendable {
 		settleReads()
 	}
 
-	/// The libraries of whose levels a library's own root reads one from above, where nothing hands it any.
-	private var librariesLackingLevelsAtRoots: Set<TypeDescription> {
+	/// The levels that a library's own root reads from above, where nothing hands it any.
+	private var levelsLackingAtRoots: Set<TypeBody.Level> {
 		Set(roots.flatMap { root in
-			bodies[root].rows.compactMap { row in
-				values[Int(row.value)].level.flatMap { $0.keys.count == 1 ? $0.keys[0].seamType : nil }
-			}
+			bodies[root].rows.compactMap { values[Int($0.value)].level }
 		})
 	}
 
@@ -180,6 +181,9 @@ struct TypeBodies: Sendable {
 
 	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
 	private let librariesMakingLevels: Set<TypeDescription>
+	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
+	/// reads its `Sendable` level in their place.
+	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
@@ -309,11 +313,13 @@ struct TypeBodies: Sendable {
 
 	/// A use, at the item `spot` of the type `body` builds, of the member of its library's enums for the property `label` that
 	/// returns `returned`, or is the place where that is `nil`; `nil` where the type has no such member. The type's plain enum
-	/// comes first, unless what the member returns goes on into a `@Sendable` function of the type's.
+	/// comes first, unless what the member returns goes on into a `@Sendable` function of the type's or no place hands the level.
 	private mutating func levelUse(ofMemberFor label: String, returning returned: TypeBody.Level?, isInSendableFunction: Bool, holeType: SeamSignature.HoleType, at spot: Int32, for dependency: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
 		guard let type = body.library, let library = libraries[type] else { return nil }
-		for isSendable in [isInSendableFunction, !isInSendableFunction] {
-			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: library.describedType(ofBodyBuilding: body.scope.instantiable.concreteInstantiable, isRoot: body.isRoot))
+		let describedType = library.describedType(ofBodyBuilding: body.scope.instantiable.concreteInstantiable, isRoot: body.isRoot)
+		let readsSendableFirst = isInSendableFunction || levelsNoPlaceHands.contains(SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: false, describedType: describedType))
+		for isSendable in [readsSendableFirst, !readsSendableFirst] {
+			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: describedType)
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
 			for field in member.scopeEnum.cases[member.position].values?.fields ?? [] {
@@ -852,8 +858,9 @@ struct TypeBodies: Sendable {
 			if let level = values[Int(value)].level {
 				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
+				} else {
+					return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 				}
-				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 			}
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
