@@ -170,16 +170,19 @@ final class Walk {
 
 	private func name(of value: Any) -> String {
 		guard let value = unwrapped(value) else { return "nil" }
-		if value is any WalkedBuilder { return "builder" }
+		guard !(value is any WalkedBuilder) else { return "builder" }
 		guard Mirror(reflecting: value).displayStyle == .class else { return "\(value)" }
 		let object = value as AnyObject
-		if let name = names[ObjectIdentifier(object)] { return name }
-		let typeName = value is any WalkedLazyWrapper ? "lazy" : "\(type(of: value))"
-		counts[typeName, default: 0] += 1
-		let name = "\(typeName)#\(counts[typeName, default: 0])"
-		names[ObjectIdentifier(object)] = name
-		objects.append(object)
-		return name
+		if let name = names[ObjectIdentifier(object)] {
+			return name
+		} else {
+			let typeName = value is any WalkedLazyWrapper ? "lazy" : "\(type(of: value))"
+			counts[typeName, default: 0] += 1
+			let name = "\(typeName)#\(counts[typeName, default: 0])"
+			names[ObjectIdentifier(object)] = name
+			objects.append(object)
+			return name
+		}
 	}
 
 	private func walk(_ value: Any, calls: [String]) {
@@ -189,8 +192,12 @@ final class Walk {
 		let name = name(of: value)
 		if let wrapper = value as? any WalkedLazyWrapper {
 			unreadWrappers.append((name, wrapper, calls))
-			return
+		} else {
+			walkProperties(of: value, named: name, mirror: mirror, calls: calls)
 		}
+	}
+
+	private func walkProperties(of value: Any, named name: String, mirror: Mirror, calls: [String]) {
 		let properties = mirror.children.map { (label: $0.label ?? "", value: $0.value) }
 		guard !properties.isEmpty else { return }
 		print("\(name): " + properties.map { "\($0.label)=\(self.name(of: $0.value))" }.joined(separator: " "))
