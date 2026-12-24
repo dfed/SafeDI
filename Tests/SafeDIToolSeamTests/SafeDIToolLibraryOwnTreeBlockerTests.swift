@@ -318,6 +318,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("library-loops-through-fills-behind-a-sendable-builder"),
 		app("loop-entered-at-both-types-with-a-lazy-value"),
 		app("loop-entered-through-a-fill-and-at-another-type"),
+		app("loop-entered-by-the-fills-of-two-places"),
 	]
 
 	/// - Parameters:

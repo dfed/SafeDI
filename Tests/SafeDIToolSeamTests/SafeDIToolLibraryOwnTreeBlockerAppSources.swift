@@ -4961,4 +4961,83 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let office: Office
 	}
 	"""#,
+	"loop-entered-by-the-fills-of-two-places": #"""
+	// module: Kit package: shop
+
+	public protocol Ink: Sendable {}
+
+	public protocol Pressing: AnyObject, Sendable {}
+
+	public protocol Carrying: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Stand: Instantiable, @unchecked Sendable {
+	    public init(press: any Pressing, tray: any Carrying) {
+	        self.press = press
+	        self.tray = tray
+	    }
+
+	    @Instantiated public let press: any Pressing
+	    @Instantiated public let tray: any Carrying
+	}
+
+	// module: Print package: shop
+	import Kit
+
+	@Instantiable(fulfillingAdditionalTypes: [Pressing.self])
+	public final class Press: Instantiable, Pressing, @unchecked Sendable {
+	    public init(trayBuilder: Instantiator<Tray>) {
+	        self.trayBuilder = trayBuilder
+	    }
+
+	    @Instantiated public let trayBuilder: Instantiator<Tray>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Carrying.self])
+	public final class Tray: Instantiable, Carrying, @unchecked Sendable {
+	    public init(cartridgeBuilder: Instantiator<Cartridge>, ink: any Ink) {
+	        self.cartridgeBuilder = cartridgeBuilder
+	        self.ink = ink
+	    }
+
+	    @Instantiated public let cartridgeBuilder: Instantiator<Cartridge>
+	    @Instantiated public let ink: any Ink
+	}
+
+	@Instantiable
+	public final class Cartridge: Instantiable, @unchecked Sendable {
+	    public init(pressBuilder: SendableInstantiator<Press>) {
+	        self.pressBuilder = pressBuilder
+	    }
+
+	    @Instantiated public let pressBuilder: SendableInstantiator<Press>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Office: Instantiable, @unchecked Sendable {
+	    public init(stand: Stand) {
+	        self.stand = stand
+	    }
+
+	    @Instantiated public let stand: Stand
+	}
+
+	// module: App package: shop
+	import Kit
+	import Print
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Ink).self])
+	public final class LiveInk: Instantiable, Ink {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(office: Office) {
+	        self.office = office
+	    }
+
+	    @Instantiated public let office: Office
+	}
+	"""#,
 ]
