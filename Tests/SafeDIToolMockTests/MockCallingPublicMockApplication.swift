@@ -527,4 +527,122 @@ extension MockLibraryTypesApplication {
 	    @Instantiated let service: any Service
 	}
 	"""#)
+
+	/// Nothing fills the places of another module’s `Shelf` and `Rack`, so the mock of `Home` takes their builders, plain,
+	/// inside a `Sendable` one, and for a place read only if available.
+	static let mockTakesBuilderOfCalledPublicMocksPlaces = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny: Sendable {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, polish: (any Shiny)?, width: Int = 1) {
+			        self.label = label
+			        self.polish = polish
+			        self.width = width
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated(onlyIfAvailable: true) let polish: (any Shiny)?
+			    let width: Int
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Rack: Instantiable, Sendable {
+			    init(polish: any Shiny) {
+			        self.polish = polish
+			    }
+			    @Instantiated let polish: any Shiny
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Tag: Labeled, Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(garden: Garden, rackBuilder: SendableInstantiator<Rack>, name: String = "home") {
+			        self.garden = garden
+			        self.rackBuilder = rackBuilder
+			        self.name = name
+			    }
+			    @Instantiated let garden: Garden
+			    @Instantiated let rackBuilder: SendableInstantiator<Rack>
+			    let name: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Garden: Instantiable {
+			    public init(shelf: Shelf, name: String = "garden") {
+			        self.shelf = shelf
+			        self.name = name
+			    }
+			    @Instantiated let shelf: Shelf
+			    let name: String
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Garden.mock", Garden.mock(labeledBuilder: { Tag(text: "a") }), rounds: 2)
+		describe("Garden.mock, polished", Garden.mock(labeledBuilder: { Tag(text: "a") }, shinyOptionalBuilder: { Tag(text: "p") }), rounds: 2)
+		describe("Home.mock", Home.mock(labeledBuilder: { Tag(text: "a") }, shinySendableBuilder: { Tag(text: "s") }), rounds: 2)
+		describe("Home.mock, custom", Home.mock(labeledBuilder: { Tag(text: "a") }, shinySendableBuilder: { Tag(text: "s") }, safeDIOverrides: .init(\#(order.arranged("garden: .init(shelf: { label, _ in Shelf(label: label(), polish: nil, width: 9) })", "rackBuilder: { shiny in Rack(polish: Tag(text: (shiny() as! Tag).text + 2.description)) }")))), rounds: 2)
+		"""# },
+	)
+
+	/// `Card` needs an `ink` that nothing provides, and what fills the place of another module’s `Shelf` reads it only if it
+	/// is available, so `mock()` requires it. Random app 201267 has this shape.
+	static let fillReadsOnlyIfAvailableWhatAnotherTypeRequires = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Ink { public let color: String }
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(card: Card, shelf: Shelf) {
+			        self.card = card
+			        self.shelf = shelf
+			    }
+			    @Instantiated let card: Card
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(ink: Ink) {
+			        self.ink = ink
+			    }
+			    @Received let ink: Ink
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Ink?, text: String = "tag") {
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, ink red", Home.mock(ink: Ink(color: "red")), rounds: 1)
+		"""# },
+	)
 }

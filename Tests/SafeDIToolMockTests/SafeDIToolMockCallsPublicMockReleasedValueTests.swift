@@ -311,6 +311,55 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A mock takes a builder for each place of the public mocks it calls that nothing fills, a `@Sendable` one where a `@Sendable` builder calls it, and hands it to a closure in place of the call too.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsBuilderItTakesToCalledPublicMock_whenNothingFillsPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesBuilderOfCalledPublicMocksPlaces,
+			order: order,
+			printed: #"""
+			Garden.mock: Garden 1 name=garden
+			  shelf: Shelf 2 polish=nil width=1
+			    label: Tag 3 text=a
+			Garden.mock, polished: Garden 1 name=garden
+			  shelf: Shelf 2 width=1
+			    label: Tag 3 text=a
+			    polish: Tag 4 text=p
+			Home.mock: Home 1 name=home
+			  garden: Garden 2 name=garden
+			    shelf: Shelf 3 polish=nil width=1
+			      label: Tag 4 text=a
+			  rackBuilder(): Rack 5
+			    polish: Tag 6 text=s
+			Home.mock, custom: Home 1 name=home
+			  garden: Garden 2 name=garden
+			    shelf: Shelf 3 polish=nil width=9
+			      label: Tag 4 text=a
+			  rackBuilder(): Rack 5
+			    polish: Tag 6 text=s2
+			"""#,
+		)
+	}
+
+	/// A value that one type needs is a required parameter of the mock, though a fill of a called public mock reads it only if it is available.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_requiresValue_whenFillReadsOnlyIfAvailableWhatAnotherTypeRequires(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsOnlyIfAvailableWhatAnotherTypeRequires,
+			order: order,
+			printed: #"""
+			Home.mock, ink red: Home 1
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  shelf: Shelf 4
+			    label: Tag 5 text=tag
+			      ink: Ink 6 color=red
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
