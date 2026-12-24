@@ -544,12 +544,12 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, otherPanelBuilder, badge) } else { Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge) }
 		        }
 		        func __safeDI_childBuilder(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            func __safeDI_make_panelBuilder__() -> Instantiator<Panel> {
+		            func __safeDI_make_panelBuilder_3() -> Instantiator<Panel> {
 		                Instantiator<Panel> {
-		                    __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder__(), childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder, nearestOfType: true))
+		                    __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder_3(), childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder, nearestOfType: true))
 		                }
 		            }
-		            let panelBuilder = __safeDI_make_panelBuilder__()
+		            let panelBuilder = __safeDI_make_panelBuilder_3()
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelBuilder) } else { Child(panelBuilder: panelBuilder) }
 		        }
 		        func __safeDI_make_panelBuilder() -> Instantiator<Panel> {
