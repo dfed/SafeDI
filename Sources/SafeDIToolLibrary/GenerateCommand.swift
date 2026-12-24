@@ -1043,7 +1043,8 @@ public struct Generate: AsyncParsableCommand {
 				var namesDeclared = Set<String>()
 				func appendDependencyTreeWrite(destination: URL?, roots: [DependencyTreeGenerator.GeneratedRoot]) {
 					appendWrite(destination: destination, holdsMockCode: false, roots: roots)
-					let functions = roots.flatMap(\.functionsDeclaredOncePerModule).filter { namesDeclared.insert($0.name).inserted }
+					// The roots arrive in the order their generation ended, and stand in the file in the order of their code.
+					let functions = roots.sorted { $0.code < $1.code }.flatMap(\.functionsDeclaredOncePerModule).filter { namesDeclared.insert($0.name).inserted }
 					writes[writes.count - 1].pieces.insert(contentsOf: functions.map(\.code), at: 0)
 				}
 				let separator = "\n\n"

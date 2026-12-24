@@ -86,6 +86,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for places in [50, 100, 200] {
 			try await work.append(countedWork(of: shape.modules(places: places))[.readingFillTrees, default: 0])
 		}
+		#expect(work[0] > 0)
 		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
 	}
 
@@ -194,6 +195,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(count.unreadParameters == [])
 	}
 
+	/// The tests that count work and names don't compile what they generate, so this compiles a small app of each shape.
+	@Test(arguments: [treeOfLibraries(levels: 2, places: 2), libraryOfLayers(6), libraryHandingValues(values: 10, places: 3)] + (SharedCalls.allCases.map { $0.modules(calls: 3, roots: 2) }))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeThatCompiles_whenAppIsOfAShapeWhoseGrowthIsCounted(modules: [ModuleFixture]) async throws {
+		let count = try await appCodeCount(of: modules, compileVerification: .recordingIssues)
+		#expect(count.names > 0)
+	}
+
 	/// The app's work reads the library types its calls reach, never the whole library. The run asks once of every file it
 	/// knows whether the file is its own, which `askingWhetherFileIsOwn` counts, and once of every type it knows whether it
 	/// names a wrapper that is not `Sendable` or a `Sendable` builder, which `findingWrappersAndSendableBuilders` counts.
@@ -213,10 +222,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
 	/// Every type is declared for one place, so the work may grow as the declarations do. A call reads its fills’ trees, the
-	/// calls inside them included, so `readingFillTrees` grows as the declarations times the levels and is held to its count.
+	/// calls inside them included, so `readingFillTrees` may grow as the declarations times the levels.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheDeclarations_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
+	mutating func generate_worksInProportionToTheDeclarationsAndReadsFillTreesByTheLevelsToo_whenLastFillsOfATreeOfLibrariesOpenTheFirstAgain() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var declarationCounts = [Int]()
 		for levels in [1, 2, 3, 4] {
@@ -228,12 +237,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return (1..<3).contains { index in
+				let levelsRead = step == .readingFillTrees ? (from: index + 1, to: index + 2) : (from: 1, to: 1)
 				let declared = (from: declarationCounts[index] - declarationCounts[index - 1], to: declarationCounts[index + 1] - declarationCounts[index])
-				return step != .readingFillTrees && (counts[index + 1] - counts[index]) * declared.from * 10 > (counts[index] - counts[index - 1]) * declared.to * 11
+				return (counts[index + 1] - counts[index]) * declared.from * levelsRead.from * 10 > (counts[index] - counts[index - 1]) * declared.to * levelsRead.to * 11
 			}
 		}
+		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
 		#expect(stepsThatGrowFaster == [])
-		#expect(appWork.map { $0[.readingFillTrees] } == [48, 160, 524, 1_772])
+		#expect(appWork.map { $0[.readingFillTrees] } == [53, 149, 369, 865])
 	}
 
 	/// Every call of the module is judged in one walk of what all roots reach, so what a root more adds is the same however
@@ -254,9 +265,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(addedByRoots[0] == addedByRoots[1])
 	}
 
-	/// Each library type opens the next in its one fill. A nested call holds no copy of the keys of the fills around it, and
-	/// what grows with the square of the calls is that each reads its fills’ trees, the calls inside them included. So the
-	/// work is held to its count.
+	/// Each library type opens the next in its one fill. Counted is each declaration read in the fills of a call. A call's fills
+	/// hold every call nested in them, and each nested call is judged for itself, so a declaration is read once for each call
+	/// around it, and the count grows with the square of the nesting. A nested call that reads the judgment of the call around
+	/// it removes this.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsFillTreesInHeldWork_whenLibraryCallsAreNestedDeeper() async throws {
@@ -264,7 +276,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for calls in [4, 8, 16] {
 			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
 		}
-		#expect(work == [94, 228, 640])
+		#expect(work == [86, 212, 608])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
@@ -296,6 +308,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
+		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
 		withKnownIssue("A library’s `.safedi` file publishes a place once for each way there, and the app judges its fill at each, until the file publishes a place once.") {
 			#expect(stepsThatGrowFaster == [])
 		}
@@ -323,6 +336,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 				return counted.to * led.from * 10 > counted.from * led.to * 11
 			}
 		}
+		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
 		#expect(stepsThatGrowFaster == [])
 	}
 
@@ -351,6 +365,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 	}
+
+	/// The steps of every app whose roots reach a library's call: a test that compares steps of such apps expects each counted,
+	/// since a step that nothing records grows with nothing.
+	private static let stepsOfLibraryCalls: [GenerationWork.Step] = [.readingFillTrees, .comparingLibraryLevels, .bindingTypeBodies, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
 
 	/// Library calls that every root of an app reaches through one builder of `Hall`.
 	enum SharedCalls: CaseIterable {

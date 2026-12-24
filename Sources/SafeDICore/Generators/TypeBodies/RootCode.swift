@@ -417,7 +417,8 @@ struct RootCode {
 	/// from above whose label is spelled like one, such as `values` or `values_token` (`InventedName`).
 	///
 	/// The work is a look at each row of the levels' functions and of the closures handed to them, once and once more for
-	/// each underscore that follows `values` in one of their labels.
+	/// each underscore that follows `values` in one of their labels. The growth row of stacked library features
+	/// (`MT-stacked-feature-seams` in Scripts/generate-time-check.py) times it.
 	private static func valuesNames(of reads: RootReads, in module: TypeBodies, amongRowsNamed rowNames: [String]) -> [String] {
 		reads.functions.map { function in
 			let body = module.bodies[function.body]

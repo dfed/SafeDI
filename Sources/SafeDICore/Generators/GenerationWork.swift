@@ -588,7 +588,8 @@ public struct GenerationWork: Sendable {
 		case bindingTypeBodies
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
 		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
-		/// each value handed at it, and each value in reach of each of its places.
+		/// each value handed at it, and each value in reach of each of its places. And putting the calls in an order
+		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
