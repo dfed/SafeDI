@@ -38,7 +38,7 @@ struct MockTypeConfigurations: Sendable {
 					visit.order = visitCount
 				}
 				if visit.next < body.calls.count {
-					let call = visit.next
+					let call = body.call(atConfigurationPosition: visit.next)
 					visit.next += 1
 					toVisit.append(visit)
 					let called = Int(body.calls[call].body)
@@ -97,7 +97,7 @@ struct MockTypeConfigurations: Sendable {
 	static func requirements(of body: TypeBody) -> MockLowering.OneWayConstruction.Requirements {
 		MockLowering.OneWayConstruction.Requirements(
 			of: ScopeGenerator.MockConstruction(instantiable: body.scope.instantiable, useMockInitializer: body.usesHandWrittenMock, builderTypesDeclaredEscaping: []),
-			childProperties: body.calls.map { body.items[Int($0.spot)].property },
+			childProperties: body.callsInConfigurationOrder.map { body.items[Int(body.calls[$0].spot)].property },
 		)
 	}
 
@@ -115,7 +115,8 @@ struct MockTypeConfigurations: Sendable {
 	/// The members the configuration of the body at `index` holds for what it builds, in build order.
 	private static func members(of index: Int, in module: TypeBodies, places: MockTypePlaces) -> [MockLowering.ConfigurationRecord.ChildFieldSource] {
 		let body = module.bodies[index]
-		return body.calls.enumerated().compactMap { call, called in
+		return body.callsInConfigurationOrder.compactMap { call in
+			let called = body.calls[call]
 			guard !places.calls[index][call].isCut else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let property = body.items[Int(called.spot)].property
@@ -158,7 +159,7 @@ struct MockTypeConfigurations: Sendable {
 		record.oneWayConstruction = MockLowering.OneWayConstruction(
 			property: property,
 			construction: construction,
-			childProperties: body.calls.map { body.items[Int($0.spot)].property },
+			childProperties: body.callsInConfigurationOrder.map { body.items[Int(body.calls[$0].spot)].property },
 			parentConcreteType: visit.parentConcreteType,
 			isBeneathCycleEdge: visit.isBeneathCut,
 			walkOrder: visit.order,

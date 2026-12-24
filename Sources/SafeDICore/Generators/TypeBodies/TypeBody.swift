@@ -103,6 +103,14 @@ struct TypeBody: Sendable {
 		let loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
+		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place: `property`
+		/// may be optional, as a type receives it, and the value never is.
+		var isNeverNil = false
+
+		/// The property as the body binds it.
+		var boundProperty: Property {
+			isNeverNil ? property.asUnwrappedProperty : property
+		}
 	}
 
 	/// What a read finds where it is made.
@@ -224,12 +232,36 @@ struct TypeBody: Sendable {
 	/// A library type whose own tree a root builds, as its signature describes it.
 	struct Library: Sendable {
 		init(of seamRoot: ScopeGenerator.SeamRoot, type: TypeDescription, positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>) {
+			let signature = seamRoot.signature
+			self.init(
+				type: type,
+				scopeEnums: signature.scopeEnums,
+				builders: signature.builders,
+				positionByBuilder: positionByBuilder,
+				labelsOfMemos: labelsOfMemos,
+				parameterNames: Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName)),
+			)
+		}
+
+		/// The public mock of `type`, whose `mock()` takes `builders`, which hold what its places are built with.
+		init(ofPublicMockOf type: TypeDescription, builders: DependencyTreeGenerator.ShapedBuilders, positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32]) {
+			self.init(
+				type: type,
+				scopeEnums: builders.scopeEnums,
+				builders: builders.builders,
+				positionByBuilder: positionByBuilder,
+				labelsOfMemos: [],
+				parameterNames: Set(builders.builders.map(\.internalName)),
+			)
+		}
+
+		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
 			self.type = type
 			self.positionByBuilder = positionByBuilder
 			self.labelsOfMemos = labelsOfMemos
-			let signature = seamRoot.signature
-			enumsByKey = Dictionary(signature.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-			for scopeEnum in signature.scopeEnums where scopeEnum.key.seamType == type {
+			self.parameterNames = parameterNames
+			enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+			for scopeEnum in scopeEnums where scopeEnum.key.seamType == type {
 				for (position, enumCase) in scopeEnum.cases.enumerated() {
 					if case let .fill(innerKey, _?, heldKey, _, _) = enumCase.kind {
 						levelsHolding.insert([innerKey, heldKey])
@@ -239,11 +271,10 @@ struct TypeBody: Sendable {
 					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
 				}
 			}
-			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
+			for builder in builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
 			}
-			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
-			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
+			carrierValues = SeamCarrierValues(scopeEnums: scopeEnums, ofSeam: type)
 		}
 
 		let type: TypeDescription
@@ -265,6 +296,12 @@ struct TypeBody: Sendable {
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
 		private var casesByLabel = [LabelInEnum: [Int]]()
 		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
+
+		/// The type whose own enums hold the places beneath `builtType`: none, for the enums that `type`'s caller is handed,
+		/// where the body is the root's, and where `type` builds itself again beneath the level its caller hands.
+		func describedType(ofBodyBuilding builtType: TypeDescription, isRoot: Bool) -> TypeDescription? {
+			isRoot || builtType == type && labelsHandedByLabel[type] == nil ? nil : builtType
+		}
 
 		private struct LabelInEnum: Hashable {
 			let key: SeamSignature.ScopeEnum.Key
@@ -550,6 +587,19 @@ struct TypeBody: Sendable {
 	var isInLoopOfCalls = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
+	/// The indexes of `calls` in the order a type’s configuration lists what they build: that of a tree without places, since
+	/// a module’s mocks share the configuration, and a value stands before what reads it wherever a place makes it start later.
+	var callsInConfigurationOrder: [Int] {
+		reorderedCalls.isEmpty ? Array(calls.indices) : reorderedCalls
+	}
+
+	/// The index of the call at `position` among `callsInConfigurationOrder`.
+	func call(atConfigurationPosition position: Int) -> Int {
+		reorderedCalls.isEmpty ? position : reorderedCalls[position]
+	}
+
+	/// `callsInConfigurationOrder` of a body of a public mock that leads to a place; empty for any other body.
+	var reorderedCalls = [Int]()
 	/// Whether the type declares a dependency that nothing in the module provides, which a mock may hold an override for.
 	var declaresUnprovidedValue = false
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.

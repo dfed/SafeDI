@@ -908,9 +908,9 @@ struct RootCode {
 
 	private func binding(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		let declared = body.items[spot].property
-		let property = Property(label: body.name(of: declared), typeDescription: declared.typeDescription)
-		switch body.items[spot].kind {
+		let item = body.items[spot]
+		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
+		switch item.kind {
 		case .unavailable:
 			return "let \(property.asSource) = nil"
 		case .place:

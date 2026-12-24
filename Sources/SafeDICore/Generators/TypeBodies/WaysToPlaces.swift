@@ -58,7 +58,9 @@ struct WaysToPlaces {
 					}
 				}
 			}
-			if isPlaceHere || node.scope.seamCall?.calledBuilders.builders.contains(where: { !filledHoleTypes.contains($0.enumKey.holeType) }) == true {
+			let passesPlacesOn = node.scope.publicMockCall.map { !$0.passedUpBuilders.isEmpty }
+				?? node.scope.seamCall?.calledBuilders.builders.contains { !filledHoleTypes.contains($0.enumKey.holeType) }
+			if isPlaceHere || passesPlacesOn == true {
 				toVisit.append(declaration)
 			}
 		}
