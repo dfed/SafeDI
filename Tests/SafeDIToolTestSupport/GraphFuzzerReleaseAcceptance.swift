@@ -161,11 +161,13 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// The probes of `fixture`'s generated files, a graph of the corpus.
+	/// The probes of `fixture`'s generated files, a graph of the corpus. A drawn corpus also calls each mock with a required
+	/// parameter, with samples (`GraphFuzzerFixture.requiredParameterMockProbes(generatedFiles:)`).
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
-			fixture.differentialValueProbes(generatedFiles: generatedFiles)
+			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		case .crossModuleFilled, .crossModuleFills:
@@ -176,6 +178,18 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	}
 
 	/// The samples each instantiator with forwarded properties is called with in `fixture`, a graph of the corpus drawn
+	/// How many mocks of `fixture`'s generated files have a required parameter of a type without a sample, so that no probe
+	/// calls them. The listed corpora's own probes leave such an entry out without counting it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mockWithoutSamplesCount(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) -> Int {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock:
+			fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).mocksWithoutSamples.count
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			0
+		}
+	}
+
 	/// storing every parameter: the base corpus value oracle's, or those the seam and public mock corpora's value
 	/// oracles register for the draws whose instantiators forward a value.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -371,7 +385,8 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	}
 }
 
-/// Why a probe of one release's generated code was not compared: the other release generated no such probe.
+/// Why a probe of one release's generated code was not compared: the other release generated no such probe, or nothing can
+/// be handed to the mock it would call.
 enum GraphFuzzerReleaseProbeSkip: String, CaseIterable, Comparable, Sendable {
 	/// Only this tree generates the probe, such as a mock whose parameters all gained defaults.
 	case onlyCurrentGenerates = "only-current"
@@ -380,6 +395,8 @@ enum GraphFuzzerReleaseProbeSkip: String, CaseIterable, Comparable, Sendable {
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
+	/// A mock this tree generates requires a parameter of a type without a sample (`GraphFuzzerSampleValues`).
+	case requiresParameterWithoutSample = "no-sample"
 	}
 }
 
@@ -482,11 +499,13 @@ enum GraphFuzzerReleaseAcceptance {
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
+	///   - mocksWithoutSamples: How many mocks of this tree's generated files no probe can call.
 		current: GraphFuzzerReleaseRun,
 		comparesValuesPastNewGeneratedWarnings: Bool = false,
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
+		mocksWithoutSamples: (_ generatedFiles: [String: String]) -> Int = { _ in 0 },
 		let olderToolWarnings: [String]
 		let olderCompilation: GraphFuzzerReleaseCompilation
 		switch older.outcome {
@@ -559,6 +578,8 @@ enum GraphFuzzerReleaseAcceptance {
 				}
 				if count > 0 {
 					verdict.skippedProbeCounts[skip] = count
+				case .requiresParameterWithoutSample:
+					mocksWithoutSamples(generatedFiles)
 				}
 			}
 			verdict.mockProbeCount = comparedProbes.count(where: isMockProbe)
@@ -703,7 +724,13 @@ enum GraphFuzzerReleaseAcceptance {
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let trapsThisTree = current.tool == .inProcess && corpus.seedsTrappingThisTree.contains(seed)
 					let currentRun = trapsThisTree ? GraphFuzzerCrossModuleMatrix.trappingRun : try await run(current, over: fixture, filesToDelete: &filesToDelete)
-					let classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					let classification = try classify(
+						older: olderRun,
+						current: currentRun,
+						comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil,
+						mocksWithoutSamples: { corpus.mockWithoutSamplesCount(of: fixture, generatedFiles: $0) },
+						probes: { try corpus.probes(of: fixture, generatedFiles: $0) },
+					)
 					guard case let .comparesValues(_, probes) = classification,
 					      case let .compiled(olderGeneratedFiles, _, _) = olderRun.outcome,
 					      case let .compiled(currentGeneratedFiles, _, _) = currentRun.outcome
