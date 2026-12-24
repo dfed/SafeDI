@@ -427,14 +427,14 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		    ) -> Root {
 		        let value: Value? = safeDIOverrides.value
 		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
-		        @Sendable nonisolated func __safeDI_readerBuilder(value: SendableLazilyInstantiated<Value>?, safeDIBuilder: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)?) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: SendableLazilyInstantiated<Value>?, safeDIBuilder: ((SendableLazilyInstantiated<Value>?) -> Reader)?) -> Reader {
 		            if let safeDIBuilder { safeDIBuilder(value) } else { Reader(value: value) }
 		        }
 		        let __safeDI_readerBuilder__overrides = safeDIOverrides.readerBuilder
 		        let readerBuilder = SendableInstantiator<Reader> {
 		            __safeDI_readerBuilder(value: value_sendableLazilyInstantiated, safeDIBuilder: __safeDI_readerBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_value(safeDIBuilder: (@Sendable () -> Value)?) -> Value {
+		        @Sendable nonisolated func __safeDI_value(safeDIBuilder: (() -> Value)?) -> Value {
 		            if let safeDIBuilder { safeDIBuilder() } else { DefaultValue() }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
