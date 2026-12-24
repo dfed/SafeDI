@@ -80,6 +80,43 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		)])
 	}
 
+	/// `HomeA` opens `G`, then `F`, which opens `G` too, and `HomeB` opens them the other way round, so each leads to as many
+	/// levels as the other, and to the values the fill reads in another order. The roots that open them stand in one file.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLevelsPlacesTheirValuesInOneOrder_whenLibraryTypesAndRootsAreRenamed(opensEachInARootOfItsOwn: Bool) async throws {
+		var parameters = [[String]]()
+		for (first, second) in [("A", "B"), ("Z", "B")] {
+			let homes = [("Home\(first)", "@Instantiated let home\(first): Home\(first)"), ("Home\(second)", "@Instantiated let home\(second): Home\(second)")]
+			let roots = opensEachInARootOfItsOwn ? [Self.root("Root\(first)", [homes[0].1]), Self.root("Root\(second)", [homes[1].1])] : [Self.root("Root\(first)", homes.map(\.1))]
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.module("Lib0", [
+					"public protocol PlaceOfG: AnyObject {}",
+					Self.type("Y"),
+					seamFixtureType(named: "G", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let y: Y", "@Instantiated public let placeOfG: any PlaceOfG"]),
+				], importing: []),
+				Self.module("Lib1", [
+					"public protocol PlaceOfF: AnyObject {}",
+					Self.type("X"),
+					LibraryAppType("PartOfG", .fulfilling("PlaceOfG"), ["@Instantiated public let placeOfF: any PlaceOfF"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "F", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let x: X", "@Instantiated public let g: G"]),
+				], importing: ["Lib0"]),
+				Self.module("Lib2", [
+					"public protocol PlaceOfHome: AnyObject {}",
+					LibraryAppType("PartOfF", .fulfilling("PlaceOfF"), ["@Instantiated public let placeOfHome: any PlaceOfHome"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: homes[0].0, isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let g: G", "@Instantiated public let f: F"]),
+					seamFixtureType(named: homes[1].0, isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
+				], importing: ["Lib0", "Lib1"]),
+				Self.module("App", [([
+					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				] + roots).joined(separator: "\n\n")], importing: ["Lib0", "Lib1", "Lib2"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			parameters.append(Set(file.components(separatedBy: "__safeDI_placeBuilder: @escaping (").dropFirst().map { String($0.prefix { $0 != ")" }) }).sorted())
+		}
+		#expect(parameters == [["", "Y?", "Y?, X?"], ["", "Y?", "Y?, X?"]])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
@@ -426,8 +463,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 188, names: 278), Cost(steps: 492, names: 566), Cost(steps: 1_060, names: 1_142)])
-		#expect(valueCosts == [Cost(steps: 718, names: 554), Cost(steps: 1_214, names: 739), Cost(steps: 2_206, names: 1_099)])
+		#expect(levelCosts == [Cost(steps: 207, names: 278), Cost(steps: 527, names: 566), Cost(steps: 1_127, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 745, names: 554), Cost(steps: 1_241, names: 739), Cost(steps: 2_233, names: 1_099)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
@@ -443,7 +480,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 208, names: 495), Cost(steps: 428, names: 955), Cost(steps: 868, names: 1_875), Cost(steps: 1_748, names: 3_715)])
+		#expect(costs == [Cost(steps: 231, names: 495), Cost(steps: 471, names: 955), Cost(steps: 951, names: 1_875), Cost(steps: 1_911, names: 3_715)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
@@ -457,7 +494,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for features in [4, 8, 16, 32] {
 			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		#expect(steps == [64, 266, 1_102, 4_502])
+		#expect(steps == [74, 302, 1_238, 5_030])
 	}
 
 	// MARK: Fixtures
