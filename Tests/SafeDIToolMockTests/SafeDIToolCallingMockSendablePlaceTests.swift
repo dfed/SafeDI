@@ -80,12 +80,13 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_db db: Db, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_k() -> K {
-		            let __safeDI_apiSendableBuilder_k = __safeDI_apiSendableBuilder.k()
-		            let api: any Api = __safeDI_apiSendableBuilder_k.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_k(up: __safeDI_ApiCarrier_K<any Api>) -> K {
+		            let api: any Api = up.api()
 		            return K(api: api)
 		        }
-		        let k = SendableInstantiator<K>(__safeDI_k)
+		        let k = SendableInstantiator<K> {
+		            __safeDI_k(up: __safeDI_apiSendableBuilder.k())
+		        }
 		        self.init(db: db, k: k)
 		    }
 		}

@@ -28,7 +28,20 @@ struct TypeBodies: Sendable {
 	///   binds anything.
 	/// - Throws: What an initializer's arguments throw.
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
+		try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, makingLevelsInLoopsOf: [])
+		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
+		// bodies are then made once more, with the types of the loop making the levels they are handed none of.
+		let librariesLackingLevels = librariesLackingLevelsAtRoots
+		if !librariesLackingLevels.isEmpty {
+			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, makingLevelsInLoopsOf: librariesLackingLevels)
+		}
+		finish(forMockGeneration: declarations.forMockGeneration)
+	}
+
+	/// The bodies with their reads settled, where each type of a loop makes a level of `librariesMakingLevels` it is handed none of.
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], makingLevelsInLoopsOf librariesMakingLevels: Set<TypeDescription>) throws {
 		self.instantiables = instantiables
+		self.librariesMakingLevels = librariesMakingLevels
 		for library in boundByRoots.compactMap(\.library) {
 			libraries[library.type] = library
 		}
@@ -50,7 +63,28 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		settleReads()
-		if declarations.forMockGeneration {
+	}
+
+	/// The libraries of whose levels a library's own root reads one from above, where nothing hands it any.
+	private var librariesLackingLevelsAtRoots: Set<TypeDescription> {
+		Set(roots.flatMap { root in
+			bodies[root].rows.compactMap { row in
+				values[Int(row.value)].level.flatMap { $0.keys.count == 1 ? $0.keys[0].seamType : nil }
+			}
+		})
+	}
+
+	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing
+	/// hands it any.
+	func levelsLacking(atRoot position: Int) -> Set<SeamSignature.HoleType> {
+		Set(bodies[roots[position]].rows.compactMap { row in
+			values[Int(row.value)].level.map { $0.keys[$0.keys.count - 1].holeType }
+		})
+	}
+
+	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
+	private mutating func finish(forMockGeneration: Bool) {
+		if forMockGeneration {
 			hideValuesOfOtherForms()
 		}
 		listUsesOfHandedValues()
@@ -59,6 +93,7 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		findFunctionsDeclaredOncePerModule()
@@ -133,6 +168,9 @@ struct TypeBodies: Sendable {
 		let value: Int32
 		let type: String
 	}
+
+	/// The libraries that some way into a loop hands too few levels of, which the loop's types make where they need one.
+	private let librariesMakingLevels: Set<TypeDescription>
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
@@ -223,13 +261,18 @@ struct TypeBodies: Sendable {
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, isUnprovided: Bool = false, isInSendableFunction: Bool = false, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
 		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional, isUnprovidedInSendableFunction: isUnprovided && isInSendableFunction))
-		let spelling = Spelling(value: valueIndex, type: unwrapped.typeDescription.asSource)
-		let spellingIndex = indexBySpelling[spelling] ?? Int32(spellings.count)
-		if Int(spellingIndex) == spellings.count {
-			indexBySpelling[spelling] = spellingIndex
-			spellings.append(unwrapped)
+		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
+	}
+
+	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
+	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
+		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
+		let index = indexBySpelling[spelling] ?? Int32(spellings.count)
+		if Int(index) == spellings.count {
+			indexBySpelling[spelling] = index
+			spellings.append(property)
 		}
-		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: spellingIndex, isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
+		return index
 	}
 
 	/// The library whose levels the body of `declaration` is handed where a body that is handed those of `library` builds it:
@@ -885,6 +928,7 @@ struct TypeBodies: Sendable {
 			let level = bodies[index].levelUses[use].level
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: level), in: index).0
 		}
+		var waysByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
 		/// A type hands what the member of its own level for the call returns. A loop's closing call has no such member: the
@@ -910,13 +954,30 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<caller.reads.count {
 						answer(read: read, in: index)
 					}
-				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, onlyThroughSendable: !bodies[index].isRoot), let last = way.last,
+				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure), let last = way.last,
 				          bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable
 				{
 					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.
 					// A `@Sendable` function can't capture the plain level that a loop's closing call hands on, so it captures what
 					// the library is handed itself, whose members of the `Sendable` family return the level.
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library), member: last, way: way.dropLast(), spot: made.spot)
+					use?.isMadeInClosure = level.isReturnedByClosure
+				} else if level.keys.count == 1, librariesMakingLevels.contains(level.keys[0].seamType), let library = bodies[index].library {
+					let describedType = bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable
+					// A `@Sendable` function, as a closure that returns a level is, captures the type's level only in its `Sendable` family.
+					for isSendable in item.property.propertyType.isSendable || level.isReturnedByClosure ? [true] : [false, true] where use == nil {
+						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: describedType)
+						let ways = waysByLevel[ownKey] ?? libraries[library]?.ways(from: ownKey) ?? [:]
+						waysByLevel[ownKey] = ways
+						if let way = ways[level.keys[0]] {
+							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), member: way.last, way: way.dropLast(), spot: made.spot)
+						} else {
+							use = libraries[library]?.level(level.keys[0], madeFrom: ownKey, leadingOn: ways).map { madeLevel in
+								TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), made: madeLevel, spot: made.spot)
+							}
+						}
+					}
+					use?.isMadeInClosure = level.isReturnedByClosure
 				}
 			case .libraryCall, .placeBuilder:
 				break
@@ -1270,6 +1331,74 @@ struct TypeBodies: Sendable {
 		bodies[index].rowReadStarts = readsByRow.reduce(into: [Int32(0)]) { starts, reads in
 			starts.append(starts[starts.count - 1] + Int32(reads.count))
 		}
+	}
+
+	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that
+	/// hand it the value: a rename that erases its value reads the value as `ofType:` names it, and `Service.self` has no
+	/// `any` where the declaration, `any Service`, has one. The most explicit spelling is one of those the types write, so no
+	/// order of the bodies decides it.
+	///
+	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
+	private mutating func spellRowsAsDeclared() {
+		var respelled = [(body: Int, row: Int32)]()
+		func spell(_ row: Int32, ofBody body: Int, as declared: Property) {
+			let held = bodies[body].rows[Int(row)]
+			let heldType = spellings[Int(held.spelling)].typeDescription
+			let property = values[Int(held.value)].property
+			// Nearly every declaration spells the type as its readers do, which costs less to see than an order of the two.
+			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType) else { return }
+			bodies[body].rows[Int(row)].spelling = index(ofSpelling: Property(label: property.label, typeDescription: type), of: held.value)
+			respelled.append((body, row))
+		}
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				for (row, answer) in call.answers.enumerated() {
+					guard let declared = declaration(answering: answer, in: bodies[index]) else { continue }
+					spell(Int32(row), ofBody: Int(call.body), as: declared)
+				}
+			}
+		}
+		var steps = 0
+		while let (body, row) = respelled.popLast() {
+			let spelled = spellings[Int(bodies[body].rows[Int(row)].spelling)]
+			let handedTo = bodies[body].uses(ofRow: Int(row)).map { (body: Int(bodies[body].calls[Int($0.call)].body), row: $0.row) }
+				+ (bodies[body].handedUses.isEmpty ? [] : bodies[body].handedUses[Int(row)].map { (body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: $0.row) })
+			steps += handedTo.count
+			for (called, calledRow) in handedTo {
+				spell(calledRow, ofBody: called, as: spelled)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.
+	private func declaration(answering answer: TypeBody.Answer, in body: TypeBody) -> Property? {
+		switch answer {
+		case let .item(item), let .made(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
+		case let .field(member, field): body.members[Int(member)].fields[Int(field)]
+		case .row, .handed, .level, .nothing, .notBoundYet: nil
+		}
+	}
+
+	/// `type`, which a read of `body` names, as what `answer` finds spells it, where that is more explicit: `Service?` where
+	/// `ofType:` names `Service?.self`, and `(any Service)?` where the value it finds is an `any Service`.
+	func type(_ type: TypeDescription, asSpelledByWhatAnswers answer: TypeBody.Answer, in body: TypeBody) -> TypeDescription {
+		let found = if case let .row(row) = answer {
+			spellings[Int(body.rows[Int(row)].spelling)]
+		} else {
+			declaration(answering: answer, in: body)
+		}
+		guard let found, let spelled = Self.type(type.unwrapped, asSpelledBy: found), spelled.isMoreExplicitSpelling(than: type.unwrapped) else { return type }
+		return type.isOptional ? .optional(spelled) : spelled
+	}
+
+	/// `type`, which is not optional, as `declared`, which gives a value of it, spells it: its own type or its instance's,
+	/// unwrapped.
+	private static func type(_ type: TypeDescription, asSpelledBy declared: Property) -> TypeDescription? {
+		[declared.typeDescription.unwrapped, declared.typeDescription.lazilyInstantiatedInstanceType?.unwrapped]
+			.compactMap(\.self)
+			.first { $0 == type }
 	}
 
 	/// Lists, for each closure a level's function takes, the calls that read what it is handed.
