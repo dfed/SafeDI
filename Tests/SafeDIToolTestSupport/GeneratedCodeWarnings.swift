@@ -53,6 +53,7 @@ func warningsGeneratedCodeDrawsInSwift5(
 /// `warningsGeneratedCodeDrawsInSwift5` spells them. A module that does not compile records an `Issue`. For a test of
 /// several modules, whose fixtures name the language mode (`ModuleFixture.compilerSettings`) and whose run returns the
 /// outcome (`MultiModuleCompileVerification.returningOutcomeOnly`).
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func messagesOfGeneratedCodeWarnings(in outcome: MultiModuleCompileOutcome, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
 	#expect(outcome.failure == nil, "\(outcome.failure.map { "\($0)" } ?? "")", sourceLocation: sourceLocation)
 	return outcome.modules.flatMap(\.generatedCodeWarnings).map { warning in
