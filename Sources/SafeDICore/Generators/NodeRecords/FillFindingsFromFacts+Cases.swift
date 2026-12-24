@@ -21,13 +21,14 @@
 extension FillFindingsFromFacts {
 	/// The findings of the cases nested by type that a seam call whose scope is `scope` fills, as the tree's check finds
 	/// them at the call (`DependencyTreeGenerator.findingsOfCasesNestedByType(caseKeys:placesByCaseKey:emittingFillByCaseKey:callerModule:)`):
-	/// each case's places in the order of the call's arguments, each with the hole its fill binds (`entries`, every fill of
+	/// each case's places in the order of the call's arguments (`holeArguments`), each with the hole its fill binds (`entries`, every fill of
 	/// the call, where the tree builds some and lets another stand for the rest), and of the fill that generates the case's
 	/// code, the labels its tree reads outside the fill (`labelsReceivedBySite`) and the first place its tree builds or a call
 	/// in it passes up (`firstPlaceBuilt`, by the fill's key), which a case of both root enums is reported for
 	/// (`placeInsideFillOfCaseOfBothRootEnums`).
 	static func findingsOfCasesNestedByType(
 		filledBy scope: ConstructionScope,
+		passing holeArguments: [ConstructionScope.HoleArgument],
 		entries: [DependencyTreeGenerator.CaseJudgementEntry],
 		labelsReceivedBySite: [SeamSignature.Hole.Site: Set<String>],
 		firstPlaceBuilt: @escaping (_ fillKey: String) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill?,
@@ -42,7 +43,7 @@ extension FillFindingsFromFacts {
 		var caseKeys = [String]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		var emittingFillByCaseKey = [String: DependencyTreeGenerator.EmittingFill]()
-		for case let .fill(argumentHole, _, _) in scope.holeArguments where argumentHole.enumPlace != nil {
+		for case let .fill(argumentHole, _, _) in holeArguments where argumentHole.enumPlace != nil {
 			// The world makes every fill the call passes (`judgedFills`), so each place has its fill's entry, whose place is the
 			// hole the fill binds; it declines a call that passes an enclosing fill on, the one fill it would not make.
 			guard let entry = entryByKey[ScopeGenerator.fillKey(of: argumentHole)] else { continue }
@@ -65,6 +66,14 @@ extension FillFindingsFromFacts {
 		)
 	}
 
+	/// A step of the walk for the first place a fill builds (`firstPlaceBuilt(inFillAt:enclosingKeys:in:)`).
+	private enum PlaceStep {
+		/// A fill's generator, whose one child is the type at the node.
+		case fill(DeclarationID, enclosingKeys: EnclosingFillKeys)
+		/// The scope at the node.
+		case scope(DeclarationID, enclosingKeys: EnclosingFillKeys)
+	}
+
 	/// The first place the tree of the fill whose node is `fillNode` builds or a call in it passes up, as the tree's walk
 	/// finds it (`firstPlaceBuilt(inFill:)` in `SeamBuilderParameters`): the scopes in the order the tree declares them, each
 	/// looking at its children, the fill's own type first, which a fill's generator, building no type of its own, is the
@@ -73,21 +82,15 @@ extension FillFindingsFromFacts {
 	/// of its tree (`edgesBuilt(from:reenteringKeys:in:)`), so the walk skips such a fill, whose keys are those of
 	/// `enclosingKeys` and of every call the walk entered. A scope that builds a declaration the fill is built beneath closes
 	/// a cycle there and builds nothing, and one the walk met before found nothing then.
-	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: Set<String>, in world: TypeFactsGraph) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
-		enum Step {
-			/// A fill's generator, whose one child is the type at the node.
-			case fill(DeclarationID, enclosingKeys: Set<String>)
-			/// The scope at the node.
-			case scope(DeclarationID, enclosingKeys: Set<String>)
-		}
+	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: EnclosingFillKeys, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
 		var builtAbove = Set<DeclarationID>()
 		var pendingAbove = [fillNode]
 		while let declaration = pendingAbove.popLast() {
-			for parent in world.parents(of: declaration).map(\.parent) where builtAbove.insert(parent).inserted {
+			for parent in world.parentDeclarations(of: declaration) where builtAbove.insert(parent).inserted {
 				pendingAbove.append(parent)
 			}
 		}
-		var steps = [Step.fill(fillNode, enclosingKeys: enclosingKeys)]
+		var steps = [PlaceStep.fill(fillNode, enclosingKeys: enclosingKeys)]
 		var visited = builtAbove
 		while let step = steps.popLast() {
 			switch step {
@@ -103,9 +106,9 @@ extension FillFindingsFromFacts {
 				let edges = world.edges(from: declaration)
 				// The fill edges are last (`TypeFactsGraph.reentryFillEdges(of:)`), one fill of the world each.
 				let fillEdges = world.reentryFillEdges(of: declaration)
-				let keysInsideCall = keys.union(fillEdges.map(\.key))
+				let keysInsideCall = keys.inside(fillEdges)
 				let instantiable = world.scope(of: declaration).instantiable
-				var children = [Step]()
+				var children = [PlaceStep]()
 				for child in edges.dropLast(fillEdges.count) {
 					switch world.kind(of: child) {
 					case .hole:
@@ -121,7 +124,7 @@ extension FillFindingsFromFacts {
 						children.append(.scope(child, enclosingKeys: keys))
 					}
 				}
-				for fillEdge in fillEdges where !keys.contains(fillEdge.key) {
+				for fillEdge in fillEdges where !keys.contains(fillEdge) {
 					children.append(.fill(fillEdge.target, enclosingKeys: keysInsideCall))
 				}
 				steps.append(contentsOf: children.reversed())
@@ -137,7 +140,7 @@ extension FillFindingsFromFacts {
 	}
 
 	/// The first hole the call at `declaration` passes up, as a place, or `nil` where it passes none.
-	private static func passedUpPlace(of declaration: DeclarationID, in world: TypeFactsGraph) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
+	private static func passedUpPlace(of declaration: DeclarationID, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
 		for case let .passUp(hole) in world.scope(of: declaration).holeArguments {
 			return .init(ownerType: hole.ownerType, property: hole.property, instantiatedType: hole.instantiatedType, declarationLocation: hole.declarationLocation)
 		}
