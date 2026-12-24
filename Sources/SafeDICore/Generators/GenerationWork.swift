@@ -586,7 +586,8 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed
 		/// a more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markRowsSentToActors()`).
+		/// (`TypeBodies.markRowsSentToActors()`). Where the module builds an actor, also each call with what it hands on, and
+		/// each row whose value is captured in a lazy wrapper, with each call of its body.
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something

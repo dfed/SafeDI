@@ -1525,7 +1525,11 @@ struct TypeBodies: Sendable {
 	/// holder SafeDI can’t know it. So a row that is only taken inside another value stays unmarked where a body on the way uses
 	/// the value a second time, and so does each row beneath it that takes the value on.
 	///
-	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
+	/// A row that is declared as an instance may come as a lazy wrapper, as some call has the value only as one. It is marked
+	/// only where that wrapper goes to the initializer too (`rowsWhoseWrapperIsCaptured`), and a body that uses the value twice
+	/// is left to the root: its calls may each make a wrapper of their own (`RootReads.Row.isHeldOutsideCall`).
+	///
+	/// It visits each call of the module twice, and each row at most four times for each call of its body, and nothing in a
 	/// module that builds no actor.
 	private mutating func markRowsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor && !bodies[$0].rows.isEmpty }
@@ -1537,12 +1541,22 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var steps = 0
+		let capturedInWrapper = rowsWhoseWrapperIsCaptured(callers: callers, countingStepsIn: &steps)
+		func isInstance(_ row: RowOfBody) -> Bool {
+			values[Int(bodies[row.body].rows[row.row].value)].property.propertyType.isConstant
+		}
+		func givesWrapperAway(_ row: RowOfBody) -> Bool {
+			!isInstance(row) || capturedInWrapper.contains(row)
+		}
 
 		var takenItself = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
 		for index in actors {
 			for row in bodies[index].rows.indices where bodies[index].reads(ofRow: row).contains(where: { Int(bodies[index].reads[Int($0)].spot) == bodies[index].items.count }) {
-				toVisit.append(RowOfBody(body: index, row: row))
+				let taken = RowOfBody(body: index, row: row)
+				if givesWrapperAway(taken) {
+					toVisit.append(taken)
+				}
 			}
 		}
 		takenItself.formUnion(toVisit)
@@ -1558,7 +1572,7 @@ struct TypeBodies: Sendable {
 		var takenInsideSendable = Set<RowOfBody>()
 		for index in actors {
 			let taken = rowsTaken(byInitializerOfActor: index, countingStepsIn: &steps)
-			for row in bodies[index].rows.indices.map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) {
+			for row in bodies[index].rows.indices.map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) && givesWrapperAway(row) {
 				toVisit.append(row)
 				if !taken.contains(row.row) {
 					takenInsideSendable.insert(row)
@@ -1572,7 +1586,10 @@ struct TypeBodies: Sendable {
 			for (caller, call) in callers[taken.body] {
 				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
 				if bodies[handed.body].reads(ofRow: handed.row).count + usesByCalls(of: handed) > 1 {
-					usedTwice.append(taken)
+					// Each call that hands an instance to a function that takes a lazy wrapper makes a wrapper of its own.
+					if !isInstance(handed) {
+						usedTwice.append(taken)
+					}
 				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
 					toVisit.append(handed)
 					if takenInsideSendable.contains(taken) {
@@ -1658,6 +1675,32 @@ struct TypeBodies: Sendable {
 		}
 		let takenGroups = Set(takenValues.map { groups.group(of: $0) })
 		return Set(body.rows.indices.filter { takenGroups.contains(groups.group(of: body.items.count + $0)) })
+	}
+
+	/// The rows whose value, where it comes as a lazy wrapper, is captured with the wrapper by what the body builds: by a builder
+	/// or a lazy value, by what fills a library's open places, or by what a function it is handed on to builds. Every other body
+	/// takes the instance out of the wrapper, which then stays behind.
+	///
+	/// It visits each call of the module once, and each such row once for each call of its body.
+	private func rowsWhoseWrapperIsCaptured(callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
+		var toVisit = [RowOfBody]()
+		for index in bodies.indices {
+			let body = bodies[index]
+			for call in body.calls {
+				steps += 1 + call.answers.count
+				guard body.formsLevel || bodies[Int(call.body)].formsLevel || !body.items[Int(call.spot)].property.propertyType.isConstant else { continue }
+				toVisit += call.answers.compactMap { row(answering: $0, in: index) }
+			}
+		}
+		var captured = Set(toVisit)
+		while let row = toVisit.popLast() {
+			steps += 1 + callers[row.body].count
+			for (caller, call) in callers[row.body] {
+				guard let handed = self.row(answering: bodies[caller].calls[call].answers[row.row], in: caller), captured.insert(handed).inserted else { continue }
+				toVisit.append(handed)
+			}
+		}
+		return captured
 	}
 
 	/// How many calls hand on the value of `taken`.

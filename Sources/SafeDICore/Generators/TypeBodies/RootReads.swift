@@ -71,8 +71,11 @@ struct RootReads {
 		/// Swift 6.2 reports "sending 'serviceBuilder' risks causing data races" in the Swift 6 language mode. Only a value made
 		/// for the call can be handed to a `sending` parameter, since nothing else holds it.
 		var isSending: Bool {
-			isSentToActor && rootItem == Self.madeForCall
+			isSentToActor && !isHeldOutsideCall
 		}
+
+		/// Whether some call hands a value that something outside the call holds or shares.
+		var isHeldOutsideCall = false
 
 		/// The root's item the function captures in place of taking a parameter.
 		var capturedItem: Int?
@@ -295,15 +298,18 @@ struct RootReads {
 	private mutating func findRootItems() {
 		let sharingOfMembers = findSharingOfMembers()
 		settle { reads, caller, call, row, called in
-			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
+			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems || !reads.rows[called].isHeldOutsideCall else { return false }
 			let item: Int32
+			// Whether `caller` can’t give away what it hands on from above.
+			var isHeldAbove: Bool?
 			switch call.answers[row] {
 			case let .item(index):
 				item = caller == 0 ? index : Row.severalItems
-			case let .row(above):
-				let above = reads.rows[reads.index(ofRow: above, in: caller)]
+			case let .row(row):
+				let handed = reads.rows[reads.index(ofRow: row, in: caller)]
 				// A caller that has no value hands `nil`.
-				item = above.exists ? above.rootItem : Row.madeForCall
+				item = handed.exists ? handed.rootItem : Row.madeForCall
+				isHeldAbove = handed.exists && !handed.isSending
 			case let .made(member):
 				item = switch sharingOfMembers[caller]?[member] {
 				case .wrapper:
@@ -319,8 +325,16 @@ struct RootReads {
 			case .forwarded, .notBoundYet, .field, .handed:
 				item = Row.severalItems
 			}
-			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
-			reads.rows[called].rootItem = reads.rows[called].rootItem == Row.noItem ? item : Row.severalItems
+			guard item != Row.noItem else { return false }
+			var answered = reads.rows[called]
+			if isHeldAbove ?? (item != Row.madeForCall), !reads.isWrappedForCall(call, atRow: row, in: caller, to: called) {
+				answered.isHeldOutsideCall = true
+			}
+			if item != answered.rootItem {
+				answered.rootItem = answered.rootItem == Row.noItem ? item : Row.severalItems
+			}
+			guard answered.rootItem != reads.rows[called].rootItem || answered.isHeldOutsideCall != reads.rows[called].isHeldOutsideCall else { return false }
+			reads.rows[called] = answered
 			return true
 		}
 		let rootItems = bodies[functions[0].body].items
@@ -336,6 +350,19 @@ struct RootReads {
 				guard item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
+		}
+	}
+
+	/// Whether `call` of the function `caller` makes a plain lazy wrapper for the row `called`, around what its own row `row` is
+	/// answered by, that can be given away with the call. An instance may be shared through the wrapper, so where only a type
+	/// that is `Sendable` surely takes it, it isn’t given away.
+	private func isWrappedForCall(_ call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> Bool {
+		guard rows[called].form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) else { return false }
+		let handed = form(of: call.answers[row], given: call.forms[row], in: caller)
+		return if handed.contains(.isLazy) {
+			!handed.contains(.isNotSendableWrapper)
+		} else {
+			!rows[called].isSentOnlyInsideSendable
 		}
 	}
 
