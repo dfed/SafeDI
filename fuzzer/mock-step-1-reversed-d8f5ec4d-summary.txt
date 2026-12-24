@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:12:02Z.
-Apps judged 517 of 1000.
-2.4.6 refuses or fails: needs no look: 127
-equal: 282
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:12:39Z.
+Apps judged 550 of 1000.
+2.4.6 refuses or fails: needs no look: 137
+equal: 302
 head differs: 10
 head no-compile: 7
-head refused: 91
+head refused: 94
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -114,3 +114,6 @@ head refused: 91
 200140	refused	/reversed/200101/graphs/200140/mocks/Sources/App/Views/WharfIndex.swift:5:1: error: SafeDI cannot yet generate code for `WharfIndex`: mock built after records refused (builderLoop). Please file an issue with this graph.
 200143	refused	/reversed/200101/graphs/200143/mocks/Sources/App/KelpGateway.swift:27:1: error: SafeDI cannot yet generate code for `DriftMain`: mock keeps tree (treeNames). Please file an issue with this graph. /reversed/200101/graphs/200143/mocks/Sources/App/Views/Types.swift:39:1: error: SafeDI cannot yet genera
 200149	refused	/reversed/200101/graphs/200149/mocks/Sources/Foundry/LanternMixer.swift:5:1: error: SafeDI cannot yet generate code for `LanternMixer`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+200179	refused	/reversed/200151/graphs/200179/mocks/Sources/Drawing/FernFeed.swift:5:5: error: SafeDI cannot yet generate code for `JuniperSpace.FernFeed`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/200151/graphs/200179/mocks/Sources/Drawing/JadeClient.swift:4:1:
+200206	refused	/reversed/200201/graphs/200206/mocks/Sources/App/JadeScreen.swift:5:1: error: SafeDI cannot yet generate code for `JadeScreen`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+200236	refused	/reversed/200201/graphs/200236/mocks/Sources/Onboarding/Views/AlderStore.swift:24:1: error: SafeDI cannot yet generate code for `PrairieWriter`: mock built after records refused (unavailableOrInlineSeam). Please file an issue with this graph.
