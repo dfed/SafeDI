@@ -167,19 +167,15 @@ struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
+		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> any Service) -> Screen)?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { DefaultService() } }) } else { Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_()) }
+		        }
+		        func __safeDI_serviceBuilder_() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService() })
+		        }
 		        func __safeDI_child(safeDIOverrides: __safeDI_App_Child_MockConfiguration) -> Child {
-		            func __safeDI_screen() -> Screen {
-		                func __safeDI_serviceBuilder_Screen_service() -> any Service {
-		                    let service: any Service = DefaultService()
-		                    return service
-		                }
-		                func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                    .init(service: { _ in __safeDI_serviceBuilder_Screen_service() })
-		                }
-		                _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_serviceBuilder_Screen_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen()) }
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
 		            return Child.__safeDI_init(screen: screen, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)

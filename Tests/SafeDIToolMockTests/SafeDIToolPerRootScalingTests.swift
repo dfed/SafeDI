@@ -106,15 +106,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChain() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChain)
-		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
-		// declarations too, to be removed by that work, never raised.
-		#expect(verdict.broken == [
-			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 9, // world values hashed per world, until the content split
-			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
-		])
-		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
-		// is built whole or scanned for a capture.
+		// The module's mocks are named from facts worked out once for all of them, so no root builds a world of its own.
+		#expect(verdict.broken == [:])
 		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -332,6 +325,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.searchingMockTreeNamesHiddenOnCycle: Unit(of: .world, asserting: .noInteraction),
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
+		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
 		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
 		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),

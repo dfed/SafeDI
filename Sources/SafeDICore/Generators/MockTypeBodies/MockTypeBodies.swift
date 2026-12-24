@@ -24,25 +24,37 @@
 /// Made once for the module, in the driver's serial phase, and read by every mock root's lowering. The work and the memory
 /// grow with the module's declarations; what a root adds is its own (`RootReads`).
 struct MockTypeBodies: Sendable {
-	/// - Parameter roots: The module's mock roots, in type order.
-	/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-	///   records, all of them, since the mocks of a module share its types' configurations.
-	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
-		var boundByRoots = [TypeBody.RootBindings]()
-		var closuresOfValuesByRoot = [[ClosureOfValue]]()
-		var typeFacts = TypeFactsModuleSet()
-		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-		guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
-		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
-		let buildersOfFillPlaces = Self.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
-		for (instantiable, unbuilt) in roots {
-			let closuresOfValues = Self.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
-			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, amongClosuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
-			boundByRoots.append(bound)
-			closuresOfValuesByRoot.append(closuresOfValues)
+	/// The module's mock roots, in type order, with what each binds.
+	struct BoundRoots {
+		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
+		///   records, all of them, since the mocks of a module share its types' configurations.
+		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+			var typeFacts = TypeFactsModuleSet()
+			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
+			guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
+			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
+			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
+			for (instantiable, unbuilt) in roots {
+				let closuresOfValues = MockTypeBodies.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
+				guard let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues, amongClosuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces) else { return nil }
+				boundByRoots.append(bound)
+				closuresOfValuesByRoot.append(closuresOfValues)
+			}
+			self.roots = roots
 		}
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
-		self.closuresOfValuesByRoot = closuresOfValuesByRoot
+
+		fileprivate let roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]
+		fileprivate let declarations: TypeFactsModuleDeclarations
+		fileprivate let closuresOfTakenValues: [Property: TypeBodies.ClosuresOfTakenValue]
+		fileprivate let buildersOfFillPlaces: [Property: TypeBodies.BuildersOfFillPlace]
+		fileprivate private(set) var boundByRoots = [TypeBody.RootBindings]()
+		fileprivate private(set) var closuresOfValuesByRoot = [[ClosureOfValue]]()
+	}
+
+	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
+		let roots = bound.roots
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
+		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
 			rootByMockedType[instantiable.concreteInstantiable] = position
@@ -145,6 +157,26 @@ struct MockTypeBodies: Sendable {
 	}
 
 	// MARK: What the bodies build
+
+	/// Whether a call beneath one of the declarations `roots`, inside a fill too, passes builders up to its caller: a public
+	/// mock publishes builders of its own for their places, which have no level here. Visits each declaration once.
+	static func holdsCallPassingUpBuilders(beneath roots: [Int], in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		var pending = roots
+		while let node = pending.popLast() {
+			guard !isVisited[node] else { continue }
+			isVisited[node] = true
+			guard graph.nodes[node].scope.publicMockCall?.passedUpBuilders.isEmpty != false else { return true }
+			pending += graph.edges(from: node).map(Int.init)
+		}
+		return false
+	}
+
+	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
+		let scope = declaration.scope
+		return declaration.key.leaf != .hole
+			&& scope.seamCall == nil
+	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
 	/// clash binds it.
@@ -255,9 +287,15 @@ struct MockTypeBodies: Sendable {
 		// A builder is listed among the received parameters by its label, and its readers read it by the name `mock()` binds.
 		let labelsOfBuilders = Set(signature.passedUpBuilders.map(\.label))
 		let flatReceivedParameters = signature.flatReceivedParameters.filter { !labelsOfBuilders.contains($0.name) }
+		let namesReadThroughClosures = Set(closuresOfValues.compactMap { closure in
+			switch closure.source {
+			case let .value(name): name
+			case .builder: nil
+			}
+		})
 		for parameter in signature.forwardedParameters + flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
-			guard bind(parameter.property, as: parameter.name) || closuresOfValues.contains(where: { $0.source == .value(name: parameter.name) }) else { return nil }
+			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
 		}
 		for builder in signature.passedUpBuilders {
 			let adapted = Set(builder.adapters.map(\.property))

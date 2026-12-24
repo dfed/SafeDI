@@ -34,6 +34,10 @@ struct TypeBody: Sendable {
 		/// Whether a type built in a `@Sendable` function reads it for a dependency that nothing in the module provides. An
 		/// app gives such a type `nil`, and a mock gives it an override only in some mocks (`MockUnprovidedValues`).
 		var isUnprovidedInSendableFunction = false
+		/// Whether only an override that a mock offers for what is received only if available gives the value. A type in
+		/// a loop needs the label from above in another form, so an app has no value to give what it builds, but an override
+		/// that a test sets reaches its reader in every round.
+		var isGivenOnlyByOverride = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false

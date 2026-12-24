@@ -810,7 +810,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_reportsInstanceOfSendableLazilyInstantiatedReceiveAsRequiredMockParameter_whenMockedTypeForwardsLazilyInstantiatedPropertyOfSameInstance() async throws {
-		// The forwarded `session` is not the source of the `SendableLazilyInstantiated` Feed requires, so the mock takes its instance, as production needs it.
+		// The forwarded `session` is not the source of the `SendableLazilyInstantiated` Feed requires, so the mock takes its instance, under the name its `mock()` declares.
 		let output = try await executeSafeDIToolQuery(
 			typeName: "Screen",
 			modules: [
@@ -862,7 +862,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 		  (none)
 
 		Required parameters of `Screen.mock()` that no @Instantiable declaration removes:
-		  session: Session
+		  session_SendableLazilyInstantiated__Session: Session
 		    No @Instantiable declaration fulfills `Session`.
 
 		Defaulted parameters of `Screen.mock()` that no @Instantiable declaration removes:
@@ -4360,201 +4360,231 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_refusesToNameMockRootFromWorld_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
-		var messages = [String]()
-		do {
-			_ = try await executeSafeDIToolQuery(
-				typeName: "Root",
-				modules: [
-					QueryTestModule("CycleModule", [
-						"""
-						@Instantiable
-						public final class Root: Instantiable {
-						    public init(one: Instantiator<One>, three: Instantiator<Three>) {
-						        self.one = one
-						        self.three = three
-						    }
-						    @Instantiated let one: Instantiator<One>
-						    @Instantiated let three: Instantiator<Three>
-						}
-						""",
-						"""
-						public final class Engine {}
-
-						@Instantiable
-						public final class One: Instantiable {
-						    public init(two: Instantiator<Two>, engine: Engine) {
-						        self.two = two
-						        self.engine = engine
-						    }
-						    @Instantiated let two: Instantiator<Two>
-						    @Instantiated let engine: Engine
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Two: Instantiable {
-						    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
-						        self.two = two
-						        self.three = three
-						        self.engine = engine
-						    }
-						    @Instantiated let two: Instantiator<Two>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let engine: Toolbox
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Three: Instantiable {
-						    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
-						        self.one = one
-						        self.two = two
-						        self.p1 = p1
-						    }
-						    @Instantiated let one: Instantiator<One>
-						    @Instantiated let two: Instantiator<Two>
-						    @Instantiated let p1: Instantiator<P1>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Toolbox: Instantiable {
-						    public init() {}
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P1: Instantiable {
-						    public init(p2: Instantiator<P2>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p2 = p2
-						        self.three = three
-						    }
-						    @Instantiated let p2: Instantiator<P2>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P2: Instantiable {
-						    public init(p3: Instantiator<P3>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p3 = p3
-						        self.three = three
-						    }
-						    @Instantiated let p3: Instantiator<P3>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P3: Instantiable {
-						    public init(p4: Instantiator<P4>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p4 = p4
-						        self.three = three
-						    }
-						    @Instantiated let p4: Instantiator<P4>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P4: Instantiable {
-						    public init(p5: Instantiator<P5>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p5 = p5
-						        self.three = three
-						    }
-						    @Instantiated let p5: Instantiator<P5>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P5: Instantiable {
-						    public init(p6: Instantiator<P6>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p6 = p6
-						        self.three = three
-						    }
-						    @Instantiated let p6: Instantiator<P6>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P6: Instantiable {
-						    public init(p7: Instantiator<P7>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p7 = p7
-						        self.three = three
-						    }
-						    @Instantiated let p7: Instantiator<P7>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P7: Instantiable {
-						    public init(p8: Instantiator<P8>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p8 = p8
-						        self.three = three
-						    }
-						    @Instantiated let p8: Instantiator<P8>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P8: Instantiable {
-						    public init(p9: Instantiator<P9>, three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.p9 = p9
-						        self.three = three
-						    }
-						    @Instantiated let p9: Instantiator<P9>
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class P9: Instantiable {
-						    public init(three: Instantiator<Three>, one: Instantiator<One>) {
-						        self.one = one
-						        self.three = three
-						    }
-						    @Instantiated let three: Instantiator<Three>
-						    @Instantiated let one: Instantiator<One>
-						}
-						""",
-					]),
-				],
-				filesToDelete: &filesToDelete,
-			)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-
+	mutating func query_reportsOneParameter_whenALargeCycleHoldsADeclarationOfItsLabelOnSomePathsToItsReader() async throws {
 		// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`
-		// under the same label that nothing fulfills, and `Three` builds a chain of nine types, each of which builds it and
-		// `One` again, so a path leaves the chain at either:
-		// whether a builder function around `One` declares `engine` depends on the path to `One`, the world's bounds differ,
-		// and the component, which no chain shortens, is larger than the world searches exactly, so it refuses to name the
-		// root (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`).
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+		// under the same label that nothing fulfills. `Three` builds a chain of nine types, each of which builds it and `One`
+		// again, so whether a declaration of `engine` stands above `One` depends on the path to `One`, and the cycle has many.
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Root",
+			modules: [
+				QueryTestModule("CycleModule", [
+					"""
+					@Instantiable
+					public final class Root: Instantiable {
+					    public init(one: Instantiator<One>, three: Instantiator<Three>) {
+					        self.one = one
+					        self.three = three
+					    }
+					    @Instantiated let one: Instantiator<One>
+					    @Instantiated let three: Instantiator<Three>
+					}
+					""",
+					"""
+					public final class Engine {}
+
+					@Instantiable
+					public final class One: Instantiable {
+					    public init(two: Instantiator<Two>, engine: Engine) {
+					        self.two = two
+					        self.engine = engine
+					    }
+					    @Instantiated let two: Instantiator<Two>
+					    @Instantiated let engine: Engine
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Two: Instantiable {
+					    public init(two: Instantiator<Two>, three: Instantiator<Three>, engine: Toolbox) {
+					        self.two = two
+					        self.three = three
+					        self.engine = engine
+					    }
+					    @Instantiated let two: Instantiator<Two>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let engine: Toolbox
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Three: Instantiable {
+					    public init(one: Instantiator<One>, two: Instantiator<Two>, p1: Instantiator<P1>) {
+					        self.one = one
+					        self.two = two
+					        self.p1 = p1
+					    }
+					    @Instantiated let one: Instantiator<One>
+					    @Instantiated let two: Instantiator<Two>
+					    @Instantiated let p1: Instantiator<P1>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Toolbox: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P1: Instantiable {
+					    public init(p2: Instantiator<P2>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p2 = p2
+					        self.three = three
+					    }
+					    @Instantiated let p2: Instantiator<P2>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P2: Instantiable {
+					    public init(p3: Instantiator<P3>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p3 = p3
+					        self.three = three
+					    }
+					    @Instantiated let p3: Instantiator<P3>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P3: Instantiable {
+					    public init(p4: Instantiator<P4>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p4 = p4
+					        self.three = three
+					    }
+					    @Instantiated let p4: Instantiator<P4>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P4: Instantiable {
+					    public init(p5: Instantiator<P5>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p5 = p5
+					        self.three = three
+					    }
+					    @Instantiated let p5: Instantiator<P5>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P5: Instantiable {
+					    public init(p6: Instantiator<P6>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p6 = p6
+					        self.three = three
+					    }
+					    @Instantiated let p6: Instantiator<P6>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P6: Instantiable {
+					    public init(p7: Instantiator<P7>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p7 = p7
+					        self.three = three
+					    }
+					    @Instantiated let p7: Instantiator<P7>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P7: Instantiable {
+					    public init(p8: Instantiator<P8>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p8 = p8
+					        self.three = three
+					    }
+					    @Instantiated let p8: Instantiator<P8>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P8: Instantiable {
+					    public init(p9: Instantiator<P9>, three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.p9 = p9
+					        self.three = three
+					    }
+					    @Instantiated let p9: Instantiator<P9>
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class P9: Instantiable {
+					    public init(three: Instantiator<Three>, one: Instantiator<One>) {
+					        self.one = one
+					        self.three = three
+					    }
+					    @Instantiated let three: Instantiator<Three>
+					    @Instantiated let one: Instantiator<One>
+					}
+					""",
+				]),
+			],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.formatted == """
+		`Root` is built from declarations in 1 module:
+
+		CycleModule
+		  @Instantiable One
+		  @Instantiable P1
+		  @Instantiable P2
+		  @Instantiable P3
+		  @Instantiable P4
+		  @Instantiable P5
+		  @Instantiable P6
+		  @Instantiable P7
+		  @Instantiable P8
+		  @Instantiable P9
+		  @Instantiable Root
+		  @Instantiable Three
+		  @Instantiable Toolbox
+		  @Instantiable Two
+
+		@Forwarded parameters of `Root`:
+		  (none)
+
+		Dependencies of `Root` no @Instantiable declaration fulfills:
+		  engine: Engine
+		    No @Instantiable declaration fulfills `Engine`.
+
+		No module generates `Root.mock()`; a #SafeDIConfiguration that lists `Root` in `additionalMocksToGenerate` would generate it from the same declarations.
+
+		Required @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Required parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  engine: Engine
+		    No @Instantiable declaration fulfills `Engine`.
+
+		Defaulted parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""")
 	}
 
 	@Test

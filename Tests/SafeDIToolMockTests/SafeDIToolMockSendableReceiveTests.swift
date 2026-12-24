@@ -135,9 +135,9 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let v3_Q: Q? = safeDIOverrides.v3_Q
+		        let v3_Q_Q: Q? = safeDIOverrides.v3_Q
 		        func __safeDI_v3(safeDIBuilder: ((Q?) -> T5)?) -> T5 {
-		            let v3: Q? = v3_Q
+		            let v3: Q? = v3_Q_Q
 		            return if let safeDIBuilder { safeDIBuilder(v3) } else { T5(v3: v3) }
 		        }
 		        func __safeDI_v1(safeDIOverrides: T4.SafeDIMockConfiguration) -> T4 {
@@ -148,7 +148,7 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
 		        @Sendable nonisolated func __safeDI_v2(safeDIBuilder: ((Q?) -> T5)?) -> T5 {
-		            let v3: Q? = v3_Q
+		            let v3: Q? = v3_Q_Q
 		            return if let safeDIBuilder { safeDIBuilder(v3) } else { T5(v3: v3) }
 		        }
 		        @Sendable nonisolated func __safeDI_v3_(v3: T4?, safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
@@ -223,10 +223,10 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let v3_Q: Q? = safeDIOverrides.v3_Q
+		        let v3_Q_Q: Q? = safeDIOverrides.v3_Q
 		        let v4: R? = safeDIOverrides.v4
 		        func __safeDI_v3(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
-		            let v3: Q? = v3_Q
+		            let v3: Q? = v3_Q_Q
 		            let v4: R? = v4_above
 		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
 		        }
@@ -238,7 +238,7 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
 		        @Sendable nonisolated func __safeDI_v2(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
-		            let v3: Q? = v3_Q
+		            let v3: Q? = v3_Q_Q
 		            let v4: R? = v4_above
 		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
 		        }

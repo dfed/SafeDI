@@ -3575,16 +3575,16 @@ struct TypeFactsGraph: Sendable {
 		return declarationsByValue
 	}
 
-	/// Each node's immediate dominator from the root, node 0, along the edges `followsEdge` keeps (Cooper, Harvey and
+	/// Each node's immediate dominator from `root` along the edges `followsEdge` keeps (Cooper, Harvey and
 	/// Kennedy's iteration over reverse postorder): the root's is itself, and a node those edges do not reach has -1.
-	static func immediateDominators(of graph: OrderedGraph<some Any>, followsEdge: (Int) -> Bool) -> [Int] {
+	static func immediateDominators(of graph: OrderedGraph<some Any>, from root: Int = 0, followsEdge: (Int) -> Bool) -> [Int] {
 		let count = graph.nodes.count
 		// Postorder by an explicit stack, each node's edges in order.
 		var postorderNumber = [Int](repeating: -1, count: count)
 		var postorder = [Int]()
 		var isVisited = [Bool](repeating: false, count: count)
-		var frames = [(node: 0, edges: Array(graph.edgeIndices(from: 0)), next: 0)]
-		isVisited[0] = true
+		var frames = [(node: root, edges: Array(graph.edgeIndices(from: root)), next: 0)]
+		isVisited[root] = true
 		var predecessors = [[Int]](repeating: [], count: count)
 		while var frame = frames.popLast() {
 			if frame.next < frame.edges.count {
@@ -3604,7 +3604,7 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		var dominators = [Int](repeating: -1, count: count)
-		dominators[0] = 0
+		dominators[root] = root
 		func intersect(_ first: Int, _ second: Int) -> Int {
 			var first = first
 			var second = second
@@ -3621,7 +3621,7 @@ struct TypeFactsGraph: Sendable {
 		var changed = true
 		while changed {
 			changed = false
-			for node in postorder.reversed() where node != 0 {
+			for node in postorder.reversed() where node != root {
 				var newDominator = -1
 				for predecessor in predecessors[node] where dominators[predecessor] >= 0 {
 					newDominator = newDominator < 0 ? predecessor : intersect(predecessor, newDominator)

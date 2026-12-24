@@ -225,7 +225,7 @@ enum SiblingOrder {
 		let property: Int32
 		/// The instance the child's declaration offers by value (`declaredLazilyInstantiatedInstanceProperty`), or -1.
 		let instance: Int32
-		/// The child's node, whose union facts it reads.
+		/// The row of the child's union facts: its node, or its place among the children where only their rows were read.
 		let node: Int32
 		let isAlias: Bool
 		let isErasedAlias: Bool
@@ -235,11 +235,13 @@ enum SiblingOrder {
 		let isCarrier: Bool
 
 		/// The child that the edge to `target` of `graph` builds, from the world's columns.
-		init(of target: Int, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
+		///
+		/// - Parameter row: The row of its union facts; its node where `nil`.
+		init(of target: Int, atRow row: Int32? = nil, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
 			let key = graph.nodes[target].key
 			property = nodeProperties[target]
 			instance = childProperties[target].instance
-			node = Int32(target)
+			node = row ?? Int32(target)
 			isAlias = key.leaf == .alias
 			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
 			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling

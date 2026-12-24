@@ -583,20 +583,17 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let db = if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-			        func __safeDI_f() -> F {
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_F() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(k: { _ in __safeDI_apiBuilder_F_K_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_F_K_Scope() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(db: db)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_F(), db: db, safeDIOverrides: safeDIOverrides.f)
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(k: { _ in __safeDI_k() })
 			        }
-			        let f: F = __safeDI_f()
+			        @Sendable nonisolated func __safeDI_k() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(db: db) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), db: db, safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(db: db, f: f)
 			    }
 			}
@@ -657,20 +654,17 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let db = if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-			        func __safeDI_f() -> F {
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_F() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(k: { _ in __safeDI_apiBuilder_F_K_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_F_K_Scope() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
-			                .init(api: { _ in
-			                    let api: any Api = Live(db: db)
-			                    return api
-			                })
-			            }
-			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
-			            return F.__safeDI_mock(apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_F(), db: db, safeDIOverrides: safeDIOverrides.f)
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> F.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(k: { _ in __safeDI_k() })
 			        }
-			        let f: F = __safeDI_f()
+			        @Sendable nonisolated func __safeDI_k() -> F.SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { _ in Live(db: db) })
+			        }
+			        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+			            _ = F.__safeDI_F_mock_FB934F1CC08C8BFE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "F", declaringModule: "Feat"))
+			            return F.__safeDI_mock(apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_(), db: db, safeDIOverrides: safeDIOverrides)
+			        }
+			        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 			        return Root(db: db, f: f)
 			    }
 			}

@@ -995,6 +995,29 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A call inside a fill omits a value whose type the calling module can’t name, and the value of its label that another type receives keeps the label as its name.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOutOmittedValue_whenCallInsideFillOmitsItBesideAnotherOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillHoldsCallThatOmitsValueBesideItsLabel,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 name=knob volume=nil
+			      player: Player 5 name=player volume=nil
+			Home.mock, volume: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 name=knob
+			        volume: Double 5
+			      player: Player 6 name=player volume=nil
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

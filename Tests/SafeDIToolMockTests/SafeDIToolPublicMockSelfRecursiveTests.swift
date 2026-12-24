@@ -309,20 +309,14 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(
-			                    service: { _ in
-			                        let service: any Api = LiveApi()
-			                        return service
-			                    },
-			                    next: { _ in __safeDI_apiBuilder_Feature() }
-			                )
-			            }
-			            _ = Feature.__safeDI_Feature_mock_78B17FED03E67B07.self\(Self.featureCallComment)
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi() }, next: { values in __safeDI_apiBuilder() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_78B17FED03E67B07.self\(Self.featureCallComment)
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -658,23 +652,17 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(
-			                    service: { _ in
-			                        let service: any Api = LiveApi()
-			                        return service
-			                    },
-			                    step: { _ in __safeDI_apiBuilder_Feature_Step_Scope() }
-			                )
-			            }
-			            func __safeDI_apiBuilder_Feature_Step_Scope() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_54BF86ACC74B5A85.self\(Self.featureCallComment)
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi() }, step: { values in __safeDI_step() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_step() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+			            .init(featureBuilder: { _ in __safeDI_apiBuilder() })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_54BF86ACC74B5A85.self\(Self.featureCallComment)
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -944,20 +932,20 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            @Sendable nonisolated func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi()
-			                    return service
-			                })
-			            }
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Feature() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(next: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_FDA6FCC2E103CC22.self\(Self.featureCallComment)
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(next: { _ in __safeDI_next() })
+			        }
+			        @Sendable nonisolated func __safeDI_next() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi() })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_FDA6FCC2E103CC22.self\(Self.featureCallComment)
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -1250,21 +1238,14 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(
-			                    service: { scope in
-			                        let token = scope.token
-			                        let service: any Api = LiveApi(token: token)
-			                        return service
-			                    },
-			                    next: { _ in __safeDI_apiBuilder_Feature() }
-			                )
-			            }
-			            _ = Feature.__safeDI_Feature_mock_0C6E5276DEE99EF1.self\(Self.featureCallComment)
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(service: { values in LiveApi(token: values.token) }, next: { values in __safeDI_apiBuilder() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_0C6E5276DEE99EF1.self\(Self.featureCallComment)
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -1683,23 +1664,20 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(part: { _ in __safeDI_apiBuilder_Feature_Part_Scope() }, step: { _ in __safeDI_apiBuilder_Feature_Step_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Feature_Part_Scope() -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi()
-			                    return service
-			                })
-			            }
-			            func __safeDI_apiBuilder_Feature_Step_Scope() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_479832C2E0C9AA93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(part: { _ in __safeDI_part() }, step: { values in __safeDI_step() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_step() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+			            .init(featureBuilder: { _ in __safeDI_apiBuilder() })
+			        }
+			        func __safeDI_part() -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi() })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_479832C2E0C9AA93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -1934,15 +1912,22 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder
-			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
-			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
-			            return Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: __safeDI_featureBuilder__safeDIBuilder?() ?? .init())
+			        @Sendable nonisolated func __safeDI_featureBuilder(featureBuilder: SendableInstantiator<Feature>?, safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
 			        }
-			        let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
-			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let feature = Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides.feature)
+			        let __safeDI_featureBuilder__overrides = safeDIOverrides.featureBuilder
+			        @Sendable nonisolated func __safeDI_make_featureBuilder() -> SendableInstantiator<Feature>? {
+			            SendableInstantiator<Feature> {
+			                __safeDI_featureBuilder(featureBuilder: __safeDI_make_featureBuilder(), safeDIOverrides: __safeDI_featureBuilder__overrides?() ?? .init())
+			            }
+			        }
+			        let featureBuilder = __safeDI_make_featureBuilder()
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -2204,8 +2189,11 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        _ = Feature.__safeDI_Feature_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let feature = Feature.__safeDI_mock(safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -2533,20 +2521,17 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) }, next: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi(token: token)
-			                    return service
-			                })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_50A5E46DF3F806E3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(part: { values in __safeDI_part(token: values.token) }, next: { values in __safeDI_apiBuilder() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_part(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi(token: token) })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_50A5E46DF3F806E3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -2934,23 +2919,20 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        func __safeDI_feature() -> Feature {
-			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) }, step: { _ in __safeDI_apiBuilder_Feature_Step_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi(token: token)
-			                    return service
-			                })
-			            }
-			            func __safeDI_apiBuilder_Feature_Step_Scope() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_CEE476DB6A85B313.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(part: { values in __safeDI_part(token: values.token) }, step: { values in __safeDI_step() })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        func __safeDI_step() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+			            .init(featureBuilder: { _ in __safeDI_apiBuilder() })
+			        }
+			        func __safeDI_part(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi(token: token) })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_CEE476DB6A85B313.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}
@@ -3211,42 +3193,37 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> FeatureScreen {
-			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder
-			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
-			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
-			            @Sendable nonisolated func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi(token: token)
-			                    return service
-			                })
-			            }
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Feature() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Feature.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Feature(), featureBuilder: featureBuilder, safeDIOverrides: __safeDI_featureBuilder__safeDIBuilder?() ?? .init())
+			        @Sendable nonisolated func __safeDI_apiBuilder() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(part: { values in __safeDI_part(token: values.token) })
 			        }
-			        let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
-			        func __safeDI_feature() -> Feature {
-			            @Sendable nonisolated func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) })
-			            }
-			            @Sendable nonisolated func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-			                .init(service: { _ in
-			                    let service: any Api = LiveApi(token: token)
-			                    return service
-			                })
-			            }
-			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Feature() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
-			            }
-			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Feature(), featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides.feature)
+			        @Sendable nonisolated func __safeDI_part(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi(token: token) })
 			        }
-			        let feature: Feature = __safeDI_feature()
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(featureBuilder: { _ in __safeDI_apiBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_featureBuilder(featureBuilder: SendableInstantiator<Feature>?, safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        let __safeDI_featureBuilder__overrides = safeDIOverrides.featureBuilder
+			        @Sendable nonisolated func __safeDI_make_featureBuilder() -> SendableInstantiator<Feature>? {
+			            SendableInstantiator<Feature> {
+			                __safeDI_featureBuilder(featureBuilder: __safeDI_make_featureBuilder(), safeDIOverrides: __safeDI_featureBuilder__overrides?() ?? .init())
+			            }
+			        }
+			        let featureBuilder = __safeDI_make_featureBuilder()
+			        func __safeDI_apiBuilder_() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(part: { values in __safeDI_part_(token: values.token) })
+			        }
+			        func __safeDI_part_(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			            .init(service: { _ in LiveApi(token: token) })
+			        }
+			        func __safeDI_feature(safeDIOverrides: Feature.SafeDIOverrides) -> Feature {
+			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
 			        return FeatureScreen(feature: feature)
 			    }
 			}

@@ -219,10 +219,11 @@ enum FillFindingsFromFacts {
 				visits.append(contentsOf: children.reversed())
 				continue
 			}
-			let madeRoutes = routes ?? Routes(world: world)
-			routes = madeRoutes
+			var madeRoutes = routes ?? Routes(world: world)
+			routes = nil
+			defer { routes = madeRoutes }
 			let madeFills: JudgedFills.Made
-			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, copyDeclarationsByKey: copyDeclarationsByKey, routes: madeRoutes, declaredByFills: &declaredByFills, in: world, work: &work) {
+			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, copyDeclarationsByKey: copyDeclarationsByKey, routes: &madeRoutes, declaredByFills: &declaredByFills, in: world, work: &work) {
 			case let .judgements(made):
 				madeFills = made
 			case let .declined(decline):
@@ -336,7 +337,7 @@ enum FillFindingsFromFacts {
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
 	struct Routes {
 		init(world: some FillJudgeWorld) {
-			facts = world.makeRouteFacts()
+			callers = world.makeCallerRoutes()
 			// A call re-enters a fill of a call enclosing it by passing that fill's key on, so a key no second declaration
 			// passes is re-entered by no call but its own, on a cycle through it.
 			var passingDeclarationByKey = [String: DeclarationID]()
@@ -355,9 +356,8 @@ enum FillFindingsFromFacts {
 			self.keysPassedBySeveralDeclarations = keysPassedBySeveralDeclarations
 		}
 
-		/// The declarations each call's caller binds, and the variants of each declaration, or `nil` where the world keeps no
-		/// routes (`FillJudgeWorld.makeRouteFacts()`).
-		let facts: FillJudgeRouteFacts?
+		/// What each call's caller binds (`FillJudgeWorld.makeCallerRoutes()`).
+		var callers: FillJudgeCallerRoutes
 		/// The keys of the fills more than one declaration of the world passes: the only fills a call other than the one that
 		/// declares them can re-enter.
 		let keysPassedBySeveralDeclarations: Set<String>
@@ -388,7 +388,7 @@ enum FillFindingsFromFacts {
 	/// variants. A fill of a public mock call is also hidden `inheritedCalledCopyDeclarations` of the labels its own calls
 	/// hide nothing of, as the tree merges them. `copyDeclarationsByKey` holds what the calls that pass a fill on leave
 	/// uncarried of it, by its key and by label, where the world folds none.
-	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], routes: Routes, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> JudgedFills {
+	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], routes: inout Routes, declaredByFills: inout DeclaredByFillsMemo, in world: some FillJudgeWorld, work: inout Int) -> JudgedFills {
 		let scope = world.scope(of: call)
 		let holeArguments = world.holeArguments(of: call)
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return .declined(.fillWithoutNode) }
@@ -491,18 +491,30 @@ enum FillFindingsFromFacts {
 			judgedFill.fill.hole.uncarriedDeclarations.indices.filter { judgedFill.fill.hole.uncarriedDeclarations[$0].isBoundFromCallersArgument }
 		}
 		var droppedSets = [judged.map { _ in [Int]() }]
-		if boundFromCallersArgument.contains(where: { !$0.isEmpty }), let facts = routes.facts {
-			droppedSets = []
-			for variant in facts.variantsByDeclaration[call] ?? [] {
-				let dropped = zip(judged, boundFromCallersArgument).map { judgedFill, indices in
+		if boundFromCallersArgument.contains(where: { !$0.isEmpty }) {
+			/// The declarations of each fill's place that `binds` finds bound, by their indices.
+			func dropped(where binds: (Property) -> Bool) -> [[Int]] {
+				zip(judged, boundFromCallersArgument).map { judgedFill, indices in
 					indices.filter { index in
 						work += 1
-						return facts.callerSources.binds(judgedFill.fill.hole.uncarriedDeclarations[index].property, whereCallDeclaresFills: call, variant: variant)
+						return binds(judgedFill.fill.hole.uncarriedDeclarations[index].property)
 					}
 				}
-				if !droppedSets.contains(dropped) {
-					droppedSets.append(dropped)
+			}
+			switch routes.callers {
+			case let .ofEachVariant(callerSources, variantsByDeclaration):
+				droppedSets = []
+				for variant in variantsByDeclaration[call] ?? [] {
+					let dropped = dropped { callerSources.binds($0, whereCallDeclaresFills: call, variant: variant) }
+					if !droppedSets.contains(dropped) {
+						droppedSets.append(dropped)
+					}
 				}
+			case var .ofEveryRoot(bindings):
+				var bindingWork = 0
+				droppedSets = [dropped { bindings.bind($0, whereCallDeclaresFills: call, in: world, work: &bindingWork) }]
+				work += bindingWork
+				routes.callers = .ofEveryRoot(bindings)
 			}
 		}
 		// A deferred parameter's field a fill binds as a `LazilyInstantiated` memo, whose label its tree reads inside a

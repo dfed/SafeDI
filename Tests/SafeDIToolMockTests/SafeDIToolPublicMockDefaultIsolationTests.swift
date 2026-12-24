@@ -605,9 +605,12 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Page {
-			        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
+			        func __safeDI_card(safeDIOverrides: Card.SafeDIOverrides) -> Card {
 			            _ = Card.__safeDI_Card_mock_546AE63BE69A02EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            let card = Card.__safeDI_mock(safeDIOverrides: safeDIOverrides.card)
+			            return Card.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
+			            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
 			            return Panel.__safeDI_init(card: card, name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
