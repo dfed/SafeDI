@@ -16452,8 +16452,58 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 					features.insert(.fillPassedToSeamPassingItsSiteUp)
 				}
 			}
+			if fillsPassedUpBuilderByCallingItsSeam(lines: lines) {
+				features.insert(.fillOfPassedUpBuilderPassedToItsSeam)
+			}
 		}
 		return features
+	}
+
+	/// Whether a function of `lines` calls a seam that passes up another seam's builder, and what fills that builder calls the
+	/// other seam again: the shape of `GraphFuzzerHoleOutputFeature.fillOfPassedUpBuilderPassedToItsSeam` where each fill and
+	/// each level is a function of the caller's own, and only a seam's call is a `return` that takes builders.
+	private static func fillsPassedUpBuilderByCallingItsSeam(lines: [String]) -> Bool {
+		struct CallerFunction {
+			/// The seam whose level the function forms, where it forms one.
+			let levelSeam: String?
+			let calledFunctions: Set<String>
+			let calledSeams: Set<String>
+		}
+		func matches(_ expression: NSRegularExpression, in lines: ArraySlice<String>) -> [String] {
+			lines.flatMap { line in
+				expression.matches(in: line, range: NSRange(line.startIndex..., in: line)).compactMap { match in
+					Range(match.range(at: 1), in: line).map { String(line[$0]) }
+				}
+			}
+		}
+		let declaration = try! NSRegularExpression(pattern: #"^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)(?:<[^(]*>)?\(.*\) -> .* \{$"#)
+		let level = try! NSRegularExpression(pattern: #"\) -> (\w+)\.(?:__safeDI_\w+Carrier|SafeDI(?:Sendable)?Scope_)[^)]* \{$"#)
+		let calledFunction = try! NSRegularExpression(pattern: #"(__safeDI_\w+)\("#)
+		let calledSeam = try! NSRegularExpression(pattern: #"\breturn (\w+)\(.*\b__safeDI_\w+: "#)
+		var functionsByName = [String: CallerFunction]()
+		for index in lines.indices {
+			let line = lines[index...index]
+			guard let name = matches(declaration, in: line).first else { continue }
+			let closing = lines[index].prefix { $0 == " " } + "}"
+			let bodyEnd = lines[(index + 1)...].firstIndex { $0 == closing } ?? lines.endIndex
+			let body = lines[(index + 1)..<bodyEnd]
+			functionsByName[name] = CallerFunction(levelSeam: matches(level, in: line).first, calledFunctions: Set(matches(calledFunction, in: body)), calledSeams: Set(matches(calledSeam, in: body)))
+		}
+		func functions(calledFrom function: CallerFunction, onlyThroughLevels: Bool) -> [CallerFunction] {
+			var seen = Set<String>()
+			var toVisit = Array(function.calledFunctions)
+			while let name = toVisit.popLast() {
+				guard let called = functionsByName[name], !onlyThroughLevels || called.levelSeam != nil, seen.insert(name).inserted else { continue }
+				toVisit += called.calledFunctions
+			}
+			return seen.compactMap { functionsByName[$0] }
+		}
+		return functionsByName.values.contains { caller in
+			!caller.calledSeams.isEmpty && functions(calledFrom: caller, onlyThroughLevels: true).contains { filled in
+				guard let seam = filled.levelSeam, !caller.calledSeams.contains(seam) else { return false }
+				return functions(calledFrom: filled, onlyThroughLevels: false).contains { $0.calledSeams.contains(seam) }
+			}
+		}
 	}
 
 	private static func features(ofPropertyWithAttribute attribute: String, type: String) -> Set<GraphFuzzerFeature> {

@@ -6063,11 +6063,11 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            return A(childBuilder: childBuilder)
 		        }
 		        func __safeDI_childBuilder_() -> B {
-		            let childBuilder = Instantiator<C>(__safeDI_childBuilder__)
+		            let childBuilder = Instantiator<C>(__safeDI_childBuilder_3)
 		            let dBuilder = Instantiator<D>(__safeDI_dBuilder)
 		            return B(childBuilder: childBuilder, dBuilder: dBuilder)
 		        }
-		        func __safeDI_childBuilder__() -> C {
+		        func __safeDI_childBuilder_3() -> C {
 		            let childBuilder = Instantiator<A>(__safeDI_childBuilder)
 		            return C(childBuilder: childBuilder)
 		        }

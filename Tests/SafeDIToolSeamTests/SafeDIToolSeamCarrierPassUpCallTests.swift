@@ -298,52 +298,46 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_analyticsClientBuilder_Feature1Entry() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
-		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_analyticsClientBuilder_Feature1Entry_FirstScreen1_Scope(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_analyticsClientBuilder_Feature1Entry_SecondScreen1_Scope(network: values_network) }, feature0Builder: __safeDI_analyticsClientBuilder_Feature0Entry())
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_FirstScreen1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
-		            .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope(network: network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
-		            .init(repository: __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
-		            .init(analytics: { scope_formatter in
-		                let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                return analytics
-		            })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_SecondScreen1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
-		            .init(firstScreenBuilder: { values_network in __safeDI_analyticsClientBuilder_Feature0Entry_FirstScreen0_Scope(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_analyticsClientBuilder_Feature0Entry_SecondScreen0_Scope(network: values_network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_FirstScreen0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
-		            .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope(network: network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
-		            .init(repository: __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
-		            .init(analytics: { scope_formatter in
-		                let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                return analytics
-		            })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_SecondScreen0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: network))
-		        }
 		        let network = Network()
+		        func __safeDI_analyticsClientBuilder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_firstScreenBuilder(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder(network: values_network) }, feature0Builder: __safeDI_feature0Builder())
+		        }
+		        func __safeDI_firstScreenBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
+		        }
+		        func __safeDI_detailBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel(network: network) })
+		        }
+		        func __safeDI_viewModel(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository(network: network))
+		        }
+		        func __safeDI_repository(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        func __safeDI_secondScreenBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
+		        }
+		        func __safeDI_feature0Builder() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder: { values_network in __safeDI_firstScreenBuilder_(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_secondScreenBuilder_(network: values_network) })
+		        }
+		        func __safeDI_firstScreenBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
+		        }
+		        func __safeDI_detailBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_(network: network) })
+		        }
+		        func __safeDI_viewModel_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_(network: network))
+		        }
+		        func __safeDI_repository_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        func __safeDI_secondScreenBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
+		        }
 		        func __safeDI_feature() -> Feature1Entry {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_824FA1E88641FD73.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: __safeDI_analyticsClientBuilder_Feature1Entry())
+		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: __safeDI_analyticsClientBuilder())
 		        }
 		        let feature: Feature1Entry = __safeDI_feature()
 		        self.init(network: network, feature: feature)
@@ -615,51 +609,45 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
+		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable(), feature0Builder_Sendable: __safeDI_feature0Builder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel() })
+		        }
+		        @Sendable nonisolated func __safeDI_viewModel() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository())
+		        }
+		        @Sendable nonisolated func __safeDI_repository() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_())
+		        }
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_() })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_() })
+		        }
+		        @Sendable nonisolated func __safeDI_viewModel_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_())
+		        }
+		        @Sendable nonisolated func __safeDI_repository_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_() })
+		        }
 		        func __safeDI_feature() -> Feature1Entry {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_CF8DB3BC69D52074.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
-		                .init(firstScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature1Entry_FirstScreen1_Scope(), secondScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature1Entry_SecondScreen1_Scope(), feature0Builder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry_FirstScreen1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
-		                .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
-		                .init(repository: __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
-		                .init(analytics: { scope_formatter in
-		                    let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                    return analytics
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry_SecondScreen1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
-		                .init(firstScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry_FirstScreen0_Scope(), secondScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry_SecondScreen0_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry_FirstScreen0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
-		                .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
-		                .init(repository: __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
-		                .init(analytics: { scope_formatter in
-		                    let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                    return analytics
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry_SecondScreen0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() })
-		            }
-		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: __safeDI_analyticsClientSendableBuilder_Feature1Entry())
+		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: __safeDI_analyticsClientSendableBuilder())
 		        }
 		        let feature: Feature1Entry = __safeDI_feature()
 		        self.init(network: network, feature: feature)
@@ -1048,73 +1036,64 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_analyticsClientBuilder_Feature2Entry() -> Feature2Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
-		            .init(firstScreenBuilder: { values_network, values_feature1Builder in __safeDI_analyticsClientBuilder_Feature2Entry_FirstScreen2_Scope(network: values_network) }, secondScreenBuilder: { values_network, values_feature1Builder, values_firstScreenBuilder in __safeDI_analyticsClientBuilder_Feature2Entry_SecondScreen2_Scope(network: values_network) }, feature1Builder: __safeDI_analyticsClientBuilder_Feature1Entry())
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature2Entry_FirstScreen2_Scope(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_FirstScreen2<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
-		            .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature2Entry_ViewModel2_Scope(network: network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature2Entry_ViewModel2_Scope(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
-		            .init(repository: __safeDI_analyticsClientBuilder_Feature2Entry_Repository2_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature2Entry_Repository2_Scope(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
-		            .init(analytics: { scope_formatter in
-		                let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                return analytics
-		            })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature2Entry_SecondScreen2_Scope(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_SecondScreen2<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
-		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_analyticsClientBuilder_Feature1Entry_FirstScreen1_Scope(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_analyticsClientBuilder_Feature1Entry_SecondScreen1_Scope(network: values_network) }, feature0Builder: __safeDI_analyticsClientBuilder_Feature0Entry())
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_FirstScreen1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
-		            .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope(network: network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
-		            .init(repository: __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
-		            .init(analytics: { scope_formatter in
-		                let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                return analytics
-		            })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature1Entry_SecondScreen1_Scope(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
-		            .init(firstScreenBuilder: { values_network in __safeDI_analyticsClientBuilder_Feature0Entry_FirstScreen0_Scope(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_analyticsClientBuilder_Feature0Entry_SecondScreen0_Scope(network: values_network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_FirstScreen0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
-		            .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope(network: network) })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
-		            .init(repository: __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope(network: network))
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
-		            .init(analytics: { scope_formatter in
-		                let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                return analytics
-		            })
-		        }
-		        func __safeDI_analyticsClientBuilder_Feature0Entry_SecondScreen0_Scope(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
-		            .init(detailBuilder: __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope(network: network))
-		        }
 		        let network = Network()
+		        func __safeDI_analyticsClientBuilder() -> Feature2Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder: { values_network, values_feature1Builder in __safeDI_firstScreenBuilder(network: values_network) }, secondScreenBuilder: { values_network, values_feature1Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder(network: values_network) }, feature1Builder: __safeDI_feature1Builder())
+		        }
+		        func __safeDI_firstScreenBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_FirstScreen2<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
+		        }
+		        func __safeDI_detailBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel(network: network) })
+		        }
+		        func __safeDI_viewModel(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository(network: network))
+		        }
+		        func __safeDI_repository(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        func __safeDI_secondScreenBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_SecondScreen2<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
+		        }
+		        func __safeDI_feature1Builder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_firstScreenBuilder_(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder_(network: values_network) }, feature0Builder: __safeDI_feature0Builder())
+		        }
+		        func __safeDI_firstScreenBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
+		        }
+		        func __safeDI_detailBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_(network: network) })
+		        }
+		        func __safeDI_viewModel_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_(network: network))
+		        }
+		        func __safeDI_repository_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        func __safeDI_secondScreenBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
+		        }
+		        func __safeDI_feature0Builder() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder: { values_network in __safeDI_firstScreenBuilder_3(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_secondScreenBuilder_3(network: values_network) })
+		        }
+		        func __safeDI_firstScreenBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_3(network: network))
+		        }
+		        func __safeDI_detailBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_3(network: network) })
+		        }
+		        func __safeDI_viewModel_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_3(network: network))
+		        }
+		        func __safeDI_repository_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        func __safeDI_secondScreenBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: __safeDI_detailBuilder_3(network: network))
+		        }
 		        func __safeDI_feature() -> Feature2Entry {
 		            _ = Feature2Entry.__safeDI_Feature2Entry_FCB1BD22856BD623.self // If this line does not compile, compile the code SafeDI generates for module F2 into F2: under Bazel, add F2’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Feature2Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: __safeDI_analyticsClientBuilder_Feature2Entry())
+		            return Feature2Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: __safeDI_analyticsClientBuilder())
 		        }
 		        let feature: Feature2Entry = __safeDI_feature()
 		        self.init(network: network, feature: feature)
@@ -1517,72 +1496,63 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
+		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable(), feature1Builder_Sendable: __safeDI_feature1Builder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen2<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel() })
+		        }
+		        @Sendable nonisolated func __safeDI_viewModel() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository())
+		        }
+		        @Sendable nonisolated func __safeDI_repository() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen2<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_feature1Builder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_(), feature0Builder_Sendable: __safeDI_feature0Builder_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_() })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_() })
+		        }
+		        @Sendable nonisolated func __safeDI_viewModel_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_())
+		        }
+		        @Sendable nonisolated func __safeDI_repository_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_() })
+		        }
+		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_3(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_3())
+		        }
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_3() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_3() })
+		        }
+		        @Sendable nonisolated func __safeDI_detailBuilder_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		            .init(viewModel: { values_id in __safeDI_viewModel_3() })
+		        }
+		        @Sendable nonisolated func __safeDI_viewModel_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		            .init(repository: __safeDI_repository_3())
+		        }
+		        @Sendable nonisolated func __safeDI_repository_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
+		        }
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_3() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
+		            .init(detailBuilder: { __safeDI_detailBuilder_3() })
+		        }
 		        func __safeDI_feature() -> Feature2Entry {
 		            _ = Feature2Entry.__safeDI_Feature2Entry_0CD1DB196F4B45E0.self // If this line does not compile, compile the code SafeDI generates for module F2 into F2: under Bazel, add F2’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature2Entry() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
-		                .init(firstScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature2Entry_FirstScreen2_Scope(), secondScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature2Entry_SecondScreen2_Scope(), feature1Builder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature1Entry())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature2Entry_FirstScreen2_Scope() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen2<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
-		                .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature2Entry_ViewModel2_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature2Entry_ViewModel2_Scope() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
-		                .init(repository: __safeDI_analyticsClientBuilder_Feature2Entry_Repository2_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature2Entry_Repository2_Scope() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
-		                .init(analytics: { scope_formatter in
-		                    let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                    return analytics
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature2Entry_SecondScreen2_Scope() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen2<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature2Entry_Detail2_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
-		                .init(firstScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature1Entry_FirstScreen1_Scope(), secondScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature1Entry_SecondScreen1_Scope(), feature0Builder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry_FirstScreen1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
-		                .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_ViewModel1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
-		                .init(repository: __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature1Entry_Repository1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
-		                .init(analytics: { scope_formatter in
-		                    let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                    return analytics
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature1Entry_SecondScreen1_Scope() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature1Entry_Detail1_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
-		                .init(firstScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry_FirstScreen0_Scope(), secondScreenBuilder_Sendable: __safeDI_analyticsClientSendableBuilder_Feature0Entry_SecondScreen0_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry_FirstScreen0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
-		                .init(viewModel: { values_id in __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_ViewModel0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
-		                .init(repository: __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope())
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientBuilder_Feature0Entry_Repository0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
-		                .init(analytics: { scope_formatter in
-		                    let analytics: any AnalyticsClient = LiveAnalytics(network: network)
-		                    return analytics
-		                })
-		            }
-		            @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder_Feature0Entry_SecondScreen0_Scope() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
-		                .init(detailBuilder: { __safeDI_analyticsClientBuilder_Feature0Entry_Detail0_Scope() })
-		            }
-		            return Feature2Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: __safeDI_analyticsClientSendableBuilder_Feature2Entry())
+		            return Feature2Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: __safeDI_analyticsClientSendableBuilder())
 		        }
 		        let feature: Feature2Entry = __safeDI_feature()
 		        self.init(network: network, feature: feature)

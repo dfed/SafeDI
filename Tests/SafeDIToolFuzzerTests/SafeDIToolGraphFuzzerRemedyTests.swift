@@ -2507,6 +2507,16 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let seamBuilder: Instantiator<S1_Seam>
 			}
 			""",
+			// `App`’s code builds a seam its own fill calls again, so nothing would be refused here. A module that declares a
+			// seam of its own still refuses it.
+			"""
+			// module: FuzzApp
+
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_OtherSeam: Instantiable {
+				public init() {}
+			}
+			""",
 		])
 
 		let runs = try await Self.remedyRuns(of: fixture)
