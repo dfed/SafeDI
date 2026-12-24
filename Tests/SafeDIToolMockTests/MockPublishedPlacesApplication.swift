@@ -330,7 +330,7 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in #"""
+		program: { _ in #"""
 		final class Flag: Signaling { init(_ height: Int) { self.height = height }; let height: Int }
 		var height = 0
 		describe("Lobby.mock, a new height each time", Lobby.mock(signalingBuilder: { height += 1; return Flag(height) }))
