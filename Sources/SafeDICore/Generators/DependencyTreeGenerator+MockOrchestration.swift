@@ -587,8 +587,11 @@ extension DependencyTreeGenerator {
 		// The bodies of the types the module's mocks build, made once for all of them, in type order, which numbers the places
 		// their loops enter whatever order the roots were promoted in; where the module holds something they
 		// do not build, its roots are laid out from their node records.
-		let typeBodies = publicMockContext == nil && NodeRecordsObservation.writesMocksFromTypeBodies ? try MockTypeBodies(
-			of: unbuiltMockRoots
+		let rootsOfTypeBodies = unbuiltMockRoots.map { root in
+			(instantiable: root.instantiable, unbuilt: root.unbuilt.offeringOverridesOutsideSendableWrappers(of: root.instantiable, flatParameterMockDefaults: flatParameterMockDefaults), promoted: root.promoted)
+		}
+		let typeBodies = NodeRecordsObservation.writesMocksFromTypeBodies ? try MockTypeBodies(
+			of: rootsOfTypeBodies
 				.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable },
 			cycleEdges: cycleEdges,
@@ -597,6 +600,9 @@ extension DependencyTreeGenerator {
 			declaredTypeNames: declaredTypeNames,
 			isDeclaredInModule: isDeclaredInModule,
 		) : nil
+		if typeBodies != nil {
+			unbuiltMockRoots = rootsOfTypeBodies
+		}
 		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
 		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []
 		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: captures)
