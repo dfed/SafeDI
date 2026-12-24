@@ -1,0 +1,189 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Two ways through a library type’s tree lead to one place the app fills, and one thing differs between them. A library
+/// that names the place once has to hand each way its own value all the same, and to report what only one of the ways gets
+/// wrong. Each app is judged with its properties as written and with every type’s properties in reverse, so that neither
+/// way is always the first one met.
+struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: ["values-made-in-two-orders", "value-made-after-the-place-on-one-way", "value-built-from-another-on-one-way"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesValuesInTheOrderOfEachWay_whenWaysToOnePlaceMakeThemInDifferentOrders(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name, stampsCreation: true), reversed: reversed)
+	}
+
+	@Test(arguments: ["value-received-only-if-available-on-one-way", "value-received-only-if-available-on-every-way-but-declared-on-one"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenOneWayReceivesItOnlyIfAvailable(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenOneWayForwardsItAsOptional(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app("optional-value-on-one-way", opening: """
+		{
+			let screen = Root().screen
+			let homes = [screen.homeBuilder.instantiate(Session()), screen.homeBuilder.instantiate(nil)]
+			return (homes, screen.settingsBuilder.instantiate(Session()))
+		}()
+		"""), reversed: reversed)
+	}
+
+	@Test(arguments: placeReachedOverSeveralWaysAppSources.keys.filter { $0.hasPrefix("internal-type-") }.sorted(), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenOneWayLeadsThroughInternalType(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	@Test(arguments: ["sendable-builder-on-one-way-above-the-value", "sendable-builder-on-one-way-and-value-held-on-the-other"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenOneWayLeadsThroughSendableBuilder(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	@Test(arguments: ["value-declared-again-on-one-way", "value-declared-again-two-types-above-the-place", "value-declared-again-beneath-builder"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNearestValueOfItsWay_whenOneWayDeclaresTheValueAgain(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	@Test(arguments: ["value-missing-on-one-way", "value-missing-two-types-above-the-place", "value-missing-on-one-way-and-declared-by-the-app", "each-way-declares-another-value"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillWhatItsWayDeclares_whenOneWayLacksTheValue(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	@Test(arguments: ["sendable-builder-on-one-way", "sendable-builder-beside-plain-value-on-one-way"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyOneWayLeadsThroughSendableBuilder(name: String, reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app(name), reversed: reversed)
+		#expect(diagnostics == """
+		App.swift:9:2: error: `LiveApi` receives `session: Session`, which `Settings` declares outside the `@Sendable` function that builds `avatarBuilder: SendableInstantiator<Avatar>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. Declare `@Forwarded let session: Session` on `Avatar`, so that function binds it, or declare an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
+		Library.swift:\(reversed ? 39 : 37):2: note: `Settings` declares `session: Session` here.
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldFormsDiffer_whenOneWayDeclaresValueLazilyAndTheOtherLazilyAsSendable(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-sendable-lazy-value"), reversed: reversed)
+		#expect(diagnostics == """
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: SendableLazilyInstantiated<Session>` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: SendableLazilyInstantiated<Session>` here.
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldFormsDiffer_whenFillReadsOnlyIfAvailableTheValueWaysDeclareLazilyAndPlainly(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-plain-value-read-only-if-available"), reversed: reversed)
+		#expect(diagnostics == """
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: Session` here.
+		""")
+	}
+
+	@Test(arguments: ["two-libraries-read-value-in-forms-that-do-not-fit", "two-libraries-read-value-in-forms-that-do-not-fit-beside-sendable-builder"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsForEachLibrary_whenTwoLibrariesOfOneModuleReadValueInFormsThatDoNotFit(name: String, reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app(name), reversed: reversed)
+		#expect(diagnostics == """
+		Feature.swift:3:1: error: SafeDI cannot generate the dependency tree of `Seam`: its tree receives `chainToken` as `chainToken: ChainToken` on `ChainLeaf` and `chainToken: ChainToken` on `ThingImpl` and `chainToken: SendableLazilyInstantiated<ChainToken>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `chainToken` the same way in every type of the tree, or declare it on `Seam` as the form that provides the others: `@Received let chainToken: SendableLazilyInstantiated<ChainToken>`.
+		Core.swift:10:2: note: `ChainLeaf` receives `chainToken: ChainToken` here.
+		Top.swift:\(reversed ? 12 : 11):2: note: `ThingImpl` receives `chainToken: ChainToken` here.
+		Top.swift:18:2: note: `WrapperReader` receives `chainToken: SendableLazilyInstantiated<ChainToken>?` here.
+		Feature.swift:20:1: error: SafeDI cannot generate the dependency tree of `SeamB`: its tree receives `chainToken` as `chainToken: ChainToken` on `ChainLeaf` and `chainToken: ChainToken` on `ThingImpl` and `chainToken: SendableLazilyInstantiated<ChainToken>?` on `WrapperReader`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `chainToken` the same way in every type of the tree, or declare it on `SeamB` as the form that provides the others: `@Received let chainToken: SendableLazilyInstantiated<ChainToken>`.
+		Core.swift:10:2: note: `ChainLeaf` receives `chainToken: ChainToken` here.
+		Top.swift:\(reversed ? 12 : 11):2: note: `ThingImpl` receives `chainToken: ChainToken` here.
+		Top.swift:18:2: note: `WrapperReader` receives `chainToken: SendableLazilyInstantiated<ChainToken>?` here.
+		""")
+	}
+
+	/// The graph draws a place once for each way there, however often the library names it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_drawsPlaceOncePerWay_whenTwoWaysLeadToIt(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app("each-way-declares-another-value").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, writesDOTTrees: true, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.dotTree == """
+		graph SafeDI {
+		    ranksep=2
+		    Root -- "screen: Screen"
+		    "screen: Screen" -- "api: any Api"
+		    "screen: Screen" -- "api: any Api"
+		}
+		""")
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	private static func app(_ name: String, stampsCreation: Bool = false, opening openedValues: String? = nil) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: name,
+			text: placeReachedOverSeveralWaysAppSources[name]!,
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			stampsCreation: stampsCreation,
+			openedValues: openedValues,
+		)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
+	}
+
+	/// Everything `generate` reports for `app`, each file by its name alone, or `nil` where it succeeds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func diagnostics(of app: LibraryOwnTreeApp, reversed: Bool) async throws -> String? {
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			return nil
+		} catch let error as SafeDIToolMultiModuleTestError {
+			return "\(error.underlyingError)".split(separator: "\n").map { line in
+				line.hasPrefix("/") ? line[..<(line.range(of: ".swift:")?.lowerBound ?? line.endIndex)].lastIndex(of: "/").map { String(line[line.index(after: $0)...]) } ?? String(line) : String(line)
+			}.joined(separator: "\n")
+		}
+	}
+}
