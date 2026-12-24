@@ -827,10 +827,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_foldsCapturesWithWorkLinearInRungs_whenLadderOfDiamondsSitsInCycleWhoseVariantPathsCloseApart() async throws {
 		// The graph of `run_reportsCaptureOnceForOneFunctionPerMember_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
-		// of diamonds between `Tray` and `Tab`: the world shares variants between paths whose cycles close apart, so the fold
-		// goes path by path, where the tree's walk doubled with each rung. Only `Tile` and `Tray`, where paths enter the cycle,
-		// are ever closed on, and the fold's states carry only those, so its work grows with the rungs. The records lay the cycle
-		// out as one function per member, so one capture is reported, as in that test.
+		// of diamonds between `Tray` and `Tab`, whose paths double with each rung. Each type has one function, so finding what
+		// they capture grows with the rungs, and one capture is reported, as in that test.
 		var workByRungCount = [Int: Int]()
 		var errorCounts = [Int]()
 		for rungCount in [3, 6] {
@@ -879,10 +877,10 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 					""")
 				}
 			}
-			let count = GenerationWorkCount(of: [.foldingWorldCaptures])
+			let count = GenerationWorkCount(of: [.findingCapturesOfRoot])
 			let errorCount: Int = await GenerationWork.$observer.withValue(count.observer) {
 				do {
-					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent + [unrelatedLibraryType], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 					return 0
 				} catch {
 					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
@@ -895,7 +893,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		let smallerWork = try #require(workByRungCount[3])
 		let largerWork = try #require(workByRungCount[6])
 		#expect(smallerWork > 0)
-		#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
+		#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "Finding captures takes \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
 	}
 
 	@Test

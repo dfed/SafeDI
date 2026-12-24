@@ -803,6 +803,7 @@ public actor DependencyTreeGenerator {
 		// generates.
 		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
 		var loopLabelsHandedInOneForm = [UnpassableCycleLabel]()
+		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
@@ -908,6 +909,7 @@ public actor DependencyTreeGenerator {
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
+				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
 				// A label the inline world already reports is reported as it reports it.
 				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm.filter { label in
 					!inlineForeignSeamUnpassableCycleLabels.contains { $0.builtType == label.builtType && $0.receiver.property.label == label.receiver.property.label }
@@ -920,6 +922,9 @@ public actor DependencyTreeGenerator {
 				+ inlineForeignSeamUnpassableCycleLabels
 				+ loopLabelsHandedInOneForm,
 		)
+		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace)) {
+			throw error
+		}
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies

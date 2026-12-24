@@ -307,13 +307,17 @@ extension MockLibraryTypesApplication {
 		final class Tuft: Moss { init(_ height: Int) { self.height = height }; let height: Int }
 		describe("Garden.mock, moss 1 in a plain builder, 2 in a thread-safe one", Garden.mock(mossOptionalBuilder: { Tuft(1) }, mossOptionalSendableBuilder: { Tuft(2) }))
 		typealias Levels = Garden.SafeDISendableMockScope_MossOptional
-		let path = { @Sendable (_: Levels.pathBuilder_Sendable_Values) in
-		    Levels.Path_Scope.__safeDI_Builder<(any Moss)?>(benchBuilder_Sendable: { _ in
-		        .init(fern_Sendable: { _ in .init(pondBuilder: { _ in .init(__safeDI_noScope: { Tuft(3) }) }, pondBuilder_Sendable: { _ in .init(__safeDI_noScope: { Tuft(4) }) }) })
-		    })
+		@Sendable func pondLevel() -> Levels.Pond_Scope.__safeDI_Builder<(any Moss)?> {
+		    .init(fernBuilder: { _ in .init(__safeDI_noScope: { Tuft(3) }) }, fernBuilder_Sendable: { _ in fernLevel() })
 		}
-		let lake = { @Sendable (_: Levels.lakeBuilder_Sendable_Values) in Levels.Pond_Scope.__safeDI_Builder<(any Moss)?>(__safeDI_noScope: { Tuft(5) }) }
-		describe("Garden.mock, moss 3 beneath the path", Garden.__safeDI_mock(mossOptionalSendableBuilder: \#(order == .declared ? ".init(pathBuilder_Sendable: path, lakeBuilder_Sendable: lake)" : ".init(lakeBuilder_Sendable: lake, pathBuilder_Sendable: path)")))
+		@Sendable func fernLevel() -> Levels.Fern_Scope.__safeDI_Builder<(any Moss)?> {
+		    .init(pondBuilder: { _ in .init(__safeDI_noScope: { Tuft(3) }) }, pondBuilder_Sendable: { _ in pondLevel() })
+		}
+		let path = { @Sendable (_: Levels.pathBuilder_Sendable_Values) in
+		    Levels.Path_Scope.__safeDI_Builder<(any Moss)?>(benchBuilder_Sendable: { _ in .init(fern_Sendable: { _ in fernLevel() }) })
+		}
+		let lake = { @Sendable (_: Levels.lakeBuilder_Sendable_Values) in pondLevel() }
+		describe("Garden.mock, moss 3 from the levels a caller hands", Garden.__safeDI_mock(mossOptionalSendableBuilder: \#(order == .declared ? ".init(pathBuilder_Sendable: path, lakeBuilder_Sendable: lake)" : ".init(lakeBuilder_Sendable: lake, pathBuilder_Sendable: path)")))
 		"""# },
 	)
 }

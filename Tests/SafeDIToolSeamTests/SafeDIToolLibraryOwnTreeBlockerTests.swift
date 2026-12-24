@@ -102,6 +102,33 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: loopsEnteredAtTwoTypes, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersValue_whenLibraryTypeEntersLoopAtTwoOfItsTypes(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBuilderTheRenamedValue_whenLibraryTypeKeepsTheLabelOfTheValueItRenames(reversed: Bool) async throws {
+		// `Home`’s initializer takes `service` as a closure and binds the value it erases to the same label, which `Leaf` reads.
+		try await expectSameValuesAsOneModule(Self.app("library-renames-value-under-its-own-label"), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenCalledLibraryBuildsFillAgainInsideSendableFunction(reversed: Bool) async {
+		// `Studio` builds itself again beneath a `@Sendable` function, and `Painter` with it, whose `detecting` only the caller of
+		// `Mixer` can build.
+		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-its-fill").modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["Middle.swift"]):\(reversed ? 19 : 20):5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsTheValueItsCallerHands_whenLoopInLibraryTypesTreeBuildsTwoMoreOfItsLabel(reversed: Bool) async throws {
@@ -277,6 +304,16 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	private static let fillsThatBuildTheLibraryAgain = [
 		app("fills-build-library-again-behind-sendable-builder"),
 		app("fills-build-library-again-behind-sendable-builder-of-its-loop"),
+	]
+
+	/// `Shelf` builds both types of a loop, and only `Album` leads to the place: `Page`, which builds `Album` again, is handed a
+	/// level of its own by one way in and not by the other.
+	private static let loopsEnteredAtTwoTypes = [
+		app("loop-entered-at-two-types"),
+		app("loop-entered-at-two-types-with-values-before-the-builder"),
+		app("loop-entered-behind-a-sendable-builder-two-types-away"),
+		app("loop-entered-at-one-type-behind-a-sendable-builder"),
+		app("library-loops-through-fills-behind-a-sendable-builder"),
 	]
 
 	/// - Parameters:
