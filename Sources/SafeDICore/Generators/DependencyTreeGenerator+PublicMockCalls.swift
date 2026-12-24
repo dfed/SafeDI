@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// Plans of public mocks, each computed by a generator over the declarations of the module that generates the mock, as
 /// that module computes it: each type's plan, `nil` when its module could not generate it, or the error computing it
 /// threw. A value of the call that computes them, which keeps each plan once.
