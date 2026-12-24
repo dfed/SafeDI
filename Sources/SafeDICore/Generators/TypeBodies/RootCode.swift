@@ -283,7 +283,7 @@ struct RootCode {
 			switch item.kind {
 			case .unavailable, .place:
 				break
-			case let .alias(_, read, _, _):
+			case let .alias(_, read, _, _), let .evaluated(_, read):
 				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
 			case let .built(built, call, _):
 				let call = body.calls[Int(call)]

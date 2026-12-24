@@ -1367,7 +1367,7 @@ struct TypeBodies: Sendable {
 		case let .item(item), let .made(item): body.items[Int(item)].property
 		case let .forwarded(position): body.forwarded[Int(position)]
 		case let .field(member, field): body.members[Int(member)].fields[Int(field)]
-		case .row, .handed, .nothing, .notBoundYet: nil
+		case .row, .handed, .level, .nothing, .notBoundYet: nil
 		}
 	}
 
