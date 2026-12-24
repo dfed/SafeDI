@@ -290,39 +290,20 @@ struct SafeDIToolReleaseAcceptanceTests {
 				400,
 			]),
 			openDefects(.crossModuleFills, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				0, 2, 3, 4, 9, 10, 11, 13, 14, 17, 18, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 37, 39, 40, 41, 42, 43, 44, 45,
-				48, 50, 51, 53, 56, 58, 59, 60, 62, 66, 67, 68, 72, 73, 74, 76, 77, 79, 82, 116, 121, 123, 126, 128, 134, 140,
-				147, 160, 168, 170, 173, 176, 183, 193, 209, 229, 230, 235, 249, 285, 293, 300, 318, 319, 321, 323, 339, 340,
-				347, 348, 360, 368, 377, 389, 390, 391, 393, 395, 396, 397, 398, 402, 404, 405, 406, 407, 408, 409, 411, 412,
-				414, 415, 416, 417, 419, 421, 422, 423, 424, 425, 426, 428, 429, 430, 431, 432, 433, 434, 437, 438, 439, 442,
-				443, 444, 445, 446, 447, 449, 450, 451, 452, 453, 454, 456, 459, 460, 462, 463, 464, 466, 468, 470, 472, 474,
-				475, 477, 478, 480, 481, 483, 484, 485, 487, 490, 491, 492, 495, 500, 501, 503, 504, 505, 506, 510, 511, 513,
-				514, 518, 519, 520, 521, 522, 523, 526, 527, 529, 532, 533, 535, 536, 537, 538, 539, 541, 542, 544, 545, 547,
-				549, 550, 551, 553, 555, 557, 558, 560, 561, 562, 563, 565, 566, 567, 569, 570, 571, 572, 573, 574, 576, 579,
-				580, 581, 584, 585, 586, 587, 589, 590, 593, 594, 595, 598, 599, 600, 603, 604, 605, 606, 607, 608, 609, 611,
-				613, 614, 615, 616, 617, 618, 621, 622, 625, 627, 630, 632, 633, 635, 637, 639, 641, 642, 643, 645, 646, 649,
-				650, 651, 652, 653, 656, 658, 659, 660, 662, 665, 666, 668, 670, 673, 675, 676, 678, 679, 680, 681, 682, 685,
-				688, 690, 691, 692, 695, 696, 697, 698, 699, 701, 703, 705, 706, 708, 709, 711, 712, 714, 715, 717, 718, 719,
-				720, 721, 724, 725, 729, 732, 733, 734, 736, 737, 738, 739, 740, 742, 744, 745, 746, 747, 748, 749, 753, 755,
-				756, 757, 758, 759, 761, 763, 764, 765, 766, 767, 768, 770, 772, 773, 775, 776, 777, 778, 779, 781, 782, 785,
-				786, 788, 789, 790, 791, 793, 795, 796, 799, 800, 801, 802, 803, 806, 807, 808, 809, 810, 814, 815, 816, 817,
-				818, 819, 821, 823, 824, 826, 827, 828, 831, 832, 836, 838, 839, 841, 842, 843, 844, 845, 846, 848, 849, 850,
-				851, 852, 853, 854, 856, 857, 858, 859, 860, 861, 863, 864, 865, 866, 869, 870, 871, 872, 873, 875, 876, 880,
-				881, 882, 883, 884, 885, 887, 888, 889, 890, 891, 892, 893, 895, 896, 897, 898, 901, 902, 903, 904, 907, 908,
-				914, 915, 916, 917, 918, 919, 920, 921, 922, 923, 924, 927, 928, 987, 988, 1_020, 1_026, 1_033, 1_080, 1_081,
-				1_138, 1_148, 1_160, 1_201, 1_213, 1_218, 1_277, 1_291, 1_346, 1_361, 1_363, 1_397, 1_402, 1_403, 1_441, 1_503,
-				1_537, 1_561, 1_567, 1_569, 1_589, 1_599, 1_620, 1_625, 1_657, 1_688, 1_739, 1_775, 1_777, 1_778, 1_804, 1_818,
-				1_883, 2_008, 2_055, 2_057, 2_074, 2_154, 2_174, 2_182, 2_214, 2_262, 2_268, 2_271, 2_329, 2_347, 2_410, 2_443,
-				2_445, 2_471, 2_472, 2_479, 2_499,
+				0, 17, 24, 41, 67, 116, 170, 176, 339, 348, 422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732,
+				757, 776, 786, 807, 828, 917, 987, 1_277, 1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
 			]),
 			openDefects(.crossModuleFills, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				8, 118, 308, 441, 461, 530, 727, 794,
+				8,
 			]),
 			openDefects(.crossModuleFills, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
 				91,
 			]),
 			openDefects(.crossModuleFills, .currentRejects, reason: generatorTrapsReason, seeds: [
 				254,
+			]),
+			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
+				209,
 			]),
 			openDefects(.crossModuleConnect, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				1, 3, 4, 30, 32, 38, 40, 55, 59, 519, 525, 526, 527, 528, 529, 760, 792, 882, 884, 888, 914, 925, 932,
@@ -629,6 +610,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
 	/// 2.4.6's does not.
 	static let overrideReachesOtherPlacesReason = "an instantiator passed to a mock builds at other places than with 2.4.6"
+	/// A type an app fills a library's place with reads, under another name, the value a loop forwards through the library.
+	/// In a later round 2.4.6 hands it the first round’s value, and this tree the current round’s, as the manual says and as
+	/// both do where one module holds all the types: 2.4.6’s defect, which this tree fixed.
+	static let laterRoundReadsFirstRoundsValueReason = "a fill reads the current round’s forwarded value under another name, where 2.4.6 hands it the first round’s"
 	static let readsAnotherDeclarationReason = "a type built in a loop is handed another declaration of the label than by 2.4.6"
 	/// The builder is a parameter of a public mock's `__safeDI_mock`, one for each place that needs the value.
 	static let suppliedBuilderIsHandedOtherValuesReason = "a builder supplied to a public mock is handed other values than by 2.4.6"
