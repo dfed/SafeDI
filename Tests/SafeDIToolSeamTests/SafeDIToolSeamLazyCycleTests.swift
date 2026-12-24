@@ -73,7 +73,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
@@ -81,7 +81,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return T3(__safeDI_t1Builder: t1Builder)
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
 			            let t3Builder = Instantiator<T3> {
 			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
@@ -984,7 +984,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
@@ -992,7 +992,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return T3(__safeDI_t1Builder: t1Builder)
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
 			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
