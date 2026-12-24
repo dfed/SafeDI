@@ -426,8 +426,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 132, names: 278), Cost(steps: 336, names: 566), Cost(steps: 744, names: 1_142)])
-		#expect(valueCosts == [Cost(steps: 570, names: 554), Cost(steps: 1_018, names: 739), Cost(steps: 1_914, names: 1_099)])
+		#expect(levelCosts == [Cost(steps: 126, names: 278), Cost(steps: 314, names: 566), Cost(steps: 690, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 514, names: 554), Cost(steps: 906, names: 739), Cost(steps: 1_690, names: 1_099)])
 	}
 
 	// MARK: Fixtures

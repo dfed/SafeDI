@@ -27,6 +27,7 @@ import Testing
 /// The rows of the mock worlds' shared graph (`MockWorldsRowsObservation`): a record per shared variant and set of
 /// answers to the names its making read of a world's mock root, made once per module, each compared with the record the
 /// world built whole makes of the same variant.
+@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	// MARK: Initialization
 
