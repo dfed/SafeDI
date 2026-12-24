@@ -389,21 +389,22 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let token_Token: Token? = safeDIOverrides.token_Token
-		        func __safeDI_token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token = Instantiator<Token>(__safeDI_token)
-		        func __safeDI_source(token_Token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		        let token = Instantiator<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
+		        }
+		        func __safeDI_source(token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Source(leaf: leaf) }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-		            let token_Token: Token? = nil
-		            let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		            let source: Source = __safeDI_source(token: nil, safeDIOverrides: safeDIOverrides.source)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, source) } else { Holder(token: token, source: source) }
 		        }
 		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-		        let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		        let source: Source = __safeDI_source(token: token_Token, safeDIOverrides: safeDIOverrides.source)
 		        return Root(source: source, holder: holder)
 		    }
 		}
