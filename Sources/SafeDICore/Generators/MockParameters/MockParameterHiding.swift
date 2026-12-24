@@ -27,15 +27,13 @@
 /// which depends on the one the root's tree enters it by, so each loop that both declares the label of a value and leads to
 /// a type that instantiates it is judged for each of its types a tree can enter it by, all of them together.
 struct MockParameterHiding {
-	/// The label of a value, apart for the values `mock()` takes as parameters and for those it takes only as overrides.
-	struct Label: Hashable {
-		init(_ label: String, isOfOverride: Bool) {
-			self.label = label
-			self.isOfOverride = isOfOverride
-		}
+	/// The label of a value, apart for the values `mock()` takes as parameters and for those it takes only as overrides:
+	/// twice the label's ID, and one more for an override.
+	typealias Label = Int32
 
-		private let label: String
-		private let isOfOverride: Bool
+	/// The label whose ID is `labelID`, for a parameter or for an override.
+	static func label(_ labelID: Int32, isOfOverride: Bool) -> Label {
+		2 * labelID + (isOfOverride ? 1 : 0)
 	}
 
 	/// - Parameters:
