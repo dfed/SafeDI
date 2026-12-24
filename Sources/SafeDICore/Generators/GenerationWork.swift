@@ -568,6 +568,13 @@ public struct GenerationWork: Sendable {
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
 		/// layers; visiting each build along every route to it, it grew with the routes.
 		case readingPlacesOfEveryHoleType
+		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
+		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
+		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
+		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
+		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
+		/// layers; visiting a scope along every way to it, they doubled with each layer.
+		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.

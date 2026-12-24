@@ -888,7 +888,11 @@ extension DependencyTreeGenerator {
 	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {
 		var parametersByType = [TypeDescription: [LevelCycleParameter]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -922,7 +926,11 @@ extension DependencyTreeGenerator {
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -1451,7 +1459,11 @@ extension DependencyTreeGenerator {
 	static func emittingFillsByKey<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [String: Node] {
 		var candidatesByKey = [String: Node]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			guard generator.containsBuildSite || generator.passesUpBuilder || generator.holdsCallReenteringEnclosingFill else { continue }
 			if let key = generator.fillKey, generator.fillEmitsCode {
 				candidatesByKey[key] = generator
@@ -1473,7 +1485,10 @@ extension DependencyTreeGenerator {
 	/// Whether the tree of `generator` holds a call that passes one of `fillsByKey` by name.
 	private static func holdsCallReentering<Node: SeamShapingNode>(_ fillsByKey: [String: Node], in generator: Node) -> Bool {
 		var generatorsToVisit = [generator]
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let visited = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(visited)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			guard reenteredFills(by: visited, in: fillsByKey).isEmpty else { return true }
 			generatorsToVisit += visited.children.filter(\.holdsCallReenteringEnclosingFill)
 		}

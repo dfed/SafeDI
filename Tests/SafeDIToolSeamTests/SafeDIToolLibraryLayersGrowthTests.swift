@@ -83,6 +83,23 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
 	}
 
+	/// Each layer builds both types of the next, so the ways to the last layer double with each layer. The last layer holds
+	/// the only places, so nothing on the way to them is told apart by a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenEachLayerBuildsBothTypesOfTheNext() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in [8, 12, 16, 20] {
+			try await work.append(countedWork(of: moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
+			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
+		}
+		#expect(stepsThatGrowFaster == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -166,6 +183,26 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Service", isFinalClass: true, declarations: [])] + libraries + screens,
 		)
 	}
+}
+
+/// A library type over `layers` layers of two types, each of which builds both types of the next layer and each of the last
+/// a place that only an app fills.
+private func moduleWhoseLayersBuildBothTypesOfTheNext(layers: Int) -> ModuleFixture {
+	let bothOfLayer = { (layer: Int) in (0..<2).map { "@Instantiated let screen\(layer)x\($0): Screen\(layer)x\($0)" } }
+	let screens = (0..<layers).flatMap { layer in
+		(0..<2).map { position in
+			seamFixtureType(
+				named: "Screen\(layer)x\(position)",
+				isFinalClass: true,
+				declarations: layer + 1 < layers ? bothOfLayer(layer + 1) : ["@Instantiated(onlyIfAvailable: true) let place: (any Place)?"],
+			)
+		}
+	}
+	return ModuleFixture(
+		name: "Lib",
+		packageName: "Shop",
+		swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: bothOfLayer(0))] + screens,
+	)
 }
 
 extension Int {
