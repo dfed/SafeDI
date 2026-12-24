@@ -164,7 +164,7 @@ struct TypeBodies: Sendable {
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, isBuiltInFill: Bool = false, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), level: SeamSignature.ScopeEnum.Key? = nil, takesPlaceBuilder: Bool = false, levelsHeldAtPlaces: [SeamSignature.ScopeEnum.Key] = [], library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
 		var mockConstruction = declarations.forMockGeneration && !isRoot && level == nil ? Self.mockConstruction(of: declaration, isBuiltInFill: isBuiltInFill, in: declarations) : TypeBody.MockConstruction()
-		if mockConstruction.override == .closureInPlaceOfCall, !handsEveryFillToClosureInPlaceOfCall(at: declaration, in: declarations) {
+		if mockConstruction.override == .closureInPlaceOfCall, !handsEveryFillToClosureInPlaceOfCall(at: declaration, leadingToPlaceOf: library, in: declarations) {
 			mockConstruction.override = .none
 		}
 		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, builtAs: mockConstruction.builtAs, isErasedToBuiltAs: mockConstruction.isErasedToBuiltAs, isBuiltInFill: isBuiltInFill, level: level, takesPlaceBuilder: takesPlaceBuilder, levelsHeldAtPlaces: levelsHeldAtPlaces, library: library)
@@ -234,8 +234,10 @@ struct TypeBodies: Sendable {
 
 	/// Whether a closure that takes the place of the call `declaration`, of a public mock that takes no overrides, can be
 	/// handed a function over each fill of the call: where each builder the call fills has one place, whose fill takes
-	/// nothing of the called module's but what the called mock takes itself (`NodeRecords.overrideFillKeys(of:…)`).
-	private mutating func handsEveryFillToClosureInPlaceOfCall(at declaration: Int, in declarations: TypeFactsModuleDeclarations) -> Bool {
+	/// nothing of the called module's but what the called mock takes itself (`NodeRecords.overrideFillKeys(of:…)`). A call
+	/// that leads to a place of a public mock, `library`, is handed levels of its builders, which no closure takes.
+	private mutating func handsEveryFillToClosureInPlaceOfCall(at declaration: Int, leadingToPlaceOf library: TypeDescription?, in declarations: TypeFactsModuleDeclarations) -> Bool {
+		guard library == nil else { return false }
 		let scope = declarations.graph.nodes[declaration].scope
 		guard let calledBuilders = scope.calledBuilders else { return true }
 		let places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
@@ -1024,7 +1026,7 @@ struct TypeBodies: Sendable {
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
-				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
+				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.calledBuilders?.enumsByKey[key] else { break }
 				let position = Int(made.spot)
 				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
