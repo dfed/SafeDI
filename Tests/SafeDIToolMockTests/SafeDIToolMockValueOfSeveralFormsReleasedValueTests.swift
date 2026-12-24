@@ -499,21 +499,21 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Shelf` in the cabinet requires the lamp itself, so the mock takes it and hands it to the cabinet, although `Alarm` in
-	/// the cabinet instantiates another type under the label.
-	@Test(arguments: [false, true])
+	/// `Shelf`, in the cabinet or beside it, requires the lamp, so the mock takes it and hands it to the cabinet too. `Alarm`
+	/// in the cabinet instantiates another type under the label, and so needs nothing of it from above.
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOptionalReadValueRequiredBeneathIt_whenAnotherTypeBeneathItNeedsLabelAsOtherType(reversesProperties: Bool) async throws {
+	mutating func mock_handsOptionalReadValueMockTakes_whenTypeBeneathItInstantiatesAnotherTypeOfLabel(reversesProperties: Bool, isShelfInCabinet: Bool) async throws {
+		let shelf = ("@Instantiated", "shelf", "Shelf")
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
 					("@Instantiated", "cabinetBuilder", "Instantiator<Cabinet>"),
-				]),
+				] + (isShelfInCabinet ? [] : [shelf])),
 				FixtureType("Cabinet", properties: [
 					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
-					("@Instantiated", "shelf", "Shelf"),
 					("@Instantiated", "alarm", "Alarm"),
-				]),
+				] + (isShelfInCabinet ? [shelf] : [])),
 				FixtureType("Shelf", properties: [
 					("@Received", "lamp", "Lamp"),
 				]),
@@ -523,10 +523,41 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			],
 			reversesProperties: reversesProperties,
 			running: """
-			let cabinet = Screen.mock(lamp: Lamp("shelf"), lamp_Detecting: Found()).cabinetBuilder.instantiate()
-			print(cabinet.lamp?.name ?? "nil", cabinet.shelf.lamp.name, cabinet.alarm.lamp is Found)
+			let screen = Screen.mock(lamp: Lamp("shelf"), lamp_Detecting: Found())
+			let cabinet = screen.cabinetBuilder.instantiate()
+			print(cabinet.lamp?.name ?? "nil", \(isShelfInCabinet ? "cabinet" : "screen").shelf.lamp.name, cabinet.alarm.lamp is Found)
 			""",
 			printed: "shelf shelf true",
+		)
+	}
+
+	/// The same, but `Alarm` receives the other type, so the declaration above the cabinet gives the label as that type.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadNil_whenTypeBeneathItReceivesAnotherTypeOfLabel(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "cabinetBuilder", "Instantiator<Cabinet>"),
+				]),
+				FixtureType("Cabinet", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "alarm", "Alarm"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received", "lamp", "any Detecting"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let cabinet = Screen.mock(lamp_Lamp: Lamp("shelf"), lamp_Detecting: Found()).cabinetBuilder.instantiate()
+			print(cabinet.lamp?.name ?? "nil", cabinet.shelf.lamp.name, cabinet.alarm.lamp is Found)
+			""",
+			printed: "nil shelf true",
 		)
 	}
 
