@@ -2025,9 +2025,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesPublicMock_whenDirectoryItsCallersCannotSeeDeclaresPublicMockWithPlace() async throws {
-		// `Services`' configuration adds `Vendor`, so its run compares `Service`'s plan with the one its callers compute, which
-		// don't see `Gizmo`. Both runs number the types they read from 0, and `Gizmo` comes before `Service` in one of them
-		// alone: the comparison read the facts of the module's own numbering and ended the run with an index out of range.
+		// `Services`' configuration adds `Vendor`, so its run compares `Service`'s plan with the one its callers compute, who
+		// don't see `Gizmo`. Each number the types they read from 0 (`TypeFactsModuleTables`), and `Gizmo` takes a number in
+		// the module's alone: a comparison that reads one numbering with the other's tables ends in an index out of range.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [
 			ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: ["""
 			import SafeDI
