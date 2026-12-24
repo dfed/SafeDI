@@ -69,9 +69,9 @@ extension FillFindingsFromFacts {
 	/// A step of the walk for the first place a fill builds (`firstPlaceBuilt(inFillAt:enclosingKeys:in:)`).
 	private enum PlaceStep {
 		/// A fill's generator, whose one child is the type at the node.
-		case fill(DeclarationID, enclosingKeys: Set<String>)
+		case fill(DeclarationID, enclosingKeys: EnclosingFillKeys)
 		/// The scope at the node.
-		case scope(DeclarationID, enclosingKeys: Set<String>)
+		case scope(DeclarationID, enclosingKeys: EnclosingFillKeys)
 	}
 
 	/// The first place the tree of the fill whose node is `fillNode` builds or a call in it passes up, as the tree's walk
@@ -82,7 +82,7 @@ extension FillFindingsFromFacts {
 	/// of its tree (`edgesBuilt(from:reenteringKeys:in:)`), so the walk skips such a fill, whose keys are those of
 	/// `enclosingKeys` and of every call the walk entered. A scope that builds a declaration the fill is built beneath closes
 	/// a cycle there and builds nothing, and one the walk met before found nothing then.
-	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: Set<String>, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
+	static func firstPlaceBuilt(inFillAt fillNode: DeclarationID, enclosingKeys: EnclosingFillKeys, in world: some FillJudgeWorld) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.PlaceInsideFill? {
 		var builtAbove = Set<DeclarationID>()
 		var pendingAbove = [fillNode]
 		while let declaration = pendingAbove.popLast() {
@@ -106,7 +106,7 @@ extension FillFindingsFromFacts {
 				let edges = world.edges(from: declaration)
 				// The fill edges are last (`TypeFactsGraph.reentryFillEdges(of:)`), one fill of the world each.
 				let fillEdges = world.reentryFillEdges(of: declaration)
-				let keysInsideCall = keys.union(fillEdges.map(\.key))
+				let keysInsideCall = keys.inside(fillEdges)
 				let instantiable = world.scope(of: declaration).instantiable
 				var children = [PlaceStep]()
 				for child in edges.dropLast(fillEdges.count) {
@@ -124,7 +124,7 @@ extension FillFindingsFromFacts {
 						children.append(.scope(child, enclosingKeys: keys))
 					}
 				}
-				for fillEdge in fillEdges where !keys.contains(fillEdge.key) {
+				for fillEdge in fillEdges where !keys.contains(fillEdge) {
 					children.append(.fill(fillEdge.target, enclosingKeys: keysInsideCall))
 				}
 				steps.append(contentsOf: children.reversed())
