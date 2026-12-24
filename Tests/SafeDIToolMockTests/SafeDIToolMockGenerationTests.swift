@@ -20370,16 +20370,14 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        userService: UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
+		        let __safeDI_userService = { userService }
 		        func __safeDI_accountView(safeDIOverrides: AccountView.SafeDIMockConfiguration) -> AccountView {
+		            let userService = __safeDI_userService()
 		            let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(userService) } else { Settings(userService: userService) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, settings) } else { AccountView(userService: userService, settings: settings) }
 		        }
 		        let accountView: AccountView = __safeDI_accountView(safeDIOverrides: safeDIOverrides.accountView)
-		        func __safeDI_banner() -> Banner {
-		            let userService: UserService = userService_UserService
-		            return if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(userService) } else { Banner(userService: userService) }
-		        }
-		        let banner: Banner = __safeDI_banner()
+		        let banner = if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(userService_UserService) } else { Banner(userService: userService_UserService) }
 		        return Dashboard(accountView: accountView, banner: banner)
 		    }
 		}

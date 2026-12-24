@@ -580,7 +580,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
-		        @Sendable nonisolated func __safeDI_token(safeDIBuilder: (@Sendable () -> Token)?) -> Token {
+		        @Sendable nonisolated func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
 		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
 		        func __safeDI_inner(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>, safeDIOverrides: __safeDI_Feature_Inner_MockConfiguration) -> Inner {
@@ -591,7 +591,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		            let service: any Service = __safeDI_service(token: token, token_above: token_above, safeDIOverrides: safeDIOverrides.service)
 		            return Inner.__safeDI_init(leafBuilder: leafBuilder, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIBuilder: (@Sendable (Token) -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIBuilder: ((Token) -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
 		        }
 		        func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>, safeDIOverrides: __safeDI_Feature_ServiceImpl_MockConfiguration) -> ServiceImpl {

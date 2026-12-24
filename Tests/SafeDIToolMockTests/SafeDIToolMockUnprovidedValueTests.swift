@@ -788,6 +788,18 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
 		),
 		Shape(
+			title: "loop in the mock, and a parameter with a default value",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed
+			Top: row:SI<Row>
+			Row+: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
 			title: "loop in the mock, beside a type outside the builder that declares the value",
 			types: """
 			Root!: page:I<Page>
@@ -1243,18 +1255,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			""",
 			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil", "q_above"],
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil", "nil"],
-		),
-		Shape(
-			title: "loop in the mock, and a parameter with a default value",
-			types: """
-			Root!: page:I<Page>
-			Page: root:I<Root> top:Top feed:Feed
-			Top: row:SI<Row>
-			Row+: q
-			Feed: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "loop in the mock, and no type outside the builder that declares the value",
