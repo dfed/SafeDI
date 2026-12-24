@@ -1390,13 +1390,18 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
-		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
+		        @Sendable nonisolated func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(filter: nil, safeDIOverrides: __safeDI_wrapperBuilder__overrides.cache?() ?? .init())
-		            return if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.safeDIBuilder { safeDIBuilder(cache) } else { Wrapper(cache: cache) }
+		            return Cache.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides)
 		        }
-		        let wrapperBuilder = SendableInstantiator<Wrapper>(__safeDI_wrapperBuilder)
+		        @Sendable nonisolated func __safeDI_wrapperBuilder(safeDIOverrides: Wrapper.SafeDIMockConfiguration) -> Wrapper {
+		            let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache?() ?? .init())
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache) } else { Wrapper(cache: cache) }
+		        }
+		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        let wrapperBuilder = SendableInstantiator<Wrapper> {
+		            __safeDI_wrapperBuilder(safeDIOverrides: __safeDI_wrapperBuilder__overrides)
+		        }
 		        return Screen(wrapperBuilder: wrapperBuilder)
 		    }
 		}
@@ -1515,15 +1520,23 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let cache = Cache.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides.cache)
-		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
-		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
+		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(filter: nil, safeDIOverrides: __safeDI_wrapperBuilder__overrides.cache?() ?? .init())
-		            return if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.safeDIBuilder { safeDIBuilder(cache) } else { Wrapper(cache: cache) }
+		            return Cache.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides)
 		        }
-		        let wrapperBuilder = SendableInstantiator<Wrapper>(__safeDI_wrapperBuilder)
+		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
+		        @Sendable nonisolated func __safeDI_cache_(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides)
+		        }
+		        @Sendable nonisolated func __safeDI_wrapperBuilder(safeDIOverrides: Wrapper.SafeDIMockConfiguration) -> Wrapper {
+		            let cache: Cache = __safeDI_cache_(safeDIOverrides: safeDIOverrides.cache?() ?? .init())
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache) } else { Wrapper(cache: cache) }
+		        }
+		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        let wrapperBuilder = SendableInstantiator<Wrapper> {
+		            __safeDI_wrapperBuilder(safeDIOverrides: __safeDI_wrapperBuilder__overrides)
+		        }
 		        return Screen(cache: cache, wrapperBuilder: wrapperBuilder)
 		    }
 		}
@@ -1721,7 +1734,7 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 				}
 			} == [
 				[],
-				["initialization of immutable value 'session_Mark' was never used; consider replacing with assignment to '_' or removing it"],
+				["immutable value 'session_Mark' was never used; consider replacing with '_' or removing it"],
 			])
 		}
 

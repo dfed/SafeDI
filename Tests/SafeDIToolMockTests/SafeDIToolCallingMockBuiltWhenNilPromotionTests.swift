@@ -199,9 +199,12 @@ struct SafeDIToolCallingMockBuiltWhenNilPromotionTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let clock: any Clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Meter() }
-		        _ = Step.__safeDI_Step_mock_8588565361AFA7ED.self // If this line does not compile, \(guardComment)
-		        let step = Step.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides.step)
+		        let clock: (any Clock)? = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Meter() }
+		        func __safeDI_step(safeDIOverrides: Step.SafeDIOverrides) -> Step {
+		            _ = Step.__safeDI_Step_mock_8588565361AFA7ED.self // If this line does not compile, \(guardComment)
+		            return Step.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides)
+		        }
+		        let step: Step = __safeDI_step(safeDIOverrides: safeDIOverrides.step)
 		        return Screen(step: step)
 		    }
 		""")
@@ -241,9 +244,12 @@ struct SafeDIToolCallingMockBuiltWhenNilPromotionTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let clock: any Clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { FakeClock.mock() }
-		        _ = Step.__safeDI_Step_mock_8588565361AFA7ED.self // If this line does not compile, \(guardComment)
-		        let step = Step.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides.step)
+		        let clock: (any Clock)? = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { FakeClock.mock() }
+		        func __safeDI_step(safeDIOverrides: Step.SafeDIOverrides) -> Step {
+		            _ = Step.__safeDI_Step_mock_8588565361AFA7ED.self // If this line does not compile, \(guardComment)
+		            return Step.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides)
+		        }
+		        let step: Step = __safeDI_step(safeDIOverrides: safeDIOverrides.step)
 		        return Screen(step: step)
 		    }
 		""")

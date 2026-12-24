@@ -930,6 +930,27 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A public mock that publishes a place of a type in a loop, and fills the place of the public mock it calls in that loop,
+	/// builds each type as often as the loop comes to it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_fillsPlaceOfEachCall_whenTypeOfItsLoopFillsPlaceAndMockPublishesPlaceOfItsOwn(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockPublishesPlaceOfTypeThatFillsPlaceOfCallInLoop,
+			order: order,
+			printed: #"""
+			Monitor.mock: Monitor 1
+			  router: Router 2
+			    cacheBuilder(): Cache 3 name=cache
+			      detecting: Beacon 4
+			    engineBuilder(): Engine 5 name=engine
+			      vendingBuilder(): Router 6
+			    spareEngineBuilder(): Engine 7 name=engine
+			      vendingBuilder(): Router 8
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -1556,4 +1556,62 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: 2.5)), rounds: 1)
 		"""# },
 	)
+
+	/// The public mock of `Monitor` publishes the place of `Cache`, and its `Router` is in a loop through the call of
+	/// `Engine`’s public mock, whose place `Router` fills. Random app 131525 has this shape.
+	static let publicMockPublishesPlaceOfTypeThatFillsPlaceOfCallInLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Vending: AnyObject {}
+			public protocol Detecting {}
+			public final class Beacon: Detecting { public init() {} }
+
+			@Instantiable(generateMock: .public)
+			public final class Engine: Instantiable {
+			    init(vendingBuilder: ErasedInstantiator<(), any Vending>, name: String = "engine") {
+			        self.vendingBuilder = vendingBuilder
+			        self.name = name
+			    }
+			    @Instantiated(fulfilledByType: "Router") let vendingBuilder: ErasedInstantiator<(), any Vending>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class Monitor: Instantiable {
+			    init(router: Router) {
+			        self.router = router
+			    }
+			    @Instantiated let router: Router
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Vending {
+			    public init(engineBuilder: Instantiator<Engine>, spareEngineBuilder: Instantiator<Engine>, cacheBuilder: Instantiator<Cache>) {
+			        self.engineBuilder = engineBuilder
+			        self.spareEngineBuilder = spareEngineBuilder
+			        self.cacheBuilder = cacheBuilder
+			    }
+			    @Instantiated let engineBuilder: Instantiator<Engine>
+			    @Instantiated let spareEngineBuilder: Instantiator<Engine>
+			    @Instantiated let cacheBuilder: Instantiator<Cache>
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(detecting: any Detecting, name: String = "cache") {
+			        self.detecting = detecting
+			        self.name = name
+			    }
+			    @Instantiated let detecting: any Detecting
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Monitor.mock", Monitor.mock(detectingBuilder: { Beacon() }), rounds: 2)
+		"""# },
+	)
 }

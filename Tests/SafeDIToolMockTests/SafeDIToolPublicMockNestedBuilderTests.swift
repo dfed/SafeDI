@@ -1360,7 +1360,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		            return Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(), safeDIOverrides: safeDIOverrides)
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        @Sendable nonisolated func __safeDI_serviceBuilder__() -> Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		        @Sendable nonisolated func __safeDI_serviceBuilder_3() -> Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 		            .init(row: { _ in __safeDI_row_() }, service: { values in DefaultService(token: token) })
 		        }
 		        @Sendable nonisolated func __safeDI_row_() -> Panel.SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<any Service> {
@@ -1368,7 +1368,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_held(safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder__(), safeDIOverrides: safeDIOverrides)
+		            return Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(), safeDIOverrides: safeDIOverrides)
 		        }
 		        let __safeDI_held__overrides = safeDIOverrides.held
 		        let held = SendableInstantiator<Panel> {

@@ -113,15 +113,15 @@ struct SafeDIToolCallingMockVoidForwardingBuilderTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, holeBuilder) } else { Panel.customMock(session: session, holeBuilder: holeBuilder) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_holeBuilder__() -> PanelTwin.SafeDIMockScope_Hole.__safeDI_Builder<Hole> {
-		            .init(holeBuilder: { values in { [values_session = values.session] _ in __safeDI_holeBuilder___(session: values_session) } })
+		        func __safeDI_holeBuilder_3() -> PanelTwin.SafeDIMockScope_Hole.__safeDI_Builder<Hole> {
+		            .init(holeBuilder: { values in { [values_session = values.session] _ in __safeDI_holeBuilder_4(session: values_session) } })
 		        }
-		        func __safeDI_holeBuilder___(session: Session) -> Hole {
+		        func __safeDI_holeBuilder_4(session: Session) -> Hole {
 		            Hole.instantiate(session: session)
 		        }
 		        func __safeDI_panelTwin(safeDIOverrides: PanelTwin.SafeDIOverrides) -> PanelTwin {
 		            _ = PanelTwin.__safeDI_PanelTwin_mock_983FAC1E36046D44.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return PanelTwin.__safeDI_mock(holeBuilder: __safeDI_holeBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeBuilder__(), session: session, safeDIOverrides: safeDIOverrides)
+		            return PanelTwin.__safeDI_mock(holeBuilder: __safeDI_holeBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_holeBuilder_3(), session: session, safeDIOverrides: safeDIOverrides)
 		        }
 		        let panelTwin: PanelTwin = __safeDI_panelTwin(safeDIOverrides: safeDIOverrides.panelTwin)
 		        return Screen(session: session, panel: panel, panelTwin: panelTwin)

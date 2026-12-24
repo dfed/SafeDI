@@ -72,32 +72,16 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsCallPublicMockFillingItsHoles() async throws {
 		let verdict = try await verdict(of: Self.callingPublicMock)
-		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
-		// declarations too, to be removed by that work, never raised.
+		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
+		// does too.
 		#expect(verdict.broken == [
-			"answeringFilledCalls": 9, // filled calls answered per world, until the content split
-			"answeringWorldParents": 9, // world parents answered per world, until the content split
-			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
-			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
-			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
-			"drawingFills": 18, // fills drawn per world, until the content split
-			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
-			"indexingOwnDeclarationsByLabel": 9, // a world’s own declarations numbered by label once per world, with its callers, until the content split
-			"listingVariantsOfFilledCalls": 9, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
-			"findingOwedFacts": 18, // owed facts found per world, until the content split
-			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
-			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 99, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
-			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
-			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
-			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
-			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
-			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
-			"climbingToSendableNodeHandedItsConfiguration": 18, // parent chains climbed to a `@Sendable` node per mock world, beside the overrides-local chains, until the content split
-			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
-			"scanningMockWorldForErased": 9, // the erased scan per mock world
+			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
+			"holdingWorldFacts": 18, // the same edges, in the module’s facts
+			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
-		#expect(verdict.debt == [:])
+		#expect(verdict.debt == [
+			"settlingReadsOfRoot": 9, // each root’s body hands its call a builder for each of the public mock’s places
+		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
@@ -117,35 +101,16 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChainAndCallingPublicMock)
-		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
-		// declarations too, to be removed by that work, never raised.
+		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
+		// does too.
 		#expect(verdict.broken == [
-			"answeringFilledCalls": 9, // filled calls answered per world, until the content split
-			"answeringWorldParents": 9, // world parents answered per world, until the content split
-			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
-			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
-			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
-			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
-			"drawingFills": 18, // fills drawn per world, until the content split
-			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
-			"indexingOwnDeclarationsByLabel": 18, // a world’s own declarations numbered by label once per world, with its callers, until the content split
-			"listingVariantsOfFilledCalls": 18, // a world’s variants listed by declaration once per world, for its filled calls, until the content split
-			"findingOwedFacts": 18, // owed facts found per world, until the content split
-			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
-			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 108, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
-			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
-			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
-			"holdingWorldFacts": 756, // variants, outcomes and answers held per world, until they are made once per module
-			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
-			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
-			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
-			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
-			"scanningMockWorldForErased": 9, // the erased scan per mock world
-			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
+			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
+			"holdingWorldFacts": 18, // the same edges, in the module’s facts
+			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
+			"settlingReadsOfRoot": 9, // each root’s body hands its call a builder for each of the public mock’s places
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -153,24 +118,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesPublicMockTierOmissionsInWorkThatStaysFlatPerRoot_whenRootsCallingOneOmittingMockDouble() async throws {
-		// Each root's pass reads only its own levels to the call, so the callee being shared adds nothing per root.
+	mutating func generate_worksOutMockParametersInWorkThatGrowsLinearly_whenRootsCallingOneOmittingMockDouble() async throws {
+		// The module’s declarations are asked once which roots provide what a call leaves out. None does here, so no root’s
+		// own world is judged.
 		var counts = [Int]()
 		for rootCount in [2, 4, 8] {
 			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: rootCount, chainLength: 1))
-			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
-		}
-		#expect(counts[0] > 0)
-		#expect(counts == [counts[0], 2 * counts[0], 4 * counts[0]])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesPublicMockTierOmissionsInWorkThatGrowsLinearly_whenLevelsAboveTheCallDouble() async throws {
-		var counts = [Int]()
-		for chainLength in [4, 8, 16] {
-			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: 1, chainLength: chainLength))
-			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+			#expect(work[.judgingPublicMockTierOmissionsFromPlaces] == nil)
+			counts.append(work[.workingOutMockParameters, default: 0])
 		}
 		#expect(counts[1] > counts[0])
 		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
@@ -178,16 +133,29 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesPublicMockNoTierParametersInWorkThatAtMostDoubles_whenOmittingCallsOfOnePublicMockDouble() async throws {
-		// The public mock's parameters on no tier are read in the pass that judges its calls' omissions, over the levels
-		// drafted for this mock once, so the calls doubling at most doubles that pass.
+	mutating func generate_worksOutMockParametersInWorkThatGrowsLinearly_whenLevelsAboveOmittingCallDouble() async throws {
 		var counts = [Int]()
-		for callCount in [4, 8] {
-			let (work, _) = try await work(of: Self.publicMockCallingOmittingMocks(callCount: callCount, rotation: 0))
-			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		for chainLength in [4, 8, 16] {
+			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: 1, chainLength: chainLength))
+			#expect(work[.judgingPublicMockTierOmissionsFromPlaces] == nil)
+			counts.append(work[.workingOutMockParameters, default: 0])
 		}
-		#expect(counts[0] > 0)
-		#expect(counts[1] <= 2 * counts[0])
+		#expect(counts[1] > counts[0])
+		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksOutMockParametersInWorkThatGrowsLinearly_whenOmittingCallsOfOnePublicMockDouble() async throws {
+		// The public mock takes no parameter for a value that its calls leave out and nothing provides.
+		var counts = [Int]()
+		for callCount in [4, 8, 16] {
+			let (work, _) = try await work(of: Self.publicMockCallingOmittingMocks(callCount: callCount, rotation: 0))
+			#expect(work[.judgingPublicMockTierOmissionsFromPlaces] == nil)
+			counts.append(work[.workingOutMockParameters, default: 0])
+		}
+		#expect(counts[1] > counts[0])
+		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
 	}
 
 	@Test
