@@ -11984,7 +11984,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		            return Alpha(beta: beta, gamma: gamma)
 		        }
 		        func __safeDI_gamma(__safeDI_entered: __safeDI_Entered<Gamma.SafeDIMockConfiguration>) -> Gamma {
-		            let delta: Delta = __safeDI_delta(safeDIOverrides: __safeDI_entered.configuration.delta)
+		            let delta: Delta = __safeDI_delta(safeDIOverrides: __safeDI_entered.isLeftOut ? Delta.SafeDIMockConfiguration() : __safeDI_entered.configuration.delta)
 		            return if __safeDI_entered.isLeftOut { Gamma(flag: Gamma.SafeDIMockConfiguration().flag, delta: delta) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.flag, delta) } else { Gamma(flag: __safeDI_entered.configuration.flag, delta: delta) }
 		        }
 		        func __safeDI_delta(safeDIOverrides: Delta.SafeDIMockConfiguration) -> Delta {
