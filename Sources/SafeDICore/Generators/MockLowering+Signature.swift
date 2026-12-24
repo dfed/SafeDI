@@ -635,12 +635,21 @@ struct MockRootParameterInputs {
 	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads (`TypeFactsReceives.offeredUnread`).
 	var offeredUnread: Set<Property> = []
 
-	/// Whether something in the tree reads `override`, as itself or through a wrapper of it. `mock()` binds no other, since
-	/// the compiler warns of a value nothing reads.
-	func reads(_ override: ScopeGenerator.OnlyIfAvailableOverride) -> Bool {
-		guard !offeredUnread.isEmpty else { return true }
-		let instance = override.receivedProperty.asUnwrappedProperty.asValidatedForDependencyCycles
-		let receives = receivedProperties.filter { $0.asUnwrappedProperty.asValidatedForDependencyCycles == instance }
-		return receives.isEmpty || receives.contains { !offeredUnread.contains($0.asUnwrappedProperty) }
+	/// Of `overrides`, those something in the tree reads, as themselves or through a wrapper of them. `mock()` binds no
+	/// other, since the compiler warns of a value nothing reads.
+	func overridesRead(among overrides: [ScopeGenerator.OnlyIfAvailableOverride]) -> [ScopeGenerator.OnlyIfAvailableOverride] {
+		guard !offeredUnread.isEmpty else { return overrides }
+		var received = Set<Property>()
+		var read = Set<Property>()
+		for property in receivedProperties.lazy.map(\.asUnwrappedProperty) {
+			received.insert(property.asValidatedForDependencyCycles)
+			if !offeredUnread.contains(property) {
+				read.insert(property.asValidatedForDependencyCycles)
+			}
+		}
+		return overrides.filter { override in
+			let instance = override.receivedProperty.asUnwrappedProperty.asValidatedForDependencyCycles
+			return !received.contains(instance) || read.contains(instance)
+		}
 	}
 }

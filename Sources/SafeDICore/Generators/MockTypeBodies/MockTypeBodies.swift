@@ -175,7 +175,7 @@ struct MockTypeBodies: Sendable {
 			case .instantiated, .received: break
 			}
 		}
-		return Dictionary(uniqueKeysWithValues: evaluated.map { ($0, closure(of: $0)) })
+		return evaluated.reduce(into: [:]) { closures, property in closures[property] = closure(of: property) }
 	}
 
 	/// The closures the mock of `signature` makes of the values it takes plainly and whose closure the functions of the
@@ -203,9 +203,10 @@ struct MockTypeBodies: Sendable {
 			}
 			return true
 		}
+		let namesReadThroughClosures = Set(closuresOfValues.map(\.valueName))
 		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
-			guard bind(parameter.property, as: parameter.name) || closuresOfValues.contains(where: { $0.valueName == parameter.name }) else { return nil }
+			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
 		}
 		let instantiatedByType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
 		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {

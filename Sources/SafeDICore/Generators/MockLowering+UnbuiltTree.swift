@@ -718,7 +718,7 @@ extension ScopeGenerator {
 		bindingLines += MockLowering.passedUpBuilderAdapterLines(of: signature, bodyIndent: bodyIndent)
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
-		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes.filter(root.inputs.reads) : []).map { override in
+		bindingLines += (publicMockRoot == nil ? root.inputs.overridesRead(among: overridesBoundBeforeNodes) : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
