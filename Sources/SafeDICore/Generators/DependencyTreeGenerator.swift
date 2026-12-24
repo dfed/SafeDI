@@ -779,16 +779,6 @@ public actor DependencyTreeGenerator {
 		let recorded: FillFindingsFromFacts.Recorded
 	}
 
-	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
-	/// from its plan by type, where it has one. A root within the limit is built, checked and generated as before any
-	/// root was planned by type, at the same cost; only a tree that grows with its paths passes it.
-	static let scopeGeneratorLimitOfTodaysTree = 1_500
-
-	/// How many places for each scope a root reaches its tree per path must also hold before it is abandoned: a root
-	/// of thousands of types whose tree holds each a few times passes `scopeGeneratorLimitOfTodaysTree` without growing
-	/// with its paths, and abandoning its tree would cost more than it saves. Both numbers read declarations alone.
-	static let placesPerScopeOfTodaysTree = 8
-
 	/// Validates the dependency tree and builds the trees this module generates, computing the signatures of the seams
 	/// this module calls or generates once, here, and handing them down.
 	/// - Parameters:
