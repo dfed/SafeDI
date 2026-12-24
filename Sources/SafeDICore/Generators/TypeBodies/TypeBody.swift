@@ -231,6 +231,9 @@ struct TypeBody: Sendable {
 			enumsByKey = Dictionary(signature.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 			for scopeEnum in signature.scopeEnums where scopeEnum.key.seamType == type {
 				for (position, enumCase) in scopeEnum.cases.enumerated() {
+					if case let .fill(innerKey, _?, heldKey, _, _) = enumCase.kind {
+						levelsHolding.insert([innerKey, heldKey])
+					}
 					guard let label = enumCase.propertyLabel else { continue }
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
 					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
@@ -258,6 +261,8 @@ struct TypeBody: Sendable {
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
 		var propertiesStartingLast = [TypeDescription: Set<Property>]()
+		/// The levels of other libraries whose places the library fills, each with the library's own level that its members hold.
+		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
 		private var casesByLabel = [LabelInEnum: [Int]]()
 		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 

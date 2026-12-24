@@ -892,14 +892,14 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:fillsAreBuiltApart:)`).
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
 	private(set) var variantIsMadeSendableByClosingCall: [Bool] {
 		get { storage.fields.variantIsMadeSendableByClosingCall }
 		set { changeFields { $0.variantIsMadeSendableByClosingCall = newValue } }
 	}
 
 	/// Whether the fold of closing calls dropped a closing of a variant met again
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:fillsAreBuiltApart:)`): a path on which the variant's subtree
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`): a path on which the variant's subtree
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
 	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`); a library's signature reads its marks.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
@@ -1492,7 +1492,7 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, fillsAreBuiltApart: !forMockGeneration)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -3710,15 +3710,16 @@ struct TypeFactsGraph: Sendable {
 	/// `@Sendable` function inside the subtree lies on the way (`Escape`), are resolved against the new path's stack, so
 	/// no path's answer is the first met. Where the new path holds no variant of an identity, the tree builds that node
 	/// there rather than closing on it, which the variant's walk cannot say: where some call opens a `@Sendable`
-	/// function, without which nothing is marked on any path, the variant's loop is walked again on that path, once at
-	/// most, and a later meeting is resolved against both walks. A closing dropped after that stays dropped. Either way
+	/// function, without which nothing is marked on any path, the variant's loop is walked again on that path in a
+	/// library's own tree, once at most, and a later meeting is resolved against both walks. A closing dropped after that
+	/// stays dropped, as every one in a mock's world is, whose old layout reads the marks of one walk. Either way
 	/// the fold says so (`dropsClosingOfVariantMetAgain`), so that the records refuse a mock's world rather than read
 	/// marks that hold for one path. The other way round, a variant a walk built beneath the shared one, first of its
 	/// identity there, is a closing call on a path whose stack holds that identity: each such identity on the stack is
 	/// found in the walk's preorder interval of the shared variant, so a meeting again costs the stack's depth times a
 	/// binary search, a known cost beyond linear in a deep tangle, which the growth row counts.
 	///
-	/// With `fillsAreBuiltApart`, as in a library's own tree, a call beneath a fill closes only on a declaration beneath that
+	/// In a library's own tree (`isLibrarysOwnTree`) a call beneath a fill closes only on a declaration beneath that
 	/// fill or on a fill: a library filled here is called again beneath its own fill, not handed the function above it
 	/// (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
@@ -3727,7 +3728,7 @@ struct TypeFactsGraph: Sendable {
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], fillsAreBuiltApart: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], isLibrarysOwnTree: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
 		guard variants.count >= 1 else { return (marks, false) }
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
@@ -3808,7 +3809,7 @@ struct TypeFactsGraph: Sendable {
 				Int(cycleIDs[Int(variants.node(of: variant))])
 			}
 			func isFill(_ variant: Int) -> Bool {
-				fillsAreBuiltApart && graph.nodes[Int(variants.node(of: variant))].key.isFill
+				isLibrarysOwnTree && graph.nodes[Int(variants.node(of: variant))].key.isFill
 			}
 			/// The depth of the variant a call of `identity` closes on, whose deepest fill is at `fillDepth`, -1 for none.
 			func depthClosedOn(by identity: Int, beneathFillAt fillDepth: Int) -> Int {
@@ -3869,7 +3870,7 @@ struct TypeFactsGraph: Sendable {
 			/// The loop of a variant met again, where this path builds a node the variant's walk closed on and the loop
 			/// wasn't walked again yet.
 			func loopToWalkAgain(at variant: Int) -> (index: Int, variants: [Int])? {
-				guard buildsNodeClosedOnBefore(at: variant) else { return nil }
+				guard isLibrarysOwnTree, buildsNodeClosedOnBefore(at: variant) else { return nil }
 				let foundLoops = loops ?? variantsByLoop(of: variants)
 				loops = foundLoops
 				let index = foundLoops.loopByVariant[variant]

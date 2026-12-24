@@ -57,7 +57,7 @@ extension TypeCodeForm {
 		level
 	}
 
-	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue: Bool) -> String {
+	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
 		"{ \(fill) }"
 	}
 }

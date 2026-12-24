@@ -1482,7 +1482,7 @@ extension MockTreeNamesFromWorld {
 		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
 		// A property some receiver requires is required, though a fill receives it only if available.
 		let onlyIfAvailableUnwrappedReceivedProperties = properties(receives.onlyIfAvailableUnwrapped)
-			.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
+			.union(Set(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty)).subtracting(properties(receives.required)))
 			.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		var listed = Set<Property>()
@@ -1502,7 +1502,8 @@ extension MockTreeNamesFromWorld {
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: requiredReceivedProperties,
 			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
-			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
+			// A fill hands on what `mock()` takes for it too.
+			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration), followsFills: true).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: (surfacedByPublicMockCalls ?? Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] })).union(omittedByEveryPublicMockCall),
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),

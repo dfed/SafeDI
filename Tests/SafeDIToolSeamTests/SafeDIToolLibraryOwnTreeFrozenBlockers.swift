@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// A frozen app of the closing run with a library type whose generated initializer doesn’t compile, by seed, written as
+/// Frozen apps of the closing run with a library type whose generated initializer once didn’t compile or was refused, by seed, written as
 /// `libraryOwnTreeFrozenApps` are.
 let libraryOwnTreeFrozenBlockers: [String: [FrozenAppModule]] = [
 	"200605": [
@@ -474,6 +474,885 @@ let libraryOwnTreeFrozenBlockers: [String: [FrozenAppModule]] = [
 		    @Instantiated private let zincReader: ZincReader
 		    @Received let vesperFeedBuilder: SendableInstantiator<VesperFeed>
 		    nonisolated let probe: Probe
+		}
+		"""#]),
+	],
+	"101071": [
+		FrozenAppModule(name: "ClosingProbe", packageName: "probe", runsSafeDI: false, dependencies: [], files: ["ClosingProbe.swift": closingProbeSource]),
+		FrozenAppModule(name: "Sharing", packageName: "kit", runsSafeDI: true, dependencies: ["ClosingProbe"], files: ["GraniteUser.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+
+		public struct GraniteUser: Probed, Sendable {
+		    public init() {}
+		    public let probe = Probe("GraniteUser")
+		}
+
+		public enum OpalSpace {
+		    @Instantiable
+		    public final class JadeReader: Instantiable, Probed {
+		        public init(jadeReaderBuilder: SendableInstantiator<OpalSpace.JadeReader>) {
+		            self.jadeReaderBuilder = jadeReaderBuilder
+		            self.probe = Probe("JadeReader", [.builder("jadeReaderBuilder", { jadeReaderBuilder.instantiate() })])
+		        }
+		        @Received let jadeReaderBuilder: SendableInstantiator<OpalSpace.JadeReader>
+		        public let probe: Probe
+		        private var visits = 0
+		    }
+		}
+
+		public protocol GlacierProviding: Sendable {}
+
+		@Instantiable(fulfillingAdditionalTypes: [WillowApi.self, (any IrisVending).self, AlderBase.self])
+		public final class JadeMixer: AlderBase, Instantiable, WillowApi, IrisVending, Probed {
+		    @Received let jadeMixerBuilder: SendableInstantiator<JadeMixer>
+		    @Forwarded let meadowOrder: MeadowOrder
+		    @Forwarded let graniteUser: GraniteUser
+		    public init(jadeMixerBuilder: SendableInstantiator<JadeMixer>, meadowOrder: MeadowOrder, graniteUser: GraniteUser, retries: Int = 3) {
+		        self.jadeMixerBuilder = jadeMixerBuilder
+		        self.meadowOrder = meadowOrder
+		        self.graniteUser = graniteUser
+		        self.retries = retries
+		        self.probe = Probe("JadeMixer", [.builder("jadeMixerBuilder", { jadeMixerBuilder.instantiate((graniteUser: Recorder.sample("graniteUser") { GraniteUser() }, meadowOrder: Recorder.sample("meadowOrder") { MeadowOrder() })) }), .value("meadowOrder", meadowOrder), .value("graniteUser", graniteUser), .value("retries", retries)])
+		        super.init()
+		    }
+		    private let retries: Int
+		    public let probe: Probe
+		    private var visits = 0
+		}
+
+		public protocol WillowApi: AnyObject {}
+
+		@Instantiable
+		public struct VelvetLoader: Instantiable, Probed {
+		    @Received let willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>
+		    @Received let saffroningBuilder: SendableErasedInstantiator<(), any Saffroning>
+		    @Received(onlyIfAvailable: true) let nectarApi: (any NectarApi)?
+		    @Instantiated(fulfilledByType: "VelvetLoader") let velvetLoaderBuilder: ErasedInstantiator<(), VelvetLoader>
+		    @Received let names: @Sendable () -> String
+		    @Received(fulfilledByDependencyNamed: "umberTracker", ofType: UmberTracker.self) let glacierProviding: any GlacierProviding
+		    #if DEBUG
+		    @Instantiated let umberTracker: UmberTracker
+		    public init(willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>, saffroningBuilder: SendableErasedInstantiator<(), any Saffroning>, nectarApi: (any NectarApi)?, velvetLoaderBuilder: ErasedInstantiator<(), VelvetLoader>, names: @escaping @Sendable () -> String, umberTracker: UmberTracker, glacierProviding: any GlacierProviding) {
+		        self.willowVelvetLoaderBuilder = willowVelvetLoaderBuilder
+		        self.saffroningBuilder = saffroningBuilder
+		        self.nectarApi = nectarApi
+		        self.velvetLoaderBuilder = velvetLoaderBuilder
+		        self.names = names
+		        self.umberTracker = umberTracker
+		        self.glacierProviding = glacierProviding
+		        self.probe = Probe("VelvetLoader", [.builder("willowVelvetLoaderBuilder", { willowVelvetLoaderBuilder.instantiate() }), .builder("saffroningBuilder", { saffroningBuilder.instantiate() }), .value("nectarApi", nectarApi), .builder("velvetLoaderBuilder", { velvetLoaderBuilder.instantiate() }), .closure("names", { names() }), .value("umberTracker", umberTracker), .value("glacierProviding", glacierProviding)])
+		    }
+		    #else
+		    public init(willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>, saffroningBuilder: SendableErasedInstantiator<(), any Saffroning>, nectarApi: (any NectarApi)?, velvetLoaderBuilder: ErasedInstantiator<(), VelvetLoader>, names: @escaping @Sendable () -> String, glacierProviding: any GlacierProviding) {
+		        self.willowVelvetLoaderBuilder = willowVelvetLoaderBuilder
+		        self.saffroningBuilder = saffroningBuilder
+		        self.nectarApi = nectarApi
+		        self.velvetLoaderBuilder = velvetLoaderBuilder
+		        self.names = names
+		        self.glacierProviding = glacierProviding
+		        self.probe = Probe("VelvetLoader", [.builder("willowVelvetLoaderBuilder", { willowVelvetLoaderBuilder.instantiate() }), .builder("saffroningBuilder", { saffroningBuilder.instantiate() }), .value("nectarApi", nectarApi), .builder("velvetLoaderBuilder", { velvetLoaderBuilder.instantiate() }), .closure("names", { names() }), .value("glacierProviding", glacierProviding)])
+		    }
+		    #endif
+		    public let probe: Probe
+		}
+
+		@Instantiable
+		public actor IrisManager: Instantiable, Acorning, Probed {
+		    @Instantiated private let jadeMixerBuilder: SendableInstantiator<JadeMixer>
+		    public init(jadeMixerBuilder: SendableInstantiator<JadeMixer>) {
+		        self.jadeMixerBuilder = jadeMixerBuilder
+		        self.probe = Probe("IrisManager", [.builder("jadeMixerBuilder", { jadeMixerBuilder.instantiate((graniteUser: Recorder.sample("graniteUser") { GraniteUser() }, meadowOrder: Recorder.sample("meadowOrder") { MeadowOrder() })) })])
+		    }
+		    public nonisolated let probe: Probe
+		    public static func sample(jadeMixerBuilder: SendableInstantiator<JadeMixer>) -> IrisManager {
+		        IrisManager(jadeMixerBuilder: jadeMixerBuilder)
+		    }
+		}
+
+		public protocol NectarApi: Sendable {}
+
+		public struct MeadowOrder: Probed, Sendable {
+		    public init() {}
+		    public let probe = Probe("MeadowOrder")
+		}
+
+		public protocol IrisVending: WillowApi, AnyObject {}
+
+		public protocol Saffroning: Sendable {}
+
+		public protocol MeadowProviding {}
+
+		public protocol Linening: NectarApi, Sendable {}
+
+		open class AlderBase {
+		    public init() {}
+		}
+
+		public protocol CobaltApi: Sendable {}
+
+		public protocol Acorning: Sendable {}
+
+		@Instantiable(generateMock: .internal)
+		public final class MeadowFeed: Instantiable, Probed, Sendable {
+		    public init(umberTracker: SendableLazilyInstantiated<UmberTracker>, meadowFeed: MeadowFeed?, ravenGlacierProviding: any GlacierProviding) {
+		        self.umberTracker = umberTracker
+		        self.meadowFeed = meadowFeed
+		        self.ravenGlacierProviding = ravenGlacierProviding
+		        self.probe = Probe("MeadowFeed", [.lazy("umberTracker", { umberTracker.instance }), .value("meadowFeed", meadowFeed), .value("ravenGlacierProviding", ravenGlacierProviding)])
+		    }
+		    @Instantiated let umberTracker: SendableLazilyInstantiated<UmberTracker>
+		    @Received(onlyIfAvailable: true) private let meadowFeed: MeadowFeed?
+		    @Received(fulfilledByDependencyNamed: "umberTracker", ofType: UmberTracker.self) let ravenGlacierProviding: any GlacierProviding
+		    public let probe: Probe
+		}
+
+		#if DEBUG
+		@Instantiable(fulfillingAdditionalTypes: [GlacierProviding.self])
+		public actor UmberTracker: Instantiable, GlacierProviding, Probed {
+		    @Received(onlyIfAvailable: true) private let willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>?
+		    public init(willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>?) {
+		        self.willowVelvetLoaderBuilder = willowVelvetLoaderBuilder
+		        self.probe = Probe("UmberTracker", [.builder("willowVelvetLoaderBuilder", willowVelvetLoaderBuilder.map { builder in { builder.instantiate() } })])
+		    }
+		    public nonisolated let probe: Probe
+		}
+		#else
+		@Instantiable(fulfillingAdditionalTypes: [GlacierProviding.self])
+		public final class UmberTrackerRelease: Instantiable, Probed, GlacierProviding, Sendable {
+		    public init() {}
+		    public let probe = Probe("UmberTrackerRelease")
+		}
+		#endif
+
+		public protocol Echoing {}
+
+		public struct AnyEchoing: Probed {
+		    public init(_ value: any Echoing) {
+		        self.value = value
+		    }
+
+		    public let value: any Echoing
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+		"""#]),
+		FrozenAppModule(name: "Mapping", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe", "Sharing"], files: ["AnyNimbusApi.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		public struct AnyNimbusApi: Probed, Sendable {
+		    public init(_ value: any NimbusApi) {
+		        self.value = value
+		    }
+
+		    public let value: any NimbusApi
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+		"""#, "AnyWharfHarborVending.swift": #"""
+		public import Sharing
+		public import ClosingProbe
+		public import SafeDI
+
+		public struct AnyWharfHarborVending: Probed {
+		    public init(_ value: any WharfHarborVending) {
+		        self.value = value
+		    }
+
+		    public let value: any WharfHarborVending
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+		"""#, "BasaltDetecting.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		public protocol BasaltDetecting: Sendable {}
+		"""#, "BirchProviding.swift": #"""
+		public import Sharing
+		public import ClosingProbe
+		public import SafeDI
+
+		public protocol BirchProviding: Sendable {}
+		"""#, "BirchStore.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+		public import Sharing
+
+		@Instantiable
+		public final class BirchStore: Instantiable, Probed {
+		    package init(zincMeadowProviding: (any MeadowProviding)?, nimbusApi: (any NimbusApi)?, quillKestrelService: LazilyInstantiated<QuillKestrelService>, thistleVaultBuilder: ErasedInstantiator<(), any NimbusApi>) {
+		        self.zincMeadowProviding = zincMeadowProviding
+		        self.nimbusApi = nimbusApi
+		        self.quillKestrelService = quillKestrelService
+		        self.thistleVaultBuilder = thistleVaultBuilder
+		        self.probe = Probe("BirchStore", [.value("zincMeadowProviding", zincMeadowProviding), .value("nimbusApi", nimbusApi), .lazy("quillKestrelService", { quillKestrelService.instance }), .builder("thistleVaultBuilder", { thistleVaultBuilder.instantiate() })])
+		    }
+		    @Instantiated(fulfilledByType: "NimbusScreen", onlyIfAvailable: true) let zincMeadowProviding: (any MeadowProviding)?
+		    @Received(onlyIfAvailable: true) private let nimbusApi: (any NimbusApi)?
+		    @Instantiated let quillKestrelService: LazilyInstantiated<QuillKestrelService>
+		    @Instantiated(fulfilledByType: "ThistleVault") let thistleVaultBuilder: ErasedInstantiator<(), any NimbusApi>
+		    public let probe: Probe
+		    private var visits = 0
+		    package static func sample(zincMeadowProviding: (any MeadowProviding)?, nimbusApi: (any NimbusApi)?, quillKestrelService: LazilyInstantiated<QuillKestrelService>, thistleVaultBuilder: ErasedInstantiator<(), any NimbusApi>) -> BirchStore {
+		        BirchStore(zincMeadowProviding: zincMeadowProviding, nimbusApi: nimbusApi, quillKestrelService: quillKestrelService, thistleVaultBuilder: thistleVaultBuilder)
+		    }
+		}
+		"""#, "FlintOrder.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		public struct FlintOrder: Probed, Sendable {
+		    public init() {}
+		    public let probe = Probe("FlintOrder")
+		}
+		"""#, "HarborDetecting.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		public protocol HarborDetecting: Sendable {}
+		"""#, "LanternProviding.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		public protocol LanternProviding {}
+		"""#, "Models/JuniperRouter.swift": #"""
+		public import Sharing
+		public import ClosingProbe
+		public import SafeDI
+
+		@Instantiable
+		public final class JuniperRouter: Instantiable, Probed, Sendable {
+		    @Instantiated(onlyIfAvailable: true) private let basaltDetecting: (any BasaltDetecting)?
+		    @Received let juniperRouterBuilder: SendableInstantiator<JuniperRouter>
+		    package init(basaltDetecting: (any BasaltDetecting)?, juniperRouterBuilder: SendableInstantiator<JuniperRouter>, limit: @autoclosure () -> Int = 7) {
+		        self.basaltDetecting = basaltDetecting
+		        self.juniperRouterBuilder = juniperRouterBuilder
+		        self.limit = limit()
+		        self.probe = Probe("JuniperRouter", [.value("basaltDetecting", basaltDetecting), .builder("juniperRouterBuilder", { juniperRouterBuilder.instantiate() }), .value("limit", self.limit)])
+		    }
+		    private let limit: Int
+		    public let probe: Probe
+		}
+		"""#, "Models/KestrelRouter.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+		public import Sharing
+
+		@Instantiable(fulfillingAdditionalTypes: [(any GraniteVending).self])
+		public final class KestrelRouter: GraniteVending, Instantiable, Probed, Sendable {
+		    public init(acorning: (any Acorning)?, jadeReaderBuilder: SendableInstantiator<OpalSpace.JadeReader>, nectarApi: (any NectarApi)?, caption: String = "plain") {
+		        self.acorning = acorning
+		        self.jadeReaderBuilder = jadeReaderBuilder
+		        self.nectarApi = nectarApi
+		        self.caption = caption
+		        self.probe = Probe("KestrelRouter", [.value("acorning", acorning), .builder("jadeReaderBuilder", { jadeReaderBuilder.instantiate() }), .value("nectarApi", nectarApi), .value("caption", caption)])
+		    }
+		    @Received(onlyIfAvailable: true) private let acorning: (any Acorning)?
+		    @Instantiated private let jadeReaderBuilder: SendableInstantiator<OpalSpace.JadeReader>
+		    @Received(onlyIfAvailable: true) let nectarApi: (any NectarApi)?
+		    private let caption: String
+		    public let probe: Probe
+		}
+		"""#, "Models/NimbusApi.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+
+		public protocol NimbusApi: Sendable, AnyObject {}
+		"""#, "Models/TypesExtraExtra.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		@Instantiable(generateDependencyTree: true)
+		public final class RavenSorter: Instantiable, Probed, Sendable {
+		    @Forwarded let note: String
+		    @Forwarded let flintOrder: FlintOrder?
+		    @Forwarded let counts2: [String]
+		    package init(note: String, flintOrder: FlintOrder?, counts2: [String]) {
+		        self.note = note
+		        self.flintOrder = flintOrder
+		        self.counts2 = counts2
+		        self.probe = Probe("RavenSorter", [.value("note", note), .value("flintOrder", flintOrder), .value("counts2", counts2)])
+		    }
+		    public let probe: Probe
+		    func platform() -> String {
+		        #if os(Linux)
+		        "linux"
+		        #else
+		        "other"
+		        #endif
+		    }
+		    package static func mock(note: String, flintOrder: FlintOrder? = nil, counts2: [String]) -> RavenSorter {
+		        RavenSorter(note: note, flintOrder: flintOrder, counts2: counts2)
+		    }
+		}
+		"""#, "NimbusYarrowQueue.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		@Instantiable
+		public final class NimbusYarrowQueue: Instantiable, Probed {
+		    public init(anyEchoing: LazilyInstantiated<AnyEchoing>, kestrelRouterBuilder: Instantiator<KestrelRouter>, rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>) {
+		        self.anyEchoing = anyEchoing
+		        self.kestrelRouterBuilder = kestrelRouterBuilder
+		        self.rippleSessionBuilder = rippleSessionBuilder
+		        self.probe = Probe("NimbusYarrowQueue", [.lazy("anyEchoing", { anyEchoing.instance }), .builder("kestrelRouterBuilder", { kestrelRouterBuilder.instantiate() }), .builder("rippleSessionBuilder", { rippleSessionBuilder.instantiate({ [text = Recorder.text("names")] in text }) })])
+		    }
+		    @Instantiated(fulfilledByType: "WillowManager", erasedToConcreteExistential: true) private let anyEchoing: LazilyInstantiated<AnyEchoing>
+		    @Instantiated let kestrelRouterBuilder: Instantiator<KestrelRouter>
+		    @Received let rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "PrairieBoxInstantiable.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+
+		@Instantiable
+		extension PrairieBox: Instantiable {
+		    public static func instantiate(hint: String? = nil) -> PrairieBox<String> {
+		        PrairieBox<String>("", Probe("UmberPlanner", [.value("hint", hint)]))
+		    }
+		}
+		"""#, "RippleSession.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		public enum HarborSpace {
+		    @Instantiable(fulfillingAdditionalTypes: [AlderApi.self])
+		    public struct RippleSession: Instantiable, AlderApi, Probed, Sendable {
+		        @Forwarded let names: @Sendable () -> String
+		        @Received(onlyIfAvailable: true) let nectarApi: (any NectarApi)?
+		        @Instantiated(fulfilledByType: "AcornLoader") private let saffroningBuilder: SendableErasedInstantiator<(), any Saffroning>
+		        @Instantiated let kestrelRouter: KestrelRouter
+		        @Received(fulfilledByDependencyNamed: "kestrelRouter", ofType: KestrelRouter.self) let graniteVending: any GraniteVending
+		        public init(names: @escaping @Sendable () -> String, nectarApi: (any NectarApi)?, saffroningBuilder: SendableErasedInstantiator<(), any Saffroning>, kestrelRouter: KestrelRouter, graniteVending: any GraniteVending, onFinish: @escaping @Sendable () -> Void = {}) {
+		            self.names = names
+		            self.nectarApi = nectarApi
+		            self.saffroningBuilder = saffroningBuilder
+		            self.kestrelRouter = kestrelRouter
+		            self.graniteVending = graniteVending
+		            self.onFinish = onFinish
+		            self.probe = Probe("RippleSession", [.closure("names", { names() }), .value("nectarApi", nectarApi), .builder("saffroningBuilder", { saffroningBuilder.instantiate() }), .value("kestrelRouter", kestrelRouter), .value("graniteVending", graniteVending), .closure("onFinish", { onFinish(); return "called" })])
+		        }
+		        private let onFinish: @Sendable () -> Void
+		        public let probe: Probe
+		    }
+		}
+		"""#, "SafeDIConfiguration.swift": #"""
+		public import SafeDI
+
+		#SafeDIConfiguration(additionalMocksToGenerate: ["VelvetLoader"])
+		"""#, "Types.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		package protocol AlderApi: Sendable {}
+		"""#, "TypesExtra.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		@Instantiable(generateDependencyTree: true)
+		public final class PebbleCoordinator: Instantiable, Probed, Sendable {
+		    public init(harborDetecting: (any HarborDetecting)?, ravenSorterBuilder: SendableInstantiator<RavenSorter>) {
+		        self.harborDetecting = harborDetecting
+		        self.ravenSorterBuilder = ravenSorterBuilder
+		        self.probe = Probe("PebbleCoordinator", [.value("harborDetecting", harborDetecting), .builder("ravenSorterBuilder", { ravenSorterBuilder.instantiate((counts2: [Recorder.text("counts2")], flintOrder: Recorder.sample("flintOrder") { FlintOrder() }, note: Recorder.text("note"))) })])
+		    }
+		    @Instantiated(onlyIfAvailable: true) private let harborDetecting: (any HarborDetecting)?
+		    @Instantiated private let ravenSorterBuilder: SendableInstantiator<RavenSorter>
+		    public let probe: Probe
+		}
+		"""#, "Views/AnyLanternProviding.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		public struct AnyLanternProviding: Probed {
+		    public init(_ value: any LanternProviding) {
+		        self.value = value
+		    }
+
+		    public let value: any LanternProviding
+
+		    public var probe: Probe {
+		        (value as! any Probed).probe
+		    }
+		}
+		"""#, "Views/GraniteVending.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+
+		public protocol GraniteVending: Sendable {}
+		"""#, "Views/IrisMonitor.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+		public import Sharing
+
+		@Instantiable(generateDependencyTree: true)
+		public final class IrisMonitor: Instantiable, Probed {
+		    package init(cobaltApiBuilder: ErasedInstantiator<@Sendable () -> String, any CobaltApi>, birchStore: LazilyInstantiated<BirchStore>, birchStoreBuilder: SendableInstantiator<BirchStore>?, meadowProviding: LazilyInstantiated<any MeadowProviding>, timberTracker: LazilyInstantiated<any BirchProviding>, anyNimbusApi: AnyNimbusApi) {
+		        self.cobaltApiBuilder = cobaltApiBuilder
+		        self.birchStore = birchStore
+		        self.birchStoreBuilder = birchStoreBuilder
+		        self.meadowProviding = meadowProviding
+		        self.timberTracker = timberTracker
+		        self.anyNimbusApi = anyNimbusApi
+		        self.probe = Probe("IrisMonitor", [.builder("cobaltApiBuilder", { cobaltApiBuilder.instantiate({ [text = Recorder.text("velvetIsOpen")] in text }) }), .lazy("birchStore", { birchStore.instance }), .builder("birchStoreBuilder", birchStoreBuilder.map { builder in { builder.instantiate() } }), .lazy("meadowProviding", { meadowProviding.instance }), .lazy("timberTracker", { timberTracker.instance }), .value("anyNimbusApi", anyNimbusApi)])
+		    }
+		    @Instantiated(fulfilledByType: "NimbusPlanner") let cobaltApiBuilder: ErasedInstantiator<@Sendable () -> String, any CobaltApi>
+		    @Instantiated let birchStore: LazilyInstantiated<BirchStore>
+		    @Received(onlyIfAvailable: true) private let birchStoreBuilder: SendableInstantiator<BirchStore>?
+		    @Instantiated(fulfilledByType: "NimbusScreen") let meadowProviding: LazilyInstantiated<any MeadowProviding>
+		    @Instantiated(fulfilledByType: "TimberTracker") let timberTracker: LazilyInstantiated<any BirchProviding>
+		    @Instantiated(fulfilledByType: "ZincCache", erasedToConcreteExistential: true) let anyNimbusApi: AnyNimbusApi
+		    public let probe: Probe
+		    private var visits = 0
+		    func platform() -> String {
+		        #if os(Linux)
+		        "linux"
+		        #else
+		        "other"
+		        #endif
+		    }
+		}
+		"""#, "Views/MeadowIndex.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any NectarApi).self])
+		public struct MeadowIndex: Instantiable, NectarApi, Linening, Probed, Sendable {
+		    @Instantiated let fernPebbleCoordinatorBuilder: SendableInstantiator<PebbleCoordinator>
+		    @Instantiated private let irisMonitorBuilder: SendableInstantiator<IrisMonitor>
+		    public init(fernPebbleCoordinatorBuilder: SendableInstantiator<PebbleCoordinator>, irisMonitorBuilder: SendableInstantiator<IrisMonitor>, ratio: Double = 0.5) {
+		        self.fernPebbleCoordinatorBuilder = fernPebbleCoordinatorBuilder
+		        self.irisMonitorBuilder = irisMonitorBuilder
+		        self.ratio = ratio
+		        self.probe = Probe("MeadowIndex", [.builder("fernPebbleCoordinatorBuilder", { fernPebbleCoordinatorBuilder.instantiate() }), .builder("irisMonitorBuilder", { irisMonitorBuilder.instantiate() }), .value("ratio", ratio)])
+		    }
+		    private let ratio: Double
+		    public let probe: Probe
+		}
+		"""#, "Views/PrairieBox.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+		public import Sharing
+
+		public final class PrairieBox<T>: Probed {
+		    public init(_ value: T, _ probe: Probe) {
+		        self.value = value
+		        self.probe = probe
+		    }
+
+		    public var value: T
+		    public let probe: Probe
+		}
+		"""#, "Views/QuillKestrelService.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+
+		@Instantiable
+		public final class QuillKestrelService: Instantiable, Probed, Sendable {
+		    public init(kestrelIrisMonitorBuilder: SendableErasedInstantiator<(), IrisMonitor>, anyWharfHarborVendingBuilder: SendableErasedInstantiator<(), AnyWharfHarborVending>, birchProvidingBuilder: SendableErasedInstantiator<(), any BirchProviding>, onFinish: @escaping @Sendable () -> Void = {}) {
+		        self.kestrelIrisMonitorBuilder = kestrelIrisMonitorBuilder
+		        self.anyWharfHarborVendingBuilder = anyWharfHarborVendingBuilder
+		        self.birchProvidingBuilder = birchProvidingBuilder
+		        self.onFinish = onFinish
+		        self.probe = Probe("QuillKestrelService", [.builder("kestrelIrisMonitorBuilder", { kestrelIrisMonitorBuilder.instantiate() }), .builder("anyWharfHarborVendingBuilder", { anyWharfHarborVendingBuilder.instantiate() }), .builder("birchProvidingBuilder", { birchProvidingBuilder.instantiate() }), .closure("onFinish", { onFinish(); return "called" })])
+		    }
+		    @Instantiated(fulfilledByType: "IrisMonitor") let kestrelIrisMonitorBuilder: SendableErasedInstantiator<(), IrisMonitor>
+		    @Instantiated(fulfilledByType: "JadeEngine", erasedToConcreteExistential: true) let anyWharfHarborVendingBuilder: SendableErasedInstantiator<(), AnyWharfHarborVending>
+		    @Instantiated(fulfilledByType: "TimberTracker") let birchProvidingBuilder: SendableErasedInstantiator<(), any BirchProviding>
+		    private let onFinish: @Sendable () -> Void
+		    public let probe: Probe
+		}
+		"""#, "WharfHarborVending.swift": #"""
+		public import Sharing
+		public import ClosingProbe
+		public import SafeDI
+
+		public protocol WharfHarborVending {}
+		"""#]),
+		FrozenAppModule(name: "App", packageName: "app", runsSafeDI: true, dependencies: ["ClosingProbe", "Sharing", "Mapping"], files: ["BirchPlanner.swift": #"""
+		public import ClosingProbe
+		public import Mapping
+		public import SafeDI
+		public import Sharing
+
+		@Instantiable
+		public final class BirchPlanner: Instantiable, Probed {
+		    @Instantiated let prairieTrackerBuilder: Instantiator<PrairieTracker>
+		    @Instantiated let meadowFeed: MeadowFeed
+		    @Forwarded private let glacierNimbusOrder: NimbusOrder
+		    @Instantiated let birchBadgeBuilder: Instantiator<BirchBadge>
+		    public init(prairieTrackerBuilder: Instantiator<PrairieTracker>, meadowFeed: MeadowFeed, glacierNimbusOrder: NimbusOrder, birchBadgeBuilder: Instantiator<BirchBadge>) {
+		        self.prairieTrackerBuilder = prairieTrackerBuilder
+		        self.meadowFeed = meadowFeed
+		        self.glacierNimbusOrder = glacierNimbusOrder
+		        self.birchBadgeBuilder = birchBadgeBuilder
+		        self.probe = Probe("BirchPlanner", [.builder("prairieTrackerBuilder", { prairieTrackerBuilder.instantiate((counts: Recorder.flag("counts"), identifier: Recorder.text("identifier"))) }), .value("meadowFeed", meadowFeed), .value("glacierNimbusOrder", glacierNimbusOrder), .builder("birchBadgeBuilder", { birchBadgeBuilder.instantiate((identifier: Recorder.text("identifier"), isOpen: Recorder.number("isOpen"), nimbusOrder: Recorder.sample("nimbusOrder") { NimbusOrder() })) })])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "JadeEngine.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import Mapping
+		public import ClosingProbe
+
+		@Instantiable(fulfillingAdditionalTypes: [WharfHarborVending.self])
+		public final class JadeEngine: WharfHarborVending, Instantiable, Probed {
+		    @Instantiated private let umberPlanner: PrairieBox<String>
+		    public init(umberPlanner: PrairieBox<String>, hint: String? = nil) {
+		        self.umberPlanner = umberPlanner
+		        self.hint = hint
+		        self.probe = Probe("JadeEngine", [.value("umberPlanner", umberPlanner), .value("hint", hint)])
+		    }
+		    private let hint: String?
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "Models/AcornLoader.swift": #"""
+		public import ClosingProbe
+		public import Sharing
+		public import SafeDI
+		public import Mapping
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Saffroning).self])
+		public final class AcornLoader: Saffroning, Instantiable, Probed, Sendable {
+		    public init(graniteVending: GraniteVending, kestrelRouter: KestrelRouter, names: @escaping @Sendable () -> String, willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>) {
+		        self.graniteVending = graniteVending
+		        self.kestrelRouter = kestrelRouter
+		        self.names = names
+		        self.willowVelvetLoaderBuilder = willowVelvetLoaderBuilder
+		        self.probe = Probe("AcornLoader", [.value("graniteVending", graniteVending), .value("kestrelRouter", kestrelRouter), .closure("names", { names() }), .builder("willowVelvetLoaderBuilder", { willowVelvetLoaderBuilder.instantiate() })])
+		    }
+		    @Received private let graniteVending: GraniteVending
+		    @Received let kestrelRouter: KestrelRouter
+		    @Received let names: @Sendable () -> String
+		    @Instantiated let willowVelvetLoaderBuilder: SendableInstantiator<VelvetLoader>
+		    public let probe: Probe
+		}
+		"""#, "Models/AcornProviding.swift": #"""
+		public import SafeDI
+		public import Sharing
+		public import ClosingProbe
+		public import Mapping
+
+		protocol AcornProviding: Sendable {}
+		"""#, "Models/BirchBadge.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import Mapping
+		public import ClosingProbe
+
+		@Instantiable(generateDependencyTree: true)
+		public final class BirchBadge: Instantiable, Probed {
+		    @Forwarded let identifier: String
+		    @Forwarded let isOpen: Int
+		    @Forwarded private let nimbusOrder: NimbusOrder
+		    public init(identifier: String, isOpen: Int, nimbusOrder: NimbusOrder) {
+		        self.identifier = identifier
+		        self.isOpen = isOpen
+		        self.nimbusOrder = nimbusOrder
+		        self.probe = Probe("BirchBadge", [.value("identifier", identifier), .value("isOpen", isOpen), .value("nimbusOrder", nimbusOrder)])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "Models/MeadowBoxInstantiable.swift": #"""
+		public import ClosingProbe
+		public import SafeDI
+		public import Mapping
+		public import Sharing
+
+		@Instantiable
+		extension MeadowBox: Instantiable {
+		    static func instantiate() -> MeadowBox<[Int]> {
+		        MeadowBox<[Int]>([], Probe("HarborCoordinator", []))
+		    }
+		}
+		"""#, "NimbusOrder.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+		public import Mapping
+
+		public struct NimbusOrder: Probed, Sendable {
+		    public init() {}
+		    public let probe = Probe("NimbusOrder")
+		}
+
+		#if DEBUG
+		@Instantiable(mockOnly: true)
+		extension NimbusOrder {
+		    public static func mock() -> NimbusOrder {
+		        NimbusOrder()
+		    }
+		}
+		#endif
+		"""#, "NimbusPlanner.swift": #"""
+		public import Sharing
+		public import SafeDI
+		public import ClosingProbe
+		public import Mapping
+
+		@Instantiable(fulfillingAdditionalTypes: [(any CobaltApi).self])
+		public final class NimbusPlanner: Instantiable, CobaltApi, Probed, Sendable {
+		    public init(velvetIsOpen: @escaping @Sendable () -> String, retries: Int = 3) {
+		        self.velvetIsOpen = velvetIsOpen
+		        self.retries = retries
+		        self.probe = Probe("NimbusPlanner", [.closure("velvetIsOpen", { velvetIsOpen() }), .value("retries", retries)])
+		    }
+		    @Forwarded let velvetIsOpen: @Sendable () -> String
+		    private let retries: Int
+		    public let probe: Probe
+		}
+		"""#, "NimbusScreen.swift": #"""
+		public import Sharing
+		public import ClosingProbe
+		public import Mapping
+		public import SafeDI
+
+		@Instantiable(generateDependencyTree: true)
+		public final class NimbusScreen: Instantiable, MeadowProviding, Probed {
+		    public init(nimbusApi: (any NimbusApi)?) {
+		        self.nimbusApi = nimbusApi
+		        self.probe = Probe("NimbusScreen", [.value("nimbusApi", nimbusApi)])
+		    }
+		    @Received(onlyIfAvailable: true) private let nimbusApi: (any NimbusApi)?
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "OpalHandler.swift": #"""
+		public import ClosingProbe
+		public import Sharing
+		public import SafeDI
+		public import Mapping
+
+		public typealias OpalHandler = @Sendable () -> Int
+		"""#, "PebbleGateway.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Mapping
+		public import Sharing
+
+		@Instantiable(fulfillingAdditionalTypes: [(any LanternProviding).self])
+		public final class PebbleGateway: Instantiable, LanternProviding, Probed {
+		    @Instantiated let irisMonitorBuilder: Instantiator<IrisMonitor>
+		    @Forwarded private let graniteUser: GraniteUser
+		    @Received private let counts: Bool
+		    @Received let anyLanternProvidingBuilder: SendableErasedInstantiator<(graniteUser: GraniteUser, nimbusOrder: NimbusOrder, opalHandler: OpalHandler), AnyLanternProviding>
+		    @Forwarded let opalHandler: OpalHandler
+		    @Received let identifier: String
+		    @Received let meadowFeed: MeadowFeed
+		    @Received let glacierNimbusOrder: NimbusOrder
+		    @Forwarded private let nimbusOrder: NimbusOrder
+		    public init(irisMonitorBuilder: Instantiator<IrisMonitor>, graniteUser: GraniteUser, counts: Bool, anyLanternProvidingBuilder: SendableErasedInstantiator<(graniteUser: GraniteUser, nimbusOrder: NimbusOrder, opalHandler: OpalHandler), AnyLanternProviding>, opalHandler: @escaping OpalHandler, identifier: String, meadowFeed: MeadowFeed, glacierNimbusOrder: NimbusOrder, nimbusOrder: NimbusOrder) {
+		        self.irisMonitorBuilder = irisMonitorBuilder
+		        self.graniteUser = graniteUser
+		        self.counts = counts
+		        self.anyLanternProvidingBuilder = anyLanternProvidingBuilder
+		        self.opalHandler = opalHandler
+		        self.identifier = identifier
+		        self.meadowFeed = meadowFeed
+		        self.glacierNimbusOrder = glacierNimbusOrder
+		        self.nimbusOrder = nimbusOrder
+		        self.probe = Probe("PebbleGateway", [.builder("irisMonitorBuilder", { irisMonitorBuilder.instantiate() }), .value("graniteUser", graniteUser), .value("counts", counts), .builder("anyLanternProvidingBuilder", { anyLanternProvidingBuilder.instantiate((graniteUser: Recorder.sample("graniteUser") { GraniteUser() }, nimbusOrder: Recorder.sample("nimbusOrder") { NimbusOrder() }, opalHandler: { [number = Recorder.number("opalHandler")] in number })) }), .closure("opalHandler", { opalHandler() }), .value("identifier", identifier), .value("meadowFeed", meadowFeed), .value("glacierNimbusOrder", glacierNimbusOrder), .value("nimbusOrder", nimbusOrder)])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "TimberTracker.swift": #"""
+		public import Sharing
+		public import Mapping
+		public import SafeDI
+		public import ClosingProbe
+
+		@Instantiable
+		public final class TimberTracker: Instantiable, BirchProviding, Probed, Sendable {
+		    init(retries: Int = 3) {
+		        self.retries = retries
+		        self.probe = Probe("TimberTracker", [.value("retries", retries)])
+		    }
+		    private let retries: Int
+		    public let probe: Probe
+		}
+		"""#, "Types.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+		public import Mapping
+
+		@Instantiable(isRoot: true)
+		public final class QuillRoot: Instantiable, Probed {
+		    @Instantiated private let rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>
+		    @Instantiated(fulfilledByType: "IrisManager", onlyIfAvailable: true) let acorning: (any Acorning)?
+		    @Instantiated let birchPlannerBuilder: Instantiator<BirchPlanner>
+		    @Instantiated let nimbusYarrowQueue: NimbusYarrowQueue
+		    @Instantiated(fulfilledByType: "MeadowIndex") let nectarApi: any NectarApi
+		    @Instantiated let pebbleCoordinatorBuilder: Instantiator<PebbleCoordinator>
+		    public init(rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>, acorning: (any Acorning)?, birchPlannerBuilder: Instantiator<BirchPlanner>, nimbusYarrowQueue: NimbusYarrowQueue, nectarApi: any NectarApi, pebbleCoordinatorBuilder: Instantiator<PebbleCoordinator>) {
+		        self.rippleSessionBuilder = rippleSessionBuilder
+		        self.acorning = acorning
+		        self.birchPlannerBuilder = birchPlannerBuilder
+		        self.nimbusYarrowQueue = nimbusYarrowQueue
+		        self.nectarApi = nectarApi
+		        self.pebbleCoordinatorBuilder = pebbleCoordinatorBuilder
+		        self.probe = Probe("QuillRoot", [.builder("rippleSessionBuilder", { rippleSessionBuilder.instantiate({ [text = Recorder.text("names")] in text }) }), .value("acorning", acorning), .builder("birchPlannerBuilder", { birchPlannerBuilder.instantiate(Recorder.sample("glacierNimbusOrder") { NimbusOrder() }) }), .value("nimbusYarrowQueue", nimbusYarrowQueue), .value("nectarApi", nectarApi), .builder("pebbleCoordinatorBuilder", { pebbleCoordinatorBuilder.instantiate() })])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "Views/MeadowBox.swift": #"""
+		public import Sharing
+		public import Mapping
+		public import SafeDI
+		public import ClosingProbe
+
+		public final class MeadowBox<T>: Probed {
+		    public init(_ value: T, _ probe: Probe) {
+		        self.value = value
+		        self.probe = probe
+		    }
+
+		    public var value: T
+		    public let probe: Probe
+		}
+		"""#, "Views/PrairieTracker.swift": #"""
+		public import Sharing
+		public import Mapping
+		public import SafeDI
+		public import ClosingProbe
+
+		@Instantiable
+		public struct PrairieTracker: Instantiable, Probed, Sendable {
+		    @Received let glacierNimbusOrder: NimbusOrder
+		    @Instantiated(fulfilledByType: "PebbleGateway", erasedToConcreteExistential: true) private let anyLanternProvidingBuilder: SendableErasedInstantiator<(graniteUser: GraniteUser, nimbusOrder: NimbusOrder, opalHandler: OpalHandler), AnyLanternProviding>
+		    @Forwarded private let identifier: String
+		    @Received private let meadowFeed: MeadowFeed
+		    @Instantiated let birchStoreBuilder: SendableInstantiator<BirchStore>
+		    @Forwarded private let counts: Bool
+		    public init(glacierNimbusOrder: NimbusOrder, anyLanternProvidingBuilder: SendableErasedInstantiator<(graniteUser: GraniteUser, nimbusOrder: NimbusOrder, opalHandler: OpalHandler), AnyLanternProviding>, identifier: String, meadowFeed: MeadowFeed, birchStoreBuilder: SendableInstantiator<BirchStore>, counts: Bool) {
+		        self.glacierNimbusOrder = glacierNimbusOrder
+		        self.anyLanternProvidingBuilder = anyLanternProvidingBuilder
+		        self.identifier = identifier
+		        self.meadowFeed = meadowFeed
+		        self.birchStoreBuilder = birchStoreBuilder
+		        self.counts = counts
+		        self.probe = Probe("PrairieTracker", [.value("glacierNimbusOrder", glacierNimbusOrder), .builder("anyLanternProvidingBuilder", { anyLanternProvidingBuilder.instantiate((graniteUser: Recorder.sample("graniteUser") { GraniteUser() }, nimbusOrder: Recorder.sample("nimbusOrder") { NimbusOrder() }, opalHandler: { [number = Recorder.number("opalHandler")] in number })) }), .value("identifier", identifier), .value("meadowFeed", meadowFeed), .builder("birchStoreBuilder", { birchStoreBuilder.instantiate() }), .value("counts", counts)])
+		    }
+		    public let probe: Probe
+		    public static func customMock(glacierNimbusOrder: NimbusOrder, anyLanternProvidingBuilder: SendableErasedInstantiator<(graniteUser: GraniteUser, nimbusOrder: NimbusOrder, opalHandler: OpalHandler), AnyLanternProviding>, identifier: String, meadowFeed: MeadowFeed, birchStoreBuilder: SendableInstantiator<BirchStore>, counts: Bool) -> PrairieTracker {
+		        PrairieTracker(glacierNimbusOrder: glacierNimbusOrder, anyLanternProvidingBuilder: anyLanternProvidingBuilder, identifier: identifier, meadowFeed: meadowFeed, birchStoreBuilder: birchStoreBuilder, counts: counts)
+		    }
+		}
+		"""#, "Views/ThistleVault.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Sharing
+		public import Mapping
+
+		@Instantiable(fulfillingAdditionalTypes: [NimbusApi.self, (any AcornProviding).self])
+		public final class ThistleVault: Instantiable, NimbusApi, AcornProviding, Probed, Sendable {
+		    @Instantiated(fulfilledByType: "IrisMonitor") let zephyrIrisMonitorBuilder: SendableErasedInstantiator<(), IrisMonitor>
+		    @Received private let quillKestrelService: QuillKestrelService
+		    public init(zephyrIrisMonitorBuilder: SendableErasedInstantiator<(), IrisMonitor>, quillKestrelService: QuillKestrelService) {
+		        self.zephyrIrisMonitorBuilder = zephyrIrisMonitorBuilder
+		        self.quillKestrelService = quillKestrelService
+		        self.probe = Probe("ThistleVault", [.builder("zephyrIrisMonitorBuilder", { zephyrIrisMonitorBuilder.instantiate() }), .value("quillKestrelService", quillKestrelService)])
+		    }
+		    public let probe: Probe
+		}
+		"""#, "Views/TypesExtra.swift": #"""
+		public import Mapping
+		public import Sharing
+		public import ClosingProbe
+		public import SafeDI
+
+		@Instantiable
+		public final class ZincClient: Instantiable, Probed, Sendable {
+		    @Instantiated private let harborCoordinatorBuilder: SendableInstantiator<MeadowBox<[Int]>>
+		    @Instantiated(fulfilledByType: "ZincCache") let nimbusApi: SendableLazilyInstantiated<any NimbusApi>
+		    @Instantiated private let irisManager: SendableLazilyInstantiated<IrisManager>
+		    @Instantiated(fulfilledByType: "BirchBadge") let birchBadgeBuilder: SendableErasedInstantiator<(identifier: String, isOpen: Int, nimbusOrder: NimbusOrder), BirchBadge>
+		    @Instantiated let juniperRouterBuilder: SendableInstantiator<JuniperRouter>
+		    init(harborCoordinatorBuilder: SendableInstantiator<MeadowBox<[Int]>>, nimbusApi: SendableLazilyInstantiated<any NimbusApi>, irisManager: SendableLazilyInstantiated<IrisManager>, birchBadgeBuilder: SendableErasedInstantiator<(identifier: String, isOpen: Int, nimbusOrder: NimbusOrder), BirchBadge>, juniperRouterBuilder: SendableInstantiator<JuniperRouter>, style: ZincClient.Style = .plain) {
+		        self.harborCoordinatorBuilder = harborCoordinatorBuilder
+		        self.nimbusApi = nimbusApi
+		        self.irisManager = irisManager
+		        self.birchBadgeBuilder = birchBadgeBuilder
+		        self.juniperRouterBuilder = juniperRouterBuilder
+		        self.style = style
+		        self.probe = Probe("ZincClient", [.builder("harborCoordinatorBuilder", { harborCoordinatorBuilder.instantiate() }), .lazy("nimbusApi", { nimbusApi.instance }), .lazy("irisManager", { irisManager.instance }), .builder("birchBadgeBuilder", { birchBadgeBuilder.instantiate((identifier: Recorder.text("identifier"), isOpen: Recorder.number("isOpen"), nimbusOrder: Recorder.sample("nimbusOrder") { NimbusOrder() })) }), .builder("juniperRouterBuilder", { juniperRouterBuilder.instantiate() }), .value("style", style)])
+		    }
+		    private let style: ZincClient.Style
+		    public let probe: Probe
+		    public enum Style: Sendable {
+		        case plain, loud
+		    }
+		}
+		"""#, "WillowManager.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Mapping
+		public import Sharing
+
+		@Instantiable(generateDependencyTree: true)
+		public final class WillowManager: Echoing, Instantiable, Probed {
+		    @Received let rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>
+		    @Instantiated let zincClient: ZincClient
+		    @Instantiated(fulfilledByType: "RavenSorter") let ravenSorterBuilder: ErasedInstantiator<(counts2: [String], flintOrder: FlintOrder?, note: String), RavenSorter>
+		    @Received let birchPlannerBuilder: Instantiator<BirchPlanner>
+		    public init(rippleSessionBuilder: Instantiator<HarborSpace.RippleSession>, zincClient: ZincClient, ravenSorterBuilder: ErasedInstantiator<(counts2: [String], flintOrder: FlintOrder?, note: String), RavenSorter>, birchPlannerBuilder: Instantiator<BirchPlanner>) {
+		        self.rippleSessionBuilder = rippleSessionBuilder
+		        self.zincClient = zincClient
+		        self.ravenSorterBuilder = ravenSorterBuilder
+		        self.birchPlannerBuilder = birchPlannerBuilder
+		        self.probe = Probe("WillowManager", [.builder("rippleSessionBuilder", { rippleSessionBuilder.instantiate({ [text = Recorder.text("names")] in text }) }), .value("zincClient", zincClient), .builder("ravenSorterBuilder", { ravenSorterBuilder.instantiate((counts2: [Recorder.text("counts2")], flintOrder: Recorder.sample("flintOrder") { FlintOrder() }, note: Recorder.text("note"))) }), .builder("birchPlannerBuilder", { birchPlannerBuilder.instantiate(Recorder.sample("glacierNimbusOrder") { NimbusOrder() }) })])
+		    }
+		    public let probe: Probe
+		    private var visits = 0
+		}
+		"""#, "ZincCache.swift": #"""
+		public import SafeDI
+		public import ClosingProbe
+		public import Mapping
+		public import Sharing
+
+		@Instantiable
+		public actor ZincCache: NimbusApi, Instantiable, Probed {
+		    @Instantiated let quillKestrelServiceBuilder: SendableInstantiator<QuillKestrelService>
+		    public init(quillKestrelServiceBuilder: SendableInstantiator<QuillKestrelService>, retries: Int = 3) {
+		        self.quillKestrelServiceBuilder = quillKestrelServiceBuilder
+		        self.retries = retries
+		        self.probe = Probe("ZincCache", [.builder("quillKestrelServiceBuilder", { quillKestrelServiceBuilder.instantiate() }), .value("retries", retries)])
+		    }
+		    private let retries: Int
+		    public nonisolated let probe: Probe
 		}
 		"""#]),
 	],

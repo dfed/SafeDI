@@ -1021,15 +1021,17 @@ struct TypeBodies: Sendable {
 			case let .level(key):
 				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
 				let position = Int(made.spot)
-				let held: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable || key.isSendable {
-					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone. A
-					// member of the `Sendable` family never holds a plain level: what it needs of one, it reads from a closure.
+				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
+					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
 					made.within.isEmpty && bodies[body].placeBuilder < 0 ? bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count) : nil
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
+				// A level of the `Sendable` family holds a plain one only where the library hands on such a level. Elsewhere it
+				// reads what it needs of a plain level from a closure.
+				let held = key.isSendable && kept?.isEmpty == false && libraries[library]?.levelsHolding.contains([key] + (kept ?? [])) != true ? [] : kept
 				guard let held else { break }
 				if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
@@ -1527,9 +1529,14 @@ struct TypeBodies: Sendable {
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
 		// What a level's function hands its closure is ordered already (`orderRowsOfPlaceBuilders()`).
-		if let member = members.first, case .placeBuilder = bodies[member].kind {
-			return steps
+		let isOrderedAlready = members.contains { member in
+			if case .placeBuilder = bodies[member].kind {
+				true
+			} else {
+				false
+			}
 		}
+		guard !isOrderedAlready else { return steps }
 		var memberByBody = [Int: Int]()
 		for (member, index) in members.enumerated() {
 			memberByBody[index] = member
