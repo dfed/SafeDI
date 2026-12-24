@@ -33,8 +33,8 @@ struct LibraryLevel: Hashable, Sendable {
 struct LibraryLevelFacts: Hashable {
 	/// The enum the level is declared as, which its function's result spells.
 	let enumType: TypeDescription
-	/// What the level's places build, as the call's builder of that hole type spells it; `nil` where the function is generic
-	/// over it.
+	/// What the level's places build, or those of the last of the levels it builds at them, as the call's builder of that hole
+	/// type spells it; `nil` where the function is generic over it.
 	let builtType: TypeDescription?
 	/// Whether the closure the function takes for what the places hold is `@Sendable`.
 	let isPlaceBuilderSendable: Bool

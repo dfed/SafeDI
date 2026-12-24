@@ -735,9 +735,10 @@ struct TypeBodies: Sendable {
 	private func facts(of level: LibraryLevel, in call: SeamCall, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, steps: inout Int) -> LibraryLevelFacts? {
 		guard let scopeEnum = places.enumsByKey[level.key] else { return nil }
 		let calledType = places.reach.calledType
+		let innermostHoleType = (level.levelsHeldAtPlaces.last ?? level.key).holeType
 		return LibraryLevelFacts(
 			enumType: scopeEnum.type,
-			builtType: level.takesPlaceBuilder ? nil : places.builtTypeByHoleType[level.key.holeType] ?? level.key.holeType.builtType,
+			builtType: level.takesPlaceBuilder ? nil : places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType,
 			isPlaceBuilderSendable: level.takesPlaceBuilder && places.levelsFilledInSendableFunctions.contains(level.key),
 			cases: scopeEnum.cases.map { enumCase in
 				let fields = enumCase.values?.fields ?? []
