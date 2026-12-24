@@ -229,7 +229,7 @@ struct SeamPlacesDrafts: Sendable {
 			order.append(variant)
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
-			let facts = world.edgeFacts(from: declaration)
+			let facts = tree.edgeFacts(from: declaration, in: world)
 			let callees = world.calls(of: variant)
 			let callOffset = world.variants.callOffset(of: Int(variant))
 			let edgeIndices = facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }

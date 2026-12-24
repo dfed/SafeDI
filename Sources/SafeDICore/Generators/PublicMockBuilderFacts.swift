@@ -105,7 +105,7 @@ extension DependencyTreeGenerator {
 			),
 			cycleParameters: cycleParameters,
 		)
-		let builderFunctionNames = world.builderFunctionNamesOfRoot
+		let builderFunctionNames = world.builderFunctionNames(of: factsView.tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
 		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap) }

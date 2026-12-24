@@ -32,6 +32,13 @@ struct TypeFactsTree: Sendable {
 	let calls: TypeFactsTreeIDs
 	/// The fills of the tree's calls, as indices into `TypeFactsGraph.fills`.
 	let fills: TypeFactsTreeIDs
+
+	/// The facts of the edges from `declaration`, one of the tree's, as the tree's root builds its children: their order
+	/// and their loops (`TypeFactsEdge.buildPosition`, `TypeFactsEdge.loop`) follow from where a root enters a cycle, so
+	/// what reads either for one root asks its tree. A root's declarations are its own, so these are `world`'s.
+	func edgeFacts(from declaration: DeclarationID, in world: TypeFactsGraph) -> TypeFactsNodeEdges {
+		world.edgeFacts(from: declaration)
+	}
 }
 
 /// The IDs of one kind a tree holds, ascending.

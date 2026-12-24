@@ -280,11 +280,9 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
 	///     module's type facts hand one to every world they build (`TypeFactsModuleSet`).
-	///   - fillSendability: Whether each fill and node of `walk` builds in a `@Sendable` function, where a fold of `walk`
-	///     already found it (`SeamSignatureFolds.fillSendability`); `nil` folds it.
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, fillSendability: TypeFactsFillSendability.Columns? = nil, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
 		var discarded = SeedInputs.empty
-		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, fillSendability: fillSendability, inlinePlaceBuilderReads: inlinePlaceBuilderReads)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, inlinePlaceBuilderReads: inlinePlaceBuilderReads)
 	}
 
 	/// - Parameters:
@@ -390,7 +388,7 @@ struct TypeFactsGraph: Sendable {
 		/// The dispatchers of each call that passes fills, as the walk's store made them for its record.
 		let callDispatchers: TypeFactsCallDispatchers
 
-		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns?, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads?) {
+		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads?) {
 			let graph = walk.graph
 			GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 			let edgeEntries = walk.edgeEntries
@@ -466,7 +464,7 @@ struct TypeFactsGraph: Sendable {
 			let parentOffsets = edgeColumns.parentOffsets
 			let parents = edgeColumns.parents
 
-			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids, fillSendability: fillSendability)
+			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids)
 			let fills = fillColumns.fills
 			let fillFields = fillColumns.fillFields
 			let sendability = fillColumns.sendability
@@ -714,8 +712,8 @@ struct TypeFactsGraph: Sendable {
 		storage = Storage(fields)
 	}
 
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns? = nil, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
-		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs, fillSendability: fillSendability, inlinePlaceBuilderReads: inlinePlaceBuilderReads))
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil) {
+		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs, inlinePlaceBuilderReads: inlinePlaceBuilderReads))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 		GenerationWork.record(storage.fields.edgeRows.ownElementCount, by: .holdingEdgeColumns)
@@ -2756,6 +2754,11 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return types
+	}
+
+	/// The names the construction of `node` declares `@escaping`, by the world's type ID.
+	func ownEscapingTypes(ofNode node: Int) -> ArraySlice<Int32> {
+		ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])]
 	}
 
 	/// What `unionFacts()` folds, from the graph's parts, for a top graph's build, which reads them before the graph is

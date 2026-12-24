@@ -190,6 +190,7 @@ struct SeamSiteWalk {
 	///   (`SeamPlacesDrafts.buildsInLine`): the fold is one per seam.
 	init(view: SeamFactsView, foldedBuildsInLine: TypeFactsTreeColumn<Bool>? = nil) {
 		let world = view.world
+		tree = view.tree
 		self.world = world
 		let buildsInLine = foldedBuildsInLine ?? SeamPlacesDrafts.routeFold(of: view.tree, in: world).buildsInLine
 		self.buildsInLine = buildsInLine
@@ -366,7 +367,7 @@ struct SeamSiteWalk {
 	mutating func children(of key: SeamRouteKey) -> [SeamRouteChild] {
 		let declaration = world.declaration(of: key.variant)
 		let targets = world.edges(from: declaration)
-		let facts = world.edgeFacts(from: declaration)
+		let facts = tree.edgeFacts(from: declaration, in: world)
 		let callees = world.calls(of: key.variant)
 		let callOffset = world.variants.callOffset(of: Int(key.variant))
 		let above = RouteAbove(key)
@@ -388,7 +389,7 @@ struct SeamSiteWalk {
 			)]
 		}
 		var children = [SeamRouteChild]()
-		for edgeIndex in Self.edgesInBuildOrder(of: key.variant, in: world) {
+		for edgeIndex in edgesInBuildOrder(of: key.variant) {
 			let callee = callees[callees.startIndex + Int(edgeIndex)]
 			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
 			let level = SeamPlacesLevelID(variant: key.variant, edge: edgeIndex)
@@ -874,6 +875,8 @@ struct SeamSiteWalk {
 	}
 
 	private let world: TypeFactsGraph
+	/// The tree the walk goes through, one of `world`'s.
+	let tree: TypeFactsTree
 	private let buildsInLine: TypeFactsTreeColumn<Bool>
 	private let fillByEdge: [Int32: Int32]
 	/// Whether the walk enters each variant: its tree leads to a place or to a call that passes builders up.
@@ -933,7 +936,7 @@ struct SeamSiteWalk {
 	/// above is `above`.
 	private mutating func child(along edgeIndex: Int32, of key: SeamRouteKey, above: RouteAbove, isBuiltInLine: Bool) -> SeamRouteChild {
 		let declaration = world.declaration(of: key.variant)
-		let facts = world.edgeFacts(from: declaration)
+		let facts = tree.edgeFacts(from: declaration, in: world)
 		let callees = world.calls(of: key.variant)
 		let targets = world.edges(from: declaration)
 		let edge = facts[facts.startIndex + Int(edgeIndex)]
@@ -1062,8 +1065,8 @@ struct SeamSiteWalk {
 		return fills.indices.contains(fillIndex) ? fills[fillIndex] : nil
 	}
 
-	private static func edgesInBuildOrder(of variant: VariantID, in world: TypeFactsGraph) -> [Int32] {
-		let facts = world.edgeFacts(from: world.declaration(of: variant))
+	private func edgesInBuildOrder(of variant: VariantID) -> [Int32] {
+		let facts = tree.edgeFacts(from: world.declaration(of: variant), in: world)
 		return facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }.map { Int32($0 - facts.startIndex) }
 	}
 

@@ -1158,8 +1158,6 @@ extension DependencyTreeGenerator {
 		/// What the seam's scopes say the facts read of its tree, or `nil` where they can't read it.
 		let tree: TreeReadFromFacts?
 		let constructionScope: ConstructionScope
-		var walk: TypeFactsWalk?
-		var overlay: SeamSignatureOverlay?
 		var reads: SeamTreeReads?
 		var parameters: SeamParameters?
 		var world: SeamFactsView?
@@ -1241,48 +1239,35 @@ extension DependencyTreeGenerator {
 				throw Self.errorOfSeamNotReadFromFacts(reading.seam, rootedAt: reading.constructionScope, reason: .signatureReadsTree, declaredTypeNames: declaredTypeNames)
 			}
 		}
-		step { $0.walk = seamOwnRootWalk(rootedAt: $0.constructionScope, recordFacts: &recordFacts) }
-		step { reading in
-			guard let walk = reading.walk else { return }
-			reading.overlay = SeamSignatureOverlay(root: reading.constructionScope, walk: walk, recordFacts: &recordFacts)
-		}
-		step { reading in
-			guard let overlay = reading.overlay else { return }
-			reading.reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
-		}
-		step { reading in
-			guard let walk = reading.walk else { return }
-			// A world only a test observes counts no work of the run's, and folds its own sendability.
-			if let observer = SeamDrawnFillsObservation.observer {
-				observer(reading.seam.concreteInstantiable.asSource, GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-					SeamDrawnFillsObservation.drawnFillKeys(of: TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts))
-				})
+		// One world holds the trees of the pass's seams side by side, so its tables are set up once for the pass: each tree has
+		// its own declarations, which no other seam's root reaches.
+		let undecided = readings.indices.filter { readings[$0].found == nil }
+		if !undecided.isEmpty {
+			let roots = undecided.enumerated().map { tree, index in
+				TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
 			}
-			reading.walk = nil
-			reading.overlay = nil
-		}
-		// One world holds the trees of the seams whose signatures read places, side by side, so its tables are set up once
-		// for the pass: each tree has its own declarations, which no other seam's roots reach.
-		let readingPlaces = readings.indices.filter { readings[$0].found == nil && readings[$0].readsPlaces }
-		if !readingPlaces.isEmpty {
-			let world = TypeFactsGraph(
-				roots: readingPlaces.enumerated().map { tree, index in
-					TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
-				},
-				forMockGeneration: false,
-				mockRootNames: MockRootNames(),
-				seeds: nil,
-				recordFacts: &recordFacts,
-			)
-			for (tree, index) in readingPlaces.enumerated() {
-				readings[index].world = SeamFactsView(world: world, tree: world.tree(ofRoot: tree))
+			let world = TypeFactsGraph(roots: roots, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let readsFromAbove = ReadsOfSubtrees(of: world)
+			for (tree, index) in undecided.enumerated() {
+				let view = SeamFactsView(world: world, tree: world.tree(ofRoot: tree))
+				readings[index].world = view
+				readings[index].reads = SeamTreeReads(view: view, readsFromAbove: readsFromAbove, instantiables: instantiables)
+				if let observer = SeamDrawnFillsObservation.observer {
+					observer(readings[index].seam.concreteInstantiable.asSource, SeamDrawnFillsObservation.drawnFillKeys(of: view))
+				}
 			}
 		}
-		// Solved once for the world's trees.
-		let cycleParameters = readingPlaces.first.flatMap { readings[$0].world }.map { SeamPlacesCycleParameters(world: $0.world, solvesCycleFunctionParameters: true) }
+		// Solved once for the world's trees, where one of them reads places.
+		let cycleParameters = readings.first { $0.found == nil && $0.readsPlaces }.flatMap(\.world).map { SeamPlacesCycleParameters(world: $0.world, solvesCycleFunctionParameters: true) }
+		// The labels each node reads from above it, folded once for the world's trees where a seam's parameters first ask.
+		var labelsReadBeneathFills: ParameterReads.ReadsBeneathFills?
 		step { reading in
-			guard let reads = reading.reads else { return }
-			reading.parameters = try Self.seamParameters(of: reading.seam, reads: reads, proof: proof, instantiables: instantiables)
+			guard let view = reading.world, let reads = reading.reads else { return }
+			reading.parameters = try Self.seamParameters(of: reading.seam, reads: reads, parameterReads: {
+				let readsBeneathFills = labelsReadBeneathFills ?? ParameterReads.ReadsBeneathFills(graph: view.world)
+				labelsReadBeneathFills = readsBeneathFills
+				return ParameterReads(view: view, readsBeneathFills: readsBeneathFills)
+			}, proof: proof, instantiables: instantiables)
 			if reading.parameters == nil {
 				reading.found = .success(nil)
 			}
@@ -1290,7 +1275,7 @@ extension DependencyTreeGenerator {
 		// The seam's facts, and the place graph its drafts assemble: the holes of the seam's own sites and the places its
 		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
 		step { reading in
-			guard let world = reading.world, let parameters = reading.parameters else { return }
+			guard reading.readsPlaces, let world = reading.world, let parameters = reading.parameters else { return }
 			reading.assembledPlaces = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
 				SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
 			}
@@ -1944,24 +1929,20 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The reads of a seam's parameters its tree makes, by label: what `receivers(in:of:instantiables:)` finds beside the
-	/// receivers.
+	/// The reads of a seam's parameters its tree makes, by label.
 	struct ParameterReads {
 		/// The labels the tree reads where no declaration inside it hides the label.
 		var labelsRead = Set<String>()
 		/// Of those, the labels read inside a `@Sendable` function, or handed to a nested seam that takes them `@Sendable`.
 		var labelsReadInsideSendableFunction = Set<String>()
-		/// For each site of a hole, the labels the scopes enclosing it declare: the site reads every parameter whose label
-		/// none of them declares.
-		var siteDeclaredLabels = [Set<String>]()
-		/// Where the facts find a site the root reaches, the labels no site reads, of those a node binds or a fill binds from
-		/// its site's struct: a site reads every other label (`ParameterReads(facts:)`). `nil` in the tree's value, which
-		/// lists each site's declared labels instead.
+		/// Where the root reaches the site of a hole, the labels no site reads, of those a node binds or a fill binds from its
+		/// site's struct: a site reads every other label (`ParameterReads(view:readsBeneathFills:)`). `nil` where the root
+		/// reaches no site.
 		var sitesReadEveryLabelExcept: Set<String>?
 
 		/// Whether the tree reads the parameter labeled `label`.
 		func reads(_ label: String) -> Bool {
-			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) } || sitesReadEveryLabelExcept.map { !$0.contains(label) } == true
+			labelsRead.contains(label) || sitesReadEveryLabelExcept.map { !$0.contains(label) } == true
 		}
 
 		/// Whether the tree reads the parameter labeled `label` inside a `@Sendable` function.
@@ -1971,7 +1952,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The parameters of a library type's generated initializer but for its builders, with what the steps after them read
-	/// (`seamParameters(of:reads:proof:instantiables:)`).
+	/// (`seamParameters(of:reads:parameterReads:proof:instantiables:)`).
 	private struct SeamParameters {
 		let parameters: [SeamSignature.Parameter]
 		let noTierParameters: [SeamSignature.Parameter]
@@ -1985,7 +1966,7 @@ extension DependencyTreeGenerator {
 	/// `formsProvided(by:)` decides: a required non-optional wrapper provides every by-value form and the optional form of
 	/// its kind, a by-value property its optional form, and an optional wrapper nothing but itself. Two parameters under one
 	/// label are `parametersShareLabel`. `nil` when the signature would equal the seam's own initializer's.
-	private static func seamParameters(of seam: Instantiable, reads: SeamTreeReads, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable]) throws -> SeamParameters? {
+	private static func seamParameters(of seam: Instantiable, reads: SeamTreeReads, parameterReads makeParameterReads: () -> ParameterReads, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable]) throws -> SeamParameters? {
 		let ownParameters = ownParameters(of: seam, proof: proof)
 		// The seam's own properties are parameters as declared, and provide forms as any parameter does.
 		var ownLabels = Set<String>()
@@ -2005,7 +1986,7 @@ extension DependencyTreeGenerator {
 		let requiredProperties = reads.requiredReceivedProperties
 		let treeReceivers = reads.receivers
 		// Asked only for a by-value pass-through of a constant type, so a seam with none makes no parameter reads.
-		lazy var parameterReads = reads.parameterReads
+		lazy var parameterReads = makeParameterReads()
 		func receivers(ofLabel label: String) -> [SeamReceiver] {
 			treeReceivers.filter { $0.property.label == label }
 		}

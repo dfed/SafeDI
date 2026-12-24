@@ -317,7 +317,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
-		.findingPropertiesFillsBind: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
