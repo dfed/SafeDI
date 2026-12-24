@@ -93,7 +93,21 @@ struct TypeBody: Sendable {
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
 		var callsClosure = false
+		/// Whether the function of an `actor` makes the read before the item, whose closure then captures what the member returns.
+		/// A closure that called the member would hold the level the function is handed, and Swift 6.2 lets nothing that holds a
+		/// parameter go to an actor’s initializer ("sending 'n1Builder' risks causing data races").
+		var isReadBeforeItem = false
 		var answer = Answer.nothing
+
+		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
+		/// or a level that it stores.
+		var isOfLevelItself: Bool {
+			if let member, made == nil, !isMadeInClosure {
+				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
+			} else {
+				true
+			}
+		}
 	}
 
 	/// One property the body binds.
@@ -214,6 +228,8 @@ struct TypeBody: Sendable {
 		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value.
+		var isSentToActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -614,6 +630,17 @@ struct TypeBody: Sendable {
 		switch kind {
 		case .level, .placeBuilder: true
 		case .type, .libraryCall: false
+		}
+	}
+
+	/// Whether the body constructs an `actor` by an initializer. An extension’s `instantiate` method is no initializer of the
+	/// type.
+	var constructsActor: Bool {
+		switch kind {
+		case .type, .libraryCall:
+			!isRoot && scope.instantiable.declarationType == .actorType
+		case .level, .placeBuilder:
+			false
 		}
 	}
 

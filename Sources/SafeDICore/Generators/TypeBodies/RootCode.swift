@@ -140,7 +140,7 @@ struct RootCode {
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty,
+			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || use.isReadBeforeItem,
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
 			else { return "" }
 			for read in use.fields {
@@ -991,7 +991,15 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: type)
+		let property = Property(label: rowNames[index], typeDescription: type)
+		// What an actor’s initializer takes holds the level its places are read from. The calls read the level from a member of
+		// their own, which makes it for the call.
+		let isSending = property.propertyType.isNonSendableWrapper ? taken.isSending : taken.isSentToActor && module.values[Int(body.rows[row].value)].level != nil
+		return if isSending {
+			Property(label: property.label, typeDescription: .attributed(type, specifiers: ["sending"], attributes: []))
+		} else {
+			property
+		}
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {

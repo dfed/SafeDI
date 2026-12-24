@@ -97,6 +97,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
+		markRowsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -1671,25 +1672,16 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			let (reader, row): (Int, Int32)
-			switch answer {
-			case let .row(own):
-				(reader, row) = (index, own)
-			case let .handed(handing, handed):
-				(reader, row) = (Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), handed)
-			case let .level(use):
+			if case let .level(use) = answer {
 				let use = bodies[index].levelUses[Int(use)]
 				mark(use.answer, in: index)
 				for field in use.fields {
 					mark(bodies[index].reads[Int(field)].answer, in: index)
 				}
-				return
-			case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
-				return
+			} else if let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isCaptured {
+				bodies[reader].rows[row].isCaptured = true
+				toVisit.append((reader, row))
 			}
-			guard !bodies[reader].rows[Int(row)].isCaptured else { return }
-			bodies[reader].rows[Int(row)].isCaptured = true
-			toVisit.append((reader, Int(row)))
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1711,6 +1703,103 @@ struct TypeBodies: Sendable {
 			for (caller, call) in callers[body] {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
+		}
+	}
+
+	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
+	/// no row.
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+		switch answer {
+		case let .row(row):
+			(index, Int(row))
+		case let .handed(call, row):
+			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+			nil
+		}
+	}
+
+	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, a library's level
+	/// that what the actor takes holds on to, and one whose value a body beneath hands to such an initializer. Then it marks the
+	/// levels an actor's function reads before the closures that need them (`TypeBody.LevelUse.isReadBeforeItem`).
+	///
+	/// It visits each call of the module twice, and each row at most once for each call of its body, and nothing in a module
+	/// that builds no actor.
+	private mutating func markRowsSentToActors() {
+		var toVisit = [(body: Int, row: Int)]()
+		func mark(_ answer: TypeBody.Answer, in index: Int) {
+			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isSentToActor else { return }
+			bodies[reader].rows[row].isSentToActor = true
+			toVisit.append((reader, row))
+		}
+		/// Marks the row that `answer` takes a level from, where what the answer is handed to holds on to that level.
+		/// - Parameter closuresReadMembers: Whether the closure of a builder or a lazy wrapper calls the level's member itself.
+		func markLevel(_ answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) {
+			if case let .level(use) = answer {
+				let use = bodies[index].levelUses[Int(use)]
+				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
+				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
+			}
+			guard let (reader, row) = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[reader].rows[row].value) else { return }
+			mark(.row(Int32(row)), in: reader)
+		}
+		let actors = bodies.indices.filter { bodies[$0].constructsActor }
+		for index in actors {
+			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
+				mark(read.answer, in: index)
+			}
+			for call in bodies[index].calls {
+				for answer in call.answers {
+					markLevel(answer, for: call.spot, closuresReadMembers: false, in: index)
+				}
+			}
+			for item in bodies[index].items {
+				if case let .place(use) = item.kind {
+					// The member of a place held in a builder returns the builder.
+					markLevel(.level(use), for: bodies[index].levelUses[Int(use)].spot, closuresReadMembers: !item.property.propertyType.isAnyInstantiator, in: index)
+				}
+			}
+		}
+		if !toVisit.isEmpty {
+			var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+			for index in bodies.indices {
+				for (call, called) in bodies[index].calls.enumerated() {
+					callers[Int(called.body)].append((index, call))
+				}
+			}
+			var steps = 0
+			while let (body, row) = toVisit.popLast() {
+				steps += 1 + callers[body].count
+				for (caller, call) in callers[body] {
+					let made = bodies[caller].calls[call]
+					mark(made.answers[row], in: caller)
+					markLevel(made.answers[row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		}
+		for index in actors {
+			for call in bodies[index].calls {
+				let item = bodies[index].items[Int(call.spot)].property.propertyType
+				guard !item.isConstant, !item.isSendable else { continue }
+				for (row, answer) in call.answers.enumerated() {
+					if case let .level(use) = answer, case let read = bodies[index].levelUses[Int(use)],
+					   !read.callsClosure, !read.isOfLevelItself, isPlainLevel(read.level), !bodies[Int(call.body)].rows[row].isSentToActor
+					{
+						bodies[index].levelUses[Int(use)].isReadBeforeItem = true
+					}
+				}
+			}
+		}
+	}
+
+	/// Whether `value` is a level that isn't `Sendable`. One that is can be handed to any initializer, and so can the `@Sendable`
+	/// closure that returns a level.
+	private func isPlainLevel(_ value: Int32) -> Bool {
+		if let level = values[Int(value)].level {
+			!level.isReturnedByClosure && level.keys.last?.isSendable == false
+		} else {
+			false
 		}
 	}
 
