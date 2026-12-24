@@ -90,6 +90,19 @@ struct SafeDIToolLoopThroughThreeLibrariesTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLevelCannotBeHandedForFirstPlace_whenAnotherTypeOfTheLibraryDeclaresTheSamePlace(reversed: Bool) async {
+		// `Keeper`, which `C` builds, declares a `gone` too, further down in the file. The error stands at the one in `C`.
+		let modules = Self.app(holder: "C", requiresGone: true, secondTypeDeclaresGone: true, closingBuilder: "SendableErasedInstantiator").modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Upper", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["Middle.swift"]):\(reversed ? 12 : 14):5: error: SafeDI cannot hand every `C` in `C`’s dependency tree what the caller of `C` builds for `gone: any Gone`: the tree builds `C` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Gone` in module `Upper` or a module it lists among its SafeDI dependencies, so `C`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -112,6 +125,7 @@ struct SafeDIToolLoopThroughThreeLibrariesTests: ~Copyable {
 		requiresGone: Bool = false,
 		buildsGone: Bool = true,
 		firstLibraryBuildsItself: Bool = false,
+		secondTypeDeclaresGone: Bool = false,
 		closingBuilder: String = "ErasedInstantiator",
 	) -> LibraryOwnTreeApp {
 		func type(_ name: String, arguments: String? = nil, fulfilling fulfilled: String? = nil, declaring declarations: [String]) -> String {
@@ -127,7 +141,8 @@ struct SafeDIToolLoopThroughThreeLibrariesTests: ~Copyable {
 			"// module: Base package: Shop\npublic protocol Gone: Sendable {}\npublic protocol CP: Sendable {}",
 			library("B", fulfilling: nil, declaring: ["@Instantiated public let c: any CP"] + (firstLibraryBuildsItself ? ["@Instantiated public let bBuilder: Instantiator<B>"] : [])),
 			"// module: Middle package: Shop\nimport Base\npublic protocol AP: Sendable {}",
-			library("C", fulfilling: "CP", declaring: ["@Instantiated(fulfilledByType: \"A\") public let aBuilder: \(closingBuilder)<(), any AP>"]),
+			library("C", fulfilling: "CP", declaring: ["@Instantiated(fulfilledByType: \"A\") public let aBuilder: \(closingBuilder)<(), any AP>"] + (secondTypeDeclaresGone ? ["@Instantiated public let keeper: Keeper"] : [])),
+		] + (secondTypeDeclaresGone ? [type("Keeper", declaring: ["@Instantiated public let gone: any Gone"])] : []) + [
 			"// module: Upper package: Shop\nimport Base\nimport Middle",
 			library("A", fulfilling: "AP", declaring: ["@Instantiated public let b: B"]),
 			"// module: App package: Shop\nimport Base\nimport Middle\nimport Upper",

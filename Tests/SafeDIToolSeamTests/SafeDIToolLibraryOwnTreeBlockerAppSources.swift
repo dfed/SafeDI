@@ -5040,4 +5040,269 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let office: Office
 	}
 	"""#,
+	"loop-entered-lazily-and-through-builder-holds-sendable-builder": #"""
+	// module: Harbor package: shop
+
+	public protocol Powering: AnyObject, Sendable {}
+
+	public protocol Signaling: AnyObject, Sendable {}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Signaling).self])
+	public final class Beacon: Instantiable, Signaling, @unchecked Sendable {
+	    public init(quayBuilder: Instantiator<Quay>) {
+	        self.quayBuilder = quayBuilder
+	    }
+
+	    @Instantiated public let quayBuilder: Instantiator<Quay>
+	}
+
+	@Instantiable
+	public final class Seal: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Quay: Instantiable, @unchecked Sendable {
+	    public init(dock: Dock, craneBuilder: Instantiator<Crane>) {
+	        self.dock = dock
+	        self.craneBuilder = craneBuilder
+	    }
+
+	    @Instantiated public let dock: Dock
+	    @Instantiated public let craneBuilder: Instantiator<Crane>
+	}
+
+	@Instantiable
+	public final class Crane: Instantiable, @unchecked Sendable {
+	    public init(beacon: Beacon, hookBuilder: Instantiator<Hook>, seal: Seal) {
+	        self.beacon = beacon
+	        self.hookBuilder = hookBuilder
+	        self.seal = seal
+	    }
+
+	    @Instantiated public let beacon: Beacon
+	    @Instantiated public let hookBuilder: Instantiator<Hook>
+	    @Instantiated public let seal: Seal
+	}
+
+	@Instantiable
+	public final class Hook: Instantiable, @unchecked Sendable {
+	    public init(quayBuilder: SendableInstantiator<Quay>) {
+	        self.quayBuilder = quayBuilder
+	    }
+
+	    @Instantiated public let quayBuilder: SendableInstantiator<Quay>
+	}
+
+	@Instantiable
+	public final class Dock: Instantiable, @unchecked Sendable {
+	    public init(powering: any Powering) {
+	        self.powering = powering
+	    }
+
+	    @Instantiated public let powering: any Powering
+	}
+
+	@Instantiable
+	public final class Pier: Instantiable, @unchecked Sendable {
+	    public init(signaling: any Signaling, quay: LazilyInstantiated<Quay>) {
+	        self.signaling = signaling
+	        self.quay = quay
+	    }
+
+	    @Instantiated public let signaling: any Signaling
+	    @Instantiated public let quay: LazilyInstantiated<Quay>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Port: Instantiable, @unchecked Sendable {
+	    public init(pierBuilder: Instantiator<Pier>) {
+	        self.pierBuilder = pierBuilder
+	    }
+
+	    @Instantiated public let pierBuilder: Instantiator<Pier>
+	}
+
+	// module: App package: shop
+	import Harbor
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Powering).self])
+	public final class LivePowering: Instantiable, Powering, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(port: Port) {
+	        self.port = port
+	    }
+
+	    @Instantiated public let port: Port
+	}
+	"""#,
+	"actor-with-own-tree-receives-lazy-value-in-loop": #"""
+	// module: Base package: shop
+	public protocol Signal: Sendable {}
+
+	public final class AnySignal: @unchecked Sendable {
+	    public init(_ signal: any Signal) {
+	        self.signal = signal
+	    }
+
+	    let signal: any Signal
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public actor Beacon: Instantiable {
+	    public init(heardSignal: AnySignal?) {
+	        self.heardSignal = heardSignal
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "signal", ofType: (any Signal).self, erasedToConcreteExistential: true, onlyIfAvailable: true) public let heardSignal: AnySignal?
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Pier: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable, @unchecked Sendable {
+	    public init(pier: any Pier) {
+	        self.pier = pier
+	    }
+
+	    @Instantiated public let pier: any Pier
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Lamp: Sendable {}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier, @unchecked Sendable {
+	    public init(lamp: any Lamp, beaconBuilder: SendableInstantiator<Beacon>, signal: any Signal) {
+	        self.lamp = lamp
+	        self.beaconBuilder = beaconBuilder
+	        self.signal = signal
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	    @Instantiated public let beaconBuilder: SendableInstantiator<Beacon>
+	    @Instantiated public let signal: any Signal
+	}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Signal).self])
+	public final class Radio: Instantiable, Signal, @unchecked Sendable {
+	    public init(beaconBuilder: SendableInstantiator<Beacon>, pierBuilder: Instantiator<LongPier>, farSignal: (any Signal)?) {
+	        self.beaconBuilder = beaconBuilder
+	        self.pierBuilder = pierBuilder
+	        self.farSignal = farSignal
+	    }
+
+	    @Instantiated public let beaconBuilder: SendableInstantiator<Beacon>
+	    @Instantiated public let pierBuilder: Instantiator<LongPier>
+	    @Received(onlyIfAvailable: true) public let farSignal: (any Signal)?
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(harbor: Harbor, farSignal: any Signal) {
+	        self.harbor = harbor
+	        self.farSignal = farSignal
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	    @Instantiated public let farSignal: any Signal
+	}
+	"""#,
+	"actors-with-own-tree-receive-lazy-value-from-one-function": #"""
+	// module: Base package: shop
+	public protocol Signal: Sendable {}
+
+	public final class AnySignal: @unchecked Sendable {
+	    public init(_ signal: any Signal) {
+	        self.signal = signal
+	    }
+
+	    let signal: any Signal
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public actor Beacon: Instantiable {
+	    public init(heardSignal: AnySignal?) {
+	        self.heardSignal = heardSignal
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "signal", ofType: (any Signal).self, erasedToConcreteExistential: true, onlyIfAvailable: true) public let heardSignal: AnySignal?
+	}
+	// module: Upper package: shop
+	import Base
+
+	@Instantiable
+	public final class Mast: Instantiable, @unchecked Sendable {
+	    public init(beacon: Beacon, keeper: Keeper) {
+	        self.beacon = beacon
+	        self.keeper = keeper
+	    }
+
+	    @Instantiated public let beacon: Beacon
+	    @Instantiated public let keeper: Keeper
+	}
+
+	@Instantiable
+	public final class Keeper: Instantiable, @unchecked Sendable {
+	    public init(beacon: Beacon) {
+	        self.beacon = beacon
+	    }
+
+	    @Instantiated public let beacon: Beacon
+	}
+
+	@Instantiable
+	public final class LongPier: Instantiable, @unchecked Sendable {
+	    public init(mastBuilder: Instantiator<Mast>, signal: any Signal) {
+	        self.mastBuilder = mastBuilder
+	        self.signal = signal
+	    }
+
+	    @Instantiated public let mastBuilder: Instantiator<Mast>
+	    @Instantiated public let signal: any Signal
+	}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Signal).self])
+	public final class Radio: Instantiable, Signal, @unchecked Sendable {
+	    public init(mastBuilder: Instantiator<Mast>, pierBuilder: Instantiator<LongPier>, farSignal: (any Signal)?) {
+	        self.mastBuilder = mastBuilder
+	        self.pierBuilder = pierBuilder
+	        self.farSignal = farSignal
+	    }
+
+	    @Instantiated public let mastBuilder: Instantiator<Mast>
+	    @Instantiated public let pierBuilder: Instantiator<LongPier>
+	    @Received(onlyIfAvailable: true) public let farSignal: (any Signal)?
+	}
+
+	// module: App package: shop
+	import Base
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(farSignal: any Signal) {
+	        self.farSignal = farSignal
+	    }
+
+	    @Instantiated public let farSignal: any Signal
+	}
+	"""#,
 ]

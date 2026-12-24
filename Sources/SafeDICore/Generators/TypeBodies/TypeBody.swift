@@ -197,6 +197,9 @@ struct TypeBody: Sendable {
 		var form = ReadForm()
 		/// Whether a library's initializer takes the value as a `@Sendable` closure, which captures what the value is read from.
 		var isInSendableClosure = false
+		/// Whether an `actor` library type's initializer takes the value as a closure that isn't `@Sendable`, which captures the
+		/// same.
+		var isInClosureSentToActor = false
 	}
 
 	/// A call of a type's body, for the item it builds.
@@ -242,6 +245,9 @@ struct TypeBody: Sendable {
 		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether a closure that an `actor`’s initializer takes captures the value, in or beneath the body. Nothing outside the
+		/// actor may use what isn't `Sendable` and such a closure holds, so what it captures has to be `Sendable`.
+		var isCapturedByActor = false
 		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
 		/// built of it (`TypeBodies.markRowsSentToActors()`).
 		var isSentToActor = false

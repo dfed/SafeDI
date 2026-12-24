@@ -589,6 +589,12 @@ struct TypeBodies: Sendable {
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
 		}
+		if body.constructsActor {
+			let labelsTakenInPlainClosures = Set(call.parameters.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
+			for read in body.reads.indices where labelsTakenInPlainClosures.contains(values[Int(body.reads[read].value)].property.label) {
+				body.reads[read].isInClosureSentToActor = true
+			}
+		}
 		GenerationWork.record(1 + body.items.count + 2 * body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
 	}
@@ -2003,20 +2009,26 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each row a `@Sendable` function captures the value of: one a call inside such a function hands on, and one
-	/// whose value a body beneath captures.
+	/// whose value a body beneath captures. The same for the closures that an `actor`’s initializer takes.
 	private mutating func markCaptures() {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
-		var toVisit = [(body: Int, row: Int)]()
-		func mark(_ answer: TypeBody.Answer, in index: Int) {
+		var toVisit = [(body: Int, row: Int, isByActor: Bool)]()
+		func mark(_ answer: TypeBody.Answer, in index: Int, isByActor: Bool = false) {
 			if case let .level(use) = answer {
 				let use = bodies[index].levelUses[Int(use)]
-				mark(use.answer, in: index)
+				mark(use.answer, in: index, isByActor: isByActor)
 				for field in use.fields {
-					mark(bodies[index].reads[Int(field)].answer, in: index)
+					mark(bodies[index].reads[Int(field)].answer, in: index, isByActor: isByActor)
 				}
-			} else if let captured = row(answering: answer, in: index), !bodies[captured.body].rows[captured.row].isCaptured {
-				bodies[captured.body].rows[captured.row].isCaptured = true
-				toVisit.append((captured.body, captured.row))
+			} else if let captured = row(answering: answer, in: index) {
+				let row = bodies[captured.body].rows[captured.row]
+				guard isByActor ? !row.isCapturedByActor : !row.isCaptured else { return }
+				if isByActor {
+					bodies[captured.body].rows[captured.row].isCapturedByActor = true
+				} else {
+					bodies[captured.body].rows[captured.row].isCaptured = true
+				}
+				toVisit.append((captured.body, captured.row, isByActor))
 			}
 		}
 		for index in bodies.indices {
@@ -2029,15 +2041,18 @@ struct TypeBodies: Sendable {
 			for read in bodies[index].reads where read.isInSendableClosure || bodies[index].isMadeInSendableFunction(Int(read.spot)) {
 				mark(read.answer, in: index)
 			}
+			for read in bodies[index].reads where read.isInClosureSentToActor {
+				mark(read.answer, in: index, isByActor: true)
+			}
 			for item in bodies[index].items where item.property.propertyType.isSendable {
 				if case let .place(use) = item.kind {
 					mark(.level(use), in: index)
 				}
 			}
 		}
-		while let (body, row) = toVisit.popLast() {
+		while let (body, row, isByActor) = toVisit.popLast() {
 			for (caller, call) in callers[body] {
-				mark(bodies[caller].calls[call].answers[row], in: caller)
+				mark(bodies[caller].calls[call].answers[row], in: caller, isByActor: isByActor)
 			}
 		}
 	}
