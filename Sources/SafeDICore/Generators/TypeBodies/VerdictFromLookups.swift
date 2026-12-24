@@ -95,7 +95,9 @@ struct VerdictFromLookups {
 		while let row = pending.popLast() {
 			guard !self[keyPath: marks][row] else { continue }
 			self[keyPath: marks][row] = true
-			if let stops, self[keyPath: stops][row] { continue }
+			if let stops, self[keyPath: stops][row] {
+				continue
+			}
 			let index = bodyOfRow[row]
 			for use in module.bodies[index].uses(ofRow: row - firstRows[index]) {
 				work += 1
@@ -280,10 +282,16 @@ struct VerdictFromLookups {
 			guard visited.insert(firstRows[next.body] + Int(next.row)).inserted else { continue }
 			let body = module.bodies[next.body]
 			for read in body.reads(ofRow: Int(next.row)) {
-				if onlyRequired, !body.reads[Int(read)].isRequired { continue }
-				if onlyReadsAsItself, isRenameUnderOwnLabel(body.reads[Int(read)], of: body) { continue }
+				if onlyRequired, !body.reads[Int(read)].isRequired {
+					continue
+				}
+				if onlyReadsAsItself, isRenameUnderOwnLabel(body.reads[Int(read)], of: body) {
+					continue
+				}
 				found.append((next.body, Int(read)))
-				if onlyRequired { return found }
+				if onlyRequired {
+					return found
+				}
 			}
 			for use in body.uses(ofRow: Int(next.row)).reversed() {
 				pending.append((Int(body.calls[Int(use.call)].body), use.row))
@@ -376,11 +384,10 @@ extension VerdictFromLookups {
 
 	private func firstChain(showing finding: Finding) -> [TypeDescription]? {
 		let read = module.bodies[finding.body].reads[finding.read]
-		let isInexact: Bool
-		if finding.kind == .unfulfilled, case let .row(row) = read.answer {
-			isInexact = !isUngiven[firstRows[finding.body] + Int(row)]
+		let isInexact: Bool = if finding.kind == .unfulfilled, case let .row(row) = read.answer {
+			!isUngiven[firstRows[finding.body] + Int(row)]
 		} else {
-			isInexact = false
+			false
 		}
 		let wanted = module.values[Int(read.value)].property
 		var visited = Set<ChainState>()

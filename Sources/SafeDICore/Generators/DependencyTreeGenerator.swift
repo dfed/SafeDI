@@ -920,33 +920,35 @@ public actor DependencyTreeGenerator {
 			}
 			let oldCheckStart = ContinuousClock.now
 			if trial == nil || !VerdictTrial.isAlone {
-			do {
-				try validatePropertiesAreFulfillable(
-					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-					receivedPropertiesCache: &receivedPropertiesCache,
-					cyclesOnly: false,
-				)
-				// The walk above does not follow a received `Instantiator` to the scope it builds,
-				// so it misses siblings that capture one another; report them now that it has passed.
-				trial?.walkTime = ContinuousClock.now - oldCheckStart
-				// A root is enclosed by no scope.
-				var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-				try Self.validateChildrenDoNotRequireEachOther(
-					inTreesRootedAt: validatedRootInstantiables.sorted().compactMap { typeDescriptionToScopeMap[$0] },
-					cache: &receivedPropertiesCache,
-					validation: &childrenRequiringEachOtherValidation,
-				)
-				trial?.oldTime = ContinuousClock.now - oldCheckStart
-				trial?.log(nil)
-			} catch let error as DependencyTreeGeneratorError {
-				trial?.oldTime = ContinuousClock.now - oldCheckStart
-				trial?.log(error)
-				// The trees build each foreign seam inline with the fills of its holes, which the seam's module calls
-				// through its builders. Only membership in what each fill declares is read, so the seams' order is moot.
-				let foreignSeamHoles = foreignSeamRoots.compactMapValues { $0?.signature.holes }
-				throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
+				do {
+					try validatePropertiesAreFulfillable(
+						typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+						receivedPropertiesCache: &receivedPropertiesCache,
+						cyclesOnly: false,
+					)
+					// The walk above does not follow a received `Instantiator` to the scope it builds,
+					// so it misses siblings that capture one another; report them now that it has passed.
+					trial?.walkTime = ContinuousClock.now - oldCheckStart
+					// A root is enclosed by no scope.
+					var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
+					try Self.validateChildrenDoNotRequireEachOther(
+						inTreesRootedAt: validatedRootInstantiables.sorted().compactMap { typeDescriptionToScopeMap[$0] },
+						cache: &receivedPropertiesCache,
+						validation: &childrenRequiringEachOtherValidation,
+					)
+					trial?.oldTime = ContinuousClock.now - oldCheckStart
+					trial?.log(nil)
+				} catch let error as DependencyTreeGeneratorError {
+					trial?.oldTime = ContinuousClock.now - oldCheckStart
+					trial?.log(error)
+					// The trees build each foreign seam inline with the fills of its holes, which the seam's module calls
+					// through its builders. Only membership in what each fill declares is read, so the seams' order is moot.
+					let foreignSeamHoles = foreignSeamRoots.compactMapValues { $0?.signature.holes }
+					throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
+				}
+			} else {
+				trial?.log(nil); try trial?.throwIfRefused()
 			}
-			} else { trial?.log(nil); try trial?.throwIfRefused() }
 			// Every tree built from the validated scopes reads them frozen, once. Without the frozen map, no foreign seam
 			// has holes, so no inline world holds a label to report.
 			let validatedWorld = frozenScopeMap.map(ValidatedWorld.init(frozenScopeMap:))

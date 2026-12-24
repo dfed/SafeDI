@@ -6,7 +6,7 @@ import Foundation
 
 /// TRIAL: the app of a batch that runs now.
 public enum VerdictTrialTag {
-	public nonisolated(unsafe) static var current: String?
+	nonisolated(unsafe) public static var current: String?
 }
 
 struct VerdictTrial {
@@ -14,7 +14,9 @@ struct VerdictTrial {
 	/// checks out.
 	static let logPath = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_LOG"]
 	static let isAlone = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_ALONE"] != nil
-	static var isOn: Bool { logPath != nil || isAlone }
+	static var isOn: Bool {
+		logPath != nil || isAlone
+	}
 
 	init(roots: [Scope], frozenScopeMap: FrozenScopeMap, declaredTypeNames: DeclaredTypeNames, module: String?) throws {
 		self.module = VerdictTrialTag.current ?? module ?? ""
@@ -70,7 +72,7 @@ struct VerdictTrial {
 	func log(_ error: DependencyTreeGenerator.DependencyTreeGeneratorError?) {
 		guard let path = Self.logPath else { return }
 		func milliseconds(_ duration: Duration) -> Double {
-			Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+			Double(duration.components.seconds) * 1_000 + Double(duration.components.attoseconds) / 1e15
 		}
 		let line = Line(
 			module: module,
