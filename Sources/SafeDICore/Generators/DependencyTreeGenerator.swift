@@ -973,8 +973,8 @@ public actor DependencyTreeGenerator {
 				for constructionScope in constructionScopes {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
-				let declarations = typeFacts.declarations(of: constructionScopes)
-				let bodies = try TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
+				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
+				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
 					rootScopeGenerators = []
@@ -1036,7 +1036,7 @@ public actor DependencyTreeGenerator {
 		var roots = [RootScopeInfo]()
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
-			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
+			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
 		let dotGraph = declarations.map { (drawing: TypeFactsDOT(declarations: $0), roots: $0.roots) }
@@ -1047,7 +1047,7 @@ public actor DependencyTreeGenerator {
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 				throw mismatch
 			} else {
-				let rootCode = RootCode(of: reads, in: bodies)
+				let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
 				let statements = try rootCode.statements()
 				let code = try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
 				let omissions = seamTierOmissions(scope)
@@ -1060,7 +1060,7 @@ public actor DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(scope),
 					// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
 					// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
-					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
+					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 					seamTierOmissions: omissions,
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph.map { $0.drawing.unfolded(from: $0.roots[index]) },
