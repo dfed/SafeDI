@@ -2197,26 +2197,24 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
 		        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values())
-		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
-		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
-		        func __safeDI_serviceBuilder(safeDIOverrides: __safeDI_Services_Service_MockConfiguration) -> Service {
-		            let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
-		                __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides)
-		            } }
-		            let api: any Api = __safeDI_apiBuilder_serviceBuilder.api(SafeDIMockScope_Api.api_Values())
-		            let __safeDI_storeBuilder_reader = __safeDI_storeBuilder_serviceBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
-		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		        func __safeDI_reader(serviceBuilder: Instantiator<Service>, up: SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<any Store>, safeDIBuilder: ((any Store, Instantiator<Service>) -> Reader)?) -> Reader {
+		            let store: any Store = up.store(SafeDIMockScope_Store.Reader_Scope.store_Values())
+		            return if let safeDIBuilder { safeDIBuilder(store, serviceBuilder) } else { Reader(store: store, serviceBuilder: serviceBuilder) }
+		        }
+		        func __safeDI_serviceBuilder(serviceBuilder: Instantiator<Service>, up: SafeDIMockScope_Api.__safeDI_Builder<any Api>, up_above: SafeDIMockScope_Store.__safeDI_Builder<any Store>, safeDIOverrides: __safeDI_Services_Service_MockConfiguration) -> Service {
+		            let api: any Api = up.api(SafeDIMockScope_Api.api_Values())
+		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, up: up_above.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder)), safeDIBuilder: safeDIOverrides.reader)
 		            return Service.__safeDI_init(api: api, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_reader(serviceBuilder: Instantiator<Service>, __safeDI_storeBuilder_reader: SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<any Store>, safeDIOverrides: ((any Store, Instantiator<Service>) -> Reader)?) -> Reader {
-		            let store: any Store = __safeDI_storeBuilder_reader.store(SafeDIMockScope_Store.Reader_Scope.store_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(store, serviceBuilder) } else { Reader(store: store, serviceBuilder: serviceBuilder) }
+		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
+		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
+		                __safeDI_serviceBuilder(serviceBuilder: __safeDI_make_serviceBuilder(), up: __safeDI_apiBuilder_serviceBuilder, up_above: __safeDI_storeBuilder_serviceBuilder, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		            } }
 		        }
-		        let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
-		            __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides.serviceBuilder)
-		        } }
-		        let __safeDI_storeBuilder_reader = __safeDI_storeBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
-		        let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, up: __safeDI_storeBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder)), safeDIBuilder: safeDIOverrides.reader)
 		        return Service(api: api, reader: reader)
 		    }
 		}
@@ -2226,6 +2224,144 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.modules["Services"]?.generatedFiles["Service+SafeDIMock.swift"] ?? "")")
+	}
+
+	/// `Home` and `Settings` each build `Reader`, whose own mock publishes the place, so the graph over the mocks' facts has
+	/// three roots and `Reader` is reached from two of them.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_endsWithEachMocksCode_whenTwoPublicMocksBuildTypeWhoseOwnPublicMockHoldsPlace() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class Reader: Instantiable {
+				    public init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated let api: any Api
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Home: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
+
+				    @Instantiated let reader: Reader
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Settings: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
+
+				    @Instantiated let reader: Reader
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Home {
+		    nonisolated public enum SafeDIMockScope_Api {
+		        nonisolated public struct reader_Values {}
+
+		        nonisolated public enum Reader_Scope {
+		            nonisolated public struct api_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let api: (api_Values) -> __safeDI_Built
+
+		                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+		                    self.api = api
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(api: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let reader: (reader_Values) -> SafeDIMockScope_Api.Reader_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(reader: @escaping (reader_Values) -> SafeDIMockScope_Api.Reader_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.reader = reader
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(reader: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            reader: ((any Api) -> Reader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                reader: reader
+		            )
+		        }
+
+		        public var reader: ((any Api) -> Reader)? { __safeDI_storage.reader }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                reader: ((any Api) -> Reader)?
+		            ) {
+		                self.reader = reader
+		            }
+
+		            let reader: ((any Api) -> Reader)?
+		        }
+		    }
+
+		    public static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        Home.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: Home.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        func __safeDI_reader(up: SafeDIMockScope_Api.Reader_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Reader)?) -> Reader {
+		            let api: any Api = up.api(SafeDIMockScope_Api.Reader_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { Reader(api: api) }
+		        }
+		        let reader: Reader = __safeDI_reader(up: __safeDI_apiBuilder.reader(SafeDIMockScope_Api.reader_Values()), safeDIBuilder: safeDIOverrides.reader)
+		        return Home(reader: reader)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_mock_808F24487245B11B {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Home+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private

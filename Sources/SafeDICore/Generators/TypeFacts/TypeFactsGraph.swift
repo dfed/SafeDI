@@ -3598,8 +3598,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each node's immediate dominator from `root`, or, where that is `nil`, from its tree's root, along the edges
-	/// `followsEdge` keeps (Cooper, Harvey and Kennedy's iteration over reverse postorder): a root's is itself, and a node
-	/// those edges do not reach has -1. The graph's roots share no node.
+	/// `followsEdge` keeps (Cooper, Harvey and Kennedy's iteration over reverse postorder): a root's is itself, as is that
+	/// of a node several roots reach along ways that share no node, and a node those edges do not reach has -1.
 	static func immediateDominators(of graph: OrderedGraph<some Any>, from root: Int? = nil, followsEdge: (Int) -> Bool) -> [Int] {
 		let roots = root.map { [$0] } ?? graph.rootNodes
 		let count = graph.nodes.count
@@ -3629,9 +3629,13 @@ struct TypeFactsGraph: Sendable {
 				postorder.append(frame.node)
 			}
 		}
-		var dominators = [Int](repeating: -1, count: count)
+		// One node above every root, which dominates what no single node of the graph does.
+		let aboveRoots = count
+		postorderNumber.append(postorder.count)
+		var dominators = [Int](repeating: -1, count: count + 1)
+		dominators[aboveRoots] = aboveRoots
 		for root in roots {
-			dominators[root] = root
+			dominators[root] = aboveRoots
 		}
 		func intersect(_ first: Int, _ second: Int) -> Int {
 			var first = first
@@ -3660,7 +3664,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 		}
-		return dominators
+		return (0..<count).map { dominators[$0] == aboveRoots ? $0 : dominators[$0] }
 	}
 
 	/// The family a call builds its callee in, given the function its edge `opens` and its caller's family: a body inside a
