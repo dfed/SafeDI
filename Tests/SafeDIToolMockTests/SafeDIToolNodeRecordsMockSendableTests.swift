@@ -118,21 +118,21 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let childBuilder = SendableInstantiator<Child> {
 		            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_namedBuilder(name: String, safeDIBuilder: (@Sendable (String) -> Named)?) -> Named {
+		        @Sendable nonisolated func __safeDI_namedBuilder(name: String, safeDIBuilder: ((String) -> Named)?) -> Named {
 		            if let safeDIBuilder { safeDIBuilder(name) } else { Named(name: name) }
 		        }
 		        let __safeDI_namedBuilder__overrides = safeDIOverrides.namedBuilder
 		        let namedBuilder = SendableInstantiator<Named> {
 		            __safeDI_namedBuilder(name: $0, safeDIBuilder: __safeDI_namedBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_anyBuilder(safeDIBuilder: (@Sendable () -> LeafProtocol)?) -> LeafProtocol {
+		        @Sendable nonisolated func __safeDI_anyBuilder(safeDIBuilder: (() -> LeafProtocol)?) -> LeafProtocol {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        let __safeDI_anyBuilder__overrides = safeDIOverrides.anyBuilder
 		        let anyBuilder = SendableErasedInstantiator<(), LeafProtocol> {
 		            __safeDI_anyBuilder(safeDIBuilder: __safeDI_anyBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_wrappedBuilder(safeDIBuilder: (@Sendable () -> AnyLeaf)?) -> AnyLeaf {
+		        @Sendable nonisolated func __safeDI_wrappedBuilder(safeDIBuilder: (() -> AnyLeaf)?) -> AnyLeaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { AnyLeaf(Leaf()) }
 		        }
 		        let __safeDI_wrappedBuilder__overrides = safeDIOverrides.wrappedBuilder
@@ -270,7 +270,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIBuilder: (@Sendable () -> Middle)?) -> Middle {
+		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIBuilder: (() -> Middle)?) -> Middle {
 		            if let safeDIBuilder { safeDIBuilder() } else { Middle.instantiate() }
 		        }
 		        let __safeDI_middleBuilder__overrides = safeDIOverrides.middleBuilder
@@ -2482,7 +2482,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_middleBuilder(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
@@ -2601,10 +2601,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(leafBuilder: Instantiator<Leaf>?, safeDIBuilder: (@Sendable (Instantiator<Leaf>?) -> Reader)?) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leafBuilder: Instantiator<Leaf>?, safeDIBuilder: ((Instantiator<Leaf>?) -> Reader)?) -> Reader {
 		            if let safeDIBuilder { safeDIBuilder(leafBuilder) } else { Reader(leafBuilder: leafBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
@@ -2788,7 +2788,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        @Sendable nonisolated func __safeDI_profileBuilder(safeDIBuilder: (@Sendable (User) -> Profile)?) -> Profile {
+		        @Sendable nonisolated func __safeDI_profileBuilder(safeDIBuilder: ((User) -> Profile)?) -> Profile {
 		            let account: User = user // Declared as Profile.account
 		            return if let safeDIBuilder { safeDIBuilder(account) } else { Profile(account: account) }
 		        }
@@ -3765,7 +3765,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Middle(leafBuilder: leafBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        let __safeDI_firstBuilder__overrides = safeDIOverrides.firstBuilder
@@ -3836,7 +3836,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let leftBuilder = Instantiator<Left> {
 		            __safeDI_leftBuilder(safeDIOverrides: safeDIOverrides.leftBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+		        @Sendable nonisolated func __safeDI_leafBuilder_(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
 		        @Sendable nonisolated func __safeDI_rightBuilder(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
@@ -4082,7 +4082,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let caption: Caption = __safeDI_caption(screenAlias: screenAlias, safeDIBuilder: safeDIOverrides.caption)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenAlias, caption) } else { Detail(screenAlias: screenAlias, caption: caption) }
 		        }
-		        @Sendable nonisolated func __safeDI_caption(screenAlias: Screen?, safeDIBuilder: (@Sendable (Screen?) -> Caption)?) -> Caption {
+		        @Sendable nonisolated func __safeDI_caption(screenAlias: Screen?, safeDIBuilder: ((Screen?) -> Caption)?) -> Caption {
 		            let screenAliasAgain: Screen? = screenAlias // Declared as Caption.screenAliasAgain
 		            return if let safeDIBuilder { safeDIBuilder(screenAliasAgain) } else { Caption(screenAliasAgain: screenAliasAgain) }
 		        }

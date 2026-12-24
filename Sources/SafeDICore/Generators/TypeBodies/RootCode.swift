@@ -30,7 +30,7 @@ struct RootCode {
 		self.reads = reads
 		self.module = module
 		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
-		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(library?.parameterNames ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -42,17 +42,17 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(InventedName(.function, of: function.label))
+				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
-		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
+		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(functionNames).union(makerNames.joined())
@@ -75,6 +75,9 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name the closures of each level's function take their cases' values under, by function
+	/// (`valuesNames(of:in:amongRowsNamed:)`).
+	private let valuesNames: [String]
 	/// Whether anything reads the constant that binds each of the root's items.
 	private let areRootItemsReadByName: [Bool]
 
@@ -92,9 +95,6 @@ struct RootCode {
 		return areRead
 	}
 
-	/// The name the closures of each level's function take their cases' values under, by function
-	/// (`valuesNames(of:in:amongRowsNamed:)`).
-	private let valuesNames: [String]
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
 
@@ -163,9 +163,10 @@ struct RootCode {
 	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
 		if case .made = read.answer {
 			return false
+		} else {
+			let source = source(of: read.answer, given: read.form, in: function)
+			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 		}
-		let source = source(of: read.answer, given: read.form, in: function)
-		return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 	}
 
 	/// Binds the struct of each run of the values that the members of `function`'s levels are handed, once, just before the
@@ -1070,7 +1071,12 @@ struct RootCode {
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return member }
-		if case .level = body.kind {
+		let isInLevel = if case .level = body.kind {
+			true
+		} else {
+			false
+		}
+		guard !isInLevel else {
 			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
 		}
 		let fields = enumCase.values?.fields ?? []
@@ -1152,9 +1158,12 @@ struct RootCode {
 	/// the closure that builds the fill hands the fill: that closure captures the builder.
 	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
-		if case .type = body.kind, !levelNames[function][Int(use)].isEmpty {
-			return Source(expression: levelNames[function][Int(use)], form: form)
+		let nameInType = if case .type = body.kind {
+			levelNames[function][Int(use)]
+		} else {
+			""
 		}
+		guard nameInType.isEmpty else { return Source(expression: nameInType, form: form) }
 		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)
@@ -1202,4 +1211,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
+	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+	}
 }

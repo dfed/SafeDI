@@ -125,7 +125,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), filesToDelete: &filesToDelete) { Self.rootsOpeningScreens(rootCount: $0) }
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_laysOutRootInWorkLinearInTheScreens_whenScreensReadLazyLeafInTwoForms() async throws {
 		// 12, 24 and then 48 screens beneath one root that declares a lazily instantiated `leaf`, each opening three others:

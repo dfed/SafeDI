@@ -71,7 +71,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 
 	/// The types of a module, one a line: a name, `!` where it has a mock, `^` where it is an actor and `+` where its
 	/// initializer takes a parameter with a default value, then its properties. `q` is the value that nothing provides, `>`
-	/// marks a received property, `?` one received only if available and `<` a forwarded one, and `SI`, `I` and `L` stand for the wrappers.
+	/// marks a received property, `?` one received only if available and `<` a forwarded one, `=label/Type`
+	/// after it names what it renames, and `SI`, `I` and `L` stand for the wrappers.
 	struct Shape: CustomTestStringConvertible {
 		let title: String
 		let types: String
@@ -111,13 +112,15 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		private static func property(_ text: String) -> (attribute: String, label: String, type: String) {
 			let parts = text.split(separator: ":")
 			guard parts.count == 2 else { return ("@Instantiated(onlyIfAvailable: true)", text, "Q?") }
-			let type = parts[1].drop { "><?".contains($0) }
+			let renamed = parts[1].split(separator: "=").dropFirst().first?.split(separator: "/")
+			let type = parts[1].prefix { $0 != "=" }.drop { "><?".contains($0) }
 				.replacing("SI<", with: "SendableInstantiator<")
 				.replacing(/^I</, with: "Instantiator<")
 				.replacing(/^L</, with: "LazilyInstantiated<")
+			let source = renamed.map { ["fulfilledByDependencyNamed: \"\($0[0])\", ofType: \($0[1]).self"] } ?? []
 			let attribute = switch parts[1].first {
-			case ">": "@Received"
-			case "?": "@Received(onlyIfAvailable: true)"
+			case ">": source.isEmpty ? "@Received" : "@Received(\(source[0]))"
+			case "?": "@Received(\((source + ["onlyIfAvailable: true"]).joined(separator: ", ")))"
 			case "<": "@Forwarded"
 			default: "@Instantiated"
 			}
@@ -139,6 +142,65 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	}
 
 	private static let shapesThatHandTheOverride = [
+		Shape(
+			title: "loop beside the builder, and a parameter with a default value",
+			types: """
+			Root!: page:I<Page> row:SI<Row> feed:Feed
+			Page: list:I<List>
+			List: page:I<Page>
+			Row+: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
+			title: "loop in the mock, beside a type outside the builder that declares the value",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed
+			Top: row:SI<Row>
+			Row: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
+			title: "loop in the mock, beside a type of no properties that two calls build",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed leaf:Leaf
+			Top: row:SI<Row> leaf:SI<Leaf>
+			Row: q
+			Feed: q
+			Leaf:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
+			title: "loop in another mock that builds a type of this one",
+			types: """
+			Root!: q token:Token row:SI<Row>
+			Row+: q
+			Token+:
+			Other!: screen:I<Screen>
+			Screen: other:Other token:Token
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "type that also receives another value under its own label as an optional",
+			types: """
+			Root!: feed:Feed vault:Vault
+			Vault: q feed:>Feed?=feed/Feed
+			Feed:
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
 		Shape(
 			title: "type outside every loop, built once in it",
 			types: """
@@ -363,6 +425,15 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
+			title: "mocked type that renames the value",
+			types: """
+			Root!: renamed:?Q?=q/Q? vault:Vault
+			Vault: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+		),
+		Shape(
 			title: "receiver that requires the value",
 			types: """
 			Root!: side:Side vault:Vault
@@ -483,6 +554,54 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	]
 
 	private static let shapesThatGiveNil = [
+		Shape(
+			title: "loop beside the builder, and a type that two calls build",
+			types: """
+			Root!: page:I<Page> top:Top
+			Page: list:I<List>
+			List: page:I<Page>
+			Top: row:SI<Row> feed:Feed
+			Row: feed:Feed q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil", "nil"],
+		),
+		Shape(
+			title: "loop in the mock, and a parameter with a default value",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed
+			Top: row:SI<Row>
+			Row+: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+		),
+		Shape(
+			title: "loop in the mock, and no type outside the builder that declares the value",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top
+			Top: row:SI<Row>
+			Row: q
+			""",
+			valuesInDeclaredOrder: ["nil"],
+			valuesInReversedOrder: ["nil"],
+		),
+		Shape(
+			title: "loop in the mock, and a type built as two properties",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed
+			Top: row:SI<Row> rowB:Row
+			Row: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above", "nil"],
+		),
 		Shape(
 			title: "loop that enters places",
 			types: """
