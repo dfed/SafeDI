@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:08:17Z.
-Apps judged 417 of 1000.
-2.4.6 refuses or fails: needs no look: 103
-equal: 236
-head differs: 5
-head no-compile: 6
-head refused: 67
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:11:18Z.
+Apps judged 483 of 1000.
+2.4.6 refuses or fails: needs no look: 125
+equal: 266
+head differs: 8
+head no-compile: 7
+head refused: 77
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -84,3 +84,17 @@ head refused: 67
 101252	refused	/reversed/101251/graphs/101252/mocks/Sources/App/FlintRoot.swift:5:1: error: SafeDI cannot yet generate code for `FlintRoot`: mock built after records refused (publicMockCallFills). Please file an issue with this graph. /reversed/101251/graphs/101252/mocks/Sources/App/Models/TypesExtraExtra.swift:5:
 101267	refused	/reversed/101251/graphs/101267/mocks/Sources/Checkout/HarborWriter.swift:5:5: error: SafeDI cannot yet generate code for `HarborSpace.HarborWriter`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/101251/graphs/101267/mocks/Sources/Checkout/JuniperM
 101279	refused	/reversed/101251/graphs/101279/mocks/Sources/Mapping/AnyFlinting.swift:18:1: error: SafeDI cannot yet generate code for `ThistleScreen`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/101251/graphs/101279/mocks/Sources/Mapping/UplandToken.swift:9:1: e
+101321	refused	/reversed/101301/graphs/101321/mocks/Sources/Payments/VelvetProviding.swift:19:1: error: SafeDI cannot yet generate code for `QuartzEngine`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+101327	differs	release: NimbusMixer#1.in() = NectarSorter from in@1 | here: NimbusMixer#1.in() = NectarSorter#2 from safeDIOverrides.in.itself
+101345	refused	/reversed/101301/graphs/101345/mocks/Sources/App/EmberFeed.swift:6:1: error: SafeDI cannot yet generate code for `EmberFeed`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/101301/graphs/101345/mocks/kit/Sources/Messaging/Views/WillowLoader.swift:31:1:
+101357	refused	/reversed/101351/graphs/101357/mocks/Sources/Commons/Models/Types.swift:5:1: error: SafeDI cannot yet generate code for `JuniperFeed`: mock built after records refused (builderLoop). Please file an issue with this graph.
+101366	differs	release: QuillClient#6.anyCedarProviding = FakeCedarProviding#7 | here: QuillClient#6.anyCedarProviding = IrisEditor#7
+101369	refused	/reversed/101351/graphs/101369/mocks/Sources/Checkout/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `GraniteRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/101351/graphs/101369/mocks/Sources/Checkout/Views/BasaltPresenter.swift
+101381	refused	/reversed/101351/graphs/101381/mocks/Sources/Foundry/Models/PrairieTracker.swift:5:1: error: SafeDI cannot yet generate code for `PrairieTracker`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/101351/graphs/101381/mocks/Sources/Foundry/TypesExtra.swif
+200002	refused	/reversed/200001/graphs/200002/mocks/Sources/Messaging/ZephyrApi.swift:7:1: error: SafeDI cannot yet generate code for `MapleService`: mock built after records refused (sendable). Please file an issue with this graph.
+200029	refused	/reversed/200001/graphs/200029/mocks/Sources/Sharing/AcornCache.swift:5:1: error: SafeDI cannot yet generate code for `AcornCache`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/200001/graphs/200029/mocks/Sources/Sharing/Models/QuartzLoader.swift:5:1
+200035	no-compile	/tool/App/SafeDIOutput/ZephyrManager+SafeDI.swift:119:141: error: cannot find '__safeDI_kestrelScreen_AnyAlderingBuilder_LinenWriter' in scope | `- error: cannot find '__safeDI_kestrelScreen_AnyAlderingBuilder_LinenWriter' in scope /tool/App/SafeDIOutput/ZephyrManager+SafeDI.swift:119:243: error: ca
+200050	refused	/reversed/200001/graphs/200050/mocks/Sources/Onboarding/Models/EmberMeadowMixer.swift:15:1: error: SafeDI cannot yet generate code for `EmberMeadowMixer`: mock built after records refused (builderLoop). Please file an issue with this graph.
+200065	differs	release: GranitePresenter#154.kestrelUser = nil | here: GranitePresenter#154.kestrelUser = KestrelUser from kestrelUser@42
+200074	refused	/reversed/200051/graphs/200074/mocks/Sources/Calendar/Models/LinenRoot.swift:4:1: error: SafeDI cannot yet generate code for `LinenRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/200051/graphs/200074/mocks/Sources/Calendar/TypesExtraExtra.swift:4
+200086	refused	/reversed/200051/graphs/200086/mocks/Sources/Messaging/Birching.swift:21:1: error: SafeDI cannot yet generate code for `YarrowMonitor`: mock built after records refused (sendable). Please file an issue with this graph.
