@@ -99,18 +99,18 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 		        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
 		            let icon = if let safeDIBuilder = safeDIOverrides.icon { safeDIBuilder() } else { Icon() }
 		            let formatter = LazilyInstantiated<Formatter> {
-		                __safeDI_formatter(safeDIOverrides: safeDIOverrides.formatter)
+		                __safeDI_formatter(safeDIBuilder: safeDIOverrides.formatter)
 		            }
 		            let panelBuilder = Instantiator<Panel> {
-		                __safeDI_panelBuilder(title: $0, safeDIOverrides: safeDIOverrides.panelBuilder)
+		                __safeDI_panelBuilder(title: $0, safeDIBuilder: safeDIOverrides.panelBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(icon, formatter, panelBuilder) } else { Badge(icon: icon, formatter: formatter, panelBuilder: panelBuilder) }
 		        }
-		        func __safeDI_formatter(safeDIOverrides: (() -> Formatter)?) -> Formatter {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Formatter() }
+		        func __safeDI_formatter(safeDIBuilder: (() -> Formatter)?) -> Formatter {
+		            if let safeDIBuilder { safeDIBuilder() } else { Formatter() }
 		        }
-		        func __safeDI_panelBuilder(title: String, safeDIOverrides: ((String) -> Panel)?) -> Panel {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(title) } else { Panel(title: title) }
+		        func __safeDI_panelBuilder(title: String, safeDIBuilder: ((String) -> Panel)?) -> Panel {
+		            if let safeDIBuilder { safeDIBuilder(title) } else { Panel(title: title) }
 		        }
 		        let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
 		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
@@ -222,12 +222,12 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let session: Session? = safeDIOverrides.session
-		        func __safeDI_readerBuilder(session: Session?, safeDIOverrides: ((Session?) -> Reader)?) -> Reader {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Reader(session: session) }
+		        func __safeDI_readerBuilder(session: Session?, safeDIBuilder: ((Session?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder { safeDIBuilder(session) } else { Reader(session: session) }
 		        }
 		        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(session: session, safeDIOverrides: safeDIOverrides.readerBuilder)
+		                __safeDI_readerBuilder(session: session, safeDIBuilder: safeDIOverrides.readerBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder) } else { A(readerBuilder: readerBuilder) }
 		        }
@@ -235,7 +235,7 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 		            let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(session: session, safeDIOverrides: safeDIOverrides.readerBuilder)
+		                __safeDI_readerBuilder(session: session, safeDIBuilder: safeDIOverrides.readerBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, readerBuilder) } else { B(session: session, readerBuilder: readerBuilder) }
 		        }
