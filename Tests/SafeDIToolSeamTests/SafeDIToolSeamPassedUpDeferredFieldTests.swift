@@ -239,28 +239,25 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension OtherRoot {
 		    public convenience init() {
-		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken?>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            let chainToken = scope_chainToken.instance
-		            func __safeDI_holeService() -> HoleImpl {
-		                func __safeDI_relayBuilder() -> Relay {
-		                    _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Relay(__safeDI_chainToken: chainToken)
-		                }
-		                let relayBuilder = Instantiator<Relay>(__safeDI_relayBuilder)
-		                return HoleImpl(relayBuilder: relayBuilder)
+		        func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        func __safeDI_seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_chainLeaf in __safeDI_holeService(chainToken: values_chainToken.instance) })
+		        }
+		        func __safeDI_holeService(chainToken: ChainToken?) -> HoleImpl {
+		            let relayBuilder = Instantiator<Relay> {
+		                __safeDI_relayBuilder(chainToken: chainToken)
 		            }
-		            let holeService: any HoleService = __safeDI_holeService()
-		            return holeService
+		            return HoleImpl(relayBuilder: relayBuilder)
 		        }
-		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(seam: __safeDI_holeServiceBuilder_Seam())
-		        }
-		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
+		        func __safeDI_relayBuilder(chainToken: ChainToken?) -> Relay {
+		            _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_chainToken: chainToken)
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_BCFF6ABF5A6F0C6F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -599,29 +596,26 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension OtherRoot {
 		    public convenience init() {
-		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            let chainToken = scope_chainToken.instance
-		            func __safeDI_holeService() -> HoleImpl {
-		                func __safeDI_relayBuilder() -> Relay {
-		                    _ = Relay.__safeDI_Relay_8334A2F06A1857BE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Relay(__safeDI_chainToken: chainToken)
-		                }
-		                let relayBuilder = Instantiator<Relay>(__safeDI_relayBuilder)
-		                return HoleImpl(relayBuilder: relayBuilder)
-		            }
-		            let holeService: any HoleService = __safeDI_holeService()
-		            return holeService
-		        }
-		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(seam: __safeDI_holeServiceBuilder_Seam())
-		        }
-		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
-		        }
 		        let chainToken = ChainToken()
+		        func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        func __safeDI_seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_chainLeaf in __safeDI_holeService(chainToken: values_chainToken.instance) })
+		        }
+		        func __safeDI_holeService(chainToken: ChainToken) -> HoleImpl {
+		            let relayBuilder = Instantiator<Relay> {
+		                __safeDI_relayBuilder(chainToken: chainToken)
+		            }
+		            return HoleImpl(relayBuilder: relayBuilder)
+		        }
+		        func __safeDI_relayBuilder(chainToken: ChainToken) -> Relay {
+		            _ = Relay.__safeDI_Relay_8334A2F06A1857BE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_chainToken: chainToken)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(chainToken: chainToken, outer: outer)
@@ -657,28 +651,25 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension OtherRoot {
 		    public convenience init() {
-		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            let chainToken = scope_chainToken.instance
-		            func __safeDI_holeService() -> HoleImpl {
-		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                    ChainLeaf(chainToken: chainToken)
-		                }
-		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
-		                return HoleImpl(leafBuilder: leafBuilder)
-		            }
-		            let holeService: any HoleService = __safeDI_holeService()
-		            return holeService
-		        }
-		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(seam: __safeDI_holeServiceBuilder_Seam())
-		        }
-		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
-		        }
 		        let chainToken = ChainToken()
+		        func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        func __safeDI_seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_chainLeaf in __safeDI_holeService(chainToken: values_chainToken.instance) })
+		        }
+		        func __safeDI_holeService(chainToken: ChainToken) -> HoleImpl {
+		            let leafBuilder = SendableInstantiator<ChainLeaf> {
+		                __safeDI_leafBuilder(chainToken: chainToken)
+		            }
+		            return HoleImpl(leafBuilder: leafBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_leafBuilder(chainToken: ChainToken) -> ChainLeaf {
+		            ChainLeaf(chainToken: chainToken)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(chainToken: chainToken, outer: outer)
@@ -720,29 +711,26 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension OtherRoot {
 		    public convenience init() {
-		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		            let chainToken = scope_chainToken.instance
-		            func __safeDI_holeService() -> HoleImpl {
-		                @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
-		                    let token: ChainToken = chainToken // Declared as TokenReader.token
-		                    return TokenReader(token: token)
-		                }
-		                let readerBuilder = SendableInstantiator<TokenReader>(__safeDI_readerBuilder)
-		                return HoleImpl(readerBuilder: readerBuilder)
-		            }
-		            let holeService: any HoleService = __safeDI_holeService()
-		            return holeService
-		        }
-		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(seam: __safeDI_holeServiceBuilder_Seam())
-		        }
-		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
-		        }
 		        let chainToken = ChainToken()
+		        func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        func __safeDI_seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_chainLeaf in __safeDI_holeService(chainToken: values_chainToken.instance) })
+		        }
+		        func __safeDI_holeService(chainToken: ChainToken) -> HoleImpl {
+		            let readerBuilder = SendableInstantiator<TokenReader> {
+		                __safeDI_readerBuilder(chainToken: chainToken)
+		            }
+		            return HoleImpl(readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(chainToken: ChainToken) -> TokenReader {
+		            let token: ChainToken = chainToken // Declared as TokenReader.token
+		            return TokenReader(token: token)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(chainToken: chainToken, outer: outer)
@@ -846,35 +834,34 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Nest_33CF036BD8EBD9B1<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Nest.__safeDI_NestServiceCarrier<__safeDI_Built> {
+		    .init(nestService: { __safeDI_placeBuilder() })
+		}
+
 		extension OtherRoot {
 		    public convenience init() {
-		        func __safeDI_holeServiceBuilder_Seam_NestImpl_Scope_holeService(_ scope: Seam.SafeDIScope_HoleService.NestImpl_Scope.holeService_Values, chainToken: ChainToken?) -> any HoleService {
-		            func __safeDI_holeService() -> HoleImpl {
-		                func __safeDI_relayBuilder() -> Relay {
-		                    _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Relay(__safeDI_chainToken: chainToken)
-		                }
-		                let relayBuilder = Instantiator<Relay>(__safeDI_relayBuilder)
-		                return HoleImpl(relayBuilder: relayBuilder)
+		        func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        func __safeDI_seam() -> Seam.SafeDIScope_HoleService.__safeDI_Builder<any HoleService> {
+		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_level_Nest_33CF036BD8EBD9B1(__safeDI_placeBuilder: { [values___safeDI_chainToken = values.__safeDI_chainToken] in __safeDI_nestBuilder_nestServiceBuilder(chainToken: values___safeDI_chainToken.instance) }) })
+		        }
+		        func __safeDI_nestBuilder_nestServiceBuilder(chainToken: ChainToken?) -> Seam.SafeDIScope_HoleService.NestImpl_Scope.__safeDI_Builder<any HoleService> {
+		            .init(holeService: { _ in __safeDI_holeService(chainToken: chainToken) })
+		        }
+		        func __safeDI_holeService(chainToken: ChainToken?) -> HoleImpl {
+		            let relayBuilder = Instantiator<Relay> {
+		                __safeDI_relayBuilder(chainToken: chainToken)
 		            }
-		            let holeService: any HoleService = __safeDI_holeService()
-		            return holeService
+		            return HoleImpl(relayBuilder: relayBuilder)
 		        }
-		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(seam: __safeDI_holeServiceBuilder_Seam())
-		        }
-		        func __safeDI_holeServiceBuilder_Seam() -> Seam.SafeDIScope_HoleService.__safeDI_Builder<any HoleService> {
-		            .init(nestBuilder_nestServiceBuilder: { values in __safeDI_holeServiceBuilder_Seam_Nest(chainToken: values.chainToken) })
-		        }
-		        func __safeDI_holeServiceBuilder_Seam_NestImpl_Scope(chainToken: ChainToken?) -> Seam.SafeDIScope_HoleService.NestImpl_Scope.__safeDI_Builder<any HoleService> {
-		            .init(holeService: { scope in __safeDI_holeServiceBuilder_Seam_NestImpl_Scope_holeService(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_holeServiceBuilder_Seam_Nest(chainToken: ChainToken?) -> Nest.__safeDI_NestServiceCarrier<Seam.SafeDIScope_HoleService.NestImpl_Scope.__safeDI_Builder<any HoleService>> {
-		            .init(nestService: { __safeDI_holeServiceBuilder_Seam_NestImpl_Scope(chainToken: chainToken) })
+		        func __safeDI_relayBuilder(chainToken: ChainToken?) -> Relay {
+		            _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_chainToken: chainToken)
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_E3C7BBFADE3C4038.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_chainToken: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -969,21 +956,18 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: LazilyInstantiated<Token?>) -> ErasedInstantiator<(), any Service>.Builder {
-		            func __safeDI_serviceBuilder() -> ServiceImpl {
-		                ServiceImpl(token: token.instance)
-		            }
-		            return { _ in __safeDI_serviceBuilder() }
+		        func __safeDI_serviceImpl_ServiceBuilder() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_serviceImpl_ServiceBuilder_Outer() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceImpl_ServiceBuilder_Inner())
+		        func __safeDI_inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(serviceBuilder: { values_token, values_reader in { _ in __safeDI_serviceBuilder(token: values_token) } })
 		        }
-		        func __safeDI_serviceImpl_ServiceBuilder_Inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
-		            .init(serviceBuilder: { values_token, values_reader in __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: values_token) })
+		        func __safeDI_serviceBuilder(token: LazilyInstantiated<Token?>) -> ServiceImpl {
+		            ServiceImpl(token: token.instance)
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_DAF26B6B19609257.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: nil, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder_Outer())
+		            return Outer(__safeDI_token: nil, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -1079,22 +1063,19 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: LazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
-		            func __safeDI_serviceBuilder() -> ServiceImpl {
-		                ServiceImpl(token: token.instance)
-		            }
-		            return { _ in __safeDI_serviceBuilder() }
-		        }
-		        func __safeDI_serviceImpl_ServiceBuilder_Outer() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceImpl_ServiceBuilder_Inner())
-		        }
-		        func __safeDI_serviceImpl_ServiceBuilder_Inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
-		            .init(serviceBuilder: { values_token, values_reader in __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: values_token) })
-		        }
 		        let token = Token()
+		        func __safeDI_serviceImpl_ServiceBuilder() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(serviceBuilder: { values_token, values_reader in { _ in __safeDI_serviceBuilder(token: values_token) } })
+		        }
+		        func __safeDI_serviceBuilder(token: LazilyInstantiated<Token>) -> ServiceImpl {
+		            ServiceImpl(token: token.instance)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_6A1529841AE42B03.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder_Outer())
+		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(token: token, outer: outer)
@@ -1295,33 +1276,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -1523,33 +1503,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -1842,63 +1821,50 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid_HoleImpl_Scope_gadgetBuilder() -> SendableErasedInstantiator<(), any GadgetService>.Builder {
-		            @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
-		                GadgetImpl()
-		            }
-		            return { _ in __safeDI_gadgetBuilder() }
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder_Mid_HoleImpl_Scope_thingBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ErasedInstantiator<(), any ThingService>.Builder {
-		            func __safeDI_thingBuilder() -> ThingImpl {
-		                ThingImpl(chainToken: chainToken.instance)
-		            }
-		            return { _ in __safeDI_thingBuilder() }
-		        }
-		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid() -> Mid.SafeDISendableScope_GadgetImpl_GadgetService.__safeDI_Builder<any GadgetService> {
-		            .init(outer_holeServiceBuilder_Sendable: { _ in __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid_HoleImpl_Scope() })
-		        }
-		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService> {
-		            .init(gadgetBuilder: { _ in __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid_HoleImpl_Scope_gadgetBuilder() })
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingImpl_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingImpl_ThingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thingBuilder: { _ in __safeDI_thingImpl_ThingServiceBuilder_Mid_HoleImpl_Scope_thingBuilder(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingImpl_ThingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingImpl_ThingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingImpl_ThingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
+		        func __safeDI_thingImpl_ThingServiceBuilder() -> Mid.SafeDIScope_ThingImpl_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder_(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder_(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thingBuilder: { values in { _ in __safeDI_thingBuilder(chainToken: chainToken) } })
+		        }
+		        func __safeDI_thingBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            ThingImpl(chainToken: chainToken.instance)
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetServiceSendableBuilder() -> Mid.SafeDISendableScope_GadgetImpl_GadgetService.__safeDI_Builder<any GadgetService> {
+		            .init(outer_holeServiceBuilder_Sendable: { _ in __safeDI_outer_holeServiceBuilder_Sendable() })
+		        }
+		        @Sendable nonisolated func __safeDI_outer_holeServiceBuilder_Sendable() -> Mid.SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService> {
+		            .init(gadgetBuilder: { _ in { _ in __safeDI_gadgetBuilder() } })
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
+		            GadgetImpl()
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_5B14F66B48B66C64.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_gadgetImpl_GadgetServiceSendableBuilder: __safeDI_gadgetImpl_GadgetServiceSendableBuilder_Mid(), __safeDI_thingImpl_ThingServiceBuilder: __safeDI_thingImpl_ThingServiceBuilder_Mid(), __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_gadgetImpl_GadgetServiceSendableBuilder: __safeDI_gadgetImpl_GadgetServiceSendableBuilder(), __safeDI_thingImpl_ThingServiceBuilder: __safeDI_thingImpl_ThingServiceBuilder(), __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -2109,41 +2075,41 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (ChainToken) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (ChainToken) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken.instance) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: ChainToken) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                @Sendable nonisolated func __safeDI_readerBuilder() -> TokenReader {
-		                    TokenReader(chainToken: chainToken)
-		                }
-		                let readerBuilder = SendableInstantiator<TokenReader>(__safeDI_readerBuilder)
-		                return ThingImpl(readerBuilder: readerBuilder)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: ChainToken) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: ChainToken) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken.instance) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: ChainToken) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: ChainToken) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
+		        }
+		        func __safeDI_thing(chainToken: ChainToken) -> ThingImpl {
+		            let readerBuilder = SendableInstantiator<TokenReader> {
+		                __safeDI_readerBuilder(chainToken: chainToken)
+		            }
+		            return ThingImpl(readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder(chainToken: ChainToken) -> TokenReader {
+		            TokenReader(chainToken: chainToken)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -2381,39 +2347,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(
-		                workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) },
-		                thing: { _ in
-		                    let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                    return thing
-		                }
-		            )
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(worker: { values in __safeDI_worker(chainToken: chainToken) }, outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) })
+		        }
+		        func __safeDI_worker(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_worker(chainToken: chainToken) }, thing: { values in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_4FDD8EBCB5AEED20.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(worker: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>({ chainToken.instance })) }, outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -2631,33 +2590,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_8DAE0459B0327243.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>({ chainToken.instance })) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -2905,36 +2863,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken> { chainToken.instance }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB(), seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>({ [handed = values_chainToken] in handed.instance })) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_ECB2D4A22D2BDE61.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -3150,30 +3108,29 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        let chainToken = ChainToken()
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { chainToken }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_8DAE0459B0327243.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>({ chainToken })) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -3399,33 +3356,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken?>({ [handed = values_chainToken] in handed.instance })) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_8DAE0459B0327243.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken?>({ chainToken.instance })) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -3684,36 +3640,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken?>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken?> { chainToken.instance }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken?> { chainToken.instance }) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken?>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB(), seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken?>({ [handed = values_chainToken] in handed.instance })) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken?>({ [handed = values_chainToken] in handed.instance })) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_0EE0C2184CD65896.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -3919,29 +3875,28 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { values in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>({ [handed = values.chainToken] in handed })) })
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { [values_chainToken = values.chainToken] in values_chainToken }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_11316C9666DC9F8A.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -4134,29 +4089,28 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { _ in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_03A80988B41FB0C6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -4351,29 +4305,28 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in
-		                let thing: any ThingService = ThingImpl(chainToken: chainToken.instance)
-		                return thing
-		            })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_99A6A409D0EDC8C8.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -4684,32 +4637,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Outer_3F8072F042891CAA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<__safeDI_Built> {
+		    .init(inner_serviceBuilder: { values in __safeDI_level_Inner_0756B06746186E85(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_level_Outer_B9E106EAEB679A14(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_token) }) }) })
+		}
+
+		nonisolated func __safeDI_level_Inner_0756B06746186E85<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_Outer_B9E106EAEB679A14<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<__safeDI_Built> {
+		    .init(gadget: { _ in __safeDI_placeBuilder() })
+		}
+
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_gizmoBuilder_Top() -> Top.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(outer_gadgetBuilder: { _ in __safeDI_gizmoBuilder_Top_Outer() })
+		        func __safeDI_gizmoBuilder() -> Top.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(outer_gadgetBuilder: { _ in __safeDI_level_Outer_3F8072F042891CAA(__safeDI_placeBuilder: { token in __safeDI_outer_gadgetBuilder(token: token) }) })
 		        }
-		        func __safeDI_gizmoBuilder_Top_GadgetImpl_Scope(token: LazilyInstantiated<Token>) -> Top.SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(workerBuilder: { _ in __safeDI_gizmoBuilder_Top_Worker_Scope(token: token) })
+		        func __safeDI_outer_gadgetBuilder(token: LazilyInstantiated<Token>) -> Top.SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(token: token) })
 		        }
-		        func __safeDI_gizmoBuilder_Top_Worker_Scope(token: LazilyInstantiated<Token>) -> Top.SafeDIScope_Gizmo.Worker_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(gizmo: { _ in
-		                let gizmo: any Gizmo = GizmoImpl(token: token.instance)
-		                return gizmo
-		            })
-		        }
-		        func __safeDI_gizmoBuilder_Top_Outer() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<Top.SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
-		        }
-		        func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<Top.SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>> {
-		            .init(service: { values_token, values_leafBuilder in __safeDI_gizmoBuilder_Top_Outer_ServiceImpl_Scope(token: values_token) })
-		        }
-		        func __safeDI_gizmoBuilder_Top_Outer_ServiceImpl_Scope(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<Top.SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(gadget: { _ in __safeDI_gizmoBuilder_Top_GadgetImpl_Scope(token: token) })
+		        func __safeDI_workerBuilder(token: LazilyInstantiated<Token>) -> Top.SafeDIScope_Gizmo.Worker_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(gizmo: { _ in GizmoImpl(token: token.instance) })
 		        }
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_7361E38E9057B695.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Top(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Top())
+		            return Top(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let top: Top = __safeDI_top()
 		        self.init(top: top)
@@ -4966,38 +4919,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed, chainToken_above: chainToken_above) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -5220,38 +5171,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken, chainToken_above: chainToken_above) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_BE7FCB427F408D90.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -5498,41 +5447,40 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { __safeDI_placeBuilder() }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { __safeDI_outer_holeServiceBuilder() }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder() })
+		        }
+		        func __safeDI_workerBuilder() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing() })
+		        }
+		        func __safeDI_thing() -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_ECB2D4A22D2BDE61.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
-		                func __safeDI_thing() -> ThingImpl {
-		                    let reader = WrapperReader(chainToken: chainToken)
-		                    return ThingImpl(reader: reader)
-		                }
-		                let thing: any ThingService = __safeDI_thing()
-		                return thing
-		            }
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB(), seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -6003,38 +5951,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>?) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>?) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken, chainToken_above: chainToken_above) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>?) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>?) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>?) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_0C83AE2CE31DBE3B.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -6231,38 +6177,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>, LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>, LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken.instance)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken, chainToken_above: chainToken_above) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above.instance)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -6458,38 +6402,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken.instance)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
+		        }
+		        func __safeDI_thing(chainToken: LazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken.instance)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -6686,38 +6628,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { __safeDI_outer_holeServiceBuilder() }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder() })
+		        }
+		        func __safeDI_workerBuilder() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing() })
+		        }
+		        func __safeDI_thing() -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(chainToken: chainToken, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
-		                func __safeDI_thing() -> ThingImpl {
-		                    let reader = WrapperReader(chainToken: chainToken)
-		                    return ThingImpl(chainToken: chainToken, reader: reader)
-		                }
-		                let thing: any ThingService = __safeDI_thing()
-		                return thing
-		            }
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -6960,41 +6900,41 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
-		                    WrapperReader(chainToken: chainToken)
-		                }
-		                let readerHolder = SendableInstantiator<WrapperReader>(__safeDI_readerHolder)
-		                return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed, chainToken_above: chainToken_above) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let readerHolder = SendableInstantiator<WrapperReader> {
+		                __safeDI_readerHolder(chainToken: chainToken_above)
+		            }
+		            return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerHolder(chainToken: SendableLazilyInstantiated<ChainToken>) -> WrapperReader {
+		            WrapperReader(chainToken: chainToken)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -7236,41 +7176,41 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
-		                    WrapperReader(chainToken: chainToken)
-		                }
-		                let readerHolder = SendableLazilyInstantiated<WrapperReader>(__safeDI_readerHolder)
-		                return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed, chainToken_above: chainToken_above) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let readerHolder = SendableLazilyInstantiated<WrapperReader> {
+		                __safeDI_readerHolder(chainToken: chainToken_above)
+		            }
+		            return ThingImpl(chainToken: chainToken.instance, readerHolder: readerHolder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerHolder(chainToken: SendableLazilyInstantiated<ChainToken>) -> WrapperReader {
+		            WrapperReader(chainToken: chainToken)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -7512,41 +7452,41 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                    ChainLeaf(chainToken: chainToken.instance)
-		                }
-		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
-		                return ThingImpl(chainToken: chainToken, leafBuilder: leafBuilder)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_above, chainToken_above: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let leafBuilder = SendableInstantiator<ChainLeaf> {
+		                __safeDI_leafBuilder(chainToken: chainToken_above)
+		            }
+		            return ThingImpl(chainToken: chainToken, leafBuilder: leafBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_leafBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ChainLeaf {
+		            ChainLeaf(chainToken: chainToken.instance)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -7626,11 +7566,9 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesRoot_whenTreeReadsSendableWrapperInsideSendableInstantiatorBesideCycleOfInstantiators() async {
+	mutating func generate_throwsSendableWrapperReadBesidePlainMemo_whenTreeReadsSendableWrapperInsideSendableInstantiatorBesideCycleOfInstantiators() async {
 		// As `…whenTreeReadsSendableWrapperInsideSendableInstantiator`, with `ThingImpl` building `CycleA`, on a cycle of
-		// instantiators. The per-type facts do not walk a fill that binds a seam's plain memo beneath a cycle yet
-		// (`FillFindingsFromFacts.Decline.fillBindingPlainMemoHoldsCycleOrFill`), so the root is refused; a later release
-		// judges the fill.
+		// instantiators: the cycle beside the read changes nothing about the error.
 		let thingImpl = """
 		@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 		public final class ThingImpl: Instantiable, ThingService {
@@ -7664,7 +7602,9 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		"""
 		await assertThrowsMultiModuleError(inModule: "Top", diagnostics: { fixtures in
 			"""
-			\(fixtures["Top"]!["ThingImpl.swift"]):36:1: error: SafeDI cannot yet generate code for `TopRoot`: seam-world root tree (kind fillHandedSendableMemo). Please file an issue with this graph.
+			\(fixtures["Top"]!["ThingImpl.swift"]):21:2: error: `WrapperReader` receives `chainToken: SendableLazilyInstantiated<ChainToken>`, which SafeDI hands the builder for `Worker`’s `thing: any ThingService` (`thing` of `thingServiceBuilder`) only as `chainToken: LazilyInstantiated<ChainToken>`, since `Seam`’s tree reads `chainToken` outside a `@Sendable` function and `ThingImpl` receives its instance, `chainToken: ChainToken`. Receive `chainToken: SendableLazilyInstantiated<ChainToken>` wherever that builder’s tree receives `chainToken: ChainToken`.
+			\(fixtures["Top"]!["ThingImpl.swift"]):13:2: note: `ThingImpl` receives `chainToken: ChainToken` here.
+			\(fixtures["Core"]!["ChainToken.swift"]):13:2: note: `ChainLeaf` receives `chainToken: ChainToken` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.chainTokenModules(thingImpl: thingImpl, topChainToken: Self.rootSendableChainToken), integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -7888,41 +7828,39 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { __safeDI_outer_holeServiceBuilder() }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder() })
+		        }
+		        func __safeDI_workerBuilder() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing() })
+		        }
+		        func __safeDI_thing() -> ThingImpl {
+		            let readerHolder = SendableInstantiator<WrapperReader>(__safeDI_readerHolder)
+		            return ThingImpl(chainToken: chainToken, readerHolder: readerHolder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
+		            WrapperReader(chainToken: chainToken)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
-		                func __safeDI_thing() -> ThingImpl {
-		                    @Sendable nonisolated func __safeDI_readerHolder() -> WrapperReader {
-		                        WrapperReader(chainToken: chainToken)
-		                    }
-		                    let readerHolder = SendableInstantiator<WrapperReader>(__safeDI_readerHolder)
-		                    return ThingImpl(chainToken: chainToken, readerHolder: readerHolder)
-		                }
-		                let thing: any ThingService = __safeDI_thing()
-		                return thing
-		            }
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -8111,42 +8049,42 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
-		                    ChainLeaf(chainToken: chainToken)
-		                }
-		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(leafBuilder: leafBuilder, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
+		        }
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let leafBuilder = SendableInstantiator<ChainLeaf> {
+		                __safeDI_leafBuilder(chainToken: chainToken)
+		            }
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(leafBuilder: leafBuilder, reader: reader)
+		        }
+		        @Sendable nonisolated func __safeDI_leafBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> ChainLeaf {
+		            ChainLeaf(chainToken: chainToken)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_0C83AE2CE31DBE3B.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -8343,39 +8281,37 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let token: ChainToken = chainToken.instance // Declared as ThingImpl.token
-		                let reader = WrapperReader(chainToken: chainToken.instance)
-		                return ThingImpl(token: token, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
+		        }
+		        func __safeDI_thing(chainToken: LazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let token: ChainToken = chainToken.instance // Declared as ThingImpl.token
+		            let reader = WrapperReader(chainToken: chainToken.instance)
+		            return ThingImpl(token: token, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -8571,39 +8507,37 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { __safeDI_outer_holeServiceBuilder() }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder() })
+		        }
+		        func __safeDI_workerBuilder() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing() })
+		        }
+		        func __safeDI_thing() -> ThingImpl {
+		            let token: SendableLazilyInstantiated<ChainToken> = chainToken // Declared as ThingImpl.token
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(token: token, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_B2235C50011622D6.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
-		                func __safeDI_thing() -> ThingImpl {
-		                    let token: SendableLazilyInstantiated<ChainToken> = chainToken // Declared as ThingImpl.token
-		                    let reader = WrapperReader(chainToken: chainToken)
-		                    return ThingImpl(token: token, reader: reader)
-		                }
-		                let thing: any ThingService = __safeDI_thing()
-		                return thing
-		            }
-		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		            }
-		            func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
-		            }
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -8895,34 +8829,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { _ in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(reader: reader)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_E4845D4F2653D0D1.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -9127,34 +9059,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>?) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>?) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { _ in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>?) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>?) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>?) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(reader: reader)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_E4845D4F2653D0D1.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -9346,34 +9276,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken)
+		            return ThingImpl(reader: reader)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_101F53EFAB1E8591.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)
@@ -9576,38 +9504,36 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>, LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_Seam_4B6B93A0E203EE00<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>, LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Seam.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: LazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
-		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seam: __safeDI_thingServiceBuilder_Mid_Seam())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Seam() -> Seam.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
-		        }
 		        func __safeDI_chainToken() -> ChainToken {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken, chainToken_above: chainToken_above) }) })
+		        }
+		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
+		        }
+		        func __safeDI_thing(chainToken: LazilyInstantiated<ChainToken>, chainToken_above: LazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
+		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_F727C905D3DAEAE7.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(chainToken: chainToken, mid: mid)
@@ -9826,34 +9752,32 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_placeBuilder(chainToken, chainToken_above) }))
+		}
+
+		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>, SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_placeBuilder(values_chainToken, values_chainToken) })
+		}
+
 		extension TopRoot {
 		    public convenience init() {
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values, chainToken: SendableLazilyInstantiated<ChainToken>) -> any ThingService {
-		            func __safeDI_thing() -> ThingImpl {
-		                let reader = WrapperReader(chainToken: chainToken)
-		                return ThingImpl(chainToken: chainToken.instance, reader: reader)
-		            }
-		            let thing: any ThingService = __safeDI_thing()
-		            return thing
+		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		            .init(outer_holeServiceBuilder: { _ in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken, chainToken_above in __safeDI_outer_holeServiceBuilder(chainToken: chainToken, chainToken_above: chainToken_above) }) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		        func __safeDI_outer_holeServiceBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken, chainToken_above: chainToken_above) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: chainToken) })
+		        func __safeDI_workerBuilder(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in __safeDI_thing(chainToken: chainToken, chainToken_above: chainToken_above) })
 		        }
-		        func __safeDI_thingServiceBuilder_Mid_Worker_Scope(chainToken: SendableLazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope, chainToken: chainToken) })
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
-		        }
-		        func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
-		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope(chainToken: values_chainToken) })
+		        func __safeDI_thing(chainToken: SendableLazilyInstantiated<ChainToken>, chainToken_above: SendableLazilyInstantiated<ChainToken>) -> ThingImpl {
+		            let reader = WrapperReader(chainToken: chainToken_above)
+		            return ThingImpl(chainToken: chainToken.instance, reader: reader)
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_AFCB990429929716.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		            return Mid(__safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder())
 		        }
 		        let mid: Mid = __safeDI_mid()
 		        self.init(mid: mid)

@@ -605,37 +605,22 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_screen(logger: Logger?, token: Token?) -> Screen {
+		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
+		        }
+		        func __safeDI_apiBuilder(token: Token?) -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_logger in LiveApi(token: token, logger: values_logger) })
+		        }
 		        func __safeDI_a() -> A {
 		            let logger = Logger()
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: nil, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: logger, token: nil)
 		            return A(logger: logger, screen: screen)
 		        }
 		        let a: A = __safeDI_a()
 		        func __safeDI_b() -> B {
 		            let token = Token()
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: token, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: nil, token: token)
 		            return B(token: token, screen: screen)
 		        }
 		        let b: B = __safeDI_b()
@@ -662,37 +647,22 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_screen(logger: Logger?, token: Token?) -> Screen {
+		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
+		        }
+		        func __safeDI_apiBuilder(token: Token?) -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_logger in LiveApi(token: token, logger: values_logger) })
+		        }
 		        func __safeDI_b() -> B {
 		            let token = Token()
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: token, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: nil, token: token)
 		            return B(token: token, screen: screen)
 		        }
 		        let b: B = __safeDI_b()
 		        func __safeDI_a() -> A {
 		            let logger = Logger()
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: nil, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: logger, token: nil)
 		            return A(logger: logger, screen: screen)
 		        }
 		        let a: A = __safeDI_a()
@@ -723,37 +693,22 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
+		        func __safeDI_screen(logger: Logger?, token: LazilyInstantiated<Token?>) -> Screen {
+		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
+		        }
+		        func __safeDI_apiBuilder(token: LazilyInstantiated<Token?>) -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_logger in LiveApi(token: token.instance, logger: values_logger) })
+		        }
 		        func __safeDI_b() -> B {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: token.instance, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: nil, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: nil, token: LazilyInstantiated<Token?> { token.instance })
 		            return B(token: token, screen: screen)
 		        }
 		        let b: B = __safeDI_b()
 		        func __safeDI_a() -> A {
 		            let logger = Logger()
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: { scope_logger in
-		                        let logger = scope_logger
-		                        let api: any Api = LiveApi(token: nil, logger: logger)
-		                        return api
-		                    })
-		                }
-		                return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(logger: logger, token: LazilyInstantiated<Token?> { nil })
 		            return A(logger: logger, screen: screen)
 		        }
 		        let a: A = __safeDI_a()
@@ -784,17 +739,9 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_tBuilder(mark: Mark?) -> T {
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		            func __safeDI_fBuilder() -> F {
-		                _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: {
-		                        let api: any Api = Live(mark: mark)
-		                        return api
-		                    })
-		                }
-		                return F(__safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		            let fBuilder = Instantiator<F> {
+		                __safeDI_fBuilder(mark: mark)
 		            }
-		            let fBuilder = Instantiator<F>(__safeDI_fBuilder)
 		            return T(mark: mark, cBuilder: cBuilder, fBuilder: fBuilder)
 		        }
 		        func __safeDI_cBuilder() -> C {
@@ -803,6 +750,13 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		                __safeDI_tBuilder(mark: mark)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        func __safeDI_fBuilder(mark: Mark?) -> F {
+		            _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder(mark: mark))
+		        }
+		        func __safeDI_apiBuilder(mark: Mark?) -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { Live(mark: mark) })
 		        }
 		        let tBuilder = Instantiator<T> {
 		            __safeDI_tBuilder(mark: nil)
@@ -831,21 +785,15 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder_F() -> F.__safeDI_ApiCarrier<any Api> {
-		            .init(api: {
-		                let api: any Api = Live()
-		                return api
-		            })
-		        }
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>?) -> T {
-		            let reader = MarkReader(mark: mark?.instance)
+		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>) -> T {
+		            let reader = MarkReader(mark: mark.instance)
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder)
 		        }
 		        func __safeDI_cBuilder() -> C {
 		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: mark)
+		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark.instance })
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
@@ -853,11 +801,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            Mark()
 		        }
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: nil)
+		            __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { nil })
+		        }
+		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { Live() })
 		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder_F())
+		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f: F = __safeDI_f()
 		        self.init(tBuilder: tBuilder, f: f)
@@ -947,52 +898,26 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_p0Builder_S_N0_Scope_p0(_ scope_v1: V1) -> any P0 {
-		            let v1 = scope_v1
-		            func __safeDI_p0() -> F0 {
-		                func __safeDI_u() -> U {
-		                    _ = U.__safeDI_U_A873350CA714BC64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    func __safeDI_p1Builder_U() -> U.__safeDI_P1Carrier<any P1> {
-		                        .init(p1: {
-		                            let p1: any P1 = F1(v1: v1)
-		                            return p1
-		                        })
-		                    }
-		                    return U(__safeDI_p1Builder: __safeDI_p1Builder_U())
-		                }
-		                let u: U = __safeDI_u()
-		                return F0(u: u)
-		            }
-		            let p0: any P0 = __safeDI_p0()
-		            return p0
+		        func __safeDI_p0Builder() -> S.__safeDI_P0Carrier<any P0> {
+		            .init(n0Builder: __safeDI_n0Builder(), p0: { values_n0Builder in __safeDI_p0(v1: nil) })
 		        }
-		        func __safeDI_p0Builder_S_N0_Scope() -> S.__safeDI_P0Carrier_N0<any P0> {
-		            .init(p0: { scope_v1 in __safeDI_p0Builder_S_N0_Scope_p0(scope_v1) })
+		        func __safeDI_n0Builder() -> S.__safeDI_P0Carrier_N0<any P0> {
+		            .init(p0: { values_v1 in __safeDI_p0(v1: values_v1) })
+		        }
+		        func __safeDI_p0(v1: V1?) -> F0 {
+		            let u: U = __safeDI_u(v1: v1)
+		            return F0(u: u)
+		        }
+		        func __safeDI_u(v1: V1?) -> U {
+		            _ = U.__safeDI_U_A873350CA714BC64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return U(__safeDI_p1Builder: __safeDI_p1Builder(v1: v1))
+		        }
+		        func __safeDI_p1Builder(v1: V1?) -> U.__safeDI_P1Carrier<any P1> {
+		            .init(p1: { F1(v1: v1) })
 		        }
 		        func __safeDI_s() -> S {
 		            _ = S.__safeDI_S_89407EA5B6450272.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_p0Builder_S_p0(_ scope_n0Builder: Instantiator<N0>) -> any P0 {
-		                func __safeDI_p0() -> F0 {
-		                    func __safeDI_u() -> U {
-		                        _ = U.__safeDI_U_A873350CA714BC64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        func __safeDI_p1Builder_U() -> U.__safeDI_P1Carrier<any P1> {
-		                            .init(p1: {
-		                                let p1: any P1 = F1(v1: nil)
-		                                return p1
-		                            })
-		                        }
-		                        return U(__safeDI_p1Builder: __safeDI_p1Builder_U())
-		                    }
-		                    let u: U = __safeDI_u()
-		                    return F0(u: u)
-		                }
-		                let p0: any P0 = __safeDI_p0()
-		                return p0
-		            }
-		            func __safeDI_p0Builder_S() -> S.__safeDI_P0Carrier<any P0> {
-		                .init(n0Builder: __safeDI_p0Builder_S_N0_Scope(), p0: { scope_n0Builder in __safeDI_p0Builder_S_p0(scope_n0Builder) })
-		            }
-		            return S(__safeDI_p0Builder: __safeDI_p0Builder_S())
+		            return S(__safeDI_p0Builder: __safeDI_p0Builder())
 		        }
 		        let s: S = __safeDI_s()
 		        self.init(s: s)
@@ -1242,17 +1167,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            Tag()
 		        }
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+		        func __safeDI_panel() -> Panel {
+		            _ = Panel.__safeDI_Panel_E593F5AED04B9C41.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> Panel.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { LiveApi(tag: \(fillReadsWrapper ? "tag" : "tag.instance")) })
+		        }
 		        func __safeDI_holder() -> Holder {
-		            func __safeDI_panel() -> Panel {
-		                _ = Panel.__safeDI_Panel_E593F5AED04B9C41.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
-		                    .init(api: {
-		                        let api: any Api = LiveApi(tag: \(fillReadsWrapper ? "tag" : "tag.instance"))
-		                        return api
-		                    })
-		                }
-		                return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel())
-		            }
 		            let panel: Panel = __safeDI_panel()
 		            return Holder(panel: panel, tag: tag.instance)
 		        }

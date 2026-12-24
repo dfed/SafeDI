@@ -108,27 +108,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_pairGadget_GadgetBuilder_Host_erased(analytics: Analytics) -> ErasedInstantiator<(count: Int, name: String), any Gadget>.Builder {
-		            func __safeDI_erased(count: Int, name: String) -> PairGadget {
-		                PairGadget(count: count, name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_erased(count: forwarded.count, name: forwarded.name) }
+		        func __safeDI_pairGadget_GadgetBuilder() -> Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
+		            .init(erased: { values_navigator, values_analytics in { __safeDI_erased(count: $0.count, name: $0.name, analytics: values_analytics) } })
 		        }
-		        func __safeDI_pairPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<PairPanel>.Builder {
-		            func __safeDI_held(count: Int, name: String) -> DefaultPairPanel {
-		                DefaultPairPanel(count: count, name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_held(count: forwarded.count, name: forwarded.name) }
+		        func __safeDI_erased(count: Int, name: String, analytics: Analytics) -> PairGadget {
+		            PairGadget(count: count, name: name, analytics: analytics)
 		        }
-		        func __safeDI_pairGadget_GadgetBuilder_Host() -> Host.__safeDI_PairGadget_GadgetCarrier<any Gadget> {
-		            .init(erased: { values_navigator, values_analytics in __safeDI_pairGadget_GadgetBuilder_Host_erased(analytics: values_analytics) })
+		        func __safeDI_pairPanelBuilder() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
+		            .init(held: { values_navigator, values_analytics, values_erased in { __safeDI_held(count: $0.count, name: $0.name, analytics: values_analytics) } })
 		        }
-		        func __safeDI_pairPanelBuilder_Host() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
-		            .init(held: { values_navigator, values_analytics, values_erased in __safeDI_pairPanelBuilder_Host_held(analytics: values_analytics) })
+		        func __safeDI_held(count: Int, name: String, analytics: Analytics) -> DefaultPairPanel {
+		            DefaultPairPanel(count: count, name: name, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_DCEBCFDE6FCC78B2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_pairGadget_GadgetBuilder: __safeDI_pairGadget_GadgetBuilder_Host(), __safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder_Host())
+		            return Host(__safeDI_pairGadget_GadgetBuilder: __safeDI_pairGadget_GadgetBuilder(), __safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -236,24 +230,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_liveGadget_AnyGadgetBuilder_Host_Toolbar_Scope_panelBuilder(theme: Theme, style: Style) -> ErasedInstantiator<String, AnyGadget>.Builder {
-		            func __safeDI_panelBuilder(title: String) -> LiveGadget {
-		                LiveGadget(title: title, theme: theme, style: style)
-		            }
-		            return { forwarded in AnyGadget(__safeDI_panelBuilder(title: forwarded)) }
+		        func __safeDI_liveGadget_AnyGadgetBuilder() -> Host.__safeDI_LiveGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(shell: { values_navigator, values_theme in __safeDI_shell(theme: values_theme) })
 		        }
-		        func __safeDI_liveGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_LiveGadget_AnyGadgetCarrier<AnyGadget> {
-		            .init(shell: { values_navigator, values_theme in __safeDI_liveGadget_AnyGadgetBuilder_Host_Shell_Scope(theme: values_theme) })
+		        func __safeDI_shell(theme: Theme) -> Host.__safeDI_LiveGadget_AnyGadgetCarrier_Shell<AnyGadget> {
+		            .init(toolbar: { values_style in __safeDI_toolbar(theme: theme, style: values_style) })
 		        }
-		        func __safeDI_liveGadget_AnyGadgetBuilder_Host_Shell_Scope(theme: Theme) -> Host.__safeDI_LiveGadget_AnyGadgetCarrier_Shell<AnyGadget> {
-		            .init(toolbar: { values_style in __safeDI_liveGadget_AnyGadgetBuilder_Host_Toolbar_Scope(style: values_style, theme: theme) })
+		        func __safeDI_toolbar(theme: Theme, style: Style) -> Host.__safeDI_LiveGadget_AnyGadgetCarrier_Toolbar<AnyGadget> {
+		            .init(panelBuilder: { { AnyGadget(__safeDI_panelBuilder(title: $0, theme: theme, style: style)) } })
 		        }
-		        func __safeDI_liveGadget_AnyGadgetBuilder_Host_Toolbar_Scope(style: Style, theme: Theme) -> Host.__safeDI_LiveGadget_AnyGadgetCarrier_Toolbar<AnyGadget> {
-		            .init(panelBuilder: { __safeDI_liveGadget_AnyGadgetBuilder_Host_Toolbar_Scope_panelBuilder(theme: theme, style: style) })
+		        func __safeDI_panelBuilder(title: String, theme: Theme, style: Style) -> LiveGadget {
+		            LiveGadget(title: title, theme: theme, style: style)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_BCD415DCFDB56A23.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_liveGadget_AnyGadgetBuilder: __safeDI_liveGadget_AnyGadgetBuilder_Host())
+		            return Host(__safeDI_liveGadget_AnyGadgetBuilder: __safeDI_liveGadget_AnyGadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -315,18 +306,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_panelBuilder_Host_held(analytics: Analytics) -> Instantiator<Panel>.Builder {
-		            func __safeDI_held(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_held(name: forwarded) }
+		        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+		            .init(held: { values_navigator, values_analytics in { __safeDI_held(name: $0, analytics: values_analytics) } })
 		        }
-		        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-		            .init(held: { values_navigator, values_analytics in __safeDI_panelBuilder_Host_held(analytics: values_analytics) })
+		        func __safeDI_held(name: String, analytics: Analytics) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_3579F61D065CC7F8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -388,18 +376,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_emptyPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-		            func __safeDI_held() -> DefaultEmptyPanel {
-		                DefaultEmptyPanel(analytics: analytics)
-		            }
-		            return { _ in __safeDI_held() }
+		        func __safeDI_emptyPanelBuilder() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+		            .init(held: { values_navigator, values_analytics in { _ in __safeDI_held(analytics: values_analytics) } })
 		        }
-		        func __safeDI_emptyPanelBuilder_Host() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
-		            .init(held: { values_navigator, values_analytics in __safeDI_emptyPanelBuilder_Host_held(analytics: values_analytics) })
+		        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
+		            DefaultEmptyPanel(analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_A74361A4F13BEE57.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder_Host())
+		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -489,27 +474,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let analytics = Analytics()
+		        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Host.__safeDI_PanelSendableCarrier<Panel> {
+		            .init(held: { { __safeDI_held(name: $0) } }, ownerBuilder: { __safeDI_ownerBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
+		        }
+		        @Sendable nonisolated func __safeDI_ownerBuilder() -> Host.__safeDI_PanelCarrier_Owner<Panel> {
+		            .init(held: { { __safeDI_held(name: $0) } })
+		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_506AC31C70C00C46.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_held() -> SendableInstantiator<Panel>.Builder {
-		                @Sendable nonisolated func __safeDI_held(name: String) -> DefaultPanel {
-		                    DefaultPanel(name: name, analytics: analytics)
-		                }
-		                return { forwarded in __safeDI_held(name: forwarded) }
-		            }
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host_Owner_Scope_held() -> Instantiator<Panel>.Builder {
-		                func __safeDI_held(name: String) -> DefaultPanel {
-		                    DefaultPanel(name: name, analytics: analytics)
-		                }
-		                return { forwarded in __safeDI_held(name: forwarded) }
-		            }
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Host() -> Host.__safeDI_PanelSendableCarrier<Panel> {
-		                .init(held: { __safeDI_panelSendableBuilder_Host_held() }, ownerBuilder: { __safeDI_panelBuilder_Host_Owner_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_panelBuilder_Host_Owner_Scope() -> Host.__safeDI_PanelCarrier_Owner<Panel> {
-		                .init(held: { __safeDI_panelSendableBuilder_Host_Owner_Scope_held() })
-		            }
-		            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Host())
+		            return Host(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(analytics: analytics, host: host)
@@ -584,24 +560,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_panelBuilder_Host_held(analytics: Analytics) -> Instantiator<Panel>.Builder {
-		            func __safeDI_held(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_held(name: forwarded) }
+		        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+		            .init(held: { values_navigator, values_analytics in { __safeDI_held(name: $0, analytics: values_analytics) } }, erased: { values_navigator, values_analytics, values_held in { __safeDI_held(name: $0, analytics: values_analytics) } })
 		        }
-		        func __safeDI_panelBuilder_Host_erased(analytics: Analytics) -> ErasedInstantiator<Panel.ForwardedProperties, Panel>.Builder {
-		            func __safeDI_erased(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_erased(name: forwarded) }
-		        }
-		        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-		            .init(held: { values_navigator, values_analytics in __safeDI_panelBuilder_Host_held(analytics: values_analytics) }, erased: { values_navigator, values_analytics, values_held in __safeDI_panelBuilder_Host_erased(analytics: values_analytics) })
+		        func __safeDI_held(name: String, analytics: Analytics) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_F940D7E3A6BF3A52.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -669,24 +636,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_pairPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<PairPanel>.Builder {
-		            func __safeDI_held(count: Int, name: String) -> DefaultPairPanel {
-		                DefaultPairPanel(count: count, name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_held(count: forwarded.count, name: forwarded.name) }
+		        func __safeDI_pairPanelBuilder() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
+		            .init(held: { values_navigator, values_analytics in { __safeDI_held(count: $0.count, name: $0.name, analytics: values_analytics) } }, erased: { values_navigator, values_analytics, values_held in { __safeDI_held(count: $0.count, name: $0.name, analytics: values_analytics) } })
 		        }
-		        func __safeDI_pairPanelBuilder_Host_erased(analytics: Analytics) -> ErasedInstantiator<PairPanel.ForwardedProperties, PairPanel>.Builder {
-		            func __safeDI_erased(count: Int, name: String) -> DefaultPairPanel {
-		                DefaultPairPanel(count: count, name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_erased(count: forwarded.count, name: forwarded.name) }
-		        }
-		        func __safeDI_pairPanelBuilder_Host() -> Host.__safeDI_PairPanelCarrier<PairPanel> {
-		            .init(held: { values_navigator, values_analytics in __safeDI_pairPanelBuilder_Host_held(analytics: values_analytics) }, erased: { values_navigator, values_analytics, values_held in __safeDI_pairPanelBuilder_Host_erased(analytics: values_analytics) })
+		        func __safeDI_held(count: Int, name: String, analytics: Analytics) -> DefaultPairPanel {
+		            DefaultPairPanel(count: count, name: name, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_BC602462D77F598A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder_Host())
+		            return Host(__safeDI_pairPanelBuilder: __safeDI_pairPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -982,33 +940,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_defaultGadget_GadgetBuilder_Host_lazy(_ scope_navigator: Navigator, _ scope_analytics: Analytics, _ scope_now: any Gadget) -> any Gadget {
-		            let analytics = scope_analytics
-		            func __safeDI_lazy() -> DefaultGadget {
-		                DefaultGadget(analytics: analytics)
-		            }
-		            return __safeDI_lazy()
+		        func __safeDI_defaultGadget_GadgetBuilder() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+		            .init(now: { values_navigator, values_analytics in DefaultGadget(analytics: values_analytics) }, lazy: { values_navigator, values_analytics, values_now in __safeDI_lazy(analytics: values_analytics) }, later: { values_navigator, values_analytics, values_now, values_lazy in { _ in __safeDI_lazy(analytics: values_analytics) } })
 		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Host_later(analytics: Analytics) -> ErasedInstantiator<(), any Gadget>.Builder {
-		            func __safeDI_later() -> DefaultGadget {
-		                DefaultGadget(analytics: analytics)
-		            }
-		            return { _ in __safeDI_later() }
-		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Host() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
-		            .init(
-		                now: { scope_navigator, scope_analytics in
-		                    let analytics = scope_analytics
-		                    let now: any Gadget = DefaultGadget(analytics: analytics)
-		                    return now
-		                },
-		                lazy: { scope_navigator, scope_analytics, scope_now in __safeDI_defaultGadget_GadgetBuilder_Host_lazy(scope_navigator, scope_analytics, scope_now) },
-		                later: { values_navigator, values_analytics, values_now, values_lazy in __safeDI_defaultGadget_GadgetBuilder_Host_later(analytics: values_analytics) }
-		            )
+		        func __safeDI_lazy(analytics: Analytics) -> DefaultGadget {
+		            DefaultGadget(analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_ACD71CE8CCB8ADDC.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1071,25 +1011,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_emptyPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-		            func __safeDI_held() -> DefaultEmptyPanel {
-		                DefaultEmptyPanel(analytics: analytics)
-		            }
-		            return { _ in __safeDI_held() }
+		        func __safeDI_emptyPanelBuilder() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+		            .init(now: { values_analytics in DefaultEmptyPanel(analytics: values_analytics) }, held: { values_analytics, values_now in { _ in __safeDI_held(analytics: values_analytics) } })
 		        }
-		        func __safeDI_emptyPanelBuilder_Host() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
-		            .init(
-		                now: { scope_analytics in
-		                    let analytics = scope_analytics
-		                    let now: EmptyPanel = DefaultEmptyPanel(analytics: analytics)
-		                    return now
-		                },
-		                held: { values_analytics, values_now in __safeDI_emptyPanelBuilder_Host_held(analytics: values_analytics) }
-		            )
+		        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
+		            DefaultEmptyPanel(analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_A36506A93772F608.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder_Host())
+		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1152,24 +1082,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_defaultGadget_GadgetBuilder_Host_tuple(analytics: Analytics) -> ErasedInstantiator<(), any Gadget>.Builder {
-		            func __safeDI_tuple() -> DefaultGadget {
-		                DefaultGadget(analytics: analytics)
-		            }
-		            return { _ in __safeDI_tuple() }
+		        func __safeDI_defaultGadget_GadgetBuilder() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+		            .init(tuple: { values_analytics in { _ in __safeDI_tuple(analytics: values_analytics) } }, void: { values_analytics, values_tuple in { _ in __safeDI_tuple(analytics: values_analytics) } })
 		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Host_void(analytics: Analytics) -> ErasedInstantiator<Void, any Gadget>.Builder {
-		            func __safeDI_void() -> DefaultGadget {
-		                DefaultGadget(analytics: analytics)
-		            }
-		            return { _ in __safeDI_void() }
-		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Host() -> Host.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
-		            .init(tuple: { values_analytics in __safeDI_defaultGadget_GadgetBuilder_Host_tuple(analytics: values_analytics) }, void: { values_analytics, values_tuple in __safeDI_defaultGadget_GadgetBuilder_Host_void(analytics: values_analytics) })
+		        func __safeDI_tuple(analytics: Analytics) -> DefaultGadget {
+		            DefaultGadget(analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_6A2DE84FCC3C8625.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1231,24 +1152,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_emptyPanelBuilder_Host_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-		            func __safeDI_held() -> DefaultEmptyPanel {
-		                DefaultEmptyPanel(analytics: analytics)
-		            }
-		            return { _ in __safeDI_held() }
+		        func __safeDI_emptyPanelBuilder() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+		            .init(held: { values_analytics in { _ in __safeDI_held(analytics: values_analytics) } }, later: { values_analytics, values_held in { _ in __safeDI_held(analytics: values_analytics) } })
 		        }
-		        func __safeDI_emptyPanelBuilder_Host_later(analytics: Analytics) -> ErasedInstantiator<(), EmptyPanel>.Builder {
-		            func __safeDI_later() -> DefaultEmptyPanel {
-		                DefaultEmptyPanel(analytics: analytics)
-		            }
-		            return { _ in __safeDI_later() }
-		        }
-		        func __safeDI_emptyPanelBuilder_Host() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
-		            .init(held: { values_analytics in __safeDI_emptyPanelBuilder_Host_held(analytics: values_analytics) }, later: { values_analytics, values_held in __safeDI_emptyPanelBuilder_Host_later(analytics: values_analytics) })
+		        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
+		            DefaultEmptyPanel(analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_95CA33EFFEB5D3F9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder_Host())
+		            return Host(__safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -1663,34 +1575,28 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_panelBuilder_Inner_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-		            func __safeDI_part(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_part(name: forwarded) }
-		        }
-		        func __safeDI_panelBuilder_Outer() -> Outer.__safeDI_PanelCarrier<Panel> {
-		            .init(inner: __safeDI_panelBuilder_Inner())
-		        }
-		        func __safeDI_panelBuilder_Inner() -> Inner.__safeDI_PanelCarrier<Panel> {
-		            .init(part: { values_analytics in __safeDI_panelBuilder_Inner_part(analytics: values_analytics) })
-		        }
 		        let analytics = Analytics()
+		        func __safeDI_panelBuilder() -> Outer.__safeDI_PanelCarrier<Panel> {
+		            .init(inner: __safeDI_inner())
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_PanelCarrier<Panel> {
+		            .init(part: { values_analytics in { __safeDI_part(name: $0, analytics: values_analytics) } })
+		        }
+		        func __safeDI_part(name: String, analytics: Analytics) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
+		        }
+		        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Outer.__safeDI_PanelSendableCarrier<Panel> {
+		            .init(inner_Sendable: __safeDI_inner_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_inner_Sendable() -> Inner.__safeDI_PanelSendableCarrier<Panel> {
+		            .init(sendablePart: { { __safeDI_sendablePart(name: $0) } })
+		        }
+		        @Sendable nonisolated func __safeDI_sendablePart(name: String) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_17A2541A54A1BA64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner_sendablePart() -> SendableInstantiator<Panel>.Builder {
-		                @Sendable nonisolated func __safeDI_sendablePart(name: String) -> DefaultPanel {
-		                    DefaultPanel(name: name, analytics: analytics)
-		                }
-		                return { forwarded in __safeDI_sendablePart(name: forwarded) }
-		            }
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Outer() -> Outer.__safeDI_PanelSendableCarrier<Panel> {
-		                .init(inner_Sendable: __safeDI_panelSendableBuilder_Inner())
-		            }
-		            @Sendable nonisolated func __safeDI_panelSendableBuilder_Inner() -> Inner.__safeDI_PanelSendableCarrier<Panel> {
-		                .init(sendablePart: { __safeDI_panelSendableBuilder_Inner_sendablePart() })
-		            }
-		            return Outer(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_panelBuilder_Outer(), __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Outer())
+		            return Outer(__safeDI_analytics: analytics, __safeDI_panelBuilder: __safeDI_panelBuilder(), __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(analytics: analytics, outer: outer)
@@ -1822,34 +1728,28 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_defaultGadget_GadgetBuilder_Inner_later(analytics: Analytics) -> ErasedInstantiator<(), any Gadget>.Builder {
-		            func __safeDI_later() -> DefaultGadget {
-		                DefaultGadget(analytics: analytics)
-		            }
-		            return { _ in __safeDI_later() }
-		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Outer() -> Outer.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
-		            .init(inner: __safeDI_defaultGadget_GadgetBuilder_Inner())
-		        }
-		        func __safeDI_defaultGadget_GadgetBuilder_Inner() -> Inner.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
-		            .init(later: { values_analytics in __safeDI_defaultGadget_GadgetBuilder_Inner_later(analytics: values_analytics) })
-		        }
 		        let analytics = Analytics()
+		        func __safeDI_defaultGadget_GadgetBuilder() -> Outer.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+		            .init(inner: __safeDI_inner())
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_DefaultGadget_GadgetCarrier<any Gadget> {
+		            .init(later: { values_analytics in { _ in __safeDI_later(analytics: values_analytics) } })
+		        }
+		        func __safeDI_later(analytics: Analytics) -> DefaultGadget {
+		            DefaultGadget(analytics: analytics)
+		        }
+		        @Sendable nonisolated func __safeDI_defaultGadget_GadgetSendableBuilder() -> Outer.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget> {
+		            .init(inner_Sendable: __safeDI_inner_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_inner_Sendable() -> Inner.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget> {
+		            .init(sendableLater: { { _ in __safeDI_sendableLater() } })
+		        }
+		        @Sendable nonisolated func __safeDI_sendableLater() -> DefaultGadget {
+		            DefaultGadget(analytics: analytics)
+		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_3122D8C9B6F7918D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_defaultGadget_GadgetSendableBuilder_Inner_sendableLater() -> SendableErasedInstantiator<(), any Gadget>.Builder {
-		                @Sendable nonisolated func __safeDI_sendableLater() -> DefaultGadget {
-		                    DefaultGadget(analytics: analytics)
-		                }
-		                return { _ in __safeDI_sendableLater() }
-		            }
-		            @Sendable nonisolated func __safeDI_defaultGadget_GadgetSendableBuilder_Outer() -> Outer.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget> {
-		                .init(inner_Sendable: __safeDI_defaultGadget_GadgetSendableBuilder_Inner())
-		            }
-		            @Sendable nonisolated func __safeDI_defaultGadget_GadgetSendableBuilder_Inner() -> Inner.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget> {
-		                .init(sendableLater: { __safeDI_defaultGadget_GadgetSendableBuilder_Inner_sendableLater() })
-		            }
-		            return Outer(__safeDI_analytics: analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder_Outer(), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_defaultGadget_GadgetSendableBuilder_Outer())
+		            return Outer(__safeDI_analytics: analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder(), __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_defaultGadget_GadgetSendableBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(analytics: analytics, outer: outer)
@@ -2027,21 +1927,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope_panel(id: Int) -> ErasedInstantiator<String, any Gadget>.Builder {
-		            func __safeDI_panel(title: String) -> LiveGadget {
-		                LiveGadget(title: title, id: id)
-		            }
-		            return { forwarded in __safeDI_panel(title: forwarded) }
+		        func __safeDI_liveGadget_GadgetBuilder() -> Home.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_liveGadget_GadgetBuilder_Home() -> Home.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
-		            .init(screenBuilder: __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope())
+		        func __safeDI_screenBuilder() -> Home.__safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget> {
+		            .init(panel: { values_id in { __safeDI_panel(title: $0, id: values_id) } }, next: { values_id, values_panel in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope() -> Home.__safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget> {
-		            .init(panel: { values_id in __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope_panel(id: values_id) }, next: { values_id, values_panel in __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope() })
+		        func __safeDI_panel(title: String, id: Int) -> LiveGadget {
+		            LiveGadget(title: title, id: id)
 		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_FA2271C05D02DC50.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_liveGadget_GadgetBuilder: __safeDI_liveGadget_GadgetBuilder_Home())
+		            return Home(__safeDI_liveGadget_GadgetBuilder: __safeDI_liveGadget_GadgetBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(home: home)
@@ -2174,24 +2071,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope_panel(id: Int) -> ErasedInstantiator<String, any Gadget>.Builder {
-		            func __safeDI_panel(title: String) -> LiveGadget {
-		                LiveGadget(title: title, id: id)
-		            }
-		            return { forwarded in __safeDI_panel(title: forwarded) }
+		        func __safeDI_liveGadget_GadgetBuilder() -> Outer.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
+		            .init(home: __safeDI_home())
 		        }
-		        func __safeDI_liveGadget_GadgetBuilder_Outer() -> Outer.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
-		            .init(home: __safeDI_liveGadget_GadgetBuilder_Home())
+		        func __safeDI_home() -> Home.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_liveGadget_GadgetBuilder_Home() -> Home.__safeDI_LiveGadget_GadgetCarrier<any Gadget> {
-		            .init(screenBuilder: __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope())
+		        func __safeDI_screenBuilder() -> Home.__safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget> {
+		            .init(panel: { values_id in { __safeDI_panel(title: $0, id: values_id) } }, next: { values_id, values_panel in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope() -> Home.__safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget> {
-		            .init(panel: { values_id in __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope_panel(id: values_id) }, next: { values_id, values_panel in __safeDI_liveGadget_GadgetBuilder_Home_Screen_Scope() })
+		        func __safeDI_panel(title: String, id: Int) -> LiveGadget {
+		            LiveGadget(title: title, id: id)
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_050544FCB3C79E0B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_liveGadget_GadgetBuilder: __safeDI_liveGadget_GadgetBuilder_Outer())
+		            return Outer(__safeDI_liveGadget_GadgetBuilder: __safeDI_liveGadget_GadgetBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -2274,27 +2168,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_builtGadget_GadgetBuilder_Host_built() -> ErasedInstantiator<Built, any Gadget>.Builder {
-		            func __safeDI_built(built: Built) -> BuiltGadget {
-		                BuiltGadget(built: built)
-		            }
-		            return { forwarded in __safeDI_built(built: forwarded) }
+		        func __safeDI_builtGadget_GadgetBuilder() -> Host.__safeDI_BuiltGadget_GadgetCarrier<any Gadget> {
+		            .init(built: { { __safeDI_built(built: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_pairBuiltGadget_GadgetSendableBuilder_Host_pair() -> SendableErasedInstantiator<(built: Built, count: Int), any Gadget>.Builder {
-		            @Sendable nonisolated func __safeDI_pair(built: Built, count: Int) -> PairBuiltGadget {
-		                PairBuiltGadget(built: built, count: count)
-		            }
-		            return { forwarded in __safeDI_pair(built: forwarded.built, count: forwarded.count) }
+		        func __safeDI_built(built: Built) -> BuiltGadget {
+		            BuiltGadget(built: built)
 		        }
-		        func __safeDI_builtGadget_GadgetBuilder_Host() -> Host.__safeDI_BuiltGadget_GadgetCarrier<any Gadget> {
-		            .init(built: { __safeDI_builtGadget_GadgetBuilder_Host_built() })
+		        @Sendable nonisolated func __safeDI_pairBuiltGadget_GadgetSendableBuilder() -> Host.__safeDI_PairBuiltGadget_GadgetSendableCarrier<any Gadget> {
+		            .init(pair: { { __safeDI_pair(built: $0.built, count: $0.count) } })
 		        }
-		        @Sendable nonisolated func __safeDI_pairBuiltGadget_GadgetSendableBuilder_Host() -> Host.__safeDI_PairBuiltGadget_GadgetSendableCarrier<any Gadget> {
-		            .init(pair: { __safeDI_pairBuiltGadget_GadgetSendableBuilder_Host_pair() })
+		        @Sendable nonisolated func __safeDI_pair(built: Built, count: Int) -> PairBuiltGadget {
+		            PairBuiltGadget(built: built, count: count)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_0A9531797AE452B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_builtGadget_GadgetBuilder: __safeDI_builtGadget_GadgetBuilder_Host(), __safeDI_pairBuiltGadget_GadgetSendableBuilder: __safeDI_pairBuiltGadget_GadgetSendableBuilder_Host())
+		            return Host(__safeDI_builtGadget_GadgetBuilder: __safeDI_builtGadget_GadgetBuilder(), __safeDI_pairBuiltGadget_GadgetSendableBuilder: __safeDI_pairBuiltGadget_GadgetSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2391,27 +2279,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_builtBuilder_Host_held() -> Instantiator<Built>.Builder {
-		            func __safeDI_held(title: String) -> DefaultBuilt {
-		                DefaultBuilt(title: title)
-		            }
-		            return { forwarded in __safeDI_held(title: forwarded) }
+		        func __safeDI_builtBuilder() -> Host.__safeDI_BuiltCarrier<Built> {
+		            .init(held: { { __safeDI_held(title: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_builtSendableBuilder_Host_sendableHeld() -> SendableInstantiator<Built>.Builder {
-		            @Sendable nonisolated func __safeDI_sendableHeld(title: String) -> DefaultBuilt {
-		                DefaultBuilt(title: title)
-		            }
-		            return { forwarded in __safeDI_sendableHeld(title: forwarded) }
+		        func __safeDI_held(title: String) -> DefaultBuilt {
+		            DefaultBuilt(title: title)
 		        }
-		        func __safeDI_builtBuilder_Host() -> Host.__safeDI_BuiltCarrier<Built> {
-		            .init(held: { __safeDI_builtBuilder_Host_held() })
+		        @Sendable nonisolated func __safeDI_builtSendableBuilder() -> Host.__safeDI_BuiltSendableCarrier<Built> {
+		            .init(sendableHeld: { { __safeDI_sendableHeld(title: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_builtSendableBuilder_Host() -> Host.__safeDI_BuiltSendableCarrier<Built> {
-		            .init(sendableHeld: { __safeDI_builtSendableBuilder_Host_sendableHeld() })
+		        @Sendable nonisolated func __safeDI_sendableHeld(title: String) -> DefaultBuilt {
+		            DefaultBuilt(title: title)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_1C91A3D63DD12B71.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_builtBuilder: __safeDI_builtBuilder_Host(), __safeDI_builtSendableBuilder: __safeDI_builtSendableBuilder_Host())
+		            return Host(__safeDI_builtBuilder: __safeDI_builtBuilder(), __safeDI_builtSendableBuilder: __safeDI_builtSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2461,27 +2343,24 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_panelBuilder_Host_held(forwarded: Mark) -> Instantiator<Panel>.Builder {
-		            func __safeDI_held(name: String, forwarded: Mark?) -> LoopPanel {
-		                let reader = MarkReader(forwarded: forwarded)
-		                func __safeDI_tangleBuilder() -> Tangle {
-		                    let forwarded = Mark()
-		                    let held = Instantiator<Panel> {
-		                        __safeDI_held(name: $0, forwarded: forwarded)
-		                    }
-		                    return Tangle(forwarded: forwarded, held: held)
-		                }
-		                let tangleBuilder = Instantiator<Tangle>(__safeDI_tangleBuilder)
-		                return LoopPanel(name: name, reader: reader, tangleBuilder: tangleBuilder)
-		            }
-		            return { forwarded_ in __safeDI_held(name: forwarded_, forwarded: forwarded) }
+		        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+		            .init(held: { values_forwarded in { __safeDI_held(name: $0, forwarded: values_forwarded) } })
 		        }
-		        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-		            .init(held: { values_forwarded in __safeDI_panelBuilder_Host_held(forwarded: values_forwarded) })
+		        func __safeDI_held(name: String, forwarded: Mark?) -> LoopPanel {
+		            let reader = MarkReader(forwarded: forwarded)
+		            let tangleBuilder = Instantiator<Tangle>(__safeDI_tangleBuilder)
+		            return LoopPanel(name: name, reader: reader, tangleBuilder: tangleBuilder)
+		        }
+		        func __safeDI_tangleBuilder() -> Tangle {
+		            let forwarded = Mark()
+		            let held = Instantiator<Panel> {
+		                __safeDI_held(name: $0, forwarded: forwarded)
+		            }
+		            return Tangle(forwarded: forwarded, held: held)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_CF31C504C391FFF4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2567,18 +2446,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_themedGadget_GadgetBuilder_Host_panel(theme: LazilyInstantiated<Theme>) -> ErasedInstantiator<String, any Gadget>.Builder {
-		            func __safeDI_panel(title: String) -> ThemedGadget {
-		                ThemedGadget(title: title, theme: theme.instance)
-		            }
-		            return { forwarded in __safeDI_panel(title: forwarded) }
+		        func __safeDI_themedGadget_GadgetBuilder() -> Host.__safeDI_ThemedGadget_GadgetCarrier<any Gadget> {
+		            .init(panel: { values_theme in { __safeDI_panel(title: $0, theme: values_theme) } })
 		        }
-		        func __safeDI_themedGadget_GadgetBuilder_Host() -> Host.__safeDI_ThemedGadget_GadgetCarrier<any Gadget> {
-		            .init(panel: { values_theme in __safeDI_themedGadget_GadgetBuilder_Host_panel(theme: values_theme) })
+		        func __safeDI_panel(title: String, theme: LazilyInstantiated<Theme>) -> ThemedGadget {
+		            ThemedGadget(title: title, theme: theme.instance)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_4504BB2CCED29B61.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_themedGadget_GadgetBuilder: __safeDI_themedGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_themedGadget_GadgetBuilder: __safeDI_themedGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2681,32 +2557,28 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_emptyPanelBuilder_Host_Owner_Scope_held(analytics: Analytics) -> Instantiator<EmptyPanel>.Builder {
-		            func __safeDI_held() -> DefaultEmptyPanel {
-		                DefaultEmptyPanel(analytics: analytics)
-		            }
-		            return { _ in __safeDI_held() }
-		        }
-		        func __safeDI_emptyPanelBuilder_Host() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
-		            .init(
-		                now: { scope_analytics in
-		                    let analytics = scope_analytics
-		                    let now: EmptyPanel = DefaultEmptyPanel(analytics: analytics)
-		                    return now
-		                },
-		                owner: { values_analytics, values_now in __safeDI_emptyPanelBuilder_Host_Owner_Scope(analytics: values_analytics) }
-		            )
-		        }
-		        @Sendable nonisolated func __safeDI_emptyPanelBuilder_Host_Owner_Scope(analytics: Analytics) -> Host.__safeDI_EmptyPanelCarrier_Owner<EmptyPanel> {
-		            .init(held: { __safeDI_emptyPanelBuilder_Host_Owner_Scope_held(analytics: analytics) })
-		        }
 		        let analytics = Analytics()
+		        func __safeDI_emptyPanelBuilder() -> Host.__safeDI_EmptyPanelCarrier<EmptyPanel> {
+		            .init(now: { values_analytics in DefaultEmptyPanel(analytics: values_analytics) }, owner: { values_analytics, values_now in __safeDI_owner(analytics: values_analytics) })
+		        }
+		        func __safeDI_owner(analytics: Analytics) -> Host.__safeDI_EmptyPanelCarrier_Owner<EmptyPanel> {
+		            .init(held: { { _ in __safeDI_held(analytics: analytics) } })
+		        }
+		        func __safeDI_held(analytics: Analytics) -> DefaultEmptyPanel {
+		            DefaultEmptyPanel(analytics: analytics)
+		        }
+		        @Sendable nonisolated func __safeDI_emptyPanelSendableBuilder() -> Host.__safeDI_EmptyPanelSendableCarrier<EmptyPanel> {
+		            .init(ownerBuilder: { __safeDI_ownerBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_ownerBuilder() -> Host.__safeDI_EmptyPanelCarrier_Owner<EmptyPanel> {
+		            .init(held: { { _ in __safeDI_held_() } })
+		        }
+		        @Sendable nonisolated func __safeDI_held_() -> DefaultEmptyPanel {
+		            DefaultEmptyPanel(analytics: analytics)
+		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_186A330777B1EAFE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @Sendable nonisolated func __safeDI_emptyPanelSendableBuilder_Host() -> Host.__safeDI_EmptyPanelSendableCarrier<EmptyPanel> {
-		                .init(ownerBuilder: { __safeDI_emptyPanelBuilder_Host_Owner_Scope(analytics: analytics) })
-		            }
-		            return Host(__safeDI_analytics: analytics, __safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder_Host(), __safeDI_emptyPanelSendableBuilder: __safeDI_emptyPanelSendableBuilder_Host())
+		            return Host(__safeDI_analytics: analytics, __safeDI_emptyPanelBuilder: __safeDI_emptyPanelBuilder(), __safeDI_emptyPanelSendableBuilder: __safeDI_emptyPanelSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(analytics: analytics, host: host)
@@ -2796,33 +2668,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_stringPanelBuilder_Host_later() -> ErasedInstantiator<(), StringPanel>.Builder {
-		            func __safeDI_later() -> DefaultStringPanel {
-		                DefaultStringPanel()
-		            }
-		            return { _ in __safeDI_later() }
+		        func __safeDI_stringPanelBuilder() -> Host.__safeDI_StringPanelCarrier<StringPanel> {
+		            .init(later: { { _ in __safeDI_later() } }, same: { values_later in { _ in __safeDI_later() } }, owner: { values_later, values_same in __safeDI_owner() })
 		        }
-		        func __safeDI_stringPanelBuilder_Host_same() -> ErasedInstantiator<StringPanel.ForwardedProperties, StringPanel>.Builder {
-		            func __safeDI_same() -> DefaultStringPanel {
-		                DefaultStringPanel()
-		            }
-		            return { _ in __safeDI_same() }
+		        func __safeDI_later() -> DefaultStringPanel {
+		            DefaultStringPanel()
 		        }
-		        func __safeDI_stringPanelBuilder_Host_Owner_Scope_held() -> Instantiator<StringPanel>.Builder {
-		            func __safeDI_held() -> DefaultStringPanel {
-		                DefaultStringPanel()
-		            }
-		            return { _ in __safeDI_held() }
-		        }
-		        func __safeDI_stringPanelBuilder_Host() -> Host.__safeDI_StringPanelCarrier<StringPanel> {
-		            .init(later: { __safeDI_stringPanelBuilder_Host_later() }, same: { values_later in __safeDI_stringPanelBuilder_Host_same() }, owner: { values_later, values_same in __safeDI_stringPanelBuilder_Host_Owner_Scope() })
-		        }
-		        func __safeDI_stringPanelBuilder_Host_Owner_Scope() -> Host.__safeDI_StringPanelCarrier_Owner<StringPanel> {
-		            .init(held: { __safeDI_stringPanelBuilder_Host_Owner_Scope_held() })
+		        func __safeDI_owner() -> Host.__safeDI_StringPanelCarrier_Owner<StringPanel> {
+		            .init(held: { { _ in __safeDI_later() } })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_189626ACC022E750.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_stringPanelBuilder: __safeDI_stringPanelBuilder_Host())
+		            return Host(__safeDI_stringPanelBuilder: __safeDI_stringPanelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -2903,27 +2760,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_stringPanelSendableBuilder_Host_later() -> SendableErasedInstantiator<(), StringPanel>.Builder {
-		            @Sendable nonisolated func __safeDI_later() -> DefaultStringPanel {
-		                DefaultStringPanel()
-		            }
-		            return { _ in __safeDI_later() }
+		        @Sendable nonisolated func __safeDI_stringPanelSendableBuilder() -> Host.__safeDI_StringPanelSendableCarrier<StringPanel> {
+		            .init(later: { { _ in __safeDI_later() } }, ownerBuilder: { __safeDI_ownerBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_stringPanelSendableBuilder_Host_Owner_Scope_held() -> Instantiator<StringPanel>.Builder {
-		            func __safeDI_held() -> DefaultStringPanel {
-		                DefaultStringPanel()
-		            }
-		            return { _ in __safeDI_held() }
+		        @Sendable nonisolated func __safeDI_later() -> DefaultStringPanel {
+		            DefaultStringPanel()
 		        }
-		        @Sendable nonisolated func __safeDI_stringPanelSendableBuilder_Host() -> Host.__safeDI_StringPanelSendableCarrier<StringPanel> {
-		            .init(later: { __safeDI_stringPanelSendableBuilder_Host_later() }, ownerBuilder: { __safeDI_stringPanelBuilder_Host_Owner_Scope() })
-		        }
-		        @Sendable nonisolated func __safeDI_stringPanelBuilder_Host_Owner_Scope() -> Host.__safeDI_StringPanelCarrier_Owner<StringPanel> {
-		            .init(held: { __safeDI_stringPanelSendableBuilder_Host_Owner_Scope_held() })
+		        @Sendable nonisolated func __safeDI_ownerBuilder() -> Host.__safeDI_StringPanelCarrier_Owner<StringPanel> {
+		            .init(held: { { _ in __safeDI_later() } })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_78716D203C47A583.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_stringPanelSendableBuilder: __safeDI_stringPanelSendableBuilder_Host())
+		            return Host(__safeDI_stringPanelSendableBuilder: __safeDI_stringPanelSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3171,27 +3019,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_mainPanelBuilder_Host_held() -> Instantiator<MainPanel>.Builder {
-		            func __safeDI_held(name: String) -> DefaultMainPanel {
-		                DefaultMainPanel(name: name)
-		            }
-		            return { forwarded in __safeDI_held(name: forwarded) }
+		        func __safeDI_mainPanelBuilder() -> Host.__safeDI_MainPanelCarrier<MainPanel> {
+		            .init(held: { { __safeDI_held(name: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_mainPanelSendableBuilder_Host_sendableHeld() -> SendableInstantiator<MainPanel>.Builder {
-		            @Sendable nonisolated func __safeDI_sendableHeld(name: String) -> DefaultMainPanel {
-		                DefaultMainPanel(name: name)
-		            }
-		            return { forwarded in __safeDI_sendableHeld(name: forwarded) }
+		        func __safeDI_held(name: String) -> DefaultMainPanel {
+		            DefaultMainPanel(name: name)
 		        }
-		        func __safeDI_mainPanelBuilder_Host() -> Host.__safeDI_MainPanelCarrier<MainPanel> {
-		            .init(held: { __safeDI_mainPanelBuilder_Host_held() })
+		        @Sendable nonisolated func __safeDI_mainPanelSendableBuilder() -> Host.__safeDI_MainPanelSendableCarrier<MainPanel> {
+		            .init(sendableHeld: { { __safeDI_sendableHeld(name: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_mainPanelSendableBuilder_Host() -> Host.__safeDI_MainPanelSendableCarrier<MainPanel> {
-		            .init(sendableHeld: { __safeDI_mainPanelSendableBuilder_Host_sendableHeld() })
+		        @Sendable nonisolated func __safeDI_sendableHeld(name: String) -> DefaultMainPanel {
+		            DefaultMainPanel(name: name)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_8A0068669CCAF7BD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_mainPanelBuilder: __safeDI_mainPanelBuilder_Host(), __safeDI_mainPanelSendableBuilder: __safeDI_mainPanelSendableBuilder_Host())
+		            return Host(__safeDI_mainPanelBuilder: __safeDI_mainPanelBuilder(), __safeDI_mainPanelSendableBuilder: __safeDI_mainPanelSendableBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3291,21 +3133,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_panelBuilder_Host_Owner_Scope_held(analytics: Analytics) -> Instantiator<Panel>.Builder {
-		            func __safeDI_held(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_held(name: forwarded) }
+		        func __safeDI_panelBuilder() -> Host.__safeDI_PanelCarrier<Panel> {
+		            .init(owner: { values_analytics in __safeDI_owner(analytics: values_analytics) })
 		        }
-		        func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-		            .init(owner: { values_analytics in __safeDI_panelBuilder_Host_Owner_Scope(analytics: values_analytics) })
+		        func __safeDI_owner(analytics: Analytics) -> Host.__safeDI_PanelCarrier_Owner<Panel> {
+		            .init(held: { { __safeDI_held(name: $0, analytics: analytics) } })
 		        }
-		        func __safeDI_panelBuilder_Host_Owner_Scope(analytics: Analytics) -> Host.__safeDI_PanelCarrier_Owner<Panel> {
-		            .init(held: { __safeDI_panelBuilder_Host_Owner_Scope_held(analytics: analytics) })
+		        func __safeDI_held(name: String, analytics: Analytics) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_3FD0696F93E2AF30.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder_Host())
+		            return Host(__safeDI_panelBuilder: __safeDI_panelBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
@@ -3378,18 +3217,15 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_tokenGadget_GadgetBuilder_Host_erased() -> ErasedInstantiator<Token, any Gadget>.Builder {
-		            func __safeDI_erased(token: Token) -> TokenGadget {
-		                TokenGadget(token: token)
-		            }
-		            return { forwarded in __safeDI_erased(token: forwarded) }
+		        func __safeDI_tokenGadget_GadgetBuilder() -> Host.__safeDI_TokenGadget_GadgetCarrier<any Gadget> {
+		            .init(erased: { { __safeDI_erased(token: $0) } })
 		        }
-		        func __safeDI_tokenGadget_GadgetBuilder_Host() -> Host.__safeDI_TokenGadget_GadgetCarrier<any Gadget> {
-		            .init(erased: { __safeDI_tokenGadget_GadgetBuilder_Host_erased() })
+		        func __safeDI_erased(token: Token) -> TokenGadget {
+		            TokenGadget(token: token)
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_19C2FF16BD4AB24A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_tokenGadget_GadgetBuilder: __safeDI_tokenGadget_GadgetBuilder_Host())
+		            return Host(__safeDI_tokenGadget_GadgetBuilder: __safeDI_tokenGadget_GadgetBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)

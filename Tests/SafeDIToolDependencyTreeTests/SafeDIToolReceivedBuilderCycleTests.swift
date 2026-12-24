@@ -1159,12 +1159,12 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        let aBuilder = __safeDI_make_aBuilder()
 			        func __safeDI_bBuilder_() -> B {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_)
-			            func __safeDI_make_aBuilder__() -> Instantiator<A> {
+			            func __safeDI_make_aBuilder_3() -> Instantiator<A> {
 			                Instantiator<A> {
-			                    __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder__())
+			                    __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder_3())
 			                }
 			            }
-			            let aBuilder = __safeDI_make_aBuilder__()
+			            let aBuilder = __safeDI_make_aBuilder_3()
 			            return B(bBuilder: bBuilder, aBuilder: aBuilder)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_)
@@ -2505,12 +2505,12 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        func __safeDI_stepBuilder() -> Step {
 			            let session = Session()
-			            func __safeDI_make_screenBuilder__() -> Instantiator<Screen> {
+			            func __safeDI_make_screenBuilder_3() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder__())
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder_3())
 			                }
 			            }
-			            let screenBuilder = __safeDI_make_screenBuilder__()
+			            let screenBuilder = __safeDI_make_screenBuilder_3()
 			            return Step(session: session, screenBuilder: screenBuilder)
 			        }
 			        func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
@@ -2569,12 +2569,12 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        }
 			        func __safeDI_stepBuilder() -> Step {
 			            let session = Session()
-			            func __safeDI_make_screenBuilder__() -> Instantiator<Screen> {
+			            func __safeDI_make_screenBuilder_3() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder__())
+			                    __safeDI_screenBuilder(session: session, screenBuilder: __safeDI_make_screenBuilder_3())
 			                }
 			            }
-			            let screenBuilder = __safeDI_make_screenBuilder__()
+			            let screenBuilder = __safeDI_make_screenBuilder_3()
 			            return Step(session: session, screenBuilder: screenBuilder)
 			        }
 			        let make_screenBuilder = Instantiator<Flow>(__safeDI_make_screenBuilder)
@@ -2933,36 +2933,36 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return Screen(otherBuilder: otherBuilder, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> Step {
-			            func __safeDI_make_screenBuilder___() -> Instantiator<Screen> {
+			            func __safeDI_make_screenBuilder_4() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    __safeDI_screenBuilder_(otherBuilder: __safeDI_make_otherBuilder___())
+			                    __safeDI_screenBuilder_(otherBuilder: __safeDI_make_otherBuilder_4())
 			                }
 			            }
-			            func __safeDI_make_otherBuilder___() -> Instantiator<Other> {
+			            func __safeDI_make_otherBuilder_4() -> Instantiator<Other> {
 			                Instantiator<Other> {
-			                    __safeDI_otherBuilder_(screenBuilder: __safeDI_make_screenBuilder___())
+			                    __safeDI_otherBuilder_(screenBuilder: __safeDI_make_screenBuilder_4())
 			                }
 			            }
-			            let screenBuilder = __safeDI_make_screenBuilder___()
-			            let otherBuilder = __safeDI_make_otherBuilder___()
+			            let screenBuilder = __safeDI_make_screenBuilder_4()
+			            let otherBuilder = __safeDI_make_otherBuilder_4()
 			            return Step(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
 			        }
 			        func __safeDI_otherBuilder_(screenBuilder: Instantiator<Screen>) -> Other {
 			            Other(screenBuilder: screenBuilder)
 			        }
 			        func __safeDI_holder() -> Holder {
-			            func __safeDI_make_screenBuilder__() -> Instantiator<Screen> {
+			            func __safeDI_make_screenBuilder_3() -> Instantiator<Screen> {
 			                Instantiator<Screen> {
-			                    __safeDI_screenBuilder_(otherBuilder: __safeDI_make_otherBuilder__())
+			                    __safeDI_screenBuilder_(otherBuilder: __safeDI_make_otherBuilder_3())
 			                }
 			            }
-			            func __safeDI_make_otherBuilder__() -> Instantiator<Other> {
+			            func __safeDI_make_otherBuilder_3() -> Instantiator<Other> {
 			                Instantiator<Other> {
-			                    __safeDI_otherBuilder_(screenBuilder: __safeDI_make_screenBuilder__())
+			                    __safeDI_otherBuilder_(screenBuilder: __safeDI_make_screenBuilder_3())
 			                }
 			            }
-			            let screenBuilder = __safeDI_make_screenBuilder__()
-			            let otherBuilder = __safeDI_make_otherBuilder__()
+			            let screenBuilder = __safeDI_make_screenBuilder_3()
+			            let otherBuilder = __safeDI_make_otherBuilder_3()
 			            return Holder(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
 			        }
 			        let holder: Holder = __safeDI_holder()
@@ -3161,18 +3161,18 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			            return B(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> StepB {
-			            func __safeDI_make_aBuilder__() -> Instantiator<A> {
+			            func __safeDI_make_aBuilder_3() -> Instantiator<A> {
 			                Instantiator<A> {
-			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder__())
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder_3())
 			                }
 			            }
-			            func __safeDI_make_bBuilder__() -> Instantiator<B> {
+			            func __safeDI_make_bBuilder_3() -> Instantiator<B> {
 			                Instantiator<B> {
-			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder__())
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_3())
 			                }
 			            }
-			            let aBuilder = __safeDI_make_aBuilder__()
-			            let bBuilder = __safeDI_make_bBuilder__()
+			            let aBuilder = __safeDI_make_aBuilder_3()
+			            let bBuilder = __safeDI_make_bBuilder_3()
 			            return StepB(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        func __safeDI_make_aBuilder() -> Instantiator<A> {
