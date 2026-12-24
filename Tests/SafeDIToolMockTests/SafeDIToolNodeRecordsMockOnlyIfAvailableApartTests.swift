@@ -1238,6 +1238,32 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		#expect(differences.isEmpty, "\(shape.name): \(comparison.report)")
 	}
 
+	/// `Next` requires `value` as a `Value` and builds the mocked `Screen` again. The override of the `Draft` reaches the
+	/// `Other` of every `Screen`, and not the `Detail` that `Next` builds beside the loop.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesOverrideInEveryRound_whenTypeThatRequiresOtherFormBuildsMockedTypeAgain() async throws {
+		let shape = Self.requiredReceiveAbovePins
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe("""
+			{ let draft = Draft(); let screen = Screen.mock(safeDIOverrides: .init(value_Draft: draft)); let next = screen.nextBuilder.instantiate(); return [screen.other.value === draft, next.detail.value == nil, next.screenBuilder.instantiate().other.value === draft] }()
+			""")],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe { let draft = Draft(); let screen = Screen.mock(safeDIOverrides: .init(value_Draft: draft)); let next = screen.nextBuilder.instantiate(); return [screen.other.value === draft, next.detail.value == nil, next.screenBuilder.instantiate().other.value === draft] }()
+		Array<Bool>
+		  0: Bool true
+		  1: Bool true
+		  2: Bool true
+
+		""")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOptionalOverrideInEveryRound_whenLoopBuildsReceiverOnBothSidesOfTypeThatRequiresOtherForm() async throws {
@@ -3149,11 +3175,12 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		],
 	)
 
-	/// A required receive above pins the receive at every lap while the mocked type’s own `Other` reads the override.
+	/// A required receive above gives the `Detail` beside the loop `nil` in every round, and the mocked type’s own `Other`
+	/// where no override is set.
 	private static let requiredReceiveAbovePins: OnlyIfAvailableApartShape = .init(
 		name: "requiredReceiveAbovePins",
 		mockRoot: "Screen",
-		laterProbes: ["Screen.mock(safeDIOverrides: .init(value_Draft: Draft())).nextBuilder.instantiate().screenBuilder.instantiate()"],
+		laterProbes: ["Screen.mock().nextBuilder.instantiate().screenBuilder.instantiate()"],
 		files: [
 			"Screen.swift": """
 			@Instantiable(generateMock: true) public final class Screen: Instantiable {
