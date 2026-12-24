@@ -259,7 +259,8 @@ final class ScopeRecord: Sendable {
 					+ forwardedLazilyInstantiatedInstanceProperties,
 			).filter { !declaredPropertySet.contains($0) },
 		)
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property

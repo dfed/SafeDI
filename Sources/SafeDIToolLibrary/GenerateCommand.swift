@@ -27,6 +27,8 @@ public struct Generate: AsyncParsableCommand {
 	public init() {}
 
 	public static let configuration = CommandConfiguration(
+		// Spelled, since deriving the name from the type's prints the type, which costs each run of any command.
+		commandName: "generate",
 		abstract: "Generate SafeDI dependency tree and mock code.",
 	)
 

@@ -82,6 +82,8 @@ struct TypeFactsRecordFacts {
 		// keeps the label it renames is the scope's one declaration of the label, and reads the declaration above it.
 		var aliasIsDeclaredAtRoot = [Bool]()
 		var aliasIsDeclaredBeneathRoot = [Bool]()
+		aliasIsDeclaredAtRoot.reserveCapacity(dependencies.count)
+		aliasIsDeclaredBeneathRoot.reserveCapacity(dependencies.count)
 		for dependency in instantiable.dependencies {
 			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source, fulfillingProperty.label != dependency.property.label {
 				let forms = isOnlyIfAvailable ? fulfillingProperty.formsReadByOnlyIfAvailableReceive : [fulfillingProperty]
@@ -95,7 +97,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
-		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map { CycleParameter.spelledForms(providedBy: $0.property) }
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -320,9 +322,9 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The tables, with what this world added, for the next world built: the world's IDs give no more labels after.
 	mutating func returningTables() -> TypeFactsModuleTables {
-		let tables = tables
-		self.tables = .empty
-		return tables
+		var returned = TypeFactsModuleTables.empty
+		swap(&returned, &tables)
+		return returned
 	}
 
 	/// The module ID of each of `nodes`, in order (`TypeFactsModuleTables.moduleDeclarationIDs(of:)`).
