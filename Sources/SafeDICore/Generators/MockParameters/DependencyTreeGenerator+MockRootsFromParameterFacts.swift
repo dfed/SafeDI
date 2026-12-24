@@ -46,11 +46,9 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
-		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
+		let places = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &recordFacts)
+		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsAfterSiblingsByRoot: places?.startsAfterSiblingsByRoot ?? [:], recordFacts: &recordFacts)
 		guard facts.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
-		// The facts work out no builder a public mock publishes, so its module's roots are named from their worlds.
-		let publicMocks = zip(facts.roots, promotedMockRoots).filter { $1.instantiable.generateMock == .public }.map(\.0)
-		guard !MockTypeBodies.holdsCallPassingUpBuilders(beneath: publicMocks, in: facts.graph) else { return nil }
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
@@ -62,7 +60,7 @@ extension DependencyTreeGenerator {
 		var labelsOfReceivers = Set<String>()
 		for (position, root) in promotedMockRoots.enumerated() {
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
 				if mayHoldFillFindings.contains(position) {
 					try validateFills(ofMockRoot: root.promoted, recordFacts: &recordFacts)
 				}
@@ -164,6 +162,7 @@ extension DependencyTreeGenerator {
 		at position: Int,
 		facts: MockParameterFacts,
 		publicFacts: PublicMockParameterFacts?,
+		places: PublicMockPlacesWorld?,
 		mayHoldUnpassableCycleLabel: Bool,
 		erasedInstantiatorErrors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
@@ -176,7 +175,7 @@ extension DependencyTreeGenerator {
 		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
 		let isPublicMock = instantiable.generateMock == .public
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: isPublicMock ? [] : promoted.surfacedByPublicMockCalls)
-		let unbuilt = UnbuiltMockRoot(
+		var unbuilt = UnbuiltMockRoot(
 			instantiable,
 			worldRoot: MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			names: names,
@@ -185,7 +184,11 @@ extension DependencyTreeGenerator {
 			flatParameterMockDefaults: flatParameterMockDefaults,
 		)
 		guard isPublicMock, let publicFacts else { return NamedMockRoot(unbuilt: unbuilt, publicMock: nil) }
-		let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: nil, mockDefaults: flatParameterMockDefaults)
+		let builders = try publicMockBuilders(of: instantiable, atRoot: position, names: names, publicFacts: publicFacts, places: places, mockDefaults: flatParameterMockDefaults)
+		if let builders {
+			unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+		}
+		let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: builders, mockDefaults: flatParameterMockDefaults)
 		return NamedMockRoot(
 			unbuilt: unbuilt,
 			publicMock: NamedMockRoot.PublicMock(
@@ -194,6 +197,32 @@ extension DependencyTreeGenerator {
 				omittedParameters: publicFacts.omittedRequiredParameters(ofRoot: position, instantiable: instantiable, parameters: parameters),
 				plan: publicFacts.plan(ofRoot: position, instantiable: instantiable, names: names, parameters: parameters),
 			),
+		)
+	}
+
+	/// The builders the public mock of `instantiable`, the root at `index` of the roots of `publicFacts`, takes for the
+	/// places of its own tree, or `nil` where it holds none.
+	func publicMockBuilders(
+		of instantiable: Instantiable,
+		atRoot index: Int,
+		names: MockParameterFacts.RootNames,
+		publicFacts: PublicMockParameterFacts,
+		places: PublicMockPlacesWorld?,
+		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+	) throws -> ShapedBuilders? {
+		guard let places, let tree = places.treesByRoot[index] else { return nil }
+		return try publicMockBuilders(
+			of: instantiable,
+			names: names,
+			childrenInBuildOrder: MockLowering.LevelNode.childrenInBuildOrder(of: publicFacts.facts.rootLevelNodes[index]),
+			tree: tree,
+			in: places,
+			mockDefaults: mockDefaults,
+			publicMockContext: publicFacts.context,
+			planParameters: { builders in
+				let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: builders, mockDefaults: mockDefaults)
+				return publicFacts.plan(ofRoot: index, instantiable: instantiable, names: names, parameters: parameters).parameters
+			},
 		)
 	}
 }
@@ -211,16 +240,12 @@ extension UnbuiltMockRoot {
 		receiverModulesByLabel: [String: Set<String?>]?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
-		var childrenInBuildOrder = [Property]()
-		for case let .property(property, isUnavailableDependency: false) in rootLevelNodes {
-			childrenInBuildOrder.append(property)
-		}
 		self = Self(
 			worldRoot: worldRoot,
 			namedFrom: nil,
 			treeNames: names.treeNames,
 			inputs: names.inputs,
-			childrenInBuildOrder: childrenInBuildOrder,
+			childrenInBuildOrder: MockLowering.LevelNode.childrenInBuildOrder(of: rootLevelNodes),
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names.treeNames, inputs: names.inputs),
 			rootLevelNodes: rootLevelNodes,
 			loopMembersBoundNowhere: [],
@@ -228,5 +253,19 @@ extension UnbuiltMockRoot {
 			rowsDeclaration: nil,
 			receiverModulesByLabel: receiverModulesByLabel,
 		).offeringOverridesOutsideSendableWrappers(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+	}
+}
+
+extension MockLowering.LevelNode {
+	/// The properties a mocked type that builds `nodes` builds or renames itself, in the order it does.
+	fileprivate static func childrenInBuildOrder(of nodes: [Self]) -> [Property] {
+		nodes.compactMap { node in
+			switch node {
+			case let .property(property, isUnavailableDependency: false), let .alias(property):
+				property
+			case .property(_, isUnavailableDependency: true), .other:
+				nil
+			}
+		}
 	}
 }

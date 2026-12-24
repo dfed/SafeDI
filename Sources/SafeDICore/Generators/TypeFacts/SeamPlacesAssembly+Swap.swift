@@ -141,7 +141,7 @@ extension SeamPlacesDrafts {
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
-			fillKeyByEdge: Dictionary(tree.fills.ids.map { world.fills[Int($0)] }.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
+			fillKeyByEdge: Dictionary(tree.fills.map { world.fills[Int($0)] }.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,

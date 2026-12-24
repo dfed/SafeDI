@@ -151,7 +151,7 @@ struct SeamPlacesDrafts: Sendable {
 	///   - targets: What the drafts lead to; a target is drafted as a place is, its level being the one before its edge.
 	init(world: TypeFactsGraph, tree: TypeFactsTree, targets: Targets = .places) {
 		var fillByEdge = [Int: TypeFactsFill]()
-		for index in tree.fills.ids {
+		for index in tree.fills {
 			let fill = world.fills[Int(index)]
 			guard fillByEdge[Int(fill.edge)] == nil else { continue }
 			fillByEdge[Int(fill.edge)] = fill
@@ -186,7 +186,7 @@ struct SeamPlacesDrafts: Sendable {
 		var holdsPlace = TypeFactsTreeColumn(repeating: false, for: tree.variants)
 		var holdsClosingCall = TypeFactsTreeColumn(repeating: false, for: tree.variants)
 		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
-		for variant in tree.variants.ids {
+		for variant in tree.variants {
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
 			let callOffset = world.variants.callOffset(of: Int(variant))
@@ -203,7 +203,7 @@ struct SeamPlacesDrafts: Sendable {
 			}
 		}
 		for column in [0, 1] {
-			var pending = tree.variants.ids.filter { column == 0 ? holdsPlace[Int($0)] : holdsClosingCall[Int($0)] }
+			var pending = tree.variants.filter { column == 0 ? holdsPlace[Int($0)] : holdsClosingCall[Int($0)] }
 			while let variant = pending.popLast() {
 				for caller in callers[Int(variant)] where !(column == 0 ? holdsPlace[Int(caller)] : holdsClosingCall[Int(caller)]) {
 					if column == 0 {
@@ -308,7 +308,7 @@ struct SeamPlacesDrafts: Sendable {
 				// own builder function where a cycle makes it `@Sendable`.
 				let opensSendableFunction = edge.opens.opensSendableFunction
 					|| (edge.isFill && fillByEdge[edgeOffset + index]?.buildsInSendableFunction == true)
-					|| world.isMadeSendableByClosingCall(callee)
+					|| tree.isMadeSendableByClosingCall(callee, in: world)
 				let reached = opensSendableFunction ? SeamPlacesFamilies.sendable : families[Int(variant)]
 				guard !families[Int(callee)].isSuperset(of: reached) else { continue }
 				families[Int(callee)].formUnion(reached)
@@ -646,7 +646,7 @@ struct SeamPlacesDrafts: Sendable {
 				guard kept[slot].allSatisfy({ isPrefixOfVisited($0.node) }) else { continue }
 				kept[slot].append((node, route, reachedCount))
 				reachedCount += 1
-				let variant = tree.variants.id(at: slot / 2)
+				let variant = tree.variants[slot / 2]
 				let opened = slot % 2 == 1
 				let callees = world.calls(of: variant)
 				let callOffset = world.variants.callOffset(of: Int(variant))
@@ -665,7 +665,7 @@ struct SeamPlacesDrafts: Sendable {
 					let opensSendableFunction = opened
 						|| edges[edges.startIndex + index].opens.opensSendableFunction
 						|| edgeFillsInSendableFunction(step, in: world)
-						|| world.isMadeSendableByClosingCall(callee)
+						|| tree.isMadeSendableByClosingCall(callee, in: world)
 					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), arrivalSlot(of: callee, inSendableFunction: opensSendableFunction)))
 				}
 			}

@@ -29,8 +29,11 @@
 struct MockParameterFacts {
 	/// - Parameters:
 	///   - roots: The scopes of the module's mock roots.
+	///   - startsAfterSiblingsByRoot: For each root that is a public mock's with places of its own, by its position, whether
+	///     each child of the mocked type, in edge order, starts after its siblings that hold no place: a fact of the
+	///     mock's own tree, which these facts, of every root at once, do not find (`PublicMockPlacesWorld`).
 	///   - recordFacts: What each record gives its facts, and the module's tables.
-	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], startsAfterSiblingsByRoot: [Int: [Bool]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		let graph = walk.graph
@@ -78,8 +81,12 @@ struct MockParameterFacts {
 			return node.property == nil ? recordFacts.declaredAtRoot : recordFacts.declaredBeneathRoot
 		}
 		var positions = buildOrder.positions
-		for (root, level) in pins.rootLevels where !level.passedNilByChild.isEmpty {
-			let order = Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: buildOrder.carrierEdges, passedNil: level.passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
+		for (position, root) in self.roots.enumerated() {
+			let passedNilByChild = pins.rootLevels[root]?.passedNilByChild ?? [:]
+			let startsAfterSiblings = startsAfterSiblingsByRoot[position]
+			guard !passedNilByChild.isEmpty || startsAfterSiblings != nil else { continue }
+			let carrierEdges = startsAfterSiblings.map { Set(zip(graph.edgeIndices(from: root), $0).filter(\.1).map(\.0)) } ?? buildOrder.carrierEdges
+			let order = Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: carrierEdges, passedNil: passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
 			for (position, edge) in order.enumerated() {
 				positions[edge] = Int32(position)
 			}

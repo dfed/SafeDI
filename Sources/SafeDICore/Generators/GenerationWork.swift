@@ -401,6 +401,13 @@ public struct GenerationWork: Sendable {
 		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
 		/// call that omits a parameter reads.
 		case judgingPublicMockTierOmissionsFromPlaces
+		/// Finding which declarations the module's public mocks with places of their own build alike (`TypeFactsForms`): each
+		/// declaration and edge of each mock's own walk once, and one element per edge and 64 declarations of one identity
+		/// where a fill and a child share theirs. The joined graph then holds each form once.
+		case numberingFormsOfPublicMocks
+		/// Listing the declarations and calls each public mock with places of its own reaches of the module's joined world
+		/// (`TypeFactsGraph.trees(ofRootsOf:)`): each of them once per mock that writes it, never the world's others.
+		case listingTreesOfPublicMocks
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

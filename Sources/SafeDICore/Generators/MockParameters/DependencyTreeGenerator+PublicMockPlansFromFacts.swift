@@ -99,31 +99,27 @@ extension DependencyTreeGenerator {
 					promotedTreesValidation: &promotedTreesValidation,
 					recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 				)
-				if promoted.scopeTreeChecks.holdsOwnHoleSite {
-					plans.resultsByType[type] = try .success(publicMockPlanFromWorld(ofRoot: promoted, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts))
-				} else {
-					promotedRoots.append(promoted)
-				}
+				promotedRoots.append(promoted)
 			} catch {
 				plans.resultsByType[type] = .failure(error)
 			}
 		}
-		for plan in publicMockPlansFromFacts(ofRoots: promotedRoots, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts) {
-			plans.resultsByType[plan.instantiable.concreteInstantiable] = .success(plan)
-		}
+		addPlans(ofRoots: promotedRoots, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts, to: &plans)
 		return plans
 	}
 
-	/// The plans of the public mocks `promotedRoots`, none of which takes a builder for a place, but those whose tree holds an
-	/// erased instantiator that forwards other properties than its type does.
-	private func publicMockPlansFromFacts(
+	/// Adds to `plans` the plan of each of the public mocks `promotedRoots`, or the error its builders throw, but for those
+	/// whose tree holds an erased instantiator that forwards other properties than its type does.
+	private func addPlans(
 		ofRoots promotedRoots: [PromotedMockRoot],
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) -> [OwnPublicMockPlan] {
-		guard !promotedRoots.isEmpty else { return [] }
-		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), recordFacts: &recordFacts)
+		to plans: inout OwnPublicMockPlans,
+	) {
+		guard !promotedRoots.isEmpty else { return }
+		let places = PublicMockPlacesWorld(ofPublicMocksAmong: promotedRoots, recordFacts: &recordFacts)
+		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), startsAfterSiblingsByRoot: places?.startsAfterSiblingsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = PublicMockParameterFacts(facts: facts, context: publicMockContext)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 		var named = [(position: Int, instantiable: Instantiable, parameters: MockRootParameters, plan: PublicMockPlan)]()
@@ -131,42 +127,19 @@ extension DependencyTreeGenerator {
 		for (position, promoted) in promotedRoots.enumerated() where erasedInstantiatorErrors.isEmpty || !facts.builtNodes(ofRoot: position).contains(where: { erasedInstantiatorErrors[$0.edge] != nil }) {
 			let instantiable = promoted.instantiable
 			let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: [])
-			let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: nil, mockDefaults: mockDefaults)
-			let plan = publicFacts.plan(ofRoot: position, instantiable: instantiable, names: names, parameters: parameters)
-			labelsOfReceivers.formUnion(PublicMockParameterFacts.labelsATierOmits(of: plan))
-			named.append((position, instantiable, parameters, plan))
+			do {
+				let builders = try publicMockBuilders(of: instantiable, atRoot: position, names: names, publicFacts: publicFacts, places: places, mockDefaults: mockDefaults)
+				let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: builders, mockDefaults: mockDefaults)
+				let plan = publicFacts.plan(ofRoot: position, instantiable: instantiable, names: names, parameters: parameters)
+				labelsOfReceivers.formUnion(PublicMockParameterFacts.labelsATierOmits(of: plan))
+				named.append((position, instantiable, parameters, plan))
+			} catch {
+				plans.resultsByType[instantiable.concreteInstantiable] = .failure(error)
+			}
 		}
 		let receivers = publicFacts.receivers(ofLabels: labelsOfReceivers)
-		return named.map { publicFacts.ownPlan(ofRoot: $0.position, instantiable: $0.instantiable, plan: $0.plan, parameters: $0.parameters, receivers: receivers) }
-	}
-
-	/// The plan of the public mock `promoted`, which takes builders for the places of its tree, read from its world, or `nil`
-	/// where its world does not name it.
-	private func publicMockPlanFromWorld(
-		ofRoot promoted: PromotedMockRoot,
-		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
-		publicMockContext: PublicMockContext,
-		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) throws -> OwnPublicMockPlan? {
-		let instantiable = promoted.instantiable
-		var worldsBuiltWhole = 0
-		guard case var .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(
-			promoted,
-			flatParameterMockDefaults: mockDefaults,
-			declaredTypeNames: declaredTypeNames,
-			scansForErasedInstantiators: true,
-			foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-			join: nil,
-			answersPublicMockRoot: true,
-			worldsBuiltWhole: &worldsBuiltWhole,
-			recordFacts: &recordFacts,
-		) else { return nil }
-		// A root whose scopes hold a call omitting a parameter has its world asked which calls omit what, as the module's own
-		// run asks it, so the plan's parameters on no tier name the omissions callers report.
-		if promoted.scopeTreeChecks.holdsCallOmittingParameter {
-			named.omittingPublicMockCalls = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted)).omittingCalls
+		for mock in named {
+			plans.resultsByType[mock.instantiable.concreteInstantiable] = .success(publicFacts.ownPlan(ofRoot: mock.position, instantiable: mock.instantiable, plan: mock.plan, parameters: mock.parameters, receivers: receivers))
 		}
-		let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
-		return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 	}
 }

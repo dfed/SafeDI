@@ -220,11 +220,20 @@ enum TypeFactsFillSendability {
 		// Each root starts a walk: a world's graph has one, the mock worlds' shared graph one per declaration the worlds call
 		// into, each the first node no earlier walk reached.
 		var callsOfTree = calls[..<0]
+		// The nodes of the tree at hand end where the next root of another tree starts. Trees that share nodes are counted
+		// as one: a key a call of any of them has is dropped by none of the others.
+		let roots = graph.rootNodes
+		var nextRoot = 0
+		var treeEnd = 0
 		for start in 0..<nodeCount where state[start] == 0 {
 			let tree = graph.nodes[start].key.tree
-			if start == 0 || tree != graph.nodes[start - 1].key.tree {
+			if start >= treeEnd {
+				while nextRoot < roots.count, roots[nextRoot] <= start || graph.rootsShareNodes || graph.nodes[roots[nextRoot]].key.tree == tree {
+					nextRoot += 1
+				}
+				treeEnd = nextRoot < roots.count ? roots[nextRoot] : nodeCount
 				countKeys(ofCallsIn: callsOfTree, adding: -1)
-				callsOfTree = calls[callsOfTree.endIndex...].prefix { graph.nodes[Int($0.node)].key.tree == tree }
+				callsOfTree = calls[callsOfTree.endIndex...].prefix { Int($0.node) < treeEnd }
 				countKeys(ofCallsIn: callsOfTree, adding: 1)
 			}
 			var frames = [Frame(node: start, nextEdge: graph.edgeOffset(of: start))]

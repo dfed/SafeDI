@@ -19,10 +19,10 @@
 // SOFTWARE.
 
 /// The part of a graph that one of its roots reaches, for a graph that holds the trees of several roots side by side
-/// (`TypeFactsDeclaration.Key.tree`), or of one.
+/// (`TypeFactsDeclaration.Key.tree`), or of one, or of several roots that share what they build alike (`TypeFactsForms`).
 ///
 /// A reader of one tree walks these IDs and never every ID of the graph, so that reading each tree of a graph once costs
-/// what the graph holds. The IDs are the graph's own, which its facts are read by.
+/// what the trees hold. The IDs are the graph's own, which its facts are read by.
 struct TypeFactsTree: Sendable {
 	/// The variant of the tree's root.
 	let rootVariant: VariantID
@@ -32,37 +32,107 @@ struct TypeFactsTree: Sendable {
 	let calls: TypeFactsTreeIDs
 	/// The fills of the tree's calls, as indices into `TypeFactsGraph.fills`.
 	let fills: TypeFactsTreeIDs
+	/// What follows from the way this root's tree reaches its variants, `nil` where no other root's tree holds them, so
+	/// that the world's facts are this tree's.
+	fileprivate let ofSharedVariants: FactsOfSharedVariants?
 
 	/// The facts of the edges from `declaration`, one of the tree's, as the tree's root builds its children: their order
 	/// and their loops (`TypeFactsEdge.buildPosition`, `TypeFactsEdge.loop`) follow from where a root enters a cycle, so
-	/// what reads either for one root asks its tree. A root's declarations are its own, so these are `world`'s.
+	/// what reads either for one root asks its tree. Roots that build a declaration's children in two orders share no
+	/// declaration of it (`TypeFactsForms`), so these are `world`'s.
 	func edgeFacts(from declaration: DeclarationID, in world: TypeFactsGraph) -> TypeFactsNodeEdges {
 		world.edgeFacts(from: declaration)
 	}
-}
 
-/// The IDs of one kind a tree holds, ascending.
-struct TypeFactsTreeIDs: Sendable {
-	/// The IDs, in order.
-	let ids: Range<Int32>
-
-	init(_ ids: Range<Int>) {
-		self.ids = Int32(ids.lowerBound)..<Int32(ids.upperBound)
+	/// Whether a call of this tree that closes a cycle on `variant`, one of the tree's, makes its function `@Sendable`
+	/// (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:)`).
+	func isMadeSendableByClosingCall(_ variant: VariantID, in world: TypeFactsGraph) -> Bool {
+		if let ofSharedVariants {
+			ofSharedVariants.madeSendableByClosingCall.map { $0[variants.position(of: Int(variant))] } ?? false
+		} else {
+			world.isMadeSendableByClosingCall(variant)
+		}
 	}
 
-	var count: Int {
-		ids.count
+	/// The set of members `variant`, one of the tree's, makes again (`TypeFactsVariants.madeAgainSet(of:)`): that of the
+	/// edge that first called it in this tree.
+	func madeAgainSet(of variant: VariantID, in world: TypeFactsGraph) -> Int32 {
+		ofSharedVariants?.madeAgainSets[variants.position(of: Int(variant))] ?? world.variants.madeAgainSet(of: Int(variant))
+	}
+
+	/// By position among the tree's variants.
+	fileprivate struct FactsOfSharedVariants {
+		/// `nil` where the tree opens no `@Sendable` function, so that no call makes one.
+		let madeSendableByClosingCall: [Bool]?
+		let madeAgainSets: [Int32]
+	}
+}
+
+/// The IDs of one kind a tree holds, each once, in the order the tree's walk finds them.
+struct TypeFactsTreeIDs: Sendable, RandomAccessCollection {
+	/// Consecutive IDs.
+	init(_ ids: Range<Int>) {
+		self.ids = .consecutive(ids)
+	}
+
+	/// The IDs `ids` lists, each once.
+	init(listing ids: [Int32]) {
+		var positions = [Int32: Int32](minimumCapacity: ids.count)
+		for (position, id) in ids.enumerated() {
+			positions[id] = Int32(position)
+		}
+		self.ids = .listed(ids, positions: positions)
+	}
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		switch ids {
+		case let .consecutive(ids):
+			ids.count
+		case let .listed(ids, _):
+			ids.count
+		}
+	}
+
+	/// The ID at `position`.
+	subscript(position: Int) -> Int32 {
+		switch ids {
+		case let .consecutive(ids):
+			Int32(ids.lowerBound + position)
+		case let .listed(ids, _):
+			ids[position]
+		}
+	}
+
+	/// Whether `id` is one of the tree's.
+	func contains(_ id: Int32) -> Bool {
+		switch ids {
+		case let .consecutive(ids):
+			ids.contains(Int(id))
+		case let .listed(_, positions):
+			positions[id] != nil
+		}
 	}
 
 	/// The position of `id`, one of the tree's, among them.
 	func position(of id: Int) -> Int {
-		id - Int(ids.lowerBound)
+		switch ids {
+		case let .consecutive(ids):
+			id - ids.lowerBound
+		case let .listed(ids, positions):
+			Int(positions[Int32(id)] ?? Int32(ids.count))
+		}
 	}
 
-	/// The ID at `position`.
-	func id(at position: Int) -> Int32 {
-		ids.lowerBound + Int32(position)
+	private enum IDs {
+		case consecutive(Range<Int>)
+		case listed([Int32], positions: [Int32: Int32])
 	}
+
+	private let ids: IDs
 }
 
 /// A value for each ID of one kind a tree holds, read by the ID.
@@ -98,6 +168,68 @@ extension TypeFactsGraph {
 			variants: TypeFactsTreeIDs(variantIDs),
 			calls: TypeFactsTreeIDs(variants.callOffset(of: variantIDs.lowerBound)..<variants.callOffset(of: variantIDs.upperBound)),
 			fills: TypeFactsTreeIDs(fillIndices(ofEdgesIn: graph.edgeOffset(of: declarations.lowerBound)..<graph.edgeOffset(of: declarations.upperBound))),
+			ofSharedVariants: nil,
 		)
+	}
+
+	/// The tree of each root of `forms`, whose joined walk the graph was built from: the declarations the root's own walk
+	/// finds, and the variants its calls reach. Each costs what it holds, never what the graph does.
+	func trees(ofRootsOf forms: TypeFactsForms) -> [TypeFactsTree] {
+		var oneFunctionGroupByVariant = [VariantID: Int]()
+		for (group, members) in oneFunctionGroups.enumerated() {
+			for member in members {
+				oneFunctionGroupByVariant[VariantID(member)] = group
+			}
+		}
+		return variants.seedVariants.enumerated().map { index, rootVariant in
+			tree(
+				from: rootVariant,
+				declarations: forms.declarations(ofRoot: index).map { Int32(graph.index(of: $0) ?? 0) },
+				oneFunctionGroupByVariant: oneFunctionGroupByVariant,
+			)
+		}
+	}
+
+	private func tree(from rootVariant: VariantID, declarations: [Int32], oneFunctionGroupByVariant: [VariantID: Int]) -> TypeFactsTree {
+		// The variants in the order a walk level by level first calls them, each with the set of the edge that calls it.
+		var variantIDs = [rootVariant]
+		var madeAgainSets: [Int32] = [0]
+		var isFound: Set = [rootVariant]
+		var calls = [Int32]()
+		func find(_ variant: VariantID, makingAgain set: Int32) {
+			guard isFound.insert(variant).inserted else { return }
+			variantIDs.append(variant)
+			madeAgainSets.append(set)
+		}
+		var position = 0
+		while position < variantIDs.count {
+			let variant = Int(variantIDs[position])
+			let ownSet = madeAgainSets[position]
+			position += 1
+			calls.append(contentsOf: (variants.callOffset(of: variant)..<variants.callOffset(of: variant + 1)).map(Int32.init))
+			let edgeOffset = graph.edgeOffset(of: Int(variants.node(of: variant)))
+			for (index, callee) in variants.callees(of: variant).enumerated() {
+				find(callee, makingAgain: madeAgain?.set(ofEdge: edgeOffset + index) ?? 0)
+			}
+			if let madeAgain {
+				for (parentEdge, callee) in zip(madeAgain.parentEdges(ofSet: ownSet), variants.madeAgainCallees(of: variant)) {
+					find(callee, makingAgain: madeAgain.set(ofEdge: Int(parentEdge)))
+				}
+			}
+		}
+		GenerationWork.record(declarations.count + calls.count, by: .listingTreesOfPublicMocks)
+		func tree(_ madeSendableByClosingCall: [Bool]?) -> TypeFactsTree {
+			TypeFactsTree(
+				rootVariant: rootVariant,
+				declarations: TypeFactsTreeIDs(listing: declarations),
+				variants: TypeFactsTreeIDs(listing: variantIDs),
+				calls: TypeFactsTreeIDs(listing: calls),
+				fills: TypeFactsTreeIDs(listing: declarations.flatMap { fillIndices(ofEdgesIn: graph.edgeIndices(from: Int($0))).map(Int32.init) }),
+				ofSharedVariants: TypeFactsTree.FactsOfSharedVariants(madeSendableByClosingCall: madeSendableByClosingCall, madeAgainSets: madeAgainSets),
+			)
+		}
+		let unmarked = tree(nil)
+		guard declarations.contains(where: { edgeFacts(from: $0).contains(where: \.opens.isSendable) }) else { return unmarked }
+		return tree(Self.closingCallSendableMarks(of: ClosingCalls(of: unmarked, in: self, oneFunctionGroupByVariant: oneFunctionGroupByVariant), rootVariants: [0]).marks)
 	}
 }

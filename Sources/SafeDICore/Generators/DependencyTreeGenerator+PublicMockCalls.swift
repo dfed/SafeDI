@@ -411,7 +411,7 @@ extension DependencyTreeGenerator {
 	/// no call but one that fills every builder it takes (`MockTreeNamesFromWorld`), whose families the plan takes an
 	/// optional builder of each, as the tree's plan does (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`), and the
 	/// plan takes the builders its facts shape for its holes, `builders`
-	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), or none: generate's own run passes
+	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`), or none: generate's own run passes
 	/// the builders its root left unbuilt takes (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`), and a
 	/// plan another module computes those it reads.
 	static func publicMockOfWorld(

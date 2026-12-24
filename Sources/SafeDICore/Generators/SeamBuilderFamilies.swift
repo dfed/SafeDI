@@ -498,7 +498,8 @@ extension DependencyTreeGenerator {
 		}
 		// One per node of the seam's graph and case: `__safeDI_<builder>_<case>`, after the label of the builder whose root enum
 		// the route starts at.
-		let memberBindingNamesByLabel = memberBindingNames(of: memberBindingNodesByLabel, reservedNames: reservedForBindings)
+		// A public mock binds no such struct, so it names none.
+		let memberBindingNamesByLabel = scopeTypeNames.isSeams ? memberBindingNames(of: memberBindingNodesByLabel, reservedNames: reservedForBindings) : [:]
 		let innerScopeNames = Self.innerScopeNames(of: innerScopes, nodesByKey: innerScopeNodesByKey, reservedNames: reservedForBindings)
 		func namedRoute(_ route: [SeamSignature.Hole.RouteStep], to sitePath: [Property]) -> [SeamSignature.Hole.RouteStep] {
 			route.map { step in
