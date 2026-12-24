@@ -1333,11 +1333,13 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, and one whose
-	/// value a body beneath hands to such an initializer. It visits each call of the module once, and each row at most once
-	/// for each call of its body, and nothing in a module that builds no actor.
+	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, one that fills an
+	/// open place of a library's actor, and one whose value a body beneath hands to such an initializer. It visits each call of
+	/// the module once, each answer of the calls that form the actors' carriers once, and each row at most once for each call
+	/// of its body, and nothing in a module that builds no actor.
 	private mutating func markRowsSentToActors() {
 		var toVisit = [(body: Int, row: Int)]()
+		var steps = 0
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
 			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isSentToActor else { return }
 			bodies[reader].rows[row].isSentToActor = true
@@ -1347,6 +1349,16 @@ struct TypeBodies: Sendable {
 			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
 				mark(read.answer, in: index)
 			}
+			// A library’s actor takes the carriers of its open places too, whose closures capture every value the calls that form
+			// them are handed.
+			if case .libraryCall = bodies[index].kind {
+				for call in bodies[index].calls {
+					steps += call.answers.count
+					for answer in call.answers {
+						mark(answer, in: index)
+					}
+				}
+			}
 		}
 		guard !toVisit.isEmpty else { return }
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
@@ -1355,7 +1367,6 @@ struct TypeBodies: Sendable {
 				callers[Int(called.body)].append((index, call))
 			}
 		}
-		var steps = 0
 		while let (body, row) = toVisit.popLast() {
 			steps += 1 + callers[body].count
 			for (caller, call) in callers[body] {
