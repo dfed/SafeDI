@@ -148,7 +148,63 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		])
 	}
 
+	/// `Host` builds `Home` itself and through `Cellar`, and the library’s file lists each place on the route through `Cellar`
+	/// alone. The functions are named alike whichever protocol’s name sorts first.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionsByTheOrderOfDeclaration_whenPlacesAreListedOnRouteThroughAnotherCall(first: String, second: String) async throws {
+		let app = Self.appWithCellar(first: first, second: second, cellarDeclarations: ["@Instantiated let home: Home"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_cellar() -> Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_home_\(first.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_relayBuilder_\(second.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_host() -> Host",
+		])
+	}
+
+	/// `Cellar` builds the types that fill the places of `Home` itself, so no fill stands on a route the library’s file lists.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionsByTheOrderOfDeclaration_whenPlacesAreListedOnRouteWithoutCall(first: String, second: String) async throws {
+		let app = Self.appWithCellar(first: first, second: second, cellarDeclarations: ["@Instantiated let second: LiveSecond", "@Instantiated let first: LiveFirst"])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_cellar() -> Host.SafeDIScope_Gadget.Cellar_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_second() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_first() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_host() -> Host",
+		])
+	}
+
 	// MARK: Apps
+
+	/// `Host` builds `Cellar`, which declares `cellarDeclarations`, then `Home`, whose two places `LiveFirst` and `LiveSecond`
+	/// fill. Both lead to a place the app fills.
+	private static func appWithCellar(first: String, second: String, cellarDeclarations: [String]) -> LibraryApp {
+		LibraryApp(
+			name: "a call beside a type that leads to the same places",
+			protocols: [first, second, "Gadget"],
+			lowerLibrary: [
+				LibraryAppType("Alcove", .seam, ["@Instantiated let first: any \(first)"]),
+				LibraryAppType("Balcony", .seam, ["@Instantiated let second: any \(second)"]),
+				LibraryAppType("Relay", .seam, ["@Instantiated let balcony: Balcony"]),
+				LibraryAppType("Home", .seam, ["@Instantiated let alcove: Alcove", "@Instantiated let balcony: Balcony"]),
+			],
+			library: [
+				LibraryAppType("LiveFirst", .fulfilling(first), ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
+				LibraryAppType("LiveSecond", .fulfilling(second), ["@Instantiated let gadget: any Gadget"]),
+				LibraryAppType("Cellar", .plain, cellarDeclarations),
+				LibraryAppType("Host", .seam, ["@Instantiated let cellar: Cellar", "@Instantiated let home: Home"]),
+			],
+			app: [
+				LibraryAppType("LiveGadget", .fulfilling("Gadget")),
+				LibraryAppType("Root", .root, ["@Instantiated let host: Host"]),
+			],
+		)
+	}
 
 	struct DrawnApp: CustomTestStringConvertible {
 		let app: LibraryApp

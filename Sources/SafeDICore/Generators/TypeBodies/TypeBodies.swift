@@ -942,8 +942,10 @@ struct TypeBodies: Sendable {
 	/// builder of the call that is filled, by the builder's label, which spells the hole type. What follows the order a level
 	/// calls its functions in (which place names a function that several reach, and which of two functions takes the plain
 	/// name) would change with how the library's types are named. So each run of such cases is ordered by the path to the
-	/// first place each leads to, as the builders are (`buildersInPlaceOrder(of:)`). The work grows with the routes to the
-	/// call's places, which the library's file lists, and only where some enum has such cases.
+	/// first place each leads to, as the builders are (`buildersInPlaceOrder(of:)`). The library's file lists each place on
+	/// one route, which can lead through another call that fills the same builder with the same type, or reach that type with
+	/// no call between: the case has that route's path. The work grows with the routes the file lists, and only where some
+	/// enum has such cases.
 	private mutating func casesInPlaceOrder(of calledBuilders: CalledBuilders) -> [SeamSignature.ScopeEnum.Key: [Int]] {
 		var fillCases = [SeamSignature.ScopeEnum.Key: [Int]]()
 		for scopeEnum in calledBuilders.scopeEnums {
@@ -955,8 +957,13 @@ struct TypeBodies: Sendable {
 		guard !fillCases.isEmpty else { return [:] }
 		var steps = 0
 		var positionByName = [SeamSignature.ScopeEnum.Key: [String: Int]]()
-		var firstPaths = fillCases.mapValues { _ in [Int: [Int]]() }
-		for hole in calledBuilders.everyPlace?.holes ?? calledBuilders.holes {
+		// The first path through each level, and through a fill of each builder that leads to each level.
+		var firstPathByLevel = [SeamSignature.ScopeEnum.Key: [Int]]()
+		var firstPathByLevelByFilledBuilder = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [Int]]]()
+		func first(_ path: [Int], _ known: [Int]?) -> [Int] {
+			known.map { path.lexicographicallyPrecedes($0) ? path : $0 } ?? path
+		}
+		for hole in calledBuilders.holes {
 			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
 			steps += path.count
 			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
@@ -968,23 +975,29 @@ struct TypeBodies: Sendable {
 					positionByName[level] = Dictionary(cases.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
 				}
 				guard let position = positionByName[level]?[step.caseName] else { break }
-				if fillCases[level] != nil {
-					let first = firstPaths[level]?[position]
-					if first.map({ path.lexicographicallyPrecedes($0) }) ?? true {
-						firstPaths[level]?[position] = path
-					}
-				}
 				key = SeamSignature.ScopeEnum.heldKey(of: cases[position])
+				if let key {
+					firstPathByLevel[key] = first(path, firstPathByLevel[key])
+				}
+				if case let .fill(filledBuilder, _, filledLevel, _, _) = cases[position].kind {
+					firstPathByLevelByFilledBuilder[filledBuilder, default: [:]][filledLevel] = first(path, firstPathByLevelByFilledBuilder[filledBuilder]?[filledLevel])
+				}
 			}
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
 		return fillCases.reduce(into: [:]) { order, entry in
-			let paths = firstPaths[entry.key] ?? [:]
+			let cases = calledBuilders.enumsByKey[entry.key]?.cases ?? []
+			var paths = [Int: [Int]]()
+			for position in entry.value {
+				if case let .fill(filledBuilder, _, filledLevel, _, _) = cases[position].kind {
+					paths[position] = firstPathByLevelByFilledBuilder[filledBuilder]?[filledLevel] ?? firstPathByLevel[filledLevel]
+				}
+			}
 			let sorted = entry.value.sorted { first, second in
 				let (firstPath, secondPath) = (paths[first] ?? [], paths[second] ?? [])
 				return firstPath == secondPath ? first < second : firstPath.lexicographicallyPrecedes(secondPath)
 			}
-			var positions = Array(calledBuilders.enumsByKey[entry.key]?.cases.indices ?? 0..<0)
+			var positions = Array(cases.indices)
 			for (position, sorted) in zip(entry.value, sorted) {
 				positions[position] = sorted
 			}
