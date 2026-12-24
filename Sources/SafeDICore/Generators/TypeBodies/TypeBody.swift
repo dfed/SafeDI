@@ -522,7 +522,7 @@ struct TypeBody: Sendable {
 	/// Whether a mock builds the type in a fill of a call, where no overrides reach it; `false` for a production root's types.
 	let isBuiltInFill: Bool
 	/// What a mock adds to how the type is built; nothing for a production root's types.
-	let mockConstruction: MockConstruction
+	var mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
 	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
