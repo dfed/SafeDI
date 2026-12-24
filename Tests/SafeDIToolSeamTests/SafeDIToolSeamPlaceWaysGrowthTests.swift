@@ -1,0 +1,127 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the work of naming a library’s place in an error grows with the layers of types above the place, every second of
+/// which doubles the ways there, and with the types that repeat a declaration.
+struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: LayeredPlaces.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWaysInProportionToTheLibrary_whenAnErrorNamesItsPlaces(places: LayeredPlaces) async throws {
+		var counts = [Int]()
+		for size in [4, 8, 12] {
+			try await counts.append(stepsFound(in: places.modules(size: size)))
+		}
+
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] == counts[1] - counts[0])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The properties the walks of the library’s ways read in a run of `modules`, whose `App` fails.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsFound(in modules: [ModuleFixture]) async throws -> Int {
+		let work = GenerationWorkCount(of: [.findingPlaceWays])
+		var files = [URL]()
+		defer { filesToDelete += files }
+		// Never `#expect(throws:)`, which prints the whole error it catches, every place with its module’s types: two minutes.
+		do {
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			Issue.record("The app’s run found no error.")
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(error.moduleName == "App")
+		}
+		return work.elementCount
+	}
+}
+
+/// A library whose place, or places, an app leaves unfilled or fills with a type that closes a cycle.
+enum LayeredPlaces: CaseIterable {
+	/// The one place stands beneath the last layer, and the app leaves it unfilled.
+	case onePlaceUnfilled
+	/// Every type of every layer holds a place, and the app leaves them all unfilled.
+	case everyPlaceUnfilled
+	/// The one place stands beneath the last layer, and its fill builds the first layer again.
+	case onePlaceClosingACycle
+	/// As many types as the size each build the place’s type by one label, which the place’s fill builds again.
+	case onePlaceClosingACycleOnEveryParent
+
+	func modules(size: Int) -> [ModuleFixture] {
+		let panel = seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"])
+		let feature: [String]
+		switch self {
+		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle:
+			let ownPlace = self == .everyPlaceUnfilled ? ["@Instantiated let api: any Api"] : []
+			var screens = [String]()
+			for layer in 0..<size {
+				for position in 0..<2 {
+					var next = ["@Instantiated let panel: Panel"]
+					if layer + 1 < size {
+						// Both types of the next layer in every second layer, and one of them in the others.
+						let nextPositions = layer % 2 == 0 ? [position, 1 - position] : [position]
+						next = nextPositions.map { "@Instantiated let screen\(layer + 1)x\($0)Builder: Instantiator<Screen\(layer + 1)x\($0)>" }
+					}
+					screens.append(seamFixtureType(named: "Screen\(layer)x\(position)", declarations: ownPlace + next))
+				}
+			}
+			feature = screens + [panel, seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"])]
+		case .onePlaceClosingACycleOnEveryParent:
+			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
+				+ [panel, seamFixtureType(named: "Home", isSeam: true, declarations: (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" })]
+		}
+		let fill: [String] = switch self {
+		case .onePlaceUnfilled, .everyPlaceUnfilled:
+			[]
+		case .onePlaceClosingACycle:
+			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
+		case .onePlaceClosingACycleOnEveryParent:
+			["@Instantiated let panelBuilder: Instantiator<Panel>"]
+		}
+		return SafeDIToolSeamBuilderParameterTests.modules(
+			feature: ["public protocol Api {}"] + feature,
+			app: (fill.isEmpty ? [] : [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: fill)])
+				+ [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"])],
+		)
+	}
+}

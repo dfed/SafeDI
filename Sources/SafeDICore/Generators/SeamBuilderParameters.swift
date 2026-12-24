@@ -868,6 +868,8 @@ extension DependencyTreeGenerator {
 		isOwnFile: (@Sendable (String) -> Bool)?,
 	) throws {
 		var unfilledHoles = [DependencyTreeGeneratorError.UnfilledHole]()
+		// Read once for each library that a root leaves a place of unfilled, however many.
+		var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
 		for root in roots {
 			let judgesCallsOfFills = isOwnFile.map { isOwnFile in root.instantiable.sourceFilePath.map(isOwnFile) == true } ?? true
 			var reportedDeclarations = Set<HoleDeclaration>()
@@ -902,7 +904,10 @@ extension DependencyTreeGenerator {
 								.compactMap(\.moduleName)
 								.uniqued()
 							// The library's file names the place by one way, so the shortest is read from the types.
-							let shortestWay = placeWays.shortestWay(from: call.instantiable.concreteInstantiable, to: hole)
+							let library = call.instantiable.concreteInstantiable
+							let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
+							waysByLibrary[library] = ways
+							let shortestWay = ways.shortestWay(to: hole)
 							unfilledHoles.append(DependencyTreeGeneratorError.UnfilledHole(
 								hole: hole,
 								// The seam that declares the place takes it under its own root enum's builder for the place's hole type and
@@ -2136,16 +2141,20 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// Of `findings`, each cycle a fill closes on the way to its place named by the shortest way there through the
-		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:)`): the
+		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:among:)`): the
 		/// library's file tells one way alone. Two that differ only in how far above the place that declaration stands are then
 		/// one finding.
 		static func namingShortestWays(in findings: [FillFinding], readFrom placeWays: SeamPlaceWays) -> [FillFinding] {
 			var named = Set<Closer>()
+			var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
 			return findings.compactMap { finding in
 				guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = finding.kind,
-				      let closer = finding.closer,
-				      let way = placeWays.closedWay(to: finding.hole, through: closer.closedOnDeclaration)
+				      let closer = finding.closer
 				else { return finding }
+				let library = finding.hole.scopeSeamType
+				let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
+				waysByLibrary[library] = ways
+				guard let way = placeWays.closedWay(to: finding.hole, through: closer.closedOnDeclaration, among: ways) else { return finding }
 				let namedCloser = Closer(
 					caseKey: closer.caseKey,
 					closingProperty: closer.closingProperty,

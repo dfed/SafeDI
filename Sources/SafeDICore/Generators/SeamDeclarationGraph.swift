@@ -326,7 +326,7 @@ enum SeamDeclarationGraph {
 			}
 			let immediateDominators = SeamDeclarationGraph.immediateDominators(successors: successors.map { edges in
 				edges.filter { !$0.kind.reusesEnclosingFill }.map { Edge(property: $0.property, target: $0.target) }
-			})
+			}, target: \.target)
 			// An edge whose target dominates its source closes a cycle on every build: it is removed. A reuse of an enclosing
 			// call's fill closes the tree by name, so it is left.
 			var predecessorsByLeftEdges = Array(repeating: [PredecessorEdge](), count: successors.count)
@@ -514,8 +514,8 @@ enum SeamDeclarationGraph {
 	/// The immediate dominator of each node, by node, the entry's being itself, found as Cooper, Harvey and Kennedy's "A
 	/// Simple, Fast Dominance Algorithm" finds them: over the nodes in reverse postorder until no dominator changes. Every
 	/// node but the place's is reached from the entry, the walk that read the graph having started there, and the place's is
-	/// reached where any place is; a node reached from none has `unreached`.
-	private static func immediateDominators(successors: [[Edge]]) -> [Int] {
+	/// reached where any place is; a node reached from none has `unreached`. `target` reads the node a successor leads to.
+	static func immediateDominators<Successor>(successors: [[Successor]], target targetOf: (Successor) -> Int) -> [Int] {
 		// The postorder, from a depth-first walk with its own stack, since a graph can be as deep as the module has types.
 		var postorderIndex = Array(repeating: unreached, count: successors.count)
 		var postorder = [Int]()
@@ -525,7 +525,7 @@ enum SeamDeclarationGraph {
 		while let (node, nextEdge) = path.last {
 			if nextEdge < successors[node].count {
 				path[path.count - 1].nextEdge += 1
-				let target = successors[node][nextEdge].target
+				let target = targetOf(successors[node][nextEdge])
 				if !isVisited[target] {
 					isVisited[target] = true
 					path.append((target, 0))
@@ -539,7 +539,7 @@ enum SeamDeclarationGraph {
 		var predecessors = Array(repeating: [Int](), count: successors.count)
 		for (source, edges) in successors.enumerated() {
 			for edge in edges {
-				predecessors[edge.target].append(source)
+				predecessors[targetOf(edge)].append(source)
 			}
 		}
 		var immediateDominators = Array(repeating: unreached, count: successors.count)

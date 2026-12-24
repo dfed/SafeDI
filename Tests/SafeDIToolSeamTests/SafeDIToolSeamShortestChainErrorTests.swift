@@ -228,6 +228,60 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
+	/// The two properties build one type by one chain of types, and still are two ways.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_tellsOfOtherWaysToUnfilledPlace_whenOneTypeBuildsAnotherTwice() async {
+		await expectError(
+			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let first: Panel", "@Instantiated let second: Panel"])],
+			app: [],
+		) { fixtures in
+			Self.unfilledPlace(chain: "Root -> Home -> Panel, and other ways to the same place", in: fixtures)
+		}
+	}
+
+	/// `Panel`’s place has two ways and `Footer`’s one, in one library.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_tellsOfOtherWaysOnlyForThePlaceThatHasThem_whenLibraryLeavesTwoPlacesUnfilled(footerIsDeclaredFirst: Bool) async {
+		let footer = "@Instantiated let footer: Footer"
+		let panels = ["@Instantiated let a: A", "@Instantiated let b: B"]
+		await expectError(
+			feature: Self.panelTypes(parents: ["A", "B"]) + [
+				seamFixtureType(named: "Footer", declarations: ["@Instantiated let api: any Api"]),
+				Self.home(footerIsDeclaredFirst ? [footer] + panels : panels + [footer]),
+			],
+			app: [],
+		) { fixtures in
+			"""
+			\(Self.unfilledPlace(chain: "Root -> Home -> A -> Panel, and other ways to the same place", in: fixtures))
+			\(Self.unfilledPlace(ofType: "Footer", chain: "Root -> Home -> Footer", in: fixtures))
+			"""
+		}
+	}
+
+	/// Each way from `Extra` through `A` builds `a` again, so the one through `A`’s own `extraBuilder` goes on through `C`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_notesTheDeclarationOfEveryParent_whenOneParentsWayHasToLeaveTheShortestOne() async {
+		await expectError(
+			feature: Self.panelTypes(parents: ["D"]) + [
+				seamFixtureType(named: "A", declarations: ["@Instantiated let panel: Panel", "@Instantiated let extraBuilder: Instantiator<Extra>"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated let d: D"]),
+				seamFixtureType(named: "Extra", declarations: ["@Instantiated let a: A", "@Instantiated let c: C"]),
+				Self.home(["@Instantiated let b: B", "@Instantiated let a: A"]),
+			],
+			app: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"])],
+		) { fixtures in
+			"""
+			\(Self.closedCycle(on: "extraBuilder", building: "Extra", chain: "Home -> b -> B -> extraBuilder -> Extra -> a -> A -> panel -> Panel -> api -> LiveApi -> extraBuilder, and other ways to the same place", in: fixtures))
+			\(fixtures["Feature"]!["B.swift"]):7:5: note: `B` instantiates `extraBuilder: Instantiator<Extra>` here.
+			\(fixtures["Feature"]!["A.swift"]):9:5: note: `A` instantiates `extraBuilder: Instantiator<Extra>` here.
+			"""
+		}
+	}
+
 	// MARK: Shapes
 
 	/// `Panel`, whose place for an `Api` no type of the library fulfills, and `parents`, which each build it.
@@ -251,11 +305,11 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		"\(fixtures["App"]!["LiveApi.swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `LiveApi`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `Home`’s tree is building where it builds `api` (\(chain)). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `\(type)` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `LiveApi` builds `\(type)` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
 	}
 
-	/// The error for a root that leaves `Panel`’s place unfilled, which names the place by `chain`.
-	private static func unfilledPlace(chain: String, rootLine: Int = 9, placeLine: Int = 7, in fixtures: [String: FixturePaths]) -> String {
+	/// The error for a root that leaves the place of `type` unfilled, which names the place by `chain`.
+	private static func unfilledPlace(ofType type: String = "Panel", chain: String, rootLine: Int = 9, placeLine: Int = 7, in fixtures: [String: FixturePaths]) -> String {
 		"""
 		\(fixtures["App"]!["Root.swift"]):\(rootLine):5: error: No @Instantiable type or extension that module `App` can see fulfills `Api`, which @Instantiated property `api: any Api` instantiates in chain: \(chain). `Home` generates its dependency tree in module `Feature`, which cannot see one either, so the initializer SafeDI generated for it takes `apiBuilder`, whose member `api` builds `api`, and the root `Root` must fill it. Decorate `Api`, or an extension of it, with @Instantiable; list `Api` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
-		\(fixtures["Feature"]!["Panel.swift"]):\(placeLine):5: note: `Panel` instantiates `api: any Api` here.
+		\(fixtures["Feature"]!["\(type).swift"]):\(placeLine):5: note: `\(type)` instantiates `api: any Api` here.
 		"""
 	}
 
