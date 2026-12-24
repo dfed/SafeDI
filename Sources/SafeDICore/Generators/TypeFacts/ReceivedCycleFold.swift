@@ -87,28 +87,30 @@ struct ReceivedCycleFold: Sendable {
 		for edge in input.edges {
 			edgesByParent[Int(edge.parent)].append(edge.child)
 		}
-		let graph = OrderedGraph(root: Node.root) { (node: Node) -> [Node] in
-			switch node {
+		let numbering = NodeNumbering(scopeCount: Int32(input.requiredProperties.count), propertyCount: Int32(input.propertyCount))
+		let graph = OrderedGraph(root: numbering.number(of: .root)) { number in
+			let targets: [Node]
+			switch numbering.node(numbered: number) {
 			case .root:
-				return input.roots.map { .place($0) }
+				targets = input.roots.map { .place($0) }
 			case let .place(scope):
-				var targets = [Node.scope(scope)]
-				targets.append(contentsOf: input.walkStarts[Int(scope)].map { .property($0) })
-				targets.append(contentsOf: input.declaredRequiredProperties[Int(scope)].map { .declaredRequirement($0) })
-				targets.append(contentsOf: edgesByParent[Int(scope)].map { .place($0) })
-				return targets
+				targets = [.scope(scope)]
+					+ input.walkStarts[Int(scope)].map { .property($0) }
+					+ input.declaredRequiredProperties[Int(scope)].map { .declaredRequirement($0) }
+					+ edgesByParent[Int(scope)].map { .place($0) }
 			case let .scope(scope):
-				return input.requiredProperties[Int(scope)].map { .property($0) }
+				targets = input.requiredProperties[Int(scope)].map { .property($0) }
 			case let .property(property):
 				let scope = input.scopeOfProperty[Int(property)]
-				return scope >= 0 ? [.scope(scope)] : []
+				targets = scope >= 0 ? [.scope(scope)] : []
 			case .declaredRequirement:
-				return []
+				targets = []
 			}
+			return targets.map(numbering.number(of:))
 		}
 		let propertyCount = Int32(input.propertyCount)
 		let own = BitRows(rowCount: graph.nodes.count, columnCount: input.propertyCount * 2) { index, insert in
-			switch graph.nodes[index] {
+			switch numbering.node(numbered: graph.nodes[index]) {
 			case .root, .place, .scope:
 				break
 			case let .property(property):
@@ -120,7 +122,7 @@ struct ReceivedCycleFold: Sendable {
 		let hidden = BitRows(rowCount: graph.nodes.count, columnCount: input.propertyCount * 2) { _, _ in }
 		let rows = ReadsFromAbove(graph: graph, own: own, hidden: hidden).rows
 		func reaches(_ property: Int32, from node: Node) -> Bool {
-			graph.index(of: node).map { rows.contains(property, inRow: $0) } ?? false
+			graph.index(of: numbering.number(of: node)).map { rows.contains(property, inRow: $0) } ?? false
 		}
 
 		edgeThatMayCloseCycle = input.edges.firstIndex { edge in
@@ -150,7 +152,7 @@ struct ReceivedCycleFold: Sendable {
 	/// The first rename a required receive of which may be built inside the sibling the rename is fulfilled by.
 	let renameThatMayCloseCycle: Int?
 
-	private enum Node: Hashable, Sendable {
+	private enum Node {
 		case root
 		/// A scope as the trees build it: its row holds what every place beneath it reaches.
 		case place(Int32)
@@ -159,5 +161,42 @@ struct ReceivedCycleFold: Sendable {
 		case property(Int32)
 		/// A property a place's scope requires as declared.
 		case declaredRequirement(Int32)
+	}
+
+	/// Each node as one number, by which the graph finds it: the root, then the places, the scopes, the properties and the
+	/// declared requirements, each kind in its own order.
+	private struct NodeNumbering {
+		let scopeCount: Int32
+		let propertyCount: Int32
+
+		func number(of node: Node) -> Int32 {
+			switch node {
+			case .root:
+				0
+			case let .place(scope):
+				1 + scope
+			case let .scope(scope):
+				1 + scopeCount + scope
+			case let .property(property):
+				1 + 2 * scopeCount + property
+			case let .declaredRequirement(property):
+				1 + 2 * scopeCount + propertyCount + property
+			}
+		}
+
+		func node(numbered number: Int32) -> Node {
+			let firstProperty = 1 + 2 * scopeCount
+			return if number == 0 {
+				.root
+			} else if number <= scopeCount {
+				.place(number - 1)
+			} else if number < firstProperty {
+				.scope(number - 1 - scopeCount)
+			} else if number < firstProperty + propertyCount {
+				.property(number - firstProperty)
+			} else {
+				.declaredRequirement(number - firstProperty - propertyCount)
+			}
+		}
 	}
 }
