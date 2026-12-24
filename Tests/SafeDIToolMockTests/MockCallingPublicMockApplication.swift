@@ -1614,4 +1614,139 @@ extension MockLibraryTypesApplication {
 		describe("Monitor.mock", Monitor.mock(detectingBuilder: { Beacon() }), rounds: 2)
 		"""# },
 	)
+
+	/// A public mock takes the builder of its own type, erased, for the type in its loop that receives it, and the mocked type
+	/// has a hand-written mock and holds that type plainly and lazily. Random app 100224 has this shape.
+	static let publicMockIsPassedErasedBuilderOfItsOwnType = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Rowing: Sendable {}
+
+			public struct AnyRowing: Sendable {
+			    public init(_ value: any Rowing) {
+			        self.value = value
+			    }
+			    let value: any Rowing
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Rowing).self], generateMock: .public, customMockName: "customMock")
+			public final class Parser: Rowing, Instantiable, @unchecked Sendable {
+			    init(store: Store, laterStore: LazilyInstantiated<Store>, name: String = "parser") {
+			        self.store = store
+			        self.laterStore = laterStore
+			        self.name = name
+			    }
+			    public static func customMock(store: Store, laterStore: LazilyInstantiated<Store>) -> Parser {
+			        Parser(store: store, laterStore: laterStore)
+			    }
+			    @Instantiated let store: Store
+			    @Instantiated let laterStore: LazilyInstantiated<Store>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Store: Instantiable {
+			    public init(rowingBuilder: SendableErasedInstantiator<(), AnyRowing>, parserBuilder: Instantiator<Parser>, name: String = "store") {
+			        self.rowingBuilder = rowingBuilder
+			        self.parserBuilder = parserBuilder
+			        self.name = name
+			    }
+			    @Received let rowingBuilder: SendableErasedInstantiator<(), AnyRowing>
+			    @Instantiated let parserBuilder: Instantiator<Parser>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(rowingBuilder: SendableErasedInstantiator<(), AnyRowing>, parser: Parser) {
+			        self.rowingBuilder = rowingBuilder
+			        self.parser = parser
+			    }
+			    @Instantiated(fulfilledByType: "Parser", erasedToConcreteExistential: true) let rowingBuilder: SendableErasedInstantiator<(), AnyRowing>
+			    @Instantiated let parser: Parser
+			}
+			"""#),
+		],
+		program: { order in #"""
+		struct Guest: Rowing {}
+		func name(_ rowing: AnyRowing) -> String {
+		    guard let parser = rowing.value as? Parser else { return "passed" }
+		    return "\(parser.name) \(parser.store.name) \(parser.laterStore.instance.name)"
+		}
+		func names(_ parser: Parser) -> String {
+		    [parser, parser.store.parserBuilder.instantiate(), parser.laterStore.instance.parserBuilder.instantiate()]
+		        .flatMap { [$0.store, $0.laterStore.instance] }
+		        .map { "\($0.name)(\(name($0.rowingBuilder.instantiate())))" }
+		        .joined(separator: ", ")
+		}
+		let guest = SendableErasedInstantiator<(), AnyRowing> { AnyRowing(Guest()) }
+		let entries = Parser.SafeDIOverrides(
+		    rowingBuilder: .init(\#(order.arranged(#"store: .init(name: "a")"#, #"laterStore: .init(name: "b")"#)), { Parser(store: $0, laterStore: $1, name: "own") }),
+		    \#(order.arranged(#"store: .init(name: "c")"#, #"laterStore: .init(name: "d")"#))
+		)
+		print("Parser.mock:", names(.mock()))
+		print("Parser.mock, passed:", names(.mock(rowingBuilder: guest)))
+		print("Parser.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Parser.mock, passed, entries:", names(.mock(rowingBuilder: guest, safeDIOverrides: entries)))
+		"""# },
+	)
+
+	/// A public mock takes the builder of its own type, which a type beneath its other builder declares again. Random app
+	/// 100909 has this shape.
+	static let publicMockIsPassedBuilderDeclaredAgainBeneathSibling = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public struct Index: Instantiable, @unchecked Sendable {
+			    init(indexBuilder: SendableInstantiator<Index>, storeBuilder: SendableInstantiator<Store>, name: String = "index") {
+			        self.indexBuilder = indexBuilder
+			        self.storeBuilder = storeBuilder
+			        self.name = name
+			    }
+			    @Received let indexBuilder: SendableInstantiator<Index>
+			    @Received let storeBuilder: SendableInstantiator<Store>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Store: Instantiable, @unchecked Sendable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable
+			public struct Service: Instantiable, @unchecked Sendable {
+			    init(storeBuilder: SendableInstantiator<Store>, indexBuilder: SendableInstantiator<Index>) {
+			        self.storeBuilder = storeBuilder
+			        self.indexBuilder = indexBuilder
+			    }
+			    @Received let storeBuilder: SendableInstantiator<Store>
+			    @Instantiated let indexBuilder: SendableInstantiator<Index>
+			}
+
+			@Instantiable
+			public struct Page: Instantiable {
+			    init(storeBuilder: SendableInstantiator<Store>) {
+			        self.storeBuilder = storeBuilder
+			    }
+			    @Instantiated let storeBuilder: SendableInstantiator<Store>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		func names(_ index: Index) -> String {
+		    let service = index.storeBuilder.instantiate().service
+		    let beneath = [service, service.storeBuilder.instantiate().service].map { $0.indexBuilder.instantiate() }
+		    return ([index.indexBuilder.instantiate().name] + beneath.map { "\($0.name)(\($0.indexBuilder.instantiate().name))" }).joined(separator: ", ")
+		}
+		let passed = SendableInstantiator<Index> { Index(indexBuilder: SendableInstantiator { fatalError() }, storeBuilder: SendableInstantiator { fatalError() }, name: "passed") }
+		let entries = Index.SafeDIOverrides(\#(order.arranged(#"storeBuilder: .init(service: .init(indexBuilder: .init(name: "beneath")))"#, #"indexBuilder: .init(name: "own")"#)))
+		print("Index.mock:", names(.mock()))
+		print("Index.mock, passed:", names(.mock(indexBuilder: passed)))
+		print("Index.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Index.mock, passed, entries:", names(.mock(indexBuilder: passed, safeDIOverrides: entries)))
+		"""# },
+	)
 }

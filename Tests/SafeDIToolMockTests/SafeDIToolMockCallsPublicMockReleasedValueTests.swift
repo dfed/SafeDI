@@ -553,6 +553,38 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A builder that a test passes to a public mock reaches every reader in its loop, where the mocked type is what it builds, and comes before the entries for it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPassedBuilderToEveryReader_whenItBuildsTheMockedTypeErased(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockIsPassedErasedBuilderOfItsOwnType,
+			order: order,
+			printed: #"""
+			Parser.mock: store(parser store store), store(parser store store), store(parser store store), store(parser store store), store(parser store store), store(parser store store)
+			Parser.mock, passed: store(passed), store(passed), store(passed), store(passed), store(passed), store(passed)
+			Parser.mock, entries: c(own a b), d(own a b), c(own a b), c(own a b), d(own a b), d(own a b)
+			Parser.mock, passed, entries: c(passed), d(passed), c(passed), c(passed), d(passed), d(passed)
+			"""#,
+		)
+	}
+
+	/// A builder that a test passes to a public mock stops where a type beneath declares its label again.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_stopsPassedBuilderAtTypeThatDeclaresItAgain_whenTypeStandsBeneathAnotherOfItsBuilders(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockIsPassedBuilderDeclaredAgainBeneathSibling,
+			order: order,
+			printed: #"""
+			Index.mock: index, index(index), index(index)
+			Index.mock, passed: passed, index(index), index(index)
+			Index.mock, entries: own, beneath(beneath), beneath(beneath)
+			Index.mock, passed, entries: passed, beneath(beneath), beneath(beneath)
+			"""#,
+		)
+	}
+
 	/// A type that fills a place of a called public mock is built with its hand-written mock.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
