@@ -283,8 +283,8 @@ public struct GenerationWork: Sendable {
 		case findingSeamWays
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
 		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
-		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each cycle that
-		/// a fill closes, never once for each way.
+		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
+		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
 		case findingPlaceWays
 		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
 		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the

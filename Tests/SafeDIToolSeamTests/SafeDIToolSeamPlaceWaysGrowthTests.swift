@@ -84,6 +84,8 @@ enum LayeredPlaces: CaseIterable {
 	case everyPlaceUnfilled
 	/// The one place stands beneath the last layer, and its fill builds the first layer again.
 	case onePlaceClosingACycle
+	/// As many types as the size hold a place each, and the fill of them all builds the type that builds them again.
+	case everyPlaceClosingACycle
 	/// As many types as the size each build the place’s type by one label, which the place’s fill builds again.
 	case onePlaceClosingACycleOnEveryParent
 	/// The same, where each parent stands beneath a type that the shortest way on from the declaration builds again, so that
@@ -94,12 +96,12 @@ enum LayeredPlaces: CaseIterable {
 	/// Each type of a chain builds the next one and the place’s type, which the app leaves unfilled.
 	case onePlaceBuiltByEveryTypeOfAChain
 
-	/// Layers, or types: of a declaration’s owners, more than an error asks about one by one.
+	/// Layers, or types: of a declaration’s owners or of places, more than are searched one by one.
 	var sizes: [Int] {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle, .onePlaceBuiltByEveryTypeOfAChain:
 			[4, 8, 12]
-		case .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
 			[24, 48, 72]
 		case .onePlaceClosingACycleOnNoParentOfALoop:
 			[48, 72, 96]
@@ -125,6 +127,13 @@ enum LayeredPlaces: CaseIterable {
 				}
 			}
 			feature = screens + [panel, seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"])]
+		case .everyPlaceClosingACycle:
+			// Of three digits each, so that the order of the files, which the search follows, is the order declared.
+			let numbers = 100..<100 + size
+			feature = numbers.map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated let api: any Api"]) } + [
+				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" }),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
+			]
 		case .onePlaceClosingACycleOnEveryParent:
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
 				+ [panel, seamFixtureType(named: "Home", isSeam: true, declarations: (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" })]
@@ -148,7 +157,7 @@ enum LayeredPlaces: CaseIterable {
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
-		case .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			["@Instantiated let extraBuilder: Instantiator<Extra>"]
 		case .onePlaceClosingACycleOnEveryParent:
 			["@Instantiated let panelBuilder: Instantiator<Panel>"]
