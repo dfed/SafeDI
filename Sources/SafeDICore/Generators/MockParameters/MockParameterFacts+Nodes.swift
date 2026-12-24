@@ -58,15 +58,15 @@ extension MockParameterFacts {
 		return nodes
 	}
 
-	/// The positions of the roots whose calls' fills the module's declarations find something of, every root judged at once.
+	/// What the module's declarations find of the fills of each root's calls, every root judged at once: `nil` for a root
+	/// they find nothing of.
 	///
 	/// The declarations hold the routes of every root at once, so a read that one root's route to a call leaves unbound is
-	/// found for each root that reaches the call: a root in none of these positions holds no finding, and one that is in
-	/// them holds one where its own world says so.
-	func rootsThatMayHoldFillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Set<Int> {
-		guard let fillJudgeWorld else { return [] }
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
-		return Set(judgements.indices.filter { judgements[$0] != nil })
+	/// found for each root that reaches the call: a root without findings here holds none, and one that has findings holds
+	/// them where its own world says so.
+	func fillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [FillFindingsFromFacts.Recorded?] {
+		guard let fillJudgeWorld else { return roots.map { _ in nil } }
+		return FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The error of each declaration built as an erased instantiator whose first generic argument is not the `@Forwarded`

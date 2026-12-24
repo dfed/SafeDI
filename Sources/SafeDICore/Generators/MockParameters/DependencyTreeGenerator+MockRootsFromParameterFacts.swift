@@ -53,7 +53,7 @@ extension DependencyTreeGenerator {
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
-		let mayHoldFillFindings = facts.rootsThatMayHoldFillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+		let fillFindings = facts.fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
 		// once for all of them.
@@ -62,7 +62,7 @@ extension DependencyTreeGenerator {
 		for (position, root) in promotedMockRoots.enumerated() {
 			do {
 				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
-				if mayHoldFillFindings.contains(position) {
+				if fillFindings[position] != nil {
 					try validateFills(ofMockRoot: root.promoted, recordFacts: &recordFacts)
 				}
 				if let publicMock = named.publicMock {
@@ -121,10 +121,17 @@ extension DependencyTreeGenerator {
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
 	/// caller answers a fill's read depends on the route to the call. Asked only of a root the module's declarations find
-	/// something of (`MockParameterFacts.rootsThatMayHoldFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
+	/// something of (`MockParameterFacts.fillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`). A world
+	/// that declines to judge its fills leaves them to the declarations of this root alone, whose routes are all its own.
 	private func validateFills(ofMockRoot promoted: PromotedMockRoot, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
 		let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
-		if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
+		let recorded: FillFindingsFromFacts.Recorded? = switch FillFindingsFromFacts.answer(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks) {
+		case .findings:
+			FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+		case .declined:
+			MockParameterFacts(roots: [promoted.worldRoot], recordFacts: &recordFacts).fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)[0]
+		}
+		if let recorded {
 			try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule)
 		}
 	}
