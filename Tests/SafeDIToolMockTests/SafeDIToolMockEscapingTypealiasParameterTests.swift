@@ -525,7 +525,7 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_onTap = onTap
-		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIBuilder: (@Sendable (@escaping OnTap) -> Screen)?) -> Screen {
+		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIBuilder: ((@escaping OnTap) -> Screen)?) -> Screen {
 		            let onTap = __safeDI_onTap()
 		            return if let safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		        }

@@ -5807,7 +5807,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: (@Sendable (@escaping Refresh) -> AnyService)?) -> AnyService {
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
 		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
 		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: LazyCard.SafeDIMockConfiguration) -> LazyCard {
@@ -5816,7 +5816,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
 		        }
-		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: (@Sendable (@escaping Refresh) -> any Service)?) -> any Service {
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
 		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
 		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
@@ -5898,7 +5898,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            }
 		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: (@Sendable (@escaping Refresh) -> AnyService)?) -> AnyService {
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
 		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
 		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_LazyCard_MockConfiguration) -> LazyCard {
@@ -5907,7 +5907,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            }
 		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: (@Sendable (@escaping Refresh) -> any Service)?) -> any Service {
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
 		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
 		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Feed_MockConfiguration) -> Feed {
