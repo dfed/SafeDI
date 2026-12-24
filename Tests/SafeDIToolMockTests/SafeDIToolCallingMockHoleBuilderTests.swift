@@ -546,7 +546,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(workPerBuilder.allSatisfy { $0 <= workPerBuilder[0] * 1.1 }, "work per builder at 20, 40 and 80 hole types: \(workPerBuilder)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsCallsDispatchersOnce_whenRecordsOfFilledCallNameWhatTheyFound() async throws {
 		// Each time the records of a call of `F`'s public mock are made, they found its dispatchers once to claim their names
@@ -571,7 +571,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(findings == recordsMade)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordsOfFilledCallOncePerWorld_whenClaimRefusalAndPlaceEachReadThem() async throws {
 		// The call's claim, the refusal of its fills and its place each read the records of `Root`'s call of `F`'s public
@@ -590,7 +590,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(recordsMade == 1)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordsOfFilledCallOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
 		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: one key, whose call
@@ -609,7 +609,7 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		#expect(recordsMade == 1)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
 		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: the first root's
