@@ -240,30 +240,30 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        let __safeDI_apiBuilder_plainBuilder = __safeDI_apiBuilder.plainBuilder
-		        @inline(never) func __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		        @inline(never) func __safeDI_leaf(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 		            let clock = Clock()
-		            let api: any Api = __safeDI_apiBuilder_leaf.api(clock)
+		            let api: any Api = up.api(clock)
 		            return Leaf(clock: clock, api: api)
 		        }
-		        @inline(never) func __safeDI_plainBuilder() -> Plain {
-		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_plainBuilder.leaf
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		        @inline(never) func __safeDI_plainBuilder(up: __safeDI_ApiCarrier_Plain<any Api>) -> Plain {
+		            let leaf: Leaf = __safeDI_leaf(up: up.leaf)
 		            return Plain(leaf: leaf)
 		        }
-		        let plainBuilder = Instantiator<Plain>(__safeDI_plainBuilder)
-		        @inline(never) @Sendable nonisolated func __safeDI_leaf_(__safeDI_apiSendableBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		        let plainBuilder = Instantiator<Plain> {
+		            __safeDI_plainBuilder(up: __safeDI_apiBuilder.plainBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_leaf_(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 		            let clock = Clock()
-		            let api: any Api = __safeDI_apiSendableBuilder_leaf.api(clock)
+		            let api: any Api = up.api(clock)
 		            return Leaf(clock: clock, api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_sharedBuilder() -> Shared {
-		            let __safeDI_apiSendableBuilder_sharedBuilder = __safeDI_apiSendableBuilder.sharedBuilder()
-		            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_sharedBuilder.leaf
-		            let leaf: Leaf = __safeDI_leaf_(__safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf)
+		        @inline(never) @Sendable nonisolated func __safeDI_sharedBuilder(up: __safeDI_ApiCarrier_Shared<any Api>) -> Shared {
+		            let leaf: Leaf = __safeDI_leaf_(up: up.leaf)
 		            return Shared(leaf: leaf)
 		        }
-		        let sharedBuilder = SendableInstantiator<Shared>(__safeDI_sharedBuilder)
+		        let sharedBuilder = SendableInstantiator<Shared> {
+		            __safeDI_sharedBuilder(up: __safeDI_apiSendableBuilder.sharedBuilder())
+		        }
 		        self.init(plainBuilder: plainBuilder, sharedBuilder: sharedBuilder)
 		    }
 		}
@@ -297,7 +297,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
 		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
 		// its own, so the closing call makes the group's function `@Sendable`
-		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:fillsAreBuiltApart:)`).
+		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
 		let fixture = [
 			"""
 			@Instantiable(isRoot: true)
