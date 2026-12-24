@@ -1496,10 +1496,10 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: (@Sendable (SendableInstantiator<B>) -> A)?) -> A {
+			        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: ((SendableInstantiator<B>) -> A)?) -> A {
 			            if let safeDIBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
 			        }
-			        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: (@Sendable (SendableInstantiator<A>) -> B)?) -> B {
+			        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
 			            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 			        }
 			        let __safeDI_bBuilder__overrides = safeDIOverrides.bBuilder
@@ -1777,10 +1777,10 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        @Sendable nonisolated func __safeDI_xBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: (@Sendable (SendableInstantiator<B>) -> X)?) -> X {
+			        @Sendable nonisolated func __safeDI_xBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: ((SendableInstantiator<B>) -> X)?) -> X {
 			            if let safeDIBuilder { safeDIBuilder(bBuilder) } else { X(bBuilder: bBuilder) }
 			        }
-			        @Sendable nonisolated func __safeDI_bBuilder(xBuilder: SendableInstantiator<X>, safeDIBuilder: (@Sendable (SendableInstantiator<X>) -> B)?) -> B {
+			        @Sendable nonisolated func __safeDI_bBuilder(xBuilder: SendableInstantiator<X>, safeDIBuilder: ((SendableInstantiator<X>) -> B)?) -> B {
 			            if let safeDIBuilder { safeDIBuilder(xBuilder) } else { B(xBuilder: xBuilder) }
 			        }
 			        let __safeDI_bBuilder__overrides = safeDIOverrides.bBuilder
@@ -4159,7 +4159,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Node {
-			        @Sendable nonisolated func __safeDI_nodeBuilder(nodeBuilder: SendableInstantiator<Node>, safeDIBuilder: (@Sendable (SendableInstantiator<Node>) -> Node)?) -> Node {
+			        @Sendable nonisolated func __safeDI_nodeBuilder(nodeBuilder: SendableInstantiator<Node>, safeDIBuilder: ((SendableInstantiator<Node>) -> Node)?) -> Node {
 			            let childBuilder: SendableInstantiator<Node> = nodeBuilder // Declared as Node.childBuilder
 			            return if let safeDIBuilder { safeDIBuilder(childBuilder) } else { Node(childBuilder: childBuilder) }
 			        }

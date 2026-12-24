@@ -35,6 +35,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
 	let builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
+	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
+	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
+	let namesAroundFunctions = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
+
 	var bodies: [TypeBody] {
 		types.module.bodies
 	}
@@ -45,7 +49,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 		if types.places.takesPlaces[index] {
 			return [Property(label: ReservedName.mockEnteredPlacesParameterName, typeDescription: .simple(name: types.places.form(ofBody: index).enteredTypeName, generics: [configurationType(of: instantiable)]))]
 		}
-		let isSendable = body.isSendable ? "@Sendable " : ""
 		switch body.mockConstruction.override {
 		case .none:
 			return []
@@ -54,11 +57,14 @@ struct MockTypeCodeForm: TypeCodeForm {
 		case .overridesOfCalledMock:
 			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: body.typeOfCalledMockOverrides)]
 		case .closureInPlaceOfCall:
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(isSendable)\(body.closureInPlaceOfCall))?"))]
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(body.closureInPlaceOfCall))?"))]
 		case .closure:
 			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
 				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(isSendable)\(closure))?"))]
+			// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+			// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells
+			// `@Sendable` and a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(closure))?"))]
 		}
 	}
 
@@ -250,7 +256,15 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	private func localName(of call: TypeCodeCall) -> String {
-		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))__overrides".spelledAsJoinedIdentifier
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overridesLocalSuffix = "__overrides"
+
+	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
+	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
+	func mayNameLocal(_ name: String) -> Bool {
+		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
 	}
 
 	// MARK: Constructions

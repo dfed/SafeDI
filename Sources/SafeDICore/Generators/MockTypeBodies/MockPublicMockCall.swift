@@ -108,8 +108,9 @@ extension MockTypeCodeForm {
 	private func builder(for builder: TypeBody.BuilderArgument, ofBody index: Int) -> MockFilledCallBuilder? {
 		let isSendable = builder.enumKey.isSendable || bodies[index].isSendable
 		let holeType = builder.enumKey.holeType
-		// `mock()` may name a fill's call by the `Sendable` family alone, though no `@Sendable` function makes it here.
+		// `mock()` takes a `Sendable` builder alone where every call for the places stands beneath a `@Sendable` function in
+		// the mock's tree, though a body several places share may make one outside such a function.
 		return builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: isSendable)]
-			?? (bodies[index].isBuiltInFill && !isSendable ? builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: true)] : nil)
+			?? (isSendable ? nil : builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: true)])
 	}
 }
