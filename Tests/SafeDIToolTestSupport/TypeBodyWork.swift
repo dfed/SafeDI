@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import Testing
 import SafeDICore
+import Testing
 
 /// Counts what laying out roots from the module’s bodies of types costs (`TypeBodies`, `RootReads`, `RootCode`,
 /// `RootCaptures`), for tests that compare fixtures of one shape at several sizes.
