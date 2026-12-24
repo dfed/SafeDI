@@ -2613,7 +2613,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        token: Token? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
-		        let token = if let token { token } else if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(token: token))
 		        return Page(token: token, service: service)
 		    }
@@ -2928,7 +2928,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		        token: Token? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
-		        let token = if let token { token } else if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(token: token))
 		        return Page(token: token, service: service)
 		    }
@@ -3399,13 +3399,12 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: F.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> F {
-			        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values())
-			        func __safeDI_a(safeDIOverrides: __safeDI_Feat_A_MockConfiguration) -> A {
+			        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feat_A_MockConfiguration) -> A {
 			            let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-			            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values(log: log))
+			            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values(log: log))
 			            return A.__safeDI_init(api: api, log: log, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+			        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values()), safeDIOverrides: safeDIOverrides.a)
 			        return F(a: a)
 			    }
 			}
