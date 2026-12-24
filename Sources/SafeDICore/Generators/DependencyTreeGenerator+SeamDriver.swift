@@ -1301,6 +1301,7 @@ extension DependencyTreeGenerator {
 					parameters: parameters.parameters,
 					builderFunctionNames: parameters.builderFunctionNames,
 					callsSeam: reading.callsSeam,
+					fulfillersHaveLevels: true,
 					proof: proof,
 					instantiables: instantiables,
 				)

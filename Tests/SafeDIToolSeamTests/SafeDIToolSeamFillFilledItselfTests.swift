@@ -129,6 +129,22 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		""")
 	}
 
+	/// The caller’s code would have to capture the value in the `@Sendable` function that builds the inner fill, in every app,
+	/// also where nothing reads it. So the app is told how to have the value handed on, as where one library builds both types.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsDeclarationBoundOnPath_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder() async {
+		let app = Self.app("", outer: [Self.builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [Self.forwardedValue, Self.builder("second", of: "SecondFill", as: "Second", isSendable: true)], live: [Self.receivedValue])
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds on the path where `Caller` calls `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: (any Place)?` (`place` of `placeOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill` declares `value: Value` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The caller’s code and `.safedi`, and the work of generating it, are what a chain takes beyond the libraries beneath the
 	/// caller, which are counted without it.
 	@Test
@@ -177,13 +193,31 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		return [(second.third as! ThirdFill).place]
 		"""),
 		// The innermost value reads what the inner fill is forwarded.
-		app("forwarding-inner-builder", firstFill: [builder("second", of: "SecondFill", forwarding: "Value", as: "Second")], secondFill: ["@Forwarded public let value: Value", optionalPlace], live: ["@Received public let value: Value"], opened: """
+		app("forwarding-inner-builder", firstFill: [builder("second", of: "SecondFill", forwarding: "Value", as: "Second")], secondFill: [forwardedValue, optionalPlace], live: [receivedValue], opened: """
 		let second = (Root().caller.outer.first as! FirstFill).second
 		return [(second.instantiate(Value()) as! SecondFill).place, (second.instantiate(Value()) as! SecondFill).place]
 		"""),
-		app("forwarding-sendable-inner-builder", outer: [builder("first", of: "FirstFill", as: "First", isSendable: true)], firstFill: [builder("second", of: "SecondFill", forwarding: "Value", as: "Second", isSendable: true)], secondFill: ["@Forwarded public let value: Value", optionalPlace], live: ["@Received public let value: Value"], opened: """
+		app("forwarding-sendable-inner-builder", outer: [builder("first", of: "FirstFill", as: "First", isSendable: true)], firstFill: [builder("second", of: "SecondFill", forwarding: "Value", as: "Second", isSendable: true)], secondFill: [forwardedValue, optionalPlace], live: [receivedValue], opened: """
 		let second = (Root().caller.outer.first.instantiate() as! FirstFill).second
 		return [(second.instantiate(Value()) as! SecondFill).place, (second.instantiate(Value()) as! SecondFill).place]
+		"""),
+		// The innermost value reads what the outer fill is forwarded, which only the caller has in hand where it builds that fill.
+		app("forwarding-outer-builder", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, "@Instantiated public let second: any Second"], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second as! SecondFill).place }
+		"""),
+		app("forwarding-sendable-outer-builder", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First", isSendable: true)], firstFill: [forwardedValue, "@Instantiated public let second: any Second"], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second as! SecondFill).place }
+		"""),
+		app("forwarding-outer-builder-around-inner-builder", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, builder("second", of: "SecondFill", as: "Second")], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second.instantiate() as! SecondFill).place }
+		"""),
+		// Two of three fills are forwarded a value of one label: the nearest is the one to read.
+		app("forwarding-one-label-twice", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, builder("second", of: "SecondFill", forwarding: "Value", as: "Second")], secondFill: [forwardedValue, "@Instantiated public let third: any Third"], thirdFill: [optionalPlace], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { (((first.instantiate(Value($0)) as! FirstFill).second.instantiate(Value($0 + 10)) as! SecondFill).third as! ThirdFill).place }
 		"""),
 		// The outer fill has an open place of its own and two that are filled.
 		app("places-beside-the-filled-ones", firstFill: [optionalPlace, builder("second", of: "SecondFill", as: "Second"), builder("third", of: "ThirdFill", as: "Third", isSendable: true)], thirdFill: [optionalPlace], opened: """
@@ -210,6 +244,8 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		"""),
 	]
 
+	private static let forwardedValue = "@Forwarded public let value: Value"
+	private static let receivedValue = "@Received public let value: Value"
 	private static let optionalPlace = "@Instantiated(onlyIfAvailable: true) public let place: (any Place)?"
 
 	private static func builder(_ label: String, of fulfiller: String, forwarding forwarded: String = "()", as fulfilled: String, isSendable: Bool = false) -> String {
@@ -231,7 +267,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 	) -> LibraryOwnTreeApp {
 		let fills = [("First", firstFill), ("Second", secondFill ?? [isRequired ? "@Instantiated public let place: any Place" : optionalPlace]), ("Third", thirdFill)].filter { !$0.1.isEmpty }
 		let modules = [
-			"// module: Base package: Shop\npublic protocol Place: Sendable {}\npublic struct Value: Sendable { public init() {} }",
+			"// module: Base package: Shop\npublic protocol Place: Sendable {}\npublic struct Value: Sendable { public let number: Int; public init(_ number: Int = 0) { self.number = number } }",
 			fills.map { "public protocol \($0.0): Sendable {}" }.joined(separator: "\n"),
 			type("Outer", isLibraryType: true, outer),
 		] + fills.map { name, declarations in

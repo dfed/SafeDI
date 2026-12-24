@@ -45,11 +45,7 @@ struct SafeDIToolLibraryLaterRoundTests: ~Copyable {
 	@Test(arguments: loopsThroughThreeLibraries, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsThePlaceInEveryRound_whenLoopThroughThreeLibrariesLeadsBackThroughSendableBuilder(app: LibraryOwnTreeApp, reversed: Bool) async throws {
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await withKnownIssue("The first library publishes no `Sendable` level that leads back to the places of its own initializer, so nothing can be handed from the second round on, until a library’s levels are read from its bodies (piece 3’s landing 4b).") {
-			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
-		}
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Apps

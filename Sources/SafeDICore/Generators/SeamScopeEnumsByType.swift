@@ -295,7 +295,7 @@ extension DependencyTreeGenerator {
 					let property = fulfilling.property
 					var plainFillCases = [DraftCase]()
 					var sendableFillCases = [DraftCase]()
-					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { nil }, plainCases: &plainFillCases, sendableCases: &sendableFillCases)
+					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, plainCases: &plainFillCases, sendableCases: &sendableFillCases)
 					if !placeHolding.plainFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: false) {
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
 					}
@@ -1326,16 +1326,19 @@ extension DependencyTreeGenerator {
 		guard let calledSeam = call.builtInstantiable else { return [] }
 		let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }
 		GenerationWork.record(forwarded.count, by: .declaringLevelsOfHoleTypes)
-		return forwarded.map { dependency in
-			let access = proof.access(ofParameterTyped: dependency.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, calledSeam.moduleName]))
-			return SeamSignature.Hole.Field(
-				property: dependency.property,
-				access: min(access.level, seamTypeAccess),
-				accessCause: access.cause,
-				declaringType: calledSeam.concreteInstantiable,
-				declarationLocation: dependency.declarationLocation,
-			)
-		}
+		return forwarded.map { forwardedField($0, ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof) }
+	}
+
+	/// `dependency`, which `calledSeam` is forwarded, as a field of a payload struct of `seam`.
+	static func forwardedField(_ dependency: Dependency, ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> SeamSignature.Hole.Field {
+		let access = proof.access(ofParameterTyped: dependency.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, calledSeam.moduleName]))
+		return SeamSignature.Hole.Field(
+			property: dependency.property,
+			access: min(access.level, seamTypeAccess),
+			accessCause: access.cause,
+			declaringType: calledSeam.concreteInstantiable,
+			declarationLocation: dependency.declarationLocation,
+		)
 	}
 
 	/// A payload the seam's tree binds: the path of the property it binds it just before building, and the case whose payload

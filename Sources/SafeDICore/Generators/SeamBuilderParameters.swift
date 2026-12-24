@@ -140,6 +140,8 @@ extension DependencyTreeGenerator {
 	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
 	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
+	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
+	///     enums and not in a public mock's.
 	/// - Throws: `PlacesNotReadFromFacts`, with the reason the tree's walk is needed: the facts hold no contents for a site,
 	///   no declaration of its owner, no dependency of its owner that instantiates its property, or no route to a call; or the
 	///   fold of a fill around a site closes a cycle, or the fill's hole is not found.
@@ -151,6 +153,7 @@ extension DependencyTreeGenerator {
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
 		callsSeam: Bool,
+		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
 	) throws(PlacesNotReadFromFacts) -> HolesAndPlaces {
@@ -221,12 +224,15 @@ extension DependencyTreeGenerator {
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
 		if callsSeam {
-			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable) else { throw PlacesNotReadFromFacts(reason: .passedUpPlacesNotReadFromFacts) }
+			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw PlacesNotReadFromFacts(reason: .passedUpPlacesNotReadFromFacts) }
 			calls = callsFromFacts
 		} else {
 			calls = []
 		}
-		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: ownSites.map(\.sitePath))
+		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
+		let presented = presentations(of: calls, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: ownSites.map(\.sitePath)) { handedOn in
+			Self.forwardedField(handedOn.dependency, ofCalledSeam: handedOn.library, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
+		}
 		let (passedUpNamingCandidates, namingCandidateByPassedUpHole) = Self.namingCandidates(amongPassedUpHoles: presented.passedUpHoles.map(\.hole))
 		let candidates = ownSites.map(\.builderLabelCandidate) + passedUpNamingCandidates.map { passedUpIndex in
 			Self.builderLabelCandidate(of: presented.passedUpHoles[passedUpIndex])
@@ -234,7 +240,6 @@ extension DependencyTreeGenerator {
 		let builderLabels = Self.builderLabels(of: candidates, parameterLabels: Set(parameters.map(\.property.label)))
 		var builderInternalNames = BuilderInternalNames(builderLabels: builderLabels, builderFunctionNames: builderFunctionNames, parameters: parameters)
 		var scopeTypeNames = OwnSiteScopeTypeNames(of: ownSites)
-		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
@@ -528,6 +533,15 @@ extension DependencyTreeGenerator {
 		let fillContexts: [FillContext]
 		/// The scopes on the path to the call that a cycle in their trees closes on, outermost first.
 		let closedOnScopes: [ClosedOnScope]
+		/// What the libraries that fill a place on the path to the call are forwarded and the levels on the way to it carry,
+		/// innermost first, one per label.
+		let handedOn: [HandedOn]
+
+		/// A dependency that a library on the path to the call is forwarded.
+		struct HandedOn {
+			let dependency: Dependency
+			let library: Instantiable
+		}
 
 		/// A scope on the path to the call whose builder function a cycle-closing scope in its tree calls.
 		struct ClosedOnScope {
@@ -551,6 +565,7 @@ extension DependencyTreeGenerator {
 		seamType: TypeDescription,
 		seamModule: ModuleIdentity,
 		ownSitePaths: [[Property]],
+		field: (CallPassingUpPlaces.HandedOn) -> SeamSignature.Hole.Field,
 	) -> Presentations {
 		var passedUpHoles = [PassedUpHole]()
 		let ownSites = Set(ownSitePaths.map { SeamSignature.Hole.Site(seamType: seamType, path: $0) })
@@ -559,6 +574,7 @@ extension DependencyTreeGenerator {
 		// one way leaves uncarried is none of another way that holds its label.
 		var additionsBySite = [SeamSignature.Hole.Site: [SiteAdditions]]()
 		for call in calls {
+			let fieldsHandedOn = call.handedOn.map(field)
 			for hole in call.passedUpHoles {
 				if takenSites.insert(hole.site).inserted {
 					// The seam that declares the place labels it: its own root enum's builder for the place's hole type and family,
@@ -585,6 +601,10 @@ extension DependencyTreeGenerator {
 						reenteringCallDeclarations: way.reenteringCallDeclarations + insideFills.reenteringCallDeclarations,
 						reenteringPlaceFields: way.reenteringPlaceFields + insideFills.reenteringPlaceFields,
 						isSendable: call.isInSendableFunction || hole.isSendable,
+						fieldsHandedOn: fieldsHandedOn.filter { field in
+							!way.fields.contains { $0.property.label == field.property.label }
+								&& !way.uncarriedDeclarations.contains { $0.property.label == field.property.label }
+						},
 					)
 					// The call is made in the builder function of each scope above it that a cycle closes on, so the seam it
 					// builds, and the place inside, are built again beneath what the scopes between declare, as a place of this
@@ -735,10 +755,13 @@ extension DependencyTreeGenerator {
 		/// What the scopes on the paths to the calls that present the site declare, or the fills around such a call bind, the
 		/// first of each label, in the order the calls present them.
 		private var declarationsBoundOnPathsToCalls = [String: SeamSignature.Hole.UncarriedDeclaration]()
+		/// What the levels on the way to every call that presents the site carry besides the site's own fields, `nil` before
+		/// the first call is added.
+		private var fieldsHandedOn: [SeamSignature.Hole.Field]?
 
 		/// Adds `newDeclarations`, those of labels not yet added, `newReenteringCallDeclarations` and `newReenteringPlaceFields`,
 		/// from a call that needs the builder `@Sendable` when `isSendable`, on whose path `boundOnPathToCall` is bound.
-		mutating func add(_ newDeclarations: [SeamSignature.Hole.UncarriedDeclaration], boundOnPathToCall: [SeamSignature.Hole.UncarriedDeclaration], reenteringCallDeclarations newReenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration], reenteringPlaceFields newReenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField], isSendable: Bool) {
+		mutating func add(_ newDeclarations: [SeamSignature.Hole.UncarriedDeclaration], boundOnPathToCall: [SeamSignature.Hole.UncarriedDeclaration], reenteringCallDeclarations newReenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration], reenteringPlaceFields newReenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field]) {
 			for declaration in newDeclarations where !declarations.contains(where: { $0.property.label == declaration.property.label }) {
 				declarations.append(declaration)
 			}
@@ -748,6 +771,7 @@ extension DependencyTreeGenerator {
 			reenteringCallDeclarations = DependencyTreeGenerator.adding(newReenteringCallDeclarations, to: reenteringCallDeclarations)
 			reenteringPlaceFields = DependencyTreeGenerator.adding(newReenteringPlaceFields, to: reenteringPlaceFields)
 			self.isSendable = self.isSendable || isSendable
+			fieldsHandedOn = fieldsHandedOn?.filter { field in newFieldsHandedOn.contains { $0.property == field.property } } ?? newFieldsHandedOn
 		}
 
 		/// What the cycles of the passing-up seam's tree around the calls that present the site declare again, the first of
@@ -772,7 +796,12 @@ extension DependencyTreeGenerator {
 		/// binds is the declaration on that path, which the mock is passed, and not the value of the caller of the type that
 		/// passes the place up.
 		func presenting(_ hole: SeamSignature.Hole) -> SeamSignature.Hole {
-			var presented = hole.addingUncarriedDeclarations(declarations(besides: hole.uncarriedDeclarations), isSendable: isSendable)
+			let fieldsHandedOn = fieldsHandedOn ?? []
+			let uncarried = declarations(besides: hole.uncarriedDeclarations).filter { declaration in
+				!fieldsHandedOn.contains { $0.property.label == declaration.property.label }
+			}
+			var presented = hole.addingUncarriedDeclarations(uncarried, isSendable: isSendable)
+			presented.fields += fieldsHandedOn
 			presented.uncarriedDeclarations = presented.uncarriedDeclarations.map { declaration in
 				guard declaration.isBoundFromCallersArgument, let boundOnPath = declarationsBoundOnPathsToCalls[declaration.property.label] else { return declaration }
 				return boundOnPath

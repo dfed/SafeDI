@@ -1071,8 +1071,20 @@ struct RootCode {
 	/// that the use names returns, or what the body makes of it.
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let read = levelReadBeforeFillersMember(use, in: function)
-		let use = module.bodies[reads.functions[function].body].levelUses[Int(use)]
-		return use.memberOfFillersLevel.map { Self.source(readingMember: $0, of: read, isFunctionOfForwarded: use.isFunctionOfForwarded) } ?? read
+		let body = module.bodies[reads.functions[function].body]
+		let use = body.levelUses[Int(use)]
+		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), isFunctionOfForwarded: use.isFunctionOfForwarded, in: body) } ?? read
+	}
+
+	/// What the member `step` of `level`, the level of the library that fills the place of the item at `spot`, returns: it takes
+	/// what that library is forwarded, which the closure that builds the library is called with.
+	private func source(readingMemberOfFillersLevel step: TypeBody.LevelStep, of level: String, forItemAt spot: Int, isFunctionOfForwarded: Bool, in body: TypeBody) -> String {
+		let enumCase = step.scopeEnum.cases[step.position]
+		guard !isFunctionOfForwarded, case let .built(built, _, _) = body.items[spot].kind, let fields = enumCase.values?.fields, !fields.isEmpty else {
+			return Self.source(readingMember: step, of: level, isFunctionOfForwarded: isFunctionOfForwarded)
+		}
+		let values = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
+		return "\(level).\(enumCase.name)(\(Self.payload(of: enumCase, in: step.scopeEnum, holding: values)))"
 	}
 
 	/// What `levelRead(_:in:)` reads before the member of the level of a library that fills the use's place
@@ -1235,7 +1247,7 @@ struct RootCode {
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
 			nameInsideClosure: name,
-			callInsideClosure: memberOfFillersLevel.map { Self.source(readingAlong: [$0], from: level) } ?? level,
+			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, isFunctionOfForwarded: false, in: body) } ?? level,
 		)
 	}
 
