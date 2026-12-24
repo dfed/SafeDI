@@ -73,6 +73,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: placesReadWhileBuilt, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillNil_whenItReadsThePlaceStillBeingBuiltAndTheLabelIsDeclaredFurtherOutToo(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheForwardedClosure_whenLoopThatOpensTheLibraryIsEnteredWithAndWithoutIt(reversed: Bool) async throws {
@@ -273,6 +279,53 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			app: detailTypes + [LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let detail: LazilyInstantiated<any Detail>"])],
 		),
 	]
+
+	/// What the type that fills `detail` builds reads `detail`, which `Screen` is still building, so it holds `nil`, though the
+	/// label is declared further out too: by the `Screen` that opened this one, or by the root.
+	private static let placesReadWhileBuilt: [LibraryApp] = {
+		let readers = [
+			"plain": "@Instantiated let reader: Reader",
+			"builder": "@Instantiated let readerBuilder: Instantiator<Reader>",
+			"Sendable builder": "@Instantiated let readerBuilder: SendableInstantiator<Reader>",
+			"lazy": "@Instantiated let reader: LazilyInstantiated<Reader>",
+			"itself": "@Received(onlyIfAvailable: true) let detail: (any Detail)?",
+			"rename": "@Instantiated let renamer: Renamer",
+		]
+		let readerTypes = [
+			LibraryAppType("Reader", .plain, ["@Received(onlyIfAvailable: true) let detail: (any Detail)?"]),
+			LibraryAppType("Renamer", .plain, ["@Received(fulfilledByDependencyNamed: \"detail\", ofType: (any Detail)?.self, onlyIfAvailable: true) let renamed: (any Detail)?"]),
+		]
+		let detail = "@Instantiated(fulfilledByType: \"LiveDetail\", onlyIfAvailable: true) let detail: (any Detail)?"
+		return readers.sorted { $0.key < $1.key }.flatMap { reader, declaration in
+			["any Service", "LazilyInstantiated<any Service>"].map { service in
+				LibraryApp(
+					name: "\(reader) reader, a loop through \(service)",
+					protocols: ["Detail", "Service"],
+					library: [LibraryAppType("Screen", .seam, [detail, "@Instantiated let service: \(service)"])],
+					app: readerTypes + [
+						LibraryAppType("LiveDetail", .conforming("Detail"), [declaration]),
+						LibraryAppType("LiveService", .fulfilling("Service"), ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+						LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+					],
+				)
+			} + [
+				LibraryApp(
+					name: "\(reader) reader, the root declares the label, a library between",
+					protocols: ["Detail"],
+					library: [
+						LibraryAppType("Panel", .plain, [detail]),
+						LibraryAppType("Screen", .seam, ["@Instantiated let panel: Panel"]),
+						LibraryAppType("Home", .seam, ["@Instantiated let screen: Screen"]),
+					],
+					app: readerTypes + [
+						LibraryAppType("LiveDetail", .conforming("Detail"), [declaration]),
+						LibraryAppType("OtherDetail", .conforming("Detail")),
+						LibraryAppType("Root", .root, ["@Instantiated(fulfilledByType: \"OtherDetail\") let detail: any Detail", "@Instantiated let home: Home"]),
+					],
+				),
+			]
+		}
+	}()
 
 	/// A loop of the app's builders opens the library in every round: `Panel` forwards a closure to the rounds it enters, and
 	/// `Drawer` enters the same loop with none, so the fill holds the closure in every round of the one and `nil` in the other's.
