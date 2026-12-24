@@ -91,6 +91,36 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: false)
 	}
 
+	@Test(arguments: valueReceivedFromLibraryAndFromApp, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNearestValue_whenLibraryReceivesItFromAnotherLibraryAtOnePlaceAndFromTheAppAtAnother(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEachOpeningsValue_whenFillOpensTheLibraryAgainBeneathAnotherLibraryAndBesideIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.newValuePerOpeningAtTwoPlaces, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheOuterRoundsValue_whenLibraryStillBuildingItsPlaceIsOpenedBeneathAnotherLibraryAndBesideIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.placeStillBuiltAtTwoPlaces, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEachOpeningsValue_whenLibraryIsOpenedInSendableBuilderAtOnePlaceAndInPlainOneAtAnother(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.sendableAndPlainOpening, reversed: reversed)
+	}
+
+	@Test(arguments: placeInLoopOfLibrarysTypes)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenLoopOfLibrarysTypesBuildsItInAnyPropertyOrder(app: LibraryApp) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: false)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheForwardedClosure_whenLoopThatOpensTheLibraryIsEnteredWithAndWithoutIt(reversed: Bool) async throws {
@@ -387,6 +417,121 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		}
 	}
 
+	/// `Screen` receives `leaf`, which it hands `detail`: from `Home`, a library type that declares one, and from `Root`, which
+	/// declares another. So one level of `Screen`'s is formed from a lazy wrapper around a value of the library's, and from
+	/// one around a value of its caller's.
+	private static let valueReceivedFromLibraryAndFromApp: [LibraryApp] = {
+		let receives = ["@Received let leaf: Leaf", "@Received(onlyIfAvailable: true) let leaf: Leaf?"]
+		let places = [
+			"@Instantiated let detail: any Detail",
+			"@Instantiated let detail: LazilyInstantiated<any Detail>",
+			"@Instantiated(fulfilledByType: \"LiveDetail\") let detailBuilder: ErasedInstantiator<(), any Detail>",
+		]
+		return receives.flatMap { receive in
+			places.flatMap { place in
+				[[], ["@Instantiated let rowBuilder: Instantiator<Row>"]].map { loop in
+					LibraryApp(
+						name: "\(receive), \(place)\(loop.isEmpty ? "" : ", read in a loop of the library's")",
+						protocols: ["Detail"],
+						library: [
+							LibraryAppType("Leaf"),
+							LibraryAppType("Row", .plain, [receive] + loop),
+							LibraryAppType("Screen", .seam, ["@Instantiated let row: Row", place]),
+							LibraryAppType("Home", .seam, ["@Instantiated let leaf: Leaf", "@Instantiated let screen: Screen"]),
+						],
+						app: [
+							LibraryAppType("LiveDetail", .fulfilling("Detail"), ["@Received(onlyIfAvailable: true) let leaf: Leaf?", "@Instantiated let reader: Reader"]),
+							LibraryAppType("Reader", .plain, ["@Received(onlyIfAvailable: true) let leaf: Leaf?"]),
+							LibraryAppType("Root", .root, ["@Instantiated let leaf: Leaf", "@Instantiated let screen: Screen", "@Instantiated let home: Home"]),
+						],
+					)
+				}
+			}
+		}
+	}()
+
+	/// `Page`, which fills the place of a lower library's `Frame`, holds a builder of itself and one of `Screen`, which holds
+	/// `Frame`. Where the builder of itself comes first, the library's file lists `Screen`'s `detail` with another name for its
+	/// enum than the enum has, and the app once handed `nil`.
+	private static let placeInLoopOfLibrarysTypes: [LibraryApp] = {
+		let next = "@Instantiated let nextBuilder: Instantiator<Page>"
+		let screen = "@Instantiated let screenBuilder: Instantiator<Screen>"
+		let forms = [
+			("@Instantiated let detail: any Detail", "@Received let detail: any Detail"),
+			("@Instantiated(onlyIfAvailable: true) let detail: (any Detail)?", "@Received(onlyIfAvailable: true) let detail: (any Detail)?"),
+			("@Instantiated let detail: LazilyInstantiated<any Detail>", "@Received let detail: LazilyInstantiated<any Detail>"),
+		]
+		return forms.flatMap { place, receive in
+			[[next, receive, screen], [next, screen, receive], [receive, next, screen], [receive, screen, next], [screen, next, receive], [screen, receive, next]].map { page in
+				LibraryApp(
+					name: page.joined(separator: ", "),
+					protocols: ["Detail", "Content"],
+					lowerLibrary: [LibraryAppType("Frame", .seam, ["@Instantiated let content: any Content"])],
+					library: [
+						LibraryAppType("Screen", .seam, [place, "@Instantiated let frame: Frame"]),
+						LibraryAppType("Page", .seamFulfilling("Content"), page),
+					],
+					app: [
+						LibraryAppType("LiveDetail", .fulfilling("Detail")),
+						LibraryAppType("Root", .root, [place, "@Instantiated let frame: Frame"]),
+					],
+				)
+			}
+		}
+	}()
+
+	/// `Screen` is opened with a value of its own each time: by `Root`, through `Home`, and again by the type that fills its
+	/// place, in either way's rounds.
+	private static let newValuePerOpeningAtTwoPlaces = LibraryApp(
+		name: "a value per opening, in the rounds of two ways to one library type",
+		protocols: ["Detail"],
+		library: [
+			LibraryAppType("Screen", .seam, ["@Forwarded let name: String", "@Instantiated let detail: any Detail"]),
+			LibraryAppType("Home", .seam, ["@Instantiated let screenBuilder: Instantiator<Screen>"]),
+		],
+		app: [
+			LibraryAppType("LiveDetail", .fulfilling("Detail"), ["@Received let name: String", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			LibraryAppType("Root", .root, ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let home: Home"]),
+		],
+		probes: ["Root().screenBuilder", "Root().home.screenBuilder"].flatMap { opened in
+			let first = "\(opened).instantiate(\"first\")"
+			let fill = "(\(first).detail as! LiveDetail)"
+			return [first, "\(fill).screenBuilder.instantiate(\"second\")", "\(fill).homeBuilder.instantiate().screenBuilder.instantiate(\"second\")"]
+		},
+	)
+
+	/// The type that fills `detail` opens `Screen` again, by itself and through `Home`, while the `detail` it is built for is
+	/// still being built, which a type beneath it reads.
+	private static let placeStillBuiltAtTwoPlaces = LibraryApp(
+		name: "a place still being built, in the rounds of two ways to one library type",
+		protocols: ["Detail"],
+		library: [
+			LibraryAppType("Screen", .seam, ["@Instantiated(onlyIfAvailable: true) let detail: (any Detail)?"]),
+			LibraryAppType("Home", .seam, ["@Instantiated let screen: Screen"]),
+		],
+		app: [
+			LibraryAppType("LiveDetail", .fulfilling("Detail"), ["@Instantiated let reader: Reader", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let homeBuilder: Instantiator<Home>"]),
+			LibraryAppType("Reader", .plain, ["@Received(onlyIfAvailable: true) let detail: (any Detail)?"]),
+			LibraryAppType("Root", .root, ["@Instantiated let screen: Screen", "@Instantiated let home: Home"]),
+		],
+	)
+
+	/// `Home` opens `Screen` in a `Sendable` builder, and `Root` in a plain one, each time with a value of its own.
+	private static let sendableAndPlainOpening = LibraryApp(
+		name: "a value per opening, in a Sendable builder and in a plain one",
+		protocols: ["Detail"],
+		library: [
+			LibraryAppType("Screen", .seam, ["@Forwarded let name: String", "@Instantiated let detail: any Detail"]),
+			LibraryAppType("Home", .seam, ["@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
+		],
+		app: [
+			LibraryAppType("LiveDetail", .fulfilling("Detail"), ["@Received let name: String", "@Instantiated let reader: Reader"]),
+			LibraryAppType("Reader", .plain, ["@Received let name: String"]),
+			LibraryAppType("Root", .root, ["@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let home: Home"]),
+		],
+		probes: ["Root().screenBuilder.instantiate(\"first\")", "Root().screenBuilder.instantiate(\"second\")", "Root().home.screenBuilder.instantiate(\"first\")", "Root().home.screenBuilder.instantiate(\"second\")"],
+	)
+
 	/// A loop of the app's builders opens the library in every round: `Panel` forwards a closure to the rounds it enters, and
 	/// `Drawer` enters the same loop with none, so the fill holds the closure in every round of the one and `nil` in the other's.
 	private static let optionalClosureInLoop = LibraryApp(
@@ -439,20 +584,21 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 	}
 
 	/// `Holder` declares `token` at its place, and `Screen`, above it, declares `values_token`, the name the place's closure
-	/// would take `token` under, or that name and the same with one underscore more. All are of one type, so a closure that
-	/// hides one of them hands on the wrong instance.
-	private static let labelsOfClosureParameters: [LibraryApp] = [["values_token"], ["values_token", "values__token"]].map { labels in
-		LibraryApp(
-			name: labels.joined(separator: ", "),
+	/// would take `token` under, or that name and the same with one underscore more, or the app's root declares them. All
+	/// are of one type, so a closure that hides one of them hands on the wrong instance.
+	private static let labelsOfClosureParameters: [LibraryApp] = [(["values_token"], false), (["values_token", "values__token"], false), (["values_token", "values__token"], true)].map { labels, isDeclaredByRoot in
+		let declarations = labels.map { "@Instantiated let \($0): Token" }
+		return LibraryApp(
+			name: "\(labels.joined(separator: ", ")), declared by \(isDeclaredByRoot ? "the root" : "the library")",
 			protocols: ["Place"],
 			library: [
 				LibraryAppType("Token"),
 				LibraryAppType("Holder", .plain, ["@Instantiated let token: Token", "@Instantiated let place: any Place"]),
-				LibraryAppType("Screen", .seam, labels.map { "@Instantiated let \($0): Token" } + ["@Instantiated let holder: Holder"]),
+				LibraryAppType("Screen", .seam, (isDeclaredByRoot ? [] : declarations) + ["@Instantiated let holder: Holder"]),
 			],
 			app: [
 				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let token: Token"] + labels.map { "@Received let \($0): Token" }),
-				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+				LibraryAppType("Root", .root, (isDeclaredByRoot ? declarations : []) + ["@Instantiated let screen: Screen"]),
 			],
 		)
 	}
@@ -592,6 +738,8 @@ struct LibraryAppType {
 		case plain
 		/// A type the library generates a tree for, which the app calls.
 		case seam
+		/// A type the library generates a tree for, which fulfills the `String` of a library beneath it.
+		case seamFulfilling(String)
 		case root
 		/// The type of the app that fulfills the library's `String`.
 		case fulfilling(String)
@@ -618,6 +766,10 @@ struct LibraryAppType {
 			return seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: sendable)
 		case .seam:
 			return seamFixtureType(named: name, isSeam: !isInOneModule, isFinalClass: true, declarations: declarations, conformances: sendable)
+		case let .seamFulfilling(fulfilled):
+			let attribute = isInOneModule ? "@Instantiable" : "@Instantiable(generateDependencyTree: true)"
+			return seamFixtureType(named: name, isSeam: !isInOneModule, isFinalClass: true, declarations: declarations, conformances: ", \(fulfilled)\(sendable)")
+				.replacingOccurrences(of: "\(attribute)\n", with: "@Instantiable(\(isInOneModule ? "" : "generateDependencyTree: true, ")fulfillingAdditionalTypes: [\(fulfilled).self])\n")
 		case .root:
 			return seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: declarations, conformances: sendable)
 		case let .fulfilling(fulfilled):
@@ -629,10 +781,12 @@ struct LibraryAppType {
 	}
 }
 
-/// An app over a library: `library`'s types and `protocols` in module `Lib`, and `app`'s in module `App`.
+/// An app over a library: `library`'s types and `protocols` in module `Lib`, and `app`'s in module `App`. Where there is a
+/// `lowerLibrary`, its types and `protocols` are in module `Base`, which `Lib` builds on.
 struct LibraryApp: CustomTestStringConvertible {
 	let name: String
 	let protocols: [String]
+	var lowerLibrary = [LibraryAppType]()
 	let library: [LibraryAppType]
 	let app: [LibraryAppType]
 	/// Why the app fails today, and what makes it work: the entry goes with the change that repairs it.
@@ -649,15 +803,25 @@ struct LibraryApp: CustomTestStringConvertible {
 	}
 
 	func modules(reversed: Bool) -> [ModuleFixture] {
-		[
-			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: protocolSources + sources(of: library, reversed: reversed, isInOneModule: false)),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: sources(of: app, reversed: reversed, isInOneModule: false).map { "import Lib\n\n" + $0 }, dependencies: ["Lib"]),
-		]
+		let librarySources = sources(of: library, reversed: reversed, isInOneModule: false)
+		let appSources = sources(of: app, reversed: reversed, isInOneModule: false)
+		if lowerLibrary.isEmpty {
+			return [
+				ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: protocolSources + librarySources),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: appSources.map { "import Lib\n\n" + $0 }, dependencies: ["Lib"]),
+			]
+		} else {
+			return [
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: protocolSources + sources(of: lowerLibrary, reversed: reversed, isInOneModule: false)),
+				ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: librarySources.map { "import Base\n\n" + $0 }, dependencies: ["Base"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: appSources.map { "import Base\nimport Lib\n\n" + $0 }, dependencies: ["Base", "Lib"]),
+			]
+		}
 	}
 
 	/// Every type in one module, so `Root`'s tree is built inline.
 	func oneModule(reversed: Bool) -> [ModuleFixture] {
-		[ModuleFixture(name: "App", packageName: "Other", swiftFileContent: protocolSources + sources(of: library + app, reversed: reversed, isInOneModule: true))]
+		[ModuleFixture(name: "App", packageName: "Other", swiftFileContent: protocolSources + sources(of: lowerLibrary + library + app, reversed: reversed, isInOneModule: true))]
 	}
 
 	private var protocolSources: [String] {
@@ -665,7 +829,7 @@ struct LibraryApp: CustomTestStringConvertible {
 	}
 
 	private func sources(of types: [LibraryAppType], reversed: Bool, isInOneModule: Bool) -> [String] {
-		let isSendable = (library + app).contains { $0.declarations.contains { $0.contains("Sendable") } }
+		let isSendable = (lowerLibrary + library + app).contains { $0.declarations.contains { $0.contains("Sendable") } }
 		return types.map { $0.source(reversed: reversed, isInOneModule: isInOneModule, isSendable: isSendable) }
 	}
 }

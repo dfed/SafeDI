@@ -133,6 +133,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheChain_whenTypesThatHandATypeAnActorBuildsABuilderDouble() async throws {
+		// The actor at the end of the chain builds a type that receives the builder. The first type of the chain uses the builder
+		// a second time, so what goes up the chain comes down again.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Link0>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Link0>"]),
+				seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated let cache: Cache"]).replacingOccurrences(of: "public final class", with: "public actor"),
+				seamFixtureType(named: "Cache", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+			] + (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Instantiated let link\(link + 1): Link\(link + 1)"] + (link == 0 ? ["@Received let serviceBuilder: Instantiator<Service>"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
 		// The loop above, where every second member declares one of them again: each reaches the reader from
 		// many members, and a member still meets it once for each call that hands it on. The sizes stay small because the test
@@ -180,6 +197,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>", "@Received let value: Value"])
 			}
 		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generateMock_growsWithTheLoop_whenEachMemberRequiresLabelInAnotherFormThanItsReaders() async throws {
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				"@Instantiable(generateMock: true)\n" + seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let member0Builder: Instantiator<Member0>"]).drop { $0 != "\n" }.dropFirst(),
+				seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let token: Instantiator<Token>", "@Instantiated let reader: Reader", "@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>"])
+			}
+		}
+		let steps = [10, 20, 40].map { work[$0][.answeringReadsFromAbove] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	@Test

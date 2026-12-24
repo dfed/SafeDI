@@ -63,7 +63,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let value: Value", "@Instantiated let top: Top"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe("Root()")])
 	}
 
 	@Test
@@ -74,7 +74,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		try await expectSeamBuildsInlineValues(Self.screenAndCardModules(
 			service: ["@Instantiated let card: Card"],
 			helper: ["@Instantiated let panelBuilder: Instantiator<Panel>"],
-		), probe: DifferentialValueProbe("Root()"))
+		), probes: [DifferentialValueProbe("Root()")])
 	}
 
 	@Test
@@ -143,7 +143,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let cardBuilder: SendableInstantiator<Card>"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe("Root()")])
 	}
 
 	@Test
@@ -191,7 +191,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let value: SendableLazilyInstantiated<Value>", "@Instantiated let middle: Middle", "@Instantiated let other: Other"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe("Root()")])
 	}
 
 	@Test(arguments: [false, true], [false, true])
@@ -215,7 +215,16 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let value: Value", "@Instantiated let planner: Planner"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+		// The comparator opens no `ErasedInstantiator`, so the second probe opens the ones on the way to the second `Planner`.
+		let reader = readsBeneathFill ? "iris.reader" : "iris"
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("""
+		{ () -> [Bool] in
+			let root = Root()
+			let loader = root.planner.emberBuilder.instantiate() as! Loader
+			let iris = loader.echoBuilder.instantiate().plannerBuilder.instantiate().iris as! DefaultIris
+			return [\(reader).value === loader.value, \(reader).value === root.value]
+		}()
+		""")])
 	}
 
 	@Test(arguments: [false, true])
@@ -237,7 +246,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let sessionBuilder: Instantiator<Session>"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe(#"""
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe(#"""
 		{ () -> [String] in
 			let session = Root().sessionBuilder.instantiate("first")
 			let card = session.vault.cardBuilder.instantiate() as! LiveCard
@@ -245,7 +254,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			let lastCard = nextCard.sessionBuilder.instantiate("third").vault.cardBuilder.instantiate() as! LiveCard
 			return [card.title, nextCard.title, lastCard.title]
 		}()
-		"""#))
+		"""#)])
 	}
 
 	@Test(arguments: [false, true])
@@ -268,14 +277,14 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 				Self.root(["@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
 			], importing: ["Feature"]),
 		]
-		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe(#"""
+		try await expectSeamBuildsInlineValues(modules, probes: [DifferentialValueProbe(#"""
 		{ () -> [String] in
 			let card = Root().shelfBuilder.instantiate("shelf").vault.cardBuilder.instantiate() as! LiveCard
 			let nextCard = card.sessionBuilder.instantiate("first").vault.cardBuilder.instantiate() as! LiveCard
 			let lastCard = nextCard.sessionBuilder.instantiate("second").vault.cardBuilder.instantiate() as! LiveCard
 			return [card.title, nextCard.title, lastCard.title]
 		}()
-		"""#))
+		"""#)])
 	}
 
 	/// An app whose fill closes a loop with the library type it calls, joined with libraries that open one another at every
@@ -377,9 +386,9 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Expects `modules` to generate and compile in every module, and their seam build to construct the values that `probe`
-	/// describes as the same modules do with no type a seam, which their root builds inline.
-	private mutating func expectSeamBuildsInlineValues(_ modules: [ModuleFixture], probe: DifferentialValueProbe, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	/// Expects `modules` to generate and compile in every module, and their seam build to construct the values that `probes`
+	/// describe as the same modules do with no type a seam, which their root builds inline.
+	private mutating func expectSeamBuildsInlineValues(_ modules: [ModuleFixture], probes: [DifferentialValueProbe], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		guard compileVerificationIsEnabled else { return }
 		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
@@ -387,7 +396,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
-			probes: [probe],
+			probes: probes,
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)

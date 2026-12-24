@@ -1564,6 +1564,31 @@ def shape_seam_screens_opening_screen_above(layers, width=2):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_loop_of_sendable_library_builders(types):
+    """Module `Stages`: `types` seams in a loop, each holding a `SendableInstantiator` of the next; the first also holds an
+    `ErasedInstantiator` of `any Prop`, which no type of the module fulfills. Module `Theaters`: `Theater`, a seam that
+    instantiates the loop's second type lazily, and `Puppet`, which fills the place, holds a `SendableInstantiator` of the
+    loop's first type and instantiates `any Glow` only if available, a place of `Theater`. Module `App`: the root and the
+    only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    stages = "import SafeDI\n\npublic protocol Prop: AnyObject, Sendable {}\n\npublic protocol Glow: Sendable {}\n\n"
+    for index in range(types):
+        following = (index + 1) % types
+        properties = [("@Instantiated", f"stage{following}Builder", f"SendableInstantiator<Stage{following}>")]
+        if index == 0:
+            properties.append(('@Instantiated(fulfilledByType: "Puppet")', "prop", "ErasedInstantiator<(), any Prop>"))
+        stages += declaration("@Instantiable(generateDependencyTree: true)", f"Stage{index}", properties, conformances=sendable)
+    theaters = declaration("@Instantiable(generateDependencyTree: true)", "Theater", [("@Instantiated", "stage1", "LazilyInstantiated<Stage1>")], conformances=sendable)
+    theaters += declaration("@Instantiable", "Puppet", [("@Instantiated", "stage0Builder", "SendableInstantiator<Stage0>"), ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?")], conformances="Instantiable, Prop, @unchecked Sendable")
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances="Instantiable, Glow, @unchecked Sendable")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "theater", "Theater")], conformances=sendable)
+    return [
+        ("Stages", [], stages),
+        ("Theaters", ["Stages"], "import SafeDI\nimport Stages\n\n" + theaters),
+        ("App", ["Stages", "Theaters"], "import SafeDI\nimport Stages\nimport Theaters\n\n" + app),
+    ]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -2054,6 +2079,9 @@ GROWTH_ROWS = {
     # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
     # room for noise, and no more.
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
+    # LSB: a loop of library types behind `Sendable` builders, and a fill that builds the first of them again. A level that
+    # held itself once more in each round never let `Theaters` end; a run that does not end fails the row at the time limit.
+    "LSB-loop-of-sendable-library-builders": (lambda types: shape_loop_of_sendable_library_builders(types), (8, 16), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

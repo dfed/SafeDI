@@ -69,6 +69,201 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule("screen-fills-place-of-deck", reversed: reversed)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_publishesLevelAsFunctionOfForwardedValue_whenLibraryTypeBuildsAnotherThatForwards() async throws {
+		// `Panel`’s initializer for code written by hand takes the builder it always took, and hands no value on.
+		let modules = try #require(Self.app("panel-beneath-lazy-place")).modules(reversed: false).map { module in
+			ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: module.swiftFileContentByFilePath.merging(module.name == "Kit" ? ["SafeDIConfiguration.swift": "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)\n"] : [:], uniquingKeysWith: { source, _ in source }), dependencies: module.dependencies)
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Kit"]?.generatedFiles["Kit.swift"] == generatedFileHeader + """
+		extension Panel {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgingSendableCarrier<__safeDI_Built>: Sendable {
+		        public let screenBuilder_Sendable: @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built>
+
+		        public init(screenBuilder_Sendable: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built>) {
+		            self.screenBuilder_Sendable = screenBuilder_Sendable
+		        }
+		    }
+
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		    public convenience init(user: User, badgingSendableBuilder: @escaping @Sendable () -> any Badging) {
+		        @Sendable nonisolated func __safeDI_noScope_Panel_SafeDISendableCarrierScope_Badging<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Panel.__safeDI_BadgingSendableCarrier<__safeDI_Built> {
+		            .init(screenBuilder_Sendable: { _ in __safeDI_noScope_Screen_SafeDISendableCarrierScope_Badging(__safeDI_builder) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDISendableCarrierScope_Badging<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built> {
+		            .init(badge: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_user: user, __safeDI_badgingSendableBuilder: __safeDI_noScope_Panel_SafeDISendableCarrierScope_Badging(badgingSendableBuilder))
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: __safeDI_BadgingSendableCarrier<any Badging>) {
+		        @inline(never) func __safeDI_screenBuilder(user: User, up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
+		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self
+		            return Screen(__safeDI_user: user, __safeDI_badgingSendableBuilder: up(user))
+		        }
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(user: $0, up: __safeDI_badgingSendableBuilder.screenBuilder_Sendable)
+		        }
+		        self.init(screenBuilder: screenBuilder, user: user)
+		    }
+		}
+
+		extension Panel {
+		    public enum __safeDI_Panel_1EB9C9060B3D60C3 {}
+		}
+
+		extension Screen {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgingSendableCarrier<__safeDI_Built>: Sendable {
+		        public let badge: @Sendable () -> __safeDI_Built
+
+		        public init(badge: @escaping @Sendable () -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		    public convenience init(user: User, badgingSendableBuilder: @escaping @Sendable () -> any Badging) {
+		        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDISendableCarrierScope_Badging<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built> {
+		            .init(badge: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_user: user, __safeDI_badgingSendableBuilder: __safeDI_noScope_Screen_SafeDISendableCarrierScope_Badging(badgingSendableBuilder))
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: __safeDI_BadgingSendableCarrier<any Badging>) {
+		        let badge = SendableLazilyInstantiated<any Badging> { __safeDI_badgingSendableBuilder.badge() }
+		        self.init(user: user, badge: badge)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_5C11F2B9355FE790 {}
+		}
+		""")
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_badgingSendableBuilder(user: User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging> {
+		            .init(badge: { __safeDI_badge(user: user) })
+		        }
+		        @Sendable nonisolated func __safeDI_badge(user: User) -> Badge {
+		            let panel: Panel = __safeDI_panel(user: user)
+		            return Badge(panel: panel)
+		        }
+		        @Sendable nonisolated func __safeDI_panel(user: User) -> Panel {
+		            _ = Panel.__safeDI_Panel_1EB9C9060B3D60C3.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel(__safeDI_user: user, __safeDI_badgingSendableBuilder: __safeDI_badgingSendableBuilder_())
+		        }
+		        @Sendable nonisolated func __safeDI_badgingSendableBuilder_() -> Panel.__safeDI_BadgingSendableCarrier<any Badging> {
+		            .init(screenBuilder_Sendable: { values_user in __safeDI_screenBuilder_Sendable(user: values_user) })
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder_Sendable(user: User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging> {
+		            .init(badge: { __safeDI_badge(user: user) })
+		        }
+		        func __safeDI_screenBuilder(user: User) -> Screen {
+		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_user: user, __safeDI_badgingSendableBuilder: __safeDI_badgingSendableBuilder(user: user))
+		        }
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(user: $0)
+		        }
+		        self.init(screenBuilder: screenBuilder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsStructOfForwardedValueToMember_whenForwardingLibraryTypeFillsPlaceOfAnother() async throws {
+		// `Deck`’s functions in `Panel`’s tree take a function of the user, since `Panel` has none when it builds a `Deck`.
+		let modules = try #require(Self.app("screen-fills-place-of-deck")).modules(reversed: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Screens"]?.generatedFiles["Screens.swift"] == generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+
+		extension Panel {
+		    nonisolated public enum SafeDISendableScope_Badging {
+		        nonisolated public struct deckBuilder_screen_ShowingBuilder_Sendable_Values {
+		            public let user: User
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let deckBuilder_screen_ShowingBuilder_Sendable: @Sendable (deckBuilder_screen_ShowingBuilder_Sendable_Values) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built>
+
+		            public init(deckBuilder_screen_ShowingBuilder_Sendable: @escaping @Sendable (deckBuilder_screen_ShowingBuilder_Sendable_Values) -> Screen.__safeDI_BadgingSendableCarrier<__safeDI_Built>) {
+		                self.deckBuilder_screen_ShowingBuilder_Sendable = deckBuilder_screen_ShowingBuilder_Sendable
+		            }
+		        }
+		    }
+
+		    // SafeDI counts `Badging` as `public`: no module it reads declares it narrower. If `Badging` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: SafeDISendableScope_Badging.__safeDI_Builder<any Badging>) {
+		        @inline(never) func __safeDI_screen_ShowingBuilder(up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck.__safeDI_Screen_ShowingCarrier<any Showing> {
+		            .init(showingBuilder: { { __safeDI_showingBuilder(user: $0, up: up) } })
+		        }
+		        @inline(never) func __safeDI_showingBuilder(user: User, up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
+		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self
+		            return Screen(__safeDI_user: user, __safeDI_badgingSendableBuilder: up(user))
+		        }
+		        @inline(never) func __safeDI_deckBuilder(up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck {
+		            _ = Deck.__safeDI_Deck_F420D13194C17957.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Deck(__safeDI_screen_ShowingBuilder: __safeDI_screen_ShowingBuilder(up: up))
+		        }
+		        let deckBuilder = Instantiator<Deck> {
+		            __safeDI_deckBuilder(up: { __safeDI_badgingSendableBuilder.deckBuilder_screen_ShowingBuilder_Sendable(SafeDISendableScope_Badging.deckBuilder_screen_ShowingBuilder_Sendable_Values(user: $0)) })
+		        }
+		        self.init(deckBuilder: deckBuilder, user: user)
+		    }
+		}
+
+		extension Panel {
+		    public enum __safeDI_Panel_7E301CB607C89637 {}
+		}
+
+		extension Screen {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_BadgingSendableCarrier<__safeDI_Built>: Sendable {
+		        public let badge: @Sendable () -> __safeDI_Built
+
+		        public init(badge: @escaping @Sendable () -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: __safeDI_BadgingSendableCarrier<any Badging>) {
+		        let badge = SendableLazilyInstantiated<any Badging> { __safeDI_badgingSendableBuilder.badge() }
+		        self.init(user: user, badge: badge)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_5C11F2B9355FE790 {}
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
