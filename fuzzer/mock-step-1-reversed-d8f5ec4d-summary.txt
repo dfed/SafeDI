@@ -1,8 +1,27 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T08:58:17Z.
-Apps judged 17 of 1000.
-2.4.6 refuses or fails: needs no look: 6
-equal: 9
-head refused: 2
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T08:59:49Z.
+Apps judged 84 of 1000.
+2.4.6 refuses or fails: needs no look: 18
+equal: 46
+head no-compile: 3
+head refused: 17
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
+100052	refused	/reversed/100051/graphs/100052/mocks/Sources/App/EchoMonitor.swift:5:1: error: SafeDI cannot yet generate code for `EchoMonitor`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100051/graphs/100052/mocks/Sources/App/EchoMonitor.swift:58:1: error: Safe
+100067	refused	/reversed/100051/graphs/100067/mocks/Sources/Tallying/GlacierEditor.swift:4:1: error: SafeDI cannot yet generate code for `GlacierEditor`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+100079	refused	/reversed/100051/graphs/100079/mocks/Sources/App/LinenPresenter.swift:5:1: error: SafeDI cannot yet generate code for `LinenPresenter`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100051/graphs/100079/mocks/Sources/App/Models/VesperLedger.swift:23:
+100100	refused	/reversed/100051/graphs/100100/mocks/Sources/Mapping/FernWriter.swift:4:1: error: SafeDI cannot yet generate code for `FernWriter`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100051/graphs/100100/mocks/Sources/Mapping/TypesExtra.swift:4:1: error: Saf
+100136	refused	/reversed/100101/graphs/100136/mocks/Sources/App/Views/BasaltApp.swift:5:1: error: SafeDI cannot yet generate code for `BasaltApp`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100145	refused	/reversed/100101/graphs/100145/mocks/Sources/App/NimbusGateway.swift:8:1: error: SafeDI cannot yet generate code for `NimbusGateway`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100101/graphs/100145/mocks/Sources/App/PebbleStore.swift:38:1: error: Saf
+100157	refused	
+100160	no-compile	/tool/Searching/SafeDIOutput/JadeVending+SafeDIMock.swift:188:62: error: capture of '__safeDI_entered' with non-Sendable type '__safeDI_Entered<__safeDI_Searching_UmberEngine_MockConfiguration>' in a '@Sendable' closure [#SendableClosureCaptures] | `- error: capture of '__safeDI_entered' with non-Se
+100178	no-compile	/tool/App/SafeDIOutput/BasaltPebbleLedger+SafeDIMock.swift:453:13: error: cannot convert return expression of type 'any PrairieVending' to return type 'BirchWriter' | `- error: cannot convert return expression of type 'any PrairieVending' to return type 'BirchWriter'
+100181	refused	/reversed/100151/graphs/100181/mocks/Sources/App/Views/Types.swift:4:1: error: SafeDI cannot yet generate code for `EchoMain`: mock built after records refused (mockActor). Please file an issue with this graph.
+100184	refused	/reversed/100151/graphs/100184/mocks/Sources/Support/Views/KestrelPrairieSession.swift:5:1: error: SafeDI cannot yet generate code for `KestrelPrairieSession`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100187	refused	/reversed/100151/graphs/100187/mocks/Sources/App/PrairieScreen.swift:8:1: error: SafeDI cannot yet generate code for `PrairieScreen`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100151/graphs/100187/mocks/Sources/App/UmberLedger.swift:8:1: error: Safe
+100196	refused	/reversed/100151/graphs/100196/mocks/Sources/App/Types.swift:8:1: error: SafeDI cannot yet generate code for `ZincRoot`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100151/graphs/100196/mocks/Sources/App/UmberScreen.swift:28:5: error: SafeDI cannot ye
+100208	refused	/reversed/100201/graphs/100208/mocks/Sources/App/MapleMain.swift:6:1: error: SafeDI cannot yet generate code for `MapleMain`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100201/graphs/100208/mocks/Sources/App/Models/WillowStore.swift:6:1: error: Sa
+100217	refused	/reversed/100201/graphs/100217/mocks/Sources/App/PebbleGateway.swift:5:1: error: SafeDI cannot yet generate code for `PebbleGateway`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100201/graphs/100217/mocks/Sources/App/TypesExtraExtra.swift:13:1: erro
+100220	no-compile	/tool/Support/SafeDIOutput/WharfCache+SafeDIMock.swift:631:286: error: missing argument for parameter '__safeDI_isLeftOut' in call | `- error: missing argument for parameter '__safeDI_isLeftOut' in call /tool/Support/SafeDIOutput/WharfCache+SafeDIMock.swift:634:288: error: missing argument for param
+100223	refused	
+100235	refused	/reversed/100201/graphs/100235/mocks/Sources/Commons/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `YarrowPanel`: mock built after records refused (builderLoop). Please file an issue with this graph.
