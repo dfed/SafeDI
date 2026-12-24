@@ -129,7 +129,10 @@ struct TypeBodies: Sendable {
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		markRowsSentToActors()
-		findFunctionsDeclaredOncePerModule()
+		// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
+		if !forMockGeneration {
+			findFunctionsDeclaredOncePerModule()
+		}
 	}
 
 	/// The builder of a place inside a fill: what a `@Sendable` function reads, and what any other does.
