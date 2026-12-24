@@ -382,12 +382,12 @@ struct RootReads {
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
-				value = if caller == 0 {
-					Row.severalValues
-				} else if above.exists {
-					above.rootValue
-				} else {
+				value = if !above.exists {
 					Row.madeForCall
+				} else if caller == 0 {
+					Row.severalValues
+				} else {
+					above.rootValue
 				}
 			case let .made(member):
 				value = switch sharingOfMembers[caller]?[member] {
