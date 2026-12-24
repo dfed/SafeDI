@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:21:34Z.
-Apps judged 850 of 1000.
-2.4.6 refuses or fails: needs no look: 231
-equal: 436
-head differs: 23
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:22:04Z.
+Apps judged 867 of 1000.
+2.4.6 refuses or fails: needs no look: 235
+equal: 443
+head differs: 25
 head no-compile: 10
-head refused: 150
+head refused: 154
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -189,3 +189,9 @@ head refused: 150
 201130	refused	/reversed/201101/graphs/201130/mocks/Sources/Onboarding/OrchidParser.swift:4:1: error: SafeDI cannot yet generate code for `OrchidParser`: seam own root tree (not laid out). Please file an issue with this graph.
 201136	refused	/reversed/201101/graphs/201136/mocks/Sources/App/OpalRoot.swift:6:1: error: SafeDI cannot yet generate code for `OpalRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 201142	differs	release: RavenTracker#841.isOpen = isOpen@49 | here: RavenTracker#841.isOpen = isOpen@258
+201205	differs	release: TimberService#58.argument0 = MapleCourier#59 | here: TimberService#58.argument0 = MapleCourier#59 from safeDIOverrides.timberService.mapleCourier.itself
+201223	refused	/reversed/201201/graphs/201223/mocks/Sources/App/NectarService.swift:20:1: error: SafeDI cannot yet generate code for `GlacierGateway`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/201201/graphs/201223/mocks/Sources/App/VelvetParser.swift:28:1: error: 
+201226	refused	/reversed/201201/graphs/201226/mocks/Sources/App/Views/HarborService.swift:7:1: error: SafeDI cannot yet generate code for `HarborService`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201238	differs	release: UmberService#2.argument0 = MapleDetectingStandIn from safeDIOverrides.mapleDetecting@0 | here: UmberService#2.argument0 = nil
+201247	refused	
+201250	refused	/reversed/201201/graphs/201250/mocks/Sources/Mapping/Models/OpalPanel.swift:5:1: error: SafeDI cannot yet generate code for `OpalPanel`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/201201/graphs/201250/mocks/Sources/Mapping/Views/AmberCache.swift:5
