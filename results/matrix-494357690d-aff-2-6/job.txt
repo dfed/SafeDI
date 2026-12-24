@@ -1,5 +1,0 @@
-kind matrix
-set aff-2
-texts 34
-limit 5400
-asked 2026-12-24T05:16:07Z
