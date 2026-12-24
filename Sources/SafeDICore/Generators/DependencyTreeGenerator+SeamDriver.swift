@@ -1717,9 +1717,9 @@ extension DependencyTreeGenerator {
 	/// a seam's tree.
 	private func moduleBodies(of roots: [Scope], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
 		let rootScopes = frozen(roots, in: scopeMap)
-		let declarations = typeFacts.declarations(of: rootScopes)
+		let declarations = typeFacts.declarations(of: rootScopes, forMockGeneration: false)
 		return try ModuleBodies(
-			bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
+			bodies: TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
 			fillJudgeWorld: declarations.fillJudgeWorld,
 			rootDeclarations: declarations.roots,
 			rootScopes: rootScopes,
