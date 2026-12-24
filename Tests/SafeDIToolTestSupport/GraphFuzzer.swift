@@ -19664,7 +19664,7 @@ enum GraphFuzzerOracle {
 
 	/// The keys, as `nilArgumentCounts(in:typeNamePrefix:excluding:)` keys them, that the code in `generatedFiles` passes a
 	/// `nil` to in a shared builder function (`SharedBuilderFunctions`), literally or through a call that hands the
-	/// function a `nil`, as `nilArgumentCountsThroughBuilderFunctions(in:typeNamePrefix:excluding:)` follows one, and on
+	/// function a `nil` or a lazy wrapper that makes one, as `nilArgumentCountsThroughBuilderFunctions(in:typeNamePrefix:excluding:)` follows one, and on
 	/// through each function that function hands it to by the same label. Such code stands for
 	/// as many places as reach it, which its text does not show, so its count is no count of places. The oracle's own seam
 	/// callers are not generated code and are skipped.
@@ -19681,7 +19681,7 @@ enum GraphFuzzerOracle {
 			// such call to the constructions at its end.
 			let builderCallExpression = #"(?<![A-Za-z0-9_.])(__safeDI_[A-Za-z0-9_]+)\("#
 			var pending = calls(in: contents, calleeExpression: builderCallExpression).compactMap { call -> (callee: String, location: Int, labels: Set<String>)? in
-				let labels = Set(call.arguments.filter { $0.value == "nil" }.map(\.label))
+				let labels = Set(call.arguments.filter { handsNil($0.value) }.map(\.label))
 				return labels.isEmpty ? nil : (call.callee, call.location, labels)
 			}
 			var visited = Set<String>()
@@ -19786,9 +19786,16 @@ enum GraphFuzzerOracle {
 	}
 
 	/// Whether an argument whose value is `value` hands on the parameter `label` a builder function takes: by name, or,
-	/// for a lazy cycle's optional wrapper, by the instance it holds, `label?.instance`.
+	/// for a lazy cycle's wrapper, by the instance it holds, `label?.instance` of an optional wrapper and `label.instance`
+	/// of a wrapper of an optional.
 	private static func handsOn(_ value: String, _ label: String) -> Bool {
-		value == label || value == label + "?.instance"
+		value == label || value == label + "?.instance" || value == label + ".instance"
+	}
+
+	/// Whether an argument whose value is `value` hands a builder function no value: a literal `nil`, or a wrapper that makes
+	/// `nil`, `LazilyInstantiated<Token?> { nil }`.
+	private static func handsNil(_ value: String) -> Bool {
+		value == "nil" || value.range(of: #"^(?:Sendable)?LazilyInstantiated<[^{}]+> \{ nil \}$"#, options: .regularExpression) != nil
 	}
 
 	/// The expression whose first capture is the callee of a construction of a type whose name begins with
@@ -20433,7 +20440,9 @@ enum GraphFuzzerOracle {
 	/// combined output's header and imports: each type's extensions, `<Type>+SafeDI.swift`; each type's mock, the
 	/// conditional block declaring `mock()`, `<Type>+SafeDIMock.swift`; and the mock configurations, the conditional block
 	/// declaring none, `SafeDIMockConfiguration.swift`, which a public mock's module-level configurations open with their
-	/// documentation. A combined output declares its files' extensions in the files' path order, which a file-name
+	/// documentation. A function a module declares once at file scope goes, as the tool writes it into one file of several,
+	/// to the file of the first extension after it, and to no other: a module that held it twice would not compile.
+	/// A combined output declares its files' extensions in the files' path order, which a file-name
 	/// reversal reverses; one file per type compares, compiles, and is probed as the per-file outputs of a graph in one
 	/// module are.
 	static func decomposingCombinedOutput(_ contents: String) -> [String: String] {
@@ -20444,6 +20453,7 @@ enum GraphFuzzerOracle {
 			lines[index].hasPrefix("extension ")
 				|| beginsPublicConfigurationDeclaration(at: index)
 				|| declaresTypeOfItsModule(lines[index])
+				|| declaresFunctionOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
 					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
@@ -20454,6 +20464,10 @@ enum GraphFuzzerOracle {
 		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
 			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
 		}
+		/// Whether `line` begins a function SafeDI declares once for the module at file scope.
+		func declaresFunctionOfItsModule(_ line: Substring) -> Bool {
+			functionOfItsModuleStarts.contains(where: line.hasPrefix)
+		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
 			lines[index].hasPrefix("/// Configuration for how ") || lines[index].hasPrefix("@usableFromInline ")
@@ -20461,6 +20475,7 @@ enum GraphFuzzerOracle {
 		guard let firstBlock = lines.indices.first(where: beginsBlock(at:)) else { return ["Combined.swift": contents] }
 		let header = lines[..<firstBlock].joined(separator: "\n")
 		var blocksByFileName = [String: [String]]()
+		var functionsBeforeTheirFile = [String]()
 		var index = firstBlock
 		while index < lines.count {
 			guard beginsBlock(at: index) else {
@@ -20471,6 +20486,11 @@ enum GraphFuzzerOracle {
 			let isForwarder = lines[index].hasPrefix("@usableFromInline ")
 			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
+			guard !declaresFunctionOfItsModule(lines[index]) else {
+				functionsBeforeTheirFile.append(block.joined(separator: "\n"))
+				index = end + 1
+				continue
+			}
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
 			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
@@ -20481,7 +20501,8 @@ enum GraphFuzzerOracle {
 			} else {
 				"SafeDIMockConfiguration.swift"
 			}
-			blocksByFileName[fileName, default: []].append(block.joined(separator: "\n"))
+			blocksByFileName[fileName, default: []] += functionsBeforeTheirFile + [block.joined(separator: "\n")]
+			functionsBeforeTheirFile = []
 			index = end + 1
 		}
 		return blocksByFileName.mapValues { header + "\n" + $0.joined(separator: "\n\n") + "\n" }
@@ -20584,8 +20605,13 @@ enum GraphFuzzerOracle {
 	static let compileTimeAssertionErrorPrefix = "#error(\"SafeDI scanned this module assuming `#if "
 
 	/// How each line that begins a block `integrationComparedBlocks(of:)` compares begins: an extension, a conditional
-	/// block, a public mock's module-level configuration or a forwarder of a default, or an import.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "]
+	/// block, a public mock's module-level configuration or a forwarder of a default, a function the module declares once,
+	/// or an import.
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts
+
+	/// How the first line of a function SafeDI declares once for a module, at file scope, begins: the function of a library's
+	/// level that reads nothing around it, plain or `@Sendable`.
+	static let functionOfItsModuleStarts = ["nonisolated func __safeDI_", "@Sendable nonisolated func __safeDI_"]
 
 	/// The lines every generated file opens with, in order.
 	static let generatedFileHeaderLines = [
