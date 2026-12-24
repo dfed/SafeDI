@@ -363,11 +363,26 @@ struct ScopeTable: Sendable {
 		/// See `ScopeTable.storage`.
 		var storage = Storage(records: [], idByKey: [:])
 		/// See `ScopeTable.overlaidRecords`.
-		var overlaidRecords = [Int: ScopeRecord]()
+		private(set) var overlaidRecords = [Int: ScopeRecord]()
+		/// Whether one of `overlaidRecords` calls a seam tier that omits a parameter, or one no tier takes. Found as the
+		/// records are put in, since each root of a module asks its table, which is one for all of them.
+		private(set) var overlaysSeamCallOmittingParameter = false
 		/// See `ScopeTable.count`.
 		var count = 0
 		/// See `ScopeTable.reachableKeys`.
 		var reachableKeys: Set<TypeDescription>?
+
+		/// Puts `records` in the table, each in place of the one it holds at the same position.
+		mutating func overlay(_ records: [Int: ScopeRecord]) {
+			overlaidRecords.merge(records) { _, record in record }
+			overlaysSeamCallOmittingParameter = overlaysSeamCallOmittingParameter || records.values.contains(where: \.callsSeamTierOmittingParameter)
+		}
+
+		/// Takes the records out that `storage` now holds.
+		mutating func removeOverlaidRecords() {
+			overlaidRecords = [:]
+			overlaysSeamCallOmittingParameter = false
+		}
 	}
 
 	/// The contents of one table, never changed once made.
@@ -459,10 +474,10 @@ struct ScopeTable: Sendable {
 	/// Whether a record of this table calls a seam tier that omits a parameter, or one no tier takes: the only table whose
 	/// roots' worlds `DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)` builds to judge them.
 	/// The map's records are scanned once, at its freeze; a table made from it scans only the records it adds or puts in
-	/// place of the map's, and counts a map's record it puts another in place of, which can only build a world that finds
+	/// place of the map's, once as they are put in, and counts a map's record it puts another in place of, which can only build a world that finds
 	/// nothing.
 	var holdsSeamCallOmittingParameter: Bool {
-		storage.holdsSeamCallOmittingParameter || overlaidRecords.values.contains(where: \.callsSeamTierOmittingParameter)
+		storage.holdsSeamCallOmittingParameter || box.contents.overlaysSeamCallOmittingParameter
 	}
 
 	/// The position of the record at `id` among the records of the map this table was frozen from, or -1 for a record that
@@ -564,7 +579,7 @@ struct FrozenScopeMap {
 		let moduleDeclarations = FrozenModuleDeclarations(numbering: records, interningIn: internerSpace)
 		table = table.changing { contents in
 			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations)
-			contents.overlaidRecords = [:]
+			contents.removeOverlaidRecords()
 			contents.interner = interner
 		}
 		scopeStorage = ScopeStorage(scopes: addedScopes, idByScope: addedIDByScope)
@@ -668,7 +683,7 @@ struct FrozenScopeMap {
 			passRecords[Int(id.index)] = frozenScopeMap.recordCountingMisses(freezing: scope, holeArguments: (holeArguments, fillingTypes: fillingTypes))
 		}
 		frozenScopeMap.table = frozenScopeMap.table.changing { contents in
-			contents.overlaidRecords.merge(passRecords) { _, passRecord in passRecord }
+			contents.overlay(passRecords)
 		}
 		if let overlaidCallRecords = ScopeTableObservation.overlaidCallRecords {
 			overlaidCallRecords(callScopeByID.values.map(\.instantiable.concreteInstantiable.asSource).sorted())
@@ -825,7 +840,7 @@ struct FrozenScopeMap {
 			count += 1
 		}
 		table = table.changing { contents in
-			contents.overlaidRecords.merge(pendingRecords) { _, pendingRecord in pendingRecord }
+			contents.overlay(pendingRecords)
 			contents.count = count
 		}
 	}
