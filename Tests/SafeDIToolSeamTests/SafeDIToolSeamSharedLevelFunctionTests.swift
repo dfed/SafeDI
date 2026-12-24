@@ -68,6 +68,18 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		)])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFirstLibrarysLabelIsNameOfValueCapturedAroundIt(declaresInReverse: Bool) async throws {
+		// The closure `Lib1`'s level hands on takes `Lib0`'s `values_value` and captures its own `value` out of a struct.
+		try await expectInlineValues(of: Self.libraries(levels: 3, declaresInReverse: declaresInReverse, labelOfFirstMark: "values_value") + [Self.app(
+			levels: 3,
+			reads: ["@Received let values_value: Mark0", "@Received let value: Value"],
+			types: [],
+			roots: [Self.root("Root", ["@Instantiated let page2: Page2"])],
+		)])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
@@ -414,8 +426,38 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 126, names: 278), Cost(steps: 314, names: 566), Cost(steps: 690, names: 1_142)])
-		#expect(valueCosts == [Cost(steps: 514, names: 554), Cost(steps: 906, names: 739), Cost(steps: 1_690, names: 1_099)])
+		#expect(levelCosts == [Cost(steps: 182, names: 278), Cost(steps: 470, names: 566), Cost(steps: 1_006, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 662, names: 554), Cost(steps: 1_102, names: 739), Cost(steps: 1_982, names: 1_099)])
+	}
+
+	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
+	/// through every feature above it. Before one function formed a level for every library call that gives it the same facts,
+	/// each call wrote its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsWithTheFeatures_whenRootOpensEachFeatureOfAStack() async throws {
+		var costs = [Cost]()
+		var bytes = [Int]()
+		for features in [4, 8, 16, 32] {
+			let (cost, file) = try await cost(of: Self.stackedFeatures(features))
+			costs.append(cost)
+			bytes.append(file.utf8.count)
+		}
+		#expect(costs == [Cost(steps: 208, names: 495), Cost(steps: 428, names: 955), Cost(steps: 868, names: 1_875), Cost(steps: 1_748, names: 3_715)])
+		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
+			#expect(Double(larger) <= Double(smaller) * 2.1)
+		}
+	}
+
+	/// The levels a library's file lists grow with the libraries beneath it, and each call looks at each of them once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack() async throws {
+		var steps = [Int]()
+		for features in [4, 8, 16, 32] {
+			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
+		}
+		#expect(steps == [64, 266, 1_102, 4_502])
 	}
 
 	// MARK: Fixtures
@@ -436,17 +478,23 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			types: [],
 			roots: [Self.root("Root", ["@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
 		)]
+		return try await cost(of: modules).cost
+	}
+
+	/// The cost of the module `App` of `modules`, with the file it is the cost of.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func cost(of modules: [ModuleFixture], steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]) async throws -> (cost: Cost, file: String) {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let output = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
-		let steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
-		return try Cost(
+		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		return (Cost(
 			steps: work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount },
-			names: #require(output.modules["App"]?.generatedFiles["App.swift"]).split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
-		)
+			names: file.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
+		), file)
 	}
 
 	/// The files generated for an app of one place on each of two libraries, whose `roots` each build `Page1` where they are
@@ -467,10 +515,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	/// Libraries `Lib0`, `Lib1` and so on. `Page<level>` declares `mark<level>`, and `value` again where the levels are odd.
 	/// `Page0` keeps `places` places. Every other builds the page beneath it, whose places it fills with types that keep
 	/// `places` places each, and where the types are `isSendable`, it builds that page in a `Sendable` builder.
-	private static func libraries(levels: Int, places: Int = 1, valuesOfFirst: Int = 1, isSendable: Bool = false, declaresInReverse: Bool = false) -> [ModuleFixture] {
+	private static func libraries(levels: Int, places: Int = 1, valuesOfFirst: Int = 1, isSendable: Bool = false, declaresInReverse: Bool = false, labelOfFirstMark: String = "mark0") -> [ModuleFixture] {
 		(0..<levels).map { level in
 			let kept = (0..<places).map { "@Instantiated public let place\(level)x\($0): any Place\(level)x\($0)" }
-			var page = ["@Instantiated public let mark\(level): Mark\(level)"]
+			var page = ["@Instantiated public let \(level == 0 ? labelOfFirstMark : "mark\(level)"): Mark\(level)"]
 			if level == 0 {
 				page += (1..<valuesOfFirst).map { "@Instantiated public let mark0x\($0): Mark0" } + kept
 			} else {
@@ -491,6 +539,25 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	private static func app(levels: Int, places: Int = 1, isSendable: Bool = false, reads: [String], types: [String], roots: [String]) -> ModuleFixture {
 		let fills = (0..<places).map { LibraryAppType("Fill\($0)", .fulfilling("Place\(levels - 1)x\($0)"), reads).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
 		return module("App", fills + types + roots, importing: (0..<levels).map { "Lib\($0)" })
+	}
+
+	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
+	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with
+	/// one type.
+	private static func stackedFeatures(_ count: Int) -> [ModuleFixture] {
+		let core = module("Core", ["public protocol Client: AnyObject {}", type("Network")], importing: [])
+		let features = (0..<count).map { number in
+			let below = [number - 1, number - 3].filter { $0 >= 0 }
+			return module("Lib\(number)", [
+				type("State\(number)"),
+				seamFixtureType(named: "Screen\(number)", isFinalClass: true, declarations: ["@Forwarded public let id: Int", "@Received public let state: State\(number)", "@Instantiated public let client: any Client"]),
+				seamFixtureType(named: "Feature\(number)", isSeam: true, isFinalClass: true, declarations: ["@Received public let network: Network", "@Instantiated public let state: State\(number)", "@Instantiated public let screenBuilder: Instantiator<Screen\(number)>"] + below.map { "@Instantiated public let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+			], importing: ["Core"] + (0..<number).map { "Lib\($0)" })
+		}
+		return [core] + features + [module("App", [
+			LibraryAppType("LiveClient", .fulfilling("Client"), ["@Received let network: Network", "@Received let id: Int"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			root("Root", ["@Instantiated let network: Network"] + (0..<count).map { "@Instantiated let feature\($0)Builder: Instantiator<Feature\($0)>" }),
+		], importing: ["Core"] + (0..<count).map { "Lib\($0)" })]
 	}
 
 	private static func type(_ name: String, isSendable: Bool = false) -> String {

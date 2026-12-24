@@ -34,6 +34,10 @@ struct TypeBody: Sendable {
 		/// Whether a type built in a `@Sendable` function reads it for a dependency that nothing in the module provides. An
 		/// app gives such a type `nil`, and a mock gives it an override only in some mocks (`MockUnprovidedValues`).
 		var isUnprovidedInSendableFunction = false
+		/// Whether only an override that a mock offers for what is received only if available gives the value. A type in
+		/// a loop needs the label from above in another form, so an app has no value to give what it builds, but an override
+		/// that a test sets reaches its reader in every round.
+		var isGivenOnlyByOverride = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -225,7 +229,7 @@ struct TypeBody: Sendable {
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
-		let declarationsOfFields: [[FieldDeclaration]]
+		var declarationsOfFields = [[FieldDeclaration]]()
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
@@ -252,6 +256,7 @@ struct TypeBody: Sendable {
 		self.isSendable = isSendable
 		self.isRoot = isRoot
 		self.kind = kind
+		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
@@ -266,7 +271,12 @@ struct TypeBody: Sendable {
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
 	}
 
-	let scope: ConstructionScope
+	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
+	/// the level's function (`CallsOfLibraryLevelGroup.widest`).
+	var scope: ConstructionScope
+	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
+	/// any other body.
+	var namingType: TypeDescription
 	let kind: Kind
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
@@ -277,8 +287,10 @@ struct TypeBody: Sendable {
 	/// its function takes for what its places hold (`Kind.placeBuilder`); -1 for any other body. What the places hold is the
 	/// caller's, so one function serves every level that holds this one, and is generic over it.
 	var placeBuilder: Int32 = -1
-	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders); -1 for any other
-	/// body.
+	/// The group of a level, by its index in `TypeBodies`; -1 for any other body.
+	var levelGroup = -1
+	/// The place of a level among those of its library call (`TypeBodies`' walk from the library's builders), after those of
+	/// each call that reaches more levels; -1 for any other body.
 	var levelPosition: Int32 = -1
 	/// For a level with a `placeBuilder`, whether nothing the function writes is read from the code around it, by it or by a
 	/// function it calls: then the module's file scope declares it once, for every root.

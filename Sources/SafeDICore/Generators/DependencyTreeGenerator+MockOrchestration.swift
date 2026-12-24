@@ -597,7 +597,9 @@ extension DependencyTreeGenerator {
 			declaredTypeNames: declaredTypeNames,
 			isDeclaredInModule: isDeclaredInModule,
 		) : nil
-		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: capturesOfMockRoots.flatMap(\.captures))
+		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
+		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []
+		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: captures)
 		let mockContext = ScopeGenerator.MockContext(
 			mockConditionalCompilation: mockConditionalCompilation,
 			flatParameterMockDefaults: flatParameterMockDefaults,

@@ -142,28 +142,10 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        }
 		        let home: Home = __safeDI_home()
 		        func __safeDI_apiBuilder_() -> Outer.__safeDI_ApiCarrier<any Api> {
-		            .init(home: __safeDI_home_())
-		        }
-		        func __safeDI_home_() -> Home.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_screenBuilder_())
-		        }
-		        func __safeDI_screenBuilder_() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder__(id: values_id, model: values_model) })
-		        }
-		        func __safeDI_detailBuilder__(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: { Impl(id: id, model: model) })
+		            .init(home: __safeDI_apiBuilder())
 		        }
 		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> Outer.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(home_Sendable: __safeDI_home_Sendable())
-		        }
-		        @Sendable nonisolated func __safeDI_home_Sendable() -> Home.__safeDI_ApiSendableCarrier<any Api> {
-		            .init(workBuilder: { __safeDI_workBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_workBuilder_() -> Home.__safeDI_ApiCarrier_Work<any Api> {
-		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder___(id: values_id, model: values_model) })
-		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder___(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
-		            .init(api: { Impl(id: id, model: model) })
+		            .init(home_Sendable: __safeDI_apiSendableBuilder())
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_B4AA1274DF97DFE3.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -704,12 +686,12 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	}
 
 	/// `Home`'s two fills of `Service`, one beneath `Owner` and one beneath `Stager`, each build `Relay`, whose
-	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself and through `Both`, whose calls of `Home`'s
-	/// `Handed` dispatcher spell it apart, so the root keeps each call's dispatchers in its call. The dispatcher of `Relay`
-	/// held after each fill is declared once in `Home`'s call, after its first fill, not once per fill.
+	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself, through `Both` and through each fill's `Relay`. All of
+	/// these calls give `Home`'s levels the same facts, so each dispatcher is declared once, `Relay`'s too, not once per call
+	/// or per fill.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresAKeptDispatcherOnceInItsCall_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
+	mutating func generate_declaresEachDispatcherOnce_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
@@ -797,7 +779,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
 		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(ownerBuilder: { __safeDI_ownerBuilder() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable__())
+		            .init(ownerBuilder: { __safeDI_ownerBuilder() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable())
 		        }
 		        @Sendable nonisolated func __safeDI_ownerBuilder() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
 		            .init(service: { __safeDI_service() })
@@ -809,37 +791,19 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_homeBuilder() -> Home {
 		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_homeBuilder_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(ownerBuilder: { __safeDI_ownerBuilder_() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable())
+		        @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
+		            _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
 		        }
-		        @Sendable nonisolated func __safeDI_ownerBuilder_() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
-		            .init(service: { __safeDI_service() })
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
+		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
 		        }
 		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(stageOwnerBuilder: { __safeDI_stageOwnerBuilder() })
 		        }
 		        @Sendable nonisolated func __safeDI_stageOwnerBuilder() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
-		            .init(service: { __safeDI_service() })
-		        }
-		        @Sendable nonisolated func __safeDI_relayBuilder() -> Relay {
-		            _ = Relay.__safeDI_Relay_5E085CDD152B9573.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Relay(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder__())
-		        }
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder__() -> Relay.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable_())
-		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable_() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(ownerBuilder: { __safeDI_ownerBuilder__() }, stagerBuilder_Sendable: __safeDI_stagerBuilder_Sendable_())
-		        }
-		        @Sendable nonisolated func __safeDI_ownerBuilder__() -> Home.__safeDI_ServiceCarrier_Owner<any Service> {
-		            .init(service: { __safeDI_service() })
-		        }
-		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable_() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(stageOwnerBuilder: { __safeDI_stageOwnerBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_stageOwnerBuilder_() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        @Sendable nonisolated func __safeDI_handedSendableBuilder() -> Home.__safeDI_HandedSendableCarrier<Handed> {
@@ -852,37 +816,19 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		            LiveHanded()
 		        }
 		        @Sendable nonisolated func __safeDI_handedSendableBuilder_() -> Relay.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable__())
+		            .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable__() -> Home.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable_(), handedLater: { { _ in __safeDI_handedBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable_() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
-		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable__() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(stageOwnerBuilder: { __safeDI_stageOwnerBuilder__() })
-		        }
-		        @Sendable nonisolated func __safeDI_stageOwnerBuilder__() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
-		            .init(service: { __safeDI_service() })
-		        }
-		        @Sendable nonisolated func __safeDI_handedSendableBuilder__() -> Both.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable___())
-		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable___() -> Home.__safeDI_HandedSendableCarrier<Handed> {
-		            .init(handedHolderBuilder_Sendable: __safeDI_handedHolderBuilder_Sendable__(), handedLater: { { _ in __safeDI_handedBuilder() } })
-		        }
-		        @Sendable nonisolated func __safeDI_handedHolderBuilder_Sendable__() -> Home.__safeDI_HandedSendableCarrier_HandedHolder<Handed> {
-		            .init(handedBuilder: { { _ in __safeDI_handedBuilder() } })
+		        @Sendable nonisolated func __safeDI_handedSendableBuilder_3() -> Both.__safeDI_HandedSendableCarrier<Handed> {
+		            .init(homeBuilder_Sendable: __safeDI_handedSendableBuilder())
 		        }
 		        func __safeDI_both() -> Both {
 		            _ = Both.__safeDI_Both_1450CC43745B6E63.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder__(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
+		            return Both(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder_3(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder())
 		        }
 		        let both: Both = __safeDI_both()
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_255FCD978D8549B1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_())
+		            return Home(__safeDI_handedSendableBuilder: __safeDI_handedSendableBuilder(), __safeDI_serviceSendableBuilder: __safeDI_homeBuilder_Sendable())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(both: both, logger: logger, home: home)
@@ -932,13 +878,11 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		)
 	}
 
-	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Each call's `Stager` and `Deep` dispatchers
-	/// call the fills of their own call, which `Top`'s call names apart from the root's, so each call keeps its
-	/// dispatchers: declared once at the root's top, the root's call's dispatchers would call `Top`'s fills in `Top`'s
-	/// call, and `Top`'s fills would be declared and never called.
+	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Both calls give `Home`'s levels the same facts
+	/// and the same fills, so the `Stager` and `Deep` dispatchers are declared once and both calls use them.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsEachCallsDispatchersInItsCall_whenTwoCallsOfOneLevelCallFillsOfTwoNames() async throws {
+	mutating func generate_declaresEachDispatcherOnce_whenRootAndAnotherSeamCallOneSeam() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "pkg", swiftFileContentByFilePath: ["Deep.swift": """
@@ -1018,10 +962,6 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		    .init(deepService: { __safeDI_placeBuilder() })
 		}
 
-		nonisolated func __safeDI_level_Deep_AA43D8422A53CFAE<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Deep.__safeDI_DeepServiceCarrier<__safeDI_Built> {
-		    .init(deepService: { __safeDI_placeBuilder() })
-		}
-
 		extension Root {
 		    public convenience init() {
 		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Home.SafeDISendableScope_Service.__safeDI_Builder<any Service> {
@@ -1049,19 +989,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		            .init(both_Sendable: __safeDI_both_Sendable())
 		        }
 		        @Sendable nonisolated func __safeDI_both_Sendable() -> Both.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(homeBuilder_Sendable: __safeDI_homeBuilder_Sendable())
-		        }
-		        @Sendable nonisolated func __safeDI_homeBuilder_Sendable() -> Home.SafeDISendableScope_Service.__safeDI_Builder<any Service> {
-		            .init(stagerBuilder_Sendable: { _ in __safeDI_stagerBuilder_Sendable_() }, deepBuilder_deepServiceBuilder: { _ in __safeDI_level_Deep_AA43D8422A53CFAE(__safeDI_placeBuilder: { __safeDI_deepBuilder_deepServiceBuilder_() }) })
-		        }
-		        @Sendable nonisolated func __safeDI_stagerBuilder_Sendable_() -> Stager.__safeDI_ServiceSendableCarrier<any Service> {
-		            .init(ownerBuilder: { __safeDI_ownerBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_ownerBuilder_() -> Stager.__safeDI_ServiceCarrier_StageOwner<any Service> {
-		            .init(service: { values_analytics in __safeDI_service(analytics: values_analytics) })
-		        }
-		        @Sendable nonisolated func __safeDI_deepBuilder_deepServiceBuilder_() -> Home.SafeDIScope_Service.DeepImpl_Scope.__safeDI_Builder<any Service> {
-		            .init(service: { values in __safeDI_service(analytics: values.analytics) })
+		            .init(homeBuilder_Sendable: __safeDI_serviceSendableBuilder())
 		        }
 		        func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_7975D2135DE32E42.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

@@ -707,9 +707,9 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		        }
 		        func __safeDI_thirdBuilder() -> Third {
 		            _ = Third.__safeDI_Third_F166B17DEFB41F94.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Third(__safeDI_apiBuilder: __safeDI_apiBuilder__())
+		            return Third(__safeDI_apiBuilder: __safeDI_apiBuilder_3())
 		        }
-		        func __safeDI_apiBuilder__() -> Third.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_3() -> Third.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_home() -> Home {

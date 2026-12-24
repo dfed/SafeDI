@@ -463,6 +463,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each type's body is bound, its reads are answered, and its rows ordered, once per module. What each production root adds grows with
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// The functions that mocks share, the places of their loops and their configurations are the module's.

@@ -896,9 +896,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			            .init(screenBuilder_Sendable: __safeDI_screenBuilder_Sendable())
 			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder_Sendable() -> ServiceN.__safeDI_UserServiceSendableCarrier_Screen<any UserService> {
-			            .init(profileBuilder: { __safeDI_profileBuilder__() })
+			            .init(profileBuilder: { __safeDI_profileBuilder_3() })
 			        }
-			        @Sendable nonisolated func __safeDI_profileBuilder__() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
+			        @Sendable nonisolated func __safeDI_profileBuilder_3() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
 			            .init(userService: { values_analytics in DefaultUserService(analytics: values_analytics) })
 			        }
 			        func __safeDI_serviceN() -> ServiceN {
@@ -2585,13 +2585,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        }
 			        func __safeDI_service_() -> Service {
 			            _ = Service.__safeDI_Service_BD432000A5245330.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_())
-			        }
-			        func __safeDI_userServiceBuilder_() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder_(analytics: values_analytics) })
-			        }
-			        func __safeDI_profileBuilder_(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userService(analytics: analytics) })
+			            return Service(__safeDI_userServiceBuilder: __safeDI_service())
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_BAC2BA33550B635E.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -5228,7 +5222,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            return Tray(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let tray: Tray = __safeDI_tray()
-		        func __safeDI_userServiceBuilder__() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder_3() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(a_b: __safeDI_a_b(), a: { values_a_b in __safeDI_a() })
 		        }
 		        func __safeDI_a_b() -> Twin.__safeDI_UserServiceCarrier_Left<any UserService> {
@@ -5242,7 +5236,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		        }
 		        func __safeDI_twin() -> Twin {
 		            _ = Twin.__safeDI_Twin_525E7512F473C319.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder__())
+		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_3())
 		        }
 		        let twin: Twin = __safeDI_twin()
 		        self.init(service: service, tray: tray, twin: twin)

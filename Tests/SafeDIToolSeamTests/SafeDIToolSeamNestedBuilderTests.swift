@@ -3234,13 +3234,13 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			    public init() {
 			        let token = Token()
 			        func __safeDI_serviceBuilder() -> S0.__safeDI_ServiceCarrier<any Service> {
-			            .init(p0Builder: { values_token in __safeDI_p0Builder() }, p1Builder: { values_token, values_p0Builder in __safeDI_p1Builder__() }, p2Builder: { values_token, values_p0Builder, values_p1Builder in __safeDI_p2Builder__() })
+			            .init(p0Builder: { values_token in __safeDI_p0Builder() }, p1Builder: { values_token, values_p0Builder in __safeDI_p1Builder_3() }, p2Builder: { values_token, values_p0Builder, values_p1Builder in __safeDI_p2Builder_3() })
 			        }
 			        func __safeDI_p0Builder() -> S0.__safeDI_ServiceCarrier_P0<any Service> {
 			            .init(service: { values_s1Builder in DefaultService() }, s1Builder: { __safeDI_s1Builder() })
 			        }
 			        func __safeDI_s1Builder() -> S1.__safeDI_ServiceCarrier<any Service> {
-			            .init(p1Builder: { values_token in __safeDI_p1Builder() }, p2Builder: { values_token, values_p1Builder in __safeDI_p2Builder_() }, p0Builder: { values_token, values_p1Builder, values_p2Builder in __safeDI_p0Builder__() })
+			            .init(p1Builder: { values_token in __safeDI_p1Builder() }, p2Builder: { values_token, values_p1Builder in __safeDI_p2Builder_() }, p0Builder: { values_token, values_p1Builder, values_p2Builder in __safeDI_p0Builder_3() })
 			        }
 			        func __safeDI_p1Builder() -> S1.__safeDI_ServiceCarrier_P1<any Service> {
 			            .init(service: { values_s2Builder in DefaultService() }, s2Builder: { __safeDI_s2Builder() })
@@ -3260,13 +3260,13 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			        func __safeDI_p2Builder_() -> S1.__safeDI_ServiceCarrier_P2<any Service> {
 			            .init(service: { values_s0Builder in DefaultService() }, s0Builder: { __safeDI_serviceBuilder() })
 			        }
-			        func __safeDI_p0Builder__() -> S1.__safeDI_ServiceCarrier_P0<any Service> {
+			        func __safeDI_p0Builder_3() -> S1.__safeDI_ServiceCarrier_P0<any Service> {
 			            .init(service: { values_s1Builder in DefaultService() }, s1Builder: { __safeDI_s1Builder() })
 			        }
-			        func __safeDI_p1Builder__() -> S0.__safeDI_ServiceCarrier_P1<any Service> {
+			        func __safeDI_p1Builder_3() -> S0.__safeDI_ServiceCarrier_P1<any Service> {
 			            .init(service: { values_s2Builder in DefaultService() }, s2Builder: { __safeDI_s2Builder() })
 			        }
-			        func __safeDI_p2Builder__() -> S0.__safeDI_ServiceCarrier_P2<any Service> {
+			        func __safeDI_p2Builder_3() -> S0.__safeDI_ServiceCarrier_P2<any Service> {
 			            .init(service: { values_s0Builder in DefaultService() }, s0Builder: { __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_s0() -> S0 {

@@ -293,18 +293,18 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 		        let bBuilder2: SendableInstantiator<B> = bBuilder // Declared as A.bBuilder2
 		        func __safeDI_c_(__safeDI_entered: __safeDI_SendableEntered<C.SafeDIMockConfiguration>) -> C {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.configuration.bBuilder
-		            @Sendable nonisolated func __safeDI_make_aBuilder__() -> SendableInstantiator<A> {
+		            @Sendable nonisolated func __safeDI_make_aBuilder_3() -> SendableInstantiator<A> {
 		                SendableInstantiator<A> {
-		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder__(), __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder_3(), __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		                }
 		            }
-		            @Sendable nonisolated func __safeDI_make_bBuilder__() -> SendableInstantiator<B> {
+		            @Sendable nonisolated func __safeDI_make_bBuilder_3() -> SendableInstantiator<B> {
 		                SendableInstantiator<B> {
-		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder__(), safeDIBuilder: __safeDI_bBuilder__overrides)
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_3(), safeDIBuilder: __safeDI_bBuilder__overrides)
 		                }
 		            }
-		            let aBuilder = __safeDI_make_aBuilder__()
-		            let bBuilder = __safeDI_make_bBuilder__()
+		            let aBuilder = __safeDI_make_aBuilder_3()
+		            let bBuilder = __safeDI_make_bBuilder_3()
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
 		        }
 		        let c: C = __safeDI_c_(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.c))

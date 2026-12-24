@@ -41,15 +41,16 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label), apartFrom: form)
+				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier, apartFrom: form)
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
+		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
 	}
@@ -63,6 +64,9 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name the closures of each level's function take their cases' values under, by function
+	/// (`valuesNames(of:in:amongRowsNamed:)`).
+	private let valuesNames: [String]
 	/// Whether anything reads the constant that binds each of the root's items.
 	private let areRootItemsReadByName: [Bool]
 
@@ -94,7 +98,7 @@ struct RootCode {
 	private static func nameDeclaredOncePerModule(of body: TypeBody) -> String {
 		guard case let .level(key) = body.kind else { return "" }
 		var hash = SeamSignatureHash()
-		for type in [body.scope.instantiable.concreteInstantiable, key.seamType, key.holeType.instantiatedType, key.holeType.builtType] + (key.describedType.map { [$0] } ?? []) {
+		for type in [body.namingType, key.seamType, key.holeType.instantiatedType, key.holeType.builtType] + (key.describedType.map { [$0] } ?? []) {
 			hash.combine(type.asSource)
 		}
 		hash.combine("\(key.isSendable) \(body.isSendable)")
@@ -122,12 +126,9 @@ struct RootCode {
 				var named = [String](repeating: "_", count: closure.rows.count)
 				for row in closure.rowsInParameterOrder where reads.rows[reads.index(ofRow: row, in: handed)].exists && rowsRead.contains(HandedRow(call: Int32(position), row: row)) {
 					let label = rowNames[reads.index(ofRow: row, in: handed)]
-					var name = label
-					var suffix = 1
-					while namesOfRows.contains(name) || !taken.insert(name).inserted {
-						name = "\(label)_handed\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
-						suffix += 1
-					}
+					let isTaken = { namesOfRows.contains($0) || taken.contains($0) }
+					let name = isTaken(label) ? InventedName(.handed, of: label).free(where: isTaken) : label
+					taken.insert(name)
 					named[Int(row)] = name
 				}
 				names[HandingCall(function: index, call: Int32(position))] = named
@@ -183,16 +184,34 @@ struct RootCode {
 				let index = function.firstRow + Int(row)
 				guard reads.rows[index].exists, reads.rows[index].capturedValue == nil else { continue }
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
-				var name = label
-				var suffix = 1
-				while body.ownNames.contains(name) || !taken.insert(name).inserted {
-					name = "\(label)_above\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
-					suffix += 1
-				}
+				let isTaken = { body.ownNames.contains($0) || taken.contains($0) }
+				let name = isTaken(label) ? InventedName(.fromAbove, of: label).free(where: isTaken) : label
+				taken.insert(name)
 				names[index] = name
 			}
 		}
 		return names
+	}
+
+	/// The name each level's function takes its cases' values under in its members' closures: `values`, with an underscore
+	/// more for as long as a name the closures read from outside could be one of theirs. Every name such a closure invents
+	/// begins with it: the struct of values is named for it alone, a value taken by itself and a value captured out of the
+	/// struct for it and their label (`fieldRead(_:ofMember:readsWrapper:in:)`). So a closure's own name never hides a value
+	/// from above whose label is spelled like one, such as `values` or `values_token` (`InventedName`).
+	///
+	/// The work is a look at each row of the levels' functions and of the closures handed to them, once and once more for
+	/// each underscore that follows `values` in one of their labels.
+	private static func valuesNames(of reads: RootReads, in module: TypeBodies, amongRowsNamed rowNames: [String]) -> [String] {
+		reads.functions.map { function in
+			let body = module.bodies[function.body]
+			guard case .level = body.kind else { return InventedName(.values).spelling(0) }
+			// What a closure is handed stands under its row's name, or under one that begins with it (`nameHandedValues()`).
+			let handed = body.calls.map { module.bodies[Int($0.body)].placeBuilder }.filter { $0 >= 0 }.map { reads.functions[reads.function(ofBody: $0)] }
+			let names = ([function] + handed).flatMap { rowNames[$0.firstRow..<($0.firstRow + module.bodies[$0.body].rows.count)] }
+			return InventedName(.values).free { values in
+				names.contains { InventedName.isName($0, amongThoseOf: values) }
+			}
+		}
 	}
 
 	// MARK: Statements
@@ -362,7 +381,7 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
-			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
+			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
 				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
@@ -448,7 +467,7 @@ struct RootCode {
 	///   call reads (`capturedFields(at:in:)`).
 	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
+		guard case let .built(_, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
@@ -511,13 +530,13 @@ struct RootCode {
 		// A member of a builder struct whose case names a struct of values takes it, also with no field; a carrier's member
 		// takes its values one by one.
 		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
-			return [fields.isEmpty ? "_" : Self.valuesName]
-		}
-		guard !fields.isEmpty else { return [] }
-		if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
-			return use.parameterNames(of: fields, inPayloadNamed: Self.valuesName)
+			return [fields.isEmpty ? "_" : valuesNames[function]]
+		} else if fields.isEmpty {
+			return []
+		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
+			return use.parameterNames(of: fields, inPayloadNamed: valuesNames[function])
 		} else {
-			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: Self.valuesName) }
+			return fields.map { SeamHoles.argumentName(of: $0, inPayloadNamed: valuesNames[function]) }
 		}
 	}
 
@@ -527,18 +546,18 @@ struct RootCode {
 	/// tells apart a field of a run before the struct's own and a deferred value's instance, whatever the labels.
 	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> (expression: String, nameInsideClosure: String?) {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(Self.valuesName)_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(valuesNames[function])_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
 			let member = readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
-			return ("\(Self.valuesName).\(member)", "\(Self.valuesName)_\(member)".spelledAsJoinedIdentifier)
+			return ("\(valuesNames[function]).\(member)", "\(valuesNames[function])_\(member)".spelledAsJoinedIdentifier)
 		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
 			let nameInsideClosure = use.hops(toFieldAt: Int(field)).map { hops in
-				"\(Self.valuesName)\(hops > 0 ? String(hops) : "")\(fields[Int(field)].isDeferredParameter && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
+				"\(valuesNames[function])\(hops > 0 ? String(hops) : "")\(fields[Int(field)].isDeferredParameter && !readsWrapper ? "Instance" : "")_\(fields[Int(field)].property.label.spelledAsMemberReference)".spelledAsJoinedIdentifier
 			}
-			return (use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper), nameInsideClosure)
+			return (use.read(ofFieldAt: Int(field), of: fields, inPayloadNamed: valuesNames[function], bindingMemo: readsWrapper), nameInsideClosure)
 		} else {
-			return (SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: Self.valuesName, bindingMemo: readsWrapper), nil)
+			return (SeamHoles.argumentRead(of: fields[Int(field)], inPayloadNamed: valuesNames[function], bindingMemo: readsWrapper), nil)
 		}
 	}
 
@@ -564,9 +583,6 @@ struct RootCode {
 		let opening = (captures.isEmpty ? [] : ["[\(captures.joined(separator: ", "))]"]) + (names.isEmpty ? [] : [names.joined(separator: ", ")])
 		return opening.isEmpty ? "" : "\(opening.joined(separator: " ")) in "
 	}
-
-	/// The name a member's closure takes its case's values under.
-	private static let valuesName = "values"
 
 	/// What ends the line that constructs the type of `body`: why a type whose own initializer SafeDI generates is built
 	/// inline, where it is.
@@ -839,8 +855,8 @@ public struct FunctionDeclaredOncePerModule: Sendable {
 }
 
 extension GeneratedNameAllocator {
-	/// Claims `base`, or `base` and an underscore where `form` may give a local that name, which then ends as no local’s does.
-	fileprivate mutating func claim(_ base: String, apartFrom form: any TypeCodeForm) -> String {
-		claim(form.mayNameLocal(base) ? "\(base)_".spelledAsJoinedIdentifier : base)
+	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
+	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
 	}
 }

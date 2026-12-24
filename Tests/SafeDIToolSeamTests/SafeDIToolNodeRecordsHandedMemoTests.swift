@@ -921,10 +921,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		            return HoleSeam(__safeDI_holeTangleMark: holeTangleMark, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_())
 		        }
 		        func __safeDI_holeServiceBuilder_(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder_(holeTangleMark: holeTangleMark) })
-		        }
-		        func __safeDI_holeOwnerBuilder_(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService(holeTangleMark: holeTangleMark) })
+		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder(holeTangleMark: holeTangleMark) })
 		        }
 		        @Sendable nonisolated func __safeDI_holeServiceSendableBuilder(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceSendableCarrier<any HoleService> {
 		            .init(holeStagerBuilder_Sendable: __safeDI_holeStagerBuilder_Sendable(holeTangleMark: holeTangleMark))
@@ -933,9 +930,9 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		            .init(holeStageOwnerBuilder: { __safeDI_holeStageOwnerBuilder(holeTangleMark: holeTangleMark) })
 		        }
 		        @Sendable nonisolated func __safeDI_holeStageOwnerBuilder(holeTangleMark: HoleTangleMark?) -> HoleStager.__safeDI_HoleServiceCarrier_HoleStageOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService__(holeTangleMark: holeTangleMark) })
+		            .init(holeService: { __safeDI_holeService_3(holeTangleMark: holeTangleMark) })
 		        }
-		        @Sendable nonisolated func __safeDI_holeService__(holeTangleMark: HoleTangleMark?) -> HoleImpl {
+		        @Sendable nonisolated func __safeDI_holeService_3(holeTangleMark: HoleTangleMark?) -> HoleImpl {
 		            let holeInner2: HoleInner2 = __safeDI_holeInner2_(holeTangleMark: holeTangleMark)
 		            return HoleImpl(holeInner2: holeInner2)
 		        }
@@ -947,9 +944,9 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		            .init(holeBadgeBuilder: __safeDI_holeBadgeBuilder_(holeTangleMark: holeTangleMark))
 		        }
 		        @Sendable nonisolated func __safeDI_holeBadgeBuilder_(holeTangleMark: HoleTangleMark?) -> HoleInner2.__safeDI_HoleTrackerServiceCarrier_HoleBadge<any HoleTrackerService> {
-		            .init(holeService: { __safeDI_holeService___(holeTangleMark: holeTangleMark) })
+		            .init(holeService: { __safeDI_holeService_4(holeTangleMark: holeTangleMark) })
 		        }
-		        @Sendable nonisolated func __safeDI_holeService___(holeTangleMark: HoleTangleMark?) -> HoleTrackerImpl {
+		        @Sendable nonisolated func __safeDI_holeService_4(holeTangleMark: HoleTangleMark?) -> HoleTrackerImpl {
 		            let holeSeamBuilder = Instantiator<HoleSeam> {
 		                __safeDI_holeSeamBuilder_(holeTangleMark: holeTangleMark)
 		            }
@@ -957,13 +954,13 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_holeSeamBuilder_(holeTangleMark: HoleTangleMark?) -> HoleSeam {
 		            _ = HoleSeam.__safeDI_HoleSeam_BA37263247B6CA3C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleSeam(__safeDI_holeTangleMark: holeTangleMark, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder__(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder())
+		            return HoleSeam(__safeDI_holeTangleMark: holeTangleMark, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_3(holeTangleMark: holeTangleMark), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder(holeTangleMark: holeTangleMark), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_holeServiceBuilder__(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder__(holeTangleMark: holeTangleMark) })
+		        @Sendable nonisolated func __safeDI_holeServiceBuilder_3(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeOwnerBuilder: { values_holeTangleMark, values_holeStagerBuilder in __safeDI_holeOwnerBuilder_(holeTangleMark: holeTangleMark) })
 		        }
-		        @Sendable nonisolated func __safeDI_holeOwnerBuilder__(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService__(holeTangleMark: holeTangleMark) })
+		        @Sendable nonisolated func __safeDI_holeOwnerBuilder_(holeTangleMark: HoleTangleMark?) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
+		            .init(holeService: { __safeDI_holeService_3(holeTangleMark: holeTangleMark) })
 		        }
 		        @Sendable nonisolated func __safeDI_holeTangleServiceBuilder() -> HoleSeam.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
 		            .init(holeTangleTValue: { values_holeTangleMark, values_holeStagerBuilder, values_holeOwnerBuilder in __safeDI_holeTangleTValue() })
@@ -984,32 +981,17 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		            .init(holeTangleT: { __safeDI_holeTangleTValue_() })
 		        }
 		        @Sendable nonisolated func __safeDI_holeServiceSendableBuilder_() -> HoleOuter.__safeDI_HoleServiceSendableCarrier<any HoleService> {
-		            .init(holeSeam_Sendable: __safeDI_holeSeam_Sendable())
+		            .init(holeSeam_Sendable: __safeDI_holeServiceSendableBuilder(holeTangleMark: nil))
 		        }
-		        @Sendable nonisolated func __safeDI_holeSeam_Sendable() -> HoleSeam.__safeDI_HoleServiceSendableCarrier<any HoleService> {
-		            .init(holeStagerBuilder_Sendable: __safeDI_holeStagerBuilder_Sendable_())
-		        }
-		        @Sendable nonisolated func __safeDI_holeStagerBuilder_Sendable_() -> HoleStager.__safeDI_HoleServiceSendableCarrier<any HoleService> {
-		            .init(holeStageOwnerBuilder: { __safeDI_holeStageOwnerBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_holeStageOwnerBuilder_() -> HoleStager.__safeDI_HoleServiceCarrier_HoleStageOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService__(holeTangleMark: nil) })
-		        }
-		        func __safeDI_holeTangleServiceBuilder__() -> HoleOuter.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
+		        func __safeDI_holeTangleServiceBuilder_3() -> HoleOuter.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
 		            .init(holeSeam: __safeDI_holeSeam_())
 		        }
 		        func __safeDI_holeSeam_() -> HoleSeam.__safeDI_HoleTangleServiceCarrier<any HoleTangleService> {
-		            .init(holeTangleTValue: { values_holeTangleMark, values_holeStagerBuilder, values_holeOwnerBuilder in __safeDI_holeTangleTValue__() })
-		        }
-		        func __safeDI_holeTangleTValue__() -> HoleSeam.__safeDI_HoleTangleServiceCarrier_HoleTangleT<any HoleTangleService> {
-		            .init(holeTangleC: { values_holeTangleReader in __safeDI_holeTangleC__() }, holeTangleService: { values_holeTangleReader, values_holeTangleC in HoleTangleImpl() })
-		        }
-		        func __safeDI_holeTangleC__() -> HoleSeam.__safeDI_HoleTangleServiceCarrier_HoleTangleC<any HoleTangleService> {
-		            .init(holeTangleT: { __safeDI_holeTangleTValue__() })
+		            .init(holeTangleTValue: { values_holeTangleMark, values_holeStagerBuilder, values_holeOwnerBuilder in __safeDI_holeTangleTValue_() })
 		        }
 		        func __safeDI_holeOuter() -> HoleOuter {
 		            _ = HoleOuter.__safeDI_HoleOuter_CDAE8A11D8D487F7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return HoleOuter(__safeDI_holeTangleMark: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder__())
+		            return HoleOuter(__safeDI_holeTangleMark: nil, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(), __safeDI_holeServiceSendableBuilder: __safeDI_holeServiceSendableBuilder_(), __safeDI_holeTangleServiceBuilder: __safeDI_holeTangleServiceBuilder_3())
 		        }
 		        let holeOuter: HoleOuter = __safeDI_holeOuter()
 		        self.init(holeOuter: holeOuter)
@@ -1074,10 +1056,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		            return HoleSeam(__safeDI_holeLogger: holeLogger, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_(holeLogger: holeLogger))
 		        }
 		        func __safeDI_holeServiceBuilder_(holeLogger: HoleLogger?) -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeOwnerBuilder: { values_holeLogger in __safeDI_holeOwnerBuilder_(holeLogger: holeLogger) })
-		        }
-		        func __safeDI_holeOwnerBuilder_(holeLogger: HoleLogger?) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService(holeLogger: holeLogger) })
+		            .init(holeOwnerBuilder: { values_holeLogger in __safeDI_holeOwnerBuilder(holeLogger: holeLogger) })
 		        }
 		        @Sendable nonisolated func __safeDI_holeLoggerReaderBuilder(holeLogger: HoleLogger?) -> HoleLoggerReader {
 		            HoleLoggerReader(holeLogger: holeLogger)
