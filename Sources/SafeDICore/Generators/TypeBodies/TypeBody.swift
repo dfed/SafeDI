@@ -143,7 +143,8 @@ struct TypeBody: Sendable {
 	/// What the body, or a body it calls, reads and no item of the body answers.
 	struct Row: Sendable {
 		let value: Int32
-		/// The most explicit spelling of the value among the reads beneath the row (`TypeBodies.spellings`).
+		/// The most explicit spelling of the value among the reads beneath the row and the declarations that answer it
+		/// (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
 		var readers: Readers

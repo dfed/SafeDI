@@ -100,6 +100,28 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(100 * bytes <= 104 * releasedBytes)
 	}
 
+	/// Each mocked type of the chain builds the next, and the last leads to a loop that hands a lazy wrapper to a `Sendable`
+	/// builder, which SafeDI leaves to the compiler to report: the module is asked for its captures, and none stops it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsCapturesInWorkThatGrowsWithTheTypes_whenChainOfMockedTypesBuildsLoopThatReadsLazyValue() async throws {
+		var steps = [Int]()
+		for length in [10, 20, 40] {
+			let chain = (0..<length).map { link in
+				Self.type("Link\(link)", [link + 1 < length ? "@Instantiated next: Link\(link + 1)" : "@Instantiated opener: Opener"], hasMock: true)
+			}
+			let loop = [
+				Self.type("Opener", ["@Instantiated leaf: LazilyInstantiated<Leaf>", "@Instantiated hub: Hub"]),
+				Self.type("Hub", ["@Instantiated readerBuilder: SendableInstantiator<Reader>"]),
+				Self.type("Reader", ["@Received leaf: Leaf", "@Instantiated openerBuilder: Instantiator<Opener>"]),
+				Self.type("Leaf"),
+			]
+			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + loop)]).work[.findingCapturesOfRoot, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
 	/// loops its functions are in.
 	@Test
