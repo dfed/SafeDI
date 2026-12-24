@@ -381,6 +381,46 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Room` receives a `Folder` labeled `mark` through a rename, and the `Page` in the folder requires a `Mark` under the same
+	/// label, which the mock builds. A `Card` that `Room` or its `Tray` builds reads that `Mark`, which a test can set.
+	/// Published SafeDI 2.4.6 hands it only to the `Card` of `Room`, and only where `Room` lists its folder first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadValueItBuilds_whenMockedTypeRenamesAnotherTypeOfItsLabel(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "mark", ofType: Folder.self)"#, "folder", "Folder"),
+					("@Instantiated", "card", "Card"),
+					("@Instantiated", "tray", "Tray"),
+				]),
+				FixtureType("Folder", properties: [
+					("@Instantiated", "page", "Page"),
+				]),
+				FixtureType("Page", properties: [
+					("@Received", "mark", "Mark"),
+				]),
+				FixtureType("Mark", properties: []),
+				FixtureType("Tray", properties: [
+					("@Instantiated", "card", "Card"),
+				]),
+				FixtureType("Card", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(), Room.mock(safeDIOverrides: .init(mark_Mark: .init(name: "set")))] {
+			    print(room.folder.page.mark.name, room.card.mark === room.folder.page.mark, room.tray.card.mark === room.folder.page.mark)
+			}
+			""",
+			printed: """
+			own true true
+			set true true
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

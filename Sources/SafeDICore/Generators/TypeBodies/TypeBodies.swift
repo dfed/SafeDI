@@ -1617,7 +1617,9 @@ struct TypeBodies: Sendable {
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
 	/// its form.
 	///
-	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places.
+	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places. Nor does a
+	/// value that the mocked type receives through a rename hide what the mock builds under the same label for a type that
+	/// needs it.
 	///
 	/// The work grows with the dependencies and rows of the bodies and what each call hands.
 	private mutating func hideValuesOfOtherForms() {
@@ -1634,6 +1636,8 @@ struct TypeBodies: Sendable {
 			let body = bodies[index]
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
+			// The labels of values that a mocked type receives through renames.
+			let labelsRenamed = body.isRoot ? Set(dependencies.compactMap(\.labelRenamedFromConstant)) : []
 			steps += dependencies.count
 			for (call, called) in body.calls.enumerated() {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
@@ -1644,7 +1648,7 @@ struct TypeBodies: Sendable {
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
 					let isWithoutValue = if !isCaptured, !bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills) {
 						false
-					} else if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(read, by: neededByType) {
+					} else if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), !(labelsRenamed.contains(read.property.label) && isMadeByRoot(called.answers[row], in: body)), Self.isHidden(read, by: neededByType) {
 						true
 					} else if isHiddenByCalledBody {
 						switch called.answers[row] {
@@ -1726,6 +1730,16 @@ struct TypeBodies: Sendable {
 		if case let .row(above) = answer {
 			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
 		} else {
+			false
+		}
+	}
+
+	/// Whether `answer` is what the mock root of `body` makes for the types beneath the mocked type.
+	private func isMadeByRoot(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
+		switch answer {
+		case .item, .made:
+			body.isRoot && !isDeclaredByType(answer, in: body)
+		case .forwarded, .row, .field, .handed, .level, .nothing, .notBoundYet:
 			false
 		}
 	}
@@ -2624,5 +2638,17 @@ extension SeamSignature.Hole.Field {
 	/// The field as the parameter of a function that a loop of the library's tree closes on, or `nil` where it is none.
 	fileprivate var loopParameter: TypeBody.LoopParameter? {
 		parameterTakingType.map { TypeBody.LoopParameter(property: property, takingType: $0) }
+	}
+}
+
+extension Dependency {
+	/// The label of the value that a rename reads, unless it reads a builder or a lazy wrapper, or reads only if available.
+	fileprivate var labelRenamedFromConstant: String? {
+		switch source {
+		case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+			fulfillingProperty.propertyType.isConstant ? fulfillingProperty.label : nil
+		case .aliased(_, _, onlyIfAvailable: true), .forwarded, .instantiated, .received:
+			nil
+		}
 	}
 }
