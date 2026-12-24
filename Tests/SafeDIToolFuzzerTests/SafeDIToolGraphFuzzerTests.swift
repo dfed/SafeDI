@@ -4468,6 +4468,9 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(Self.renamedGraphDifferences(betweenCode: "\(PublicConfiguration.first)\n\n\(GeneratedExtension.second)", and: "\(GeneratedExtension.second)\n\(PublicConfiguration.first)\n") == [])
 	}
 
+	/// The combined output of a module whose two roots share functions: a copy of them in each root's file would declare them
+	/// twice.
+
 	@Test
 	func renamedGraphFailures_isEmpty_whenStructsOfPublicConfigurationsWithoutTheirExtensionsDifferOnlyInTheirOrder() {
 		// A module's combined output is decomposed into one file per type, which leaves each struct in the configurations' file.
