@@ -420,7 +420,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 	// MARK: Fixtures
 
-	/// What an app's module costs: the steps its bodies and roots take, and the names its file holds.
+	/// What an app’s module costs beyond the libraries beneath it: the steps its bodies and roots take, and the names its
+	/// file holds.
 	private struct Cost: Equatable {
 		let steps: Int
 		let names: Int
@@ -429,13 +430,25 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func cost(levels: Int, values: Int) async throws -> Cost {
 		let labels = (0..<values).map { "mark0\($0 == 0 ? "" : "x\($0)")" }
-		let modules = Self.libraries(levels: levels, places: 2, valuesOfFirst: values) + [Self.app(
+		let libraries = Self.libraries(levels: levels, places: 2, valuesOfFirst: values)
+		let app = Self.app(
 			levels: levels,
 			places: 2,
 			reads: labels.map { "@Received let \($0): Mark0" },
 			types: [],
 			roots: [Self.root("Root", ["@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
-		)]
+		)
+		let ofLibraries = try await countedSteps(of: libraries)
+		let whole = try await countedSteps(of: libraries + [app])
+		return try Cost(
+			steps: whole.steps - ofLibraries.steps,
+			names: #require(whole.output.modules["App"]?.generatedFiles["App.swift"]).split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
+		)
+	}
+
+	/// The steps that the bodies and roots of `modules` take, and what the build of `modules` generates.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedSteps(of modules: [ModuleFixture]) async throws -> (steps: Int, output: MultiModuleTestOutput) {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -443,10 +456,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
 		let steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]
-		return try Cost(
-			steps: work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount },
-			names: #require(output.modules["App"]?.generatedFiles["App.swift"]).split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
-		)
+		return (work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount }, output)
 	}
 
 	/// The files generated for an app of one place on each of two libraries, whose `roots` each build `Page1` where they are

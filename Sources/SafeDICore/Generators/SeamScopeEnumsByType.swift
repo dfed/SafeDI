@@ -506,7 +506,8 @@ extension DependencyTreeGenerator {
 					// A case that leads to a `@Sendable` function inside the fill carries no value bound outside it.
 					kind = .fill(innerKey: filledBuilder.innerKey, innerEnumType: filledBuilder.carriesInnerScope ? innerEnum.type : nil, enumKey: key(of: heldDescribed), enumType: heldEnumType, isIndirect: false)
 				}
-				let enumCase = SeamSignature.ScopeEnum.Case(name: caseNames[index], kind: kind, values: values, memberValuesTypeName: memberValuesTypeName)
+				var enumCase = SeamSignature.ScopeEnum.Case(name: caseNames[index], kind: kind, values: values, memberValuesTypeName: memberValuesTypeName)
+				enumCase.propertyLabel = draftCase.property.label
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
 				casesByProperty[caseOfProperty] = enumCase
 				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)
