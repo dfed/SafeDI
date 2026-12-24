@@ -1018,6 +1018,43 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Home` receives `brand` as a `String`, and what fills the place of the public mock it calls reads `brand` as a `Brand`
+	/// only if available: the `Brand` a test sets arrives there, and `Cellar` hands on its own.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFill_whenMockedTypeReceivesItsLabelInAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockedTypeReceivesLabelFillReadsInAnotherForm,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1 brand=home
+			  cellar: Cellar 2
+			    brand: Brand 3 name=own
+			    shelf: Shelf 4
+			      label: Tag 5
+			        brand: Brand 3 again
+			        ink: Ink 6
+			          brand: Brand 3 again
+			  shelf: Shelf 7
+			    label: Tag 8 brand=nil
+			      ink: Ink 9 brand=nil
+			Home.mock, brand set: Home 1 brand=home
+			  cellar: Cellar 2
+			    brand: Brand 3 name=own
+			    shelf: Shelf 4
+			      label: Tag 5
+			        brand: Brand 3 again
+			        ink: Ink 6
+			          brand: Brand 3 again
+			  shelf: Shelf 7
+			    label: Tag 8
+			      brand: Brand 9 name=set
+			      ink: Ink 10
+			        brand: Brand 9 again
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

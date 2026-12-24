@@ -1330,9 +1330,9 @@ struct TypeBodies: Sendable {
 				return (answer, form)
 			} else if let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
-				return (.row(addRow(of: taken.value, isRequired: true, readers: .receiving, spelledAs: taken.spelling, in: index)), form)
+				return (.row(addRow(of: taken.value, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: taken.spelling, in: index)), form)
 			} else {
-				let readers = declaresUnprovided(values[Int(value)], in: index) ? readers.subtracting(.receiving) : readers
+				let readers = declaresUnprovided(values[Int(value)], in: index) ? readers.subtracting([.receiving, .receivingOutsideFills]) : readers
 				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 			}
 		}
@@ -1408,14 +1408,14 @@ struct TypeBodies: Sendable {
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
 			let made = bodies[index].reads[read]
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided ? .declaring : .receiving, spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided ? .declaring : [.receiving, .receivingOutsideFills], spelledAs: made.spelling, in: index)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
 		/// Answers the use `use` of a level by the body `index`.
 		func answer(levelUse use: Int, in index: Int) {
 			let level = bodies[index].levelUses[use].level
-			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: level), in: index).0
+			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		var waysByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
@@ -1504,7 +1504,7 @@ struct TypeBodies: Sendable {
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
 			} else {
 				let value = bodies[body].rows[Int(row)].value
-				let (answer, form) = answer(value, at: made.spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: value), in: index)
+				let (answer, form) = answer(value, at: made.spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: value), in: index)
 				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
 		}
@@ -1524,13 +1524,15 @@ struct TypeBodies: Sendable {
 			} else {
 				besideInstance(called.value, ofBody: body)
 			}
+			// A level builds what fills its places, and so does everything that fills them read.
+			let readers = bodies[index].formsLevel && !isHeldLevel ? called.readers.subtracting(.receivingOutsideFills) : called.readers
 			// The nearest level around the call that hands the value on some of its ways to its places: on its other ways the
 			// level's function reads the value from above itself.
 			let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
 			let (answer, form) = if let handing {
-				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
+				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
 			} else {
-				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
 			}
 			set(answer, form, atRow: row, ofCall: call, of: index)
 		}
@@ -1560,7 +1562,7 @@ struct TypeBodies: Sendable {
 				for (call, row, above) in rowsHiddenByType(ofBody: index, handedInLoopsAmong: loops) {
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
-					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
+					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
 			handChangedRows()
@@ -1615,6 +1617,8 @@ struct TypeBodies: Sendable {
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
 	/// its form.
 	///
+	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places.
+	///
 	/// The work grows with the dependencies and rows of the bodies and what each call hands.
 	private mutating func hideValuesOfOtherForms() {
 		var steps = 0
@@ -1636,8 +1640,11 @@ struct TypeBodies: Sendable {
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
 				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
-					let isCaptured = isCapturedNonSendableWrapper(values[Int(bodies[Int(called.body)].rows[row].value)], readBy: bodies[Int(called.body)])
-					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
+					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
+					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
+					let isWithoutValue = if !isCaptured, !bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills) {
+						false
+					} else if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(read, by: neededByType) {
 						true
 					} else if isHiddenByCalledBody {
 						switch called.answers[row] {
@@ -1702,7 +1709,7 @@ struct TypeBodies: Sendable {
 			GenerationWork.record(called.answers.count, by: .answeringReadsFromAbove)
 			return called.answers.enumerated().compactMap { row, answer in
 				let held = bodies[Int(called.body)].rows[row]
-				guard case let .row(above) = answer, !isCapturedNonSendableWrapper(values[Int(held.value)], readBy: bodies[Int(called.body)]), !held.isRequired, !held.readers.contains(.declaring), Self.isHidden(values[Int(held.value)], by: neededByType) else { return nil }
+				guard case let .row(above) = answer, !isCapturedNonSendableWrapper(values[Int(held.value)], readBy: bodies[Int(called.body)]), !held.isRequired, !held.readers.contains(.declaring), held.readers.contains(.receivingOutsideFills), Self.isHidden(values[Int(held.value)], by: neededByType) else { return nil }
 				return (call, row, above)
 			}
 		}
