@@ -30,7 +30,7 @@ extension MockLowering {
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types, publicMock: publicMock)
-		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.name) = { \($0.valueName) }" }
+		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)\($0.line)" }
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		if !formsOfPlaces.isEmpty {

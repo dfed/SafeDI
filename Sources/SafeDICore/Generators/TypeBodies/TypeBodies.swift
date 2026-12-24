@@ -29,7 +29,7 @@ struct TypeBodies: Sendable {
 	/// - Parameter closuresOfTakenValues: The closure each mock holds of a value it takes as a `@Sendable` autoclosure, by
 	///   the value's property.
 	/// - Throws: What an initializer's arguments throw.
-	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: Property] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
+	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
 		self.instantiables = instantiables
 		for library in boundByRoots.compactMap(\.library) {
 			libraries[library.type] = library
@@ -65,6 +65,12 @@ struct TypeBodies: Sendable {
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		findFunctionsDeclaredOncePerModule()
+	}
+
+	/// The closures of a value that mocks take and types evaluate: what a `@Sendable` function reads, and what any other does.
+	struct ClosuresOfTakenValue {
+		let sendable: Property
+		let plain: Property
 	}
 
 	/// Each declaration the module sees, by each type it fulfills.
@@ -264,7 +270,7 @@ struct TypeBodies: Sendable {
 	private mutating func levelUse(ofMemberFor label: String, returning returned: TypeBody.Level?, isInSendableFunction: Bool, holeType: SeamSignature.HoleType, at spot: Int32, for dependency: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
 		guard let type = body.library, let library = libraries[type] else { return nil }
 		for isSendable in [isInSendableFunction, !isInSendableFunction] {
-			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable)
+			let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: isSendable, describedType: library.describedType(ofBodyBuilding: body.scope.instantiable.concreteInstantiable, isRoot: body.isRoot))
 			guard let member = library.member(returning: returned, for: label, of: key) else { continue }
 			var use = TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [key]), of: type), member: member, spot: spot)
 			for field in member.scopeEnum.cases[member.position].values?.fields ?? [] {
@@ -283,7 +289,7 @@ struct TypeBodies: Sendable {
 	/// property hands it on, it starts with its siblings.
 	private static func children(of declaration: Int, inTreeOf library: TypeBody.Library, isRoot: Bool, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
-		let labelsHandedByLabel = library.labelsHandedByLabel[isRoot ? nil : type] ?? [:]
+		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
 		var startingLast = library.propertiesStartingLast[type] ?? []
 		while true {
 			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
@@ -301,7 +307,7 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: Property], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
+	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
 		switch bodies[index].kind {
 		case .type, .placeBuilder:
 			// What a level's function takes for what its places hold (`placeBuilder`) builds nothing itself, so none is bound.
@@ -330,7 +336,8 @@ struct TypeBodies: Sendable {
 		if !closuresOfTakenValues.isEmpty, !body.isRoot {
 			let built = Set(declarations.children(of: declaration).compactMap { declarations.graph.nodes[$0.declaration].property })
 			for (position, dependency) in instantiable.dependencies.enumerated() where dependency.isInstantiated && !built.contains(dependency.property) {
-				guard let closure = closuresOfTakenValues[dependency.property] else { continue }
+				guard let closures = closuresOfTakenValues[dependency.property] else { continue }
+				let closure = body.isSendable ? closures.sendable : closures.plain
 				bound.insert(dependency.property)
 				let spot = body.items.count
 				body.items.append(TypeBody.Item(property: dependency.property, kind: .evaluated(of: closure, read: Int32(body.reads.count)), dependency: Int32(position), loop: -1))
@@ -389,7 +396,10 @@ struct TypeBodies: Sendable {
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, library: self.library(body.library, handing: child.declaration), pending: &pending)
-				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop))
+				var item = TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop)
+				// A place is handed what the mock builds for the types beneath it as the value it always is.
+				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil && property.propertyType.isConstant
+				body.items.append(item)
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
@@ -399,6 +409,12 @@ struct TypeBodies: Sendable {
 					declaringModuleNames: [],
 					declaredTypeNames: declaredTypeNames,
 				)
+			}
+		}
+		if declarations.forMockGeneration, body.library != nil {
+			let positions = Dictionary(declarations.children(of: declaration).enumerated().compactMap { position, child in declarations.graph.nodes[child.declaration].property.map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
+			body.reorderedCalls = body.calls.indices.sorted { [body] in
+				positions[body.items[Int(body.calls[$0].spot)].property, default: 0] < positions[body.items[Int(body.calls[$1].spot)].property, default: 0]
 			}
 		}
 		var lastMemberByLoop = [Int32: Int]()
@@ -1143,7 +1159,7 @@ struct TypeBodies: Sendable {
 				if index > spot, case .alias(_, _, _, reference: nil) = item.kind {
 					continue
 				}
-				guard let form = Self.form(of: value, givenBy: item.property) else { continue }
+				guard let form = Self.form(of: value, givenBy: item.boundProperty) else { continue }
 				if spot < body.items.count, item.loop >= 0, body.items[Int(spot)].loop == item.loop {
 					return (.made(index), form)
 				} else if index < spot {
@@ -1181,7 +1197,7 @@ struct TypeBodies: Sendable {
 			var isOverride = false
 			switch binding {
 			case let .item(item):
-				property = body.items[Int(item)].property
+				property = body.items[Int(item)].boundProperty
 				isDeclaredByType = self.isDeclaredByType(.item(item), in: body)
 			case let .forwarded(position):
 				property = body.forwarded[Int(position)]

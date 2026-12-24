@@ -61,7 +61,7 @@ struct TypeFactsModuleDeclarations {
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: forMockGeneration,
 			seeds: nil,
-			readsEveryRoot: !forMockGeneration,
+			readsEveryRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receives.childProperties,
@@ -74,7 +74,7 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
-		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree } ? OrderColumns(
+		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public } ? OrderColumns(
 			nodeProperties: nodeProperties,
 			childProperties: receives.childProperties,
 			receives: receives.siblingOrderReceives,
@@ -154,7 +154,7 @@ struct TypeFactsModuleDeclarations {
 		let facts: TypeFactsPropertyFacts
 	}
 
-	/// `nil` where no root is a library's.
+	/// `nil` where no root is a library's or a public mock's.
 	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
