@@ -130,6 +130,19 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlaceAtTheFirst_whenTwoTypesOfTheModuleDeclareIt(reversed: Bool) async {
+		// `Brush`, which `Painter` builds, declares a `detecting` too, further down in the file.
+		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places").modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["Middle.swift"]):21:5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsTheValueItsCallerHands_whenLoopInLibraryTypesTreeBuildsTwoMoreOfItsLabel(reversed: Bool) async throws {
 		// The loop is built once plainly and once `Sendable`, so the initializer declares two functions that build a `ledger`,
@@ -257,6 +270,8 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		"""),
 		app("fill-in-sendable-loop-reads-value-only-if-available"),
 		app("loop-entered-lazily-and-through-builder-holds-sendable-builder"),
+		app("loop-made-again-holds-place-of-library-it-fills"),
+		app("loop-member-opens-library-whose-fill-reads-loop-mate"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own

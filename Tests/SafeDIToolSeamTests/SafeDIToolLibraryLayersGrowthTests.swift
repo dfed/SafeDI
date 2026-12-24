@@ -47,8 +47,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToThePlaces(library: LayeredLibrary) async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for layers in LayeredLibrary.layerCounts {
-			try await work.append(countedWork(of: library.module(layers: layers)))
+			try await work.append(countedWork(of: [library.module(layers: layers)]))
 		}
+		#expect(work.allSatisfy { $0[.findingSeamWays, default: 0] > 0 }, "The step that finds the ways to the places counted nothing, so its growth shows nothing.")
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
@@ -90,7 +91,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheLayers_whenEachLayerBuildsBothTypesOfTheNext() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for layers in [8, 12, 16, 20] {
-			try await work.append(countedWork(of: moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)))
+			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
 		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
@@ -100,18 +101,55 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == [])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
+		// Each screen builds every screen, so the library lists the one place once for each set of screens that is being built
+		// above it. The app reads what the place holds on each of those ways, which it once made again for each way.
+		var work = [Int]()
+		var listedPlaces = [Int]()
+		for screens in 4...6 {
+			let names = (0..<screens).map { "Screen\($0)" }
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: Instantiator<Screen0>"])] + names.enumerated().map { index, name in
+					seamFixtureType(named: name, isFinalClass: true, declarations: (index == screens - 1 ? ["@Instantiated let place: any Place"] : []) + (0..<screens).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+				},
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + LibraryAppType("LivePlace", .fulfilling("Place"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+				],
+				dependencies: ["Feature"],
+			)
+			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			let workOfApp = try await countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			listedPlaces.append(signature.holes.count)
+			work.append(workOfApp)
+		}
+		#expect(listedPlaces == [4, 8, 16])
+		// The run asks for the ways of the place five times, however many there are, and makes each but the first.
+		#expect(work == listedPlaces.map { 5 * ($0 - 1) })
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The elements each counted step of `generate` counts over `module`.
+	/// The elements each counted step of `generate` counts over `modules`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func countedWork(of module: ModuleFixture) async throws -> [GenerationWork.Step: Int] {
+	private mutating func countedWork(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
-			try await executeSafeDIToolMultiModuleTest(modules: [module], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}

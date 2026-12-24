@@ -265,7 +265,11 @@ enum FillFindingsFromFacts {
 				var labelsReceivedBySite = [SeamSignature.Hole.Site: Set<String>]()
 				for entry in entries where labelsReceivedBySite[entry.hole.site] == nil {
 					// The world's fills always make their trees' reads (`judgedFills(of:enclosingKeys:…)`), so a fill without them receives nothing.
-					labelsReceivedBySite[entry.hole.site] = entry.fill.reads()?.receivedLabels ?? []
+					let receivedLabels = entry.fill.reads()?.receivedLabels ?? []
+					// One fill fills every place of its case.
+					for site in [entry.hole.site] + entry.hole.sitesOfOtherPlaces {
+						labelsReceivedBySite[site] = receivedLabels
+					}
 				}
 				let placeBuilt = { (fillKey: String) in
 					fillEdges.first { $0.key == fillKey }.flatMap { firstPlaceBuilt(inFillAt: $0.target, enclosingKeys: keysInsideCall, in: world) }

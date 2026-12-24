@@ -529,8 +529,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
-				for way in hole.ways {
-					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: hole.ways), fulfillingScope, fillContext))
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				let ways = hole.ways
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
 				}
 				continue
 			}
@@ -564,7 +566,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
 			// What the place holds on another way to it is judged as a further place of its case.
 			for way in hole.ways.dropFirst() {
-				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: hole.ways), fulfillingScope, fillContext))
+				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
 			}
 		}
 		if let madeDispatchers {

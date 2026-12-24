@@ -3869,4 +3869,173 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		@Instantiated public let shell: Shell
 	}
 	"""#,
+	"value-built-after-the-place-leads-back-to-it": #"""
+	// module: Library package: shop
+	public protocol Uploader {}
+
+	@Instantiable
+	public final class Clock: Instantiable {
+		public init(nextMenuBuilder: Instantiator<Menu>) {
+			self.nextMenuBuilder = nextMenuBuilder
+		}
+
+		@Instantiated public let nextMenuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(uploader: any Uploader, clock: Clock) {
+			self.uploader = uploader
+			self.clock = clock
+		}
+
+		@Instantiated public let uploader: any Uploader
+
+		@Instantiated public let clock: Clock
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Feature: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+
+		@Instantiated public let menuBuilder: Instantiator<Menu>
+	}
+
+	// module: App package: shop
+	import Library
+
+	@Instantiable(fulfillingAdditionalTypes: [Uploader.self])
+	public final class LiveUploader: Instantiable, Uploader {
+		public init(clock: Clock) {
+			self.clock = clock
+		}
+
+		@Received public let clock: Clock
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(feature: Feature) {
+			self.feature = feature
+		}
+
+		@Instantiated public let feature: Feature
+	}
+	"""#,
+	"middle-library-fill-opens-loop-that-declares-value-again": #"""
+	// module: Library package: shop
+	public protocol Uploader {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Feature: Instantiable {
+		public init(uploader: any Uploader) {
+			self.uploader = uploader
+		}
+
+		@Instantiated public let uploader: any Uploader
+	}
+
+	// module: Middle package: shop
+	import Library
+
+	public protocol Logger {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Uploader.self])
+	public final class LiveUploader: Instantiable, Uploader {
+		public init(session: Session, pageBuilder: Instantiator<Page>) {
+			self.session = session
+			self.pageBuilder = pageBuilder
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable
+	public final class Page: Instantiable {
+		public init(session: Session, header: Header, title: Title, link: Link) {
+			self.session = session
+			self.header = header
+			self.title = title
+			self.link = link
+		}
+
+		@Received public let session: Session
+
+		@Instantiated public let header: Header
+
+		@Instantiated public let title: Title
+
+		@Instantiated public let link: Link
+	}
+
+	@Instantiable
+	public final class Header: Instantiable {
+		public init(title: Title) {
+			self.title = title
+		}
+
+		@Instantiated public let title: Title
+	}
+
+	@Instantiable
+	public final class Title: Instantiable {
+		public init(logger: any Logger) {
+			self.logger = logger
+		}
+
+		@Instantiated public let logger: any Logger
+	}
+
+	@Instantiable
+	public final class Link: Instantiable {
+		public init(session: Session, pageBuilder: Instantiator<Page>) {
+			self.session = session
+			self.pageBuilder = pageBuilder
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let pageBuilder: Instantiator<Page>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(feature: Feature) {
+			self.feature = feature
+		}
+
+		@Instantiated public let feature: Feature
+	}
+
+	// module: App package: shop
+	import Library
+	import Middle
+
+	@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+	public final class LiveLogger: Instantiable, Logger {
+		public init(session: Session) {
+			self.session = session
+		}
+
+		@Received public let session: Session
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
 ]

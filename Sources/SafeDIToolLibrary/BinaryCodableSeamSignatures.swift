@@ -893,7 +893,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 				BinaryLayoutField("passedUpRoute", absentWhenEmpty: \.passedUpRoute),
 				BinaryLayoutField("isSendable", \.isSendable),
 			],
-			unwrittenProperties: ["waysFromOtherRoot", "declarationsOnOtherWays"],
+			unwrittenProperties: ["waysFromOtherRoot", "sitesOfOtherPlaces", "declarationsOnOtherWays"],
 		)
 	}
 
