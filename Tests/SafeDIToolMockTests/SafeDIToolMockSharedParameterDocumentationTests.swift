@@ -859,17 +859,19 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_userService = userService
-		        let __safeDI_zebraBuilder__safeDIBuilder = safeDIOverrides.zebraBuilder
-		        @Sendable nonisolated func __safeDI_zebraBuilder() -> Zebra {
+		        @Sendable nonisolated func __safeDI_zebraBuilder(safeDIBuilder: ((AnyUserService) -> Zebra)?) -> Zebra {
 		            let userService = __safeDI_userService()
-		            return if let safeDIBuilder = __safeDI_zebraBuilder__safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
-		        let zebraBuilder = SendableInstantiator<Zebra>(__safeDI_zebraBuilder)
-		        func __safeDI_apple() -> Apple {
+		        let __safeDI_zebraBuilder__overrides = safeDIOverrides.zebraBuilder
+		        let zebraBuilder = SendableInstantiator<Zebra> {
+		            __safeDI_zebraBuilder(safeDIBuilder: __safeDI_zebraBuilder__overrides)
+		        }
+		        func __safeDI_apple(safeDIBuilder: ((AnyUserService) -> Apple)?) -> Apple {
 		            let userService = __safeDI_userService()
-		            return if let safeDIBuilder = safeDIOverrides.apple { safeDIBuilder(userService) } else { Apple(userService: userService) }
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Apple(userService: userService) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIBuilder: safeDIOverrides.apple)
 		        return Screen(zebraBuilder: zebraBuilder, apple: apple)
 		    }
 		}
@@ -968,22 +970,24 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        func __safeDI_car(safeDIOverrides: ((Engine) -> Car)?) -> Car {
-		            let engine_Engine = __safeDI_engine_Engine()
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
+		        func __safeDI_car(safeDIBuilder: ((Engine) -> Car)?) -> Car {
+		            let engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Car(engine: engine) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
 		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
-		            let car: Car = __safeDI_car(safeDIOverrides: safeDIOverrides.car)
+		            let car: Car = __safeDI_car(safeDIBuilder: safeDIOverrides.car)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
 		        }
 		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
-		        let __safeDI_truckBuilder__safeDIBuilder = safeDIOverrides.truckBuilder
-		        @Sendable nonisolated func __safeDI_truckBuilder() -> Truck {
-		            let engine_Engine = __safeDI_engine_Engine()
-		            return if let safeDIBuilder = __safeDI_truckBuilder__safeDIBuilder { safeDIBuilder(engine_Engine) } else { Truck(engine: engine_Engine) }
+		        @Sendable nonisolated func __safeDI_truckBuilder(safeDIBuilder: ((Engine) -> Truck)?) -> Truck {
+		            let engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Truck(engine: engine) }
 		        }
-		        let truckBuilder = SendableInstantiator<Truck>(__safeDI_truckBuilder)
+		        let __safeDI_truckBuilder__overrides = safeDIOverrides.truckBuilder
+		        let truckBuilder = SendableInstantiator<Truck> {
+		            __safeDI_truckBuilder(safeDIBuilder: __safeDI_truckBuilder__overrides)
+		        }
 		        return Dashboard(garage: garage, truckBuilder: truckBuilder)
 		    }
 		}

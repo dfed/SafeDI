@@ -823,12 +823,13 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        settingsBuilder: SendableInstantiator<Settings>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_settingsBuilder__safeDIBuilder = safeDIOverrides.settingsBuilder
-			        @Sendable nonisolated func __safeDI_settingsBuilder() -> Settings {
-			            let gizmo: SendableInstantiator<Widget> = gizmo_SendableInstantiator__Widget
-			            return if let safeDIBuilder = __safeDI_settingsBuilder__safeDIBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>) -> Settings)?) -> Settings {
+			            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 			        }
-			        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { SendableInstantiator<Settings>(__safeDI_settingsBuilder) }
+			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
+			        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { SendableInstantiator<Settings> {
+			            __safeDI_settingsBuilder(safeDIBuilder: __safeDI_settingsBuilder__overrides)
+			        } }
 			        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo)
 			    }
 			}
@@ -982,12 +983,13 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        settingsBuilder: SendableInstantiator<Settings>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_settingsBuilder__safeDIBuilder = safeDIOverrides.settingsBuilder
-			        @Sendable nonisolated func __safeDI_settingsBuilder() -> Settings {
-			            let gizmo: SendableInstantiator<Widget>? = gizmo_SendableInstantiator__Widget
-			            return if let safeDIBuilder = __safeDI_settingsBuilder__safeDIBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>?) -> Settings)?) -> Settings {
+			            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 			        }
-			        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { SendableInstantiator<Settings>(__safeDI_settingsBuilder) }
+			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
+			        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { SendableInstantiator<Settings> {
+			            __safeDI_settingsBuilder(safeDIBuilder: __safeDI_settingsBuilder__overrides)
+			        } }
 			        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo)
 			    }
 			}
