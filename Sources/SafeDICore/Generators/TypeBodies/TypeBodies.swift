@@ -47,8 +47,10 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
+		markRowsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -208,13 +210,18 @@ struct TypeBodies: Sendable {
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
 		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
-		let spelling = Spelling(value: valueIndex, type: unwrapped.typeDescription.asSource)
-		let spellingIndex = indexBySpelling[spelling] ?? Int32(spellings.count)
-		if Int(spellingIndex) == spellings.count {
-			indexBySpelling[spelling] = spellingIndex
-			spellings.append(unwrapped)
+		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, dependency: dependency)
+	}
+
+	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
+	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
+		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
+		let index = indexBySpelling[spelling] ?? Int32(spellings.count)
+		if Int(index) == spellings.count {
+			indexBySpelling[spelling] = index
+			spellings.append(property)
 		}
-		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: spellingIndex, isRequired: !onlyIfAvailable, dependency: dependency)
+		return index
 	}
 
 	// MARK: What a body binds, reads and calls
@@ -1123,6 +1130,74 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that
+	/// hand it the value: a rename that erases its value reads the value as `ofType:` names it, and `Service.self` has no
+	/// `any` where the declaration, `any Service`, has one. The most explicit spelling is one of those the types write, so no
+	/// order of the bodies decides it.
+	///
+	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
+	private mutating func spellRowsAsDeclared() {
+		var respelled = [(body: Int, row: Int32)]()
+		func spell(_ row: Int32, ofBody body: Int, as declared: Property) {
+			let held = bodies[body].rows[Int(row)]
+			let heldType = spellings[Int(held.spelling)].typeDescription
+			let property = values[Int(held.value)].property
+			// Nearly every declaration spells the type as its readers do, which costs less to see than an order of the two.
+			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType) else { return }
+			bodies[body].rows[Int(row)].spelling = index(ofSpelling: Property(label: property.label, typeDescription: type), of: held.value)
+			respelled.append((body, row))
+		}
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				for (row, answer) in call.answers.enumerated() {
+					guard let declared = declaration(answering: answer, in: bodies[index]) else { continue }
+					spell(Int32(row), ofBody: Int(call.body), as: declared)
+				}
+			}
+		}
+		var steps = 0
+		while let (body, row) = respelled.popLast() {
+			let spelled = spellings[Int(bodies[body].rows[Int(row)].spelling)]
+			let handedTo = bodies[body].uses(ofRow: Int(row)).map { (body: Int(bodies[body].calls[Int($0.call)].body), row: $0.row) }
+				+ (bodies[body].handedUses.isEmpty ? [] : bodies[body].handedUses[Int(row)].map { (body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: $0.row) })
+			steps += handedTo.count
+			for (called, calledRow) in handedTo {
+				spell(calledRow, ofBody: called, as: spelled)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.
+	private func declaration(answering answer: TypeBody.Answer, in body: TypeBody) -> Property? {
+		switch answer {
+		case let .item(item), let .made(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
+		case let .field(member, field): body.members[Int(member)].fields[Int(field)]
+		case .row, .handed, .nothing, .notBoundYet: nil
+		}
+	}
+
+	/// `type`, which a read of `body` names, as what `answer` finds spells it, where that is more explicit: `Service?` where
+	/// `ofType:` names `Service?.self`, and `(any Service)?` where the value it finds is an `any Service`.
+	func type(_ type: TypeDescription, asSpelledByWhatAnswers answer: TypeBody.Answer, in body: TypeBody) -> TypeDescription {
+		let found = if case let .row(row) = answer {
+			spellings[Int(body.rows[Int(row)].spelling)]
+		} else {
+			declaration(answering: answer, in: body)
+		}
+		guard let found, let spelled = Self.type(type.unwrapped, asSpelledBy: found), spelled.isMoreExplicitSpelling(than: type.unwrapped) else { return type }
+		return type.isOptional ? .optional(spelled) : spelled
+	}
+
+	/// `type`, which is not optional, as `declared`, which gives a value of it, spells it: its own type or its instance's,
+	/// unwrapped.
+	private static func type(_ type: TypeDescription, asSpelledBy declared: Property) -> TypeDescription? {
+		[declared.typeDescription.unwrapped, declared.typeDescription.lazilyInstantiatedInstanceType?.unwrapped]
+			.compactMap(\.self)
+			.first { $0 == type }
+	}
+
 	/// Lists, for each closure a level's function takes, the calls that read what it is handed.
 	private mutating func listUsesOfHandedValues() {
 		for index in bodies.indices where bodies[index].placeBuilder >= 0 {
@@ -1389,18 +1464,9 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			let (reader, row): (Int, Int32)
-			switch answer {
-			case let .row(own):
-				(reader, row) = (index, own)
-			case let .handed(handing, handed):
-				(reader, row) = (Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), handed)
-			case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
-				return
-			}
-			guard !bodies[reader].rows[Int(row)].isCaptured else { return }
-			bodies[reader].rows[Int(row)].isCaptured = true
-			toVisit.append((reader, Int(row)))
+			guard let captured = row(answering: answer, in: index), !bodies[captured.body].rows[captured.row].isCaptured else { return }
+			bodies[captured.body].rows[captured.row].isCaptured = true
+			toVisit.append((captured.body, captured.row))
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1418,6 +1484,209 @@ struct TypeBodies: Sendable {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
 		}
+	}
+
+	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
+	/// no row.
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
+		switch answer {
+		case let .row(row):
+			RowOfBody(body: index, row: Int(row))
+		case let .handed(call, row):
+			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
+		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+			nil
+		}
+	}
+
+	/// Marks each row whose value goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`): each row of a body that
+	/// constructs one, and each row above that hands its value to such a row.
+	///
+	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
+	/// fills a library's open place. Swift takes the value away with it, unless what holds the value is `Sendable`. Where each
+	/// holder’s declaration says so, the row is marked for that too (`TypeBody.Row.isSentOnlyInsideSendable`). Of any other
+	/// holder SafeDI can’t know it. So a row that is only taken inside another value stays unmarked where a body on the way uses
+	/// the value a second time, and so does each row beneath it that takes the value on.
+	///
+	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
+	/// module that builds no actor.
+	private mutating func markRowsSentToActors() {
+		let actors = bodies.indices.filter { bodies[$0].constructsActor && !bodies[$0].rows.isEmpty }
+		guard !actors.isEmpty else { return }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		var steps = 0
+
+		var takenItself = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		for index in actors {
+			for row in bodies[index].rows.indices where bodies[index].reads(ofRow: row).contains(where: { Int(bodies[index].reads[Int($0)].spot) == bodies[index].items.count }) {
+				toVisit.append(RowOfBody(body: index, row: row))
+			}
+		}
+		takenItself.formUnion(toVisit)
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller), takenItself.insert(handed).inserted else { continue }
+				toVisit.append(handed)
+			}
+		}
+
+		var takenInside = Set<RowOfBody>()
+		var takenInsideSendable = Set<RowOfBody>()
+		for index in actors {
+			let taken = rowsTaken(byInitializerOfActor: index, countingStepsIn: &steps)
+			for row in bodies[index].rows.indices.map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) {
+				toVisit.append(row)
+				if !taken.contains(row.row) {
+					takenInsideSendable.insert(row)
+				}
+			}
+		}
+		takenInside.formUnion(toVisit)
+		var usedTwice = [RowOfBody]()
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
+				if bodies[handed.body].reads(ofRow: handed.row).count + usesByCalls(of: handed) > 1 {
+					usedTwice.append(taken)
+				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
+					toVisit.append(handed)
+					if takenInsideSendable.contains(taken) {
+						takenInsideSendable.insert(handed)
+					}
+				}
+			}
+		}
+		while let taken = usedTwice.popLast() {
+			guard takenInside.remove(taken) != nil else { continue }
+			steps += 1 + usesByCalls(of: taken)
+			usedTwice += rowsTaking(taken)
+		}
+
+		for taken in takenItself.union(takenInside) {
+			bodies[taken.body].rows[taken.row].isSentToActor = true
+			bodies[taken.body].rows[taken.row].isSentOnlyInsideSendable = takenInsideSendable.contains(taken)
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The rows of the body of index `index`, which constructs an `actor`, whose values its initializer takes, themselves or
+	/// inside other values.
+	///
+	/// Swift takes all of a group of values that may refer to one another. What one call is handed is such a group, and what it
+	/// builds joins the group unless its type is `Sendable`, which SafeDI knows of a type that declares it
+	/// (`Instantiable.isDeclaredSendable`) or is on the main actor (`Instantiable.attributesNameMainActor`). A `Sendable` value
+	/// is in no group.
+	///
+	/// It visits each answer of the body’s calls and each of its reads once, which `steps` counts.
+	private func rowsTaken(byInitializerOfActor index: Int, countingStepsIn steps: inout Int) -> Set<Int> {
+		let body = bodies[index]
+		// The items built by a type that is `Sendable` by what its declaration says, whatever type the item is declared as.
+		var builtBySendableType = Set<Int32>()
+		// Those of a type that declares itself `Sendable`, and that are declared as that type, not as a protocol it fulfills or
+		// a type that erases it.
+		var declaredSendable = Set<Int32>()
+		for call in body.calls {
+			let called = bodies[Int(call.body)]
+			let property = body.items[Int(call.spot)].property
+			let instantiable = called.scope.instantiable
+			guard !called.formsLevel, property.propertyType.isConstant, instantiable.isDeclaredSendable || instantiable.attributesNameMainActor else { continue }
+			builtBySendableType.insert(call.spot)
+			if instantiable.isDeclaredSendable, property.typeDescription.unwrapped == instantiable.concreteInstantiable {
+				declaredSendable.insert(call.spot)
+			}
+		}
+		// The body’s items, and then its rows.
+		var groups = DisjointGroups(elementCount: body.items.count + body.rows.count)
+		func element(readBy answer: TypeBody.Answer) -> Int? {
+			switch answer {
+			case let .item(item), let .made(item):
+				declaredSendable.contains(item) || body.items[Int(item)].property.propertyType.isSendable ? nil : Int(item)
+			case let .row(row):
+				values[Int(body.rows[Int(row)].value)].property.propertyType.isSendable ? nil : body.items.count + Int(row)
+			case .forwarded, .field, .handed, .nothing, .notBoundYet:
+				nil
+			}
+		}
+		/// Whether `element` is an instance from above. An actor takes none unless its type is `Sendable`, so it joins no others.
+		func isInstanceFromAbove(_ element: Int) -> Bool {
+			element >= body.items.count && values[Int(body.rows[element - body.items.count].value)].property.propertyType.isConstant
+		}
+		for call in body.calls {
+			steps += 1 + call.answers.count
+			let handed = call.answers.compactMap(element(readBy:))
+			if builtBySendableType.contains(call.spot) {
+				groups.join(handed.filter { !isInstanceFromAbove($0) })
+			} else {
+				groups.join([Int(call.spot)] + handed)
+			}
+		}
+		// The initializer takes each item, and what it reads itself.
+		var takenValues = body.items.indices.compactMap { element(readBy: .item(Int32($0))) }
+		for read in body.reads {
+			steps += 1
+			guard let element = element(readBy: read.answer) else { continue }
+			if Int(read.spot) == body.items.count {
+				takenValues.append(element)
+			} else {
+				groups.join([Int(read.spot), element])
+			}
+		}
+		let takenGroups = Set(takenValues.map { groups.group(of: $0) })
+		return Set(body.rows.indices.filter { takenGroups.contains(groups.group(of: body.items.count + $0)) })
+	}
+
+	/// How many calls hand on the value of `taken`.
+	private func usesByCalls(of taken: RowOfBody) -> Int {
+		let body = bodies[taken.body]
+		return body.uses(ofRow: taken.row).count + (body.handedUses.isEmpty ? 0 : body.handedUses[taken.row].count)
+	}
+
+	/// The rows of other bodies that take their value from `taken`, one for each call that hands it on.
+	private func rowsTaking(_ taken: RowOfBody) -> [RowOfBody] {
+		let body = bodies[taken.body]
+		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
+			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
+	}
+
+	/// Elements, by index, in groups that each start with one element and join.
+	private struct DisjointGroups {
+		private var parents: [Int]
+
+		init(elementCount: Int) {
+			parents = Array(0..<elementCount)
+		}
+
+		/// The element that stands for the group `element` is in. It shortens the way there by half each time, so that joining and
+		/// asking stay logarithmic at most.
+		mutating func group(of element: Int) -> Int {
+			var element = element
+			while parents[element] != element {
+				parents[element] = parents[parents[element]]
+				element = parents[element]
+			}
+			return element
+		}
+
+		mutating func join(_ elements: [Int]) {
+			guard let first = elements.first else { return }
+			for element in elements.dropFirst() {
+				parents[group(of: element)] = group(of: first)
+			}
+		}
+	}
+
+	/// A row of a body, by the indexes of both.
+	private struct RowOfBody: Hashable {
+		let body: Int
+		let row: Int
 	}
 
 	/// Finds the levels whose functions read nothing from the code around them (`TypeBody.isDeclaredOncePerModule`): those

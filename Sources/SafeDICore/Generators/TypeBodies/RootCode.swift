@@ -582,9 +582,10 @@ struct RootCode {
 		case .unavailable:
 			return "let \(property.asSource) = \(value(at: spot, in: function))"
 		case let .alias(fulfilling, read, isErased, reference):
-			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
+			let answer = body.reads[Int(read)].answer
+			let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
 			let code = source.exists
-				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: fulfilling.typeDescription, erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
+				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 				: "let \(property.asSource) = nil"
 			return ScopeGenerator.referencingDeclaration(of: code, by: reference)
 		case let .built(built, call, isErased):
@@ -693,7 +694,12 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: type)
+		let property = Property(label: rowNames[index], typeDescription: type)
+		return if taken.isSending, property.propertyType.isNonSendableWrapper {
+			Property(label: property.label, typeDescription: .attributed(type, specifiers: ["sending"], attributes: []))
+		} else {
+			property
+		}
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
