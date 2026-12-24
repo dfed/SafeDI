@@ -123,14 +123,14 @@ struct SeamRouteKey: Hashable, Sendable {
 	let cyclesAbove: [CycleID]
 	/// The cycle identities of the fills above that recur beneath the scope, sorted: a fill's route starts again from them.
 	let fillCyclesAbove: [CycleID]
-	/// The fills calls above took beneath one of their fills, of the keys a fill edge beneath the scope has, in key order:
-	/// what a call beneath enters again, never builds.
+	/// The fills calls above took beneath one of their fills, of those a fill edge beneath the scope passes, sorted: what a
+	/// call beneath enters again, never builds.
 	let fillsTakenAbove: [FillTaken]
 
-	/// A fill a call above took: its key (`TypeFactsFill.key`), the world's fill (`TypeFactsGraph.fills`), and the variant
+	/// A fill a call above took: what tells it from another, the world's fill (`TypeFactsGraph.fills`), and the variant
 	/// built.
 	struct FillTaken: Hashable, Sendable {
-		let key: Int32
+		let identity: TypeFactsTakenFill
 		let fill: Int32
 		let variant: VariantID
 	}
@@ -728,27 +728,26 @@ struct SeamSiteWalk {
 	private struct RouteAbove {
 		var some = Set<CycleID>()
 		var someFills = Set<CycleID>()
-		/// By the fill's key (`TypeFactsFill.key`), the fill the call above built (`TypeFactsGraph.fills`) and the variant it
-		/// built. The key names the place, not what the fill builds: two libraries' places that one type fills are two fills.
-		var fillsTakenAbove = [Int32: (fill: Int32, variant: VariantID)]()
+		/// By what tells the fill from another, the fill the call above built (`TypeFactsGraph.fills`) and the variant it built.
+		var fillsTakenAbove = [TypeFactsTakenFill: (fill: Int32, variant: VariantID)]()
 
 		init(_ key: SeamRouteKey) {
 			some = Set(key.cyclesAbove)
 			someFills = Set(key.fillCyclesAbove)
 			for taken in key.fillsTakenAbove {
-				fillsTakenAbove[taken.key] = (taken.fill, taken.variant)
+				fillsTakenAbove[taken.identity] = (taken.fill, taken.variant)
 			}
 		}
 	}
 
 	/// Of each variant, by bit, the cycle identities that recur in the world (held by two nodes, or by a node on a cycle)
-	/// and the keys of the fills its fill edges pass, of every declaration its subtree reaches: what a key keeps of the route
+	/// and the fills its fill edges pass, of every declaration its subtree reaches: what a key keeps of the route
 	/// above (`key(of:fillEdge:above:)`). One fold per world over the edges some route builds in line and the fill edges.
 	private struct ReachSets {
 		/// Each recurring cycle identity's bit.
 		let bitByCycle: [CycleID: Int]
-		/// Each fill edge's target declaration's bit, after the cycles'.
-		let bitByFillKey: [Int32: Int]
+		/// Each passed fill's bit, after the cycles'.
+		let bitByFill: [TypeFactsTakenFill: Int]
 		let wordCount: Int
 		/// `wordCount` words per variant.
 		let words: [UInt64]
@@ -837,8 +836,10 @@ struct SeamSiteWalk {
 			childAbove.some = above.someFills
 			childAbove.someFills.insert(world.cycle(of: calleeDeclaration))
 			for (index, (fillEdge, fillCallee)) in zip(facts, callees).enumerated() where fillEdge.isFill {
-				guard let taken = self.fill(atEdge: Int32(index), of: declaration), above.fillsTakenAbove[world.fills[Int(taken)].key] == nil else { continue }
-				childAbove.fillsTakenAbove[world.fills[Int(taken)].key] = (taken, fillCallee)
+				guard let taken = self.fill(atEdge: Int32(index), of: declaration) else { continue }
+				let identity = world.takenFill(world.fills[Int(taken)])
+				guard above.fillsTakenAbove[identity] == nil else { continue }
+				childAbove.fillsTakenAbove[identity] = (taken, fillCallee)
 			}
 		} else {
 			childAbove.some.insert(world.cycle(of: declaration))
@@ -868,16 +869,16 @@ struct SeamSiteWalk {
 		func recursBeneath(_ cycle: CycleID) -> Bool {
 			reach.bitByCycle[cycle].map { reach.contains($0, beneath: variant) } ?? false
 		}
-		let fillsTaken = above.fillsTakenAbove.compactMap { key, taken -> SeamRouteKey.FillTaken? in
-			guard let bit = reach.bitByFillKey[key], reach.contains(bit, beneath: variant) else { return nil }
-			return SeamRouteKey.FillTaken(key: key, fill: taken.fill, variant: taken.variant)
+		let fillsTaken = above.fillsTakenAbove.compactMap { identity, taken -> SeamRouteKey.FillTaken? in
+			guard let bit = reach.bitByFill[identity], reach.contains(bit, beneath: variant) else { return nil }
+			return SeamRouteKey.FillTaken(identity: identity, fill: taken.fill, variant: taken.variant)
 		}
 		return SeamRouteKey(
 			variant: call ?? variant,
 			fillEdge: fillEdge,
 			cyclesAbove: above.some.filter(recursBeneath).sorted(),
 			fillCyclesAbove: above.someFills.filter(recursBeneath).sorted(),
-			fillsTakenAbove: fillsTaken.sorted { $0.key < $1.key },
+			fillsTakenAbove: fillsTaken.sorted { $0.identity < $1.identity },
 		)
 	}
 
@@ -903,10 +904,10 @@ struct SeamSiteWalk {
 		fillByEdge[Int32(world.graph.edgeOffset(of: Int(declaration))) + edgeIndex]
 	}
 
-	/// The fill a call above took under the key of the fill at `edgeIndex` of the call `declaration`, which that call then
+	/// The fill a call above took that is the same as the one at `edgeIndex` of the call `declaration`, which that call then
 	/// passes by name.
 	private func takenAbove(_ above: RouteAbove, fillAtEdge edgeIndex: Int32, of declaration: DeclarationID) -> (fill: Int32, variant: VariantID)? {
-		fill(atEdge: edgeIndex, of: declaration).flatMap { above.fillsTakenAbove[world.fills[Int($0)].key] }
+		fill(atEdge: edgeIndex, of: declaration).flatMap { above.fillsTakenAbove[world.takenFill(world.fills[Int($0)])] }
 	}
 
 	private mutating func fillHoles(ofCall declaration: DeclarationID) -> [SeamSignature.Hole] {
@@ -964,7 +965,7 @@ struct SeamSiteWalk {
 	/// `ReachSets` of `world`: each variant's own bits, joined into every variant that reaches it along a call some route
 	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
 	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
-	/// of recurring identities and fill keys.
+	/// of recurring identities and fills.
 	private static func reachSets(of world: TypeFactsGraph, buildsInLine: [Bool]) -> ReachSets {
 		let declarationCount = world.graph.nodes.count
 		var nodeCountByCycle = [CycleID: Int]()
@@ -982,15 +983,16 @@ struct SeamSiteWalk {
 			guard bitByCycle[cycle] == nil, (nodeCountByCycle[cycle] ?? 0) > 1 || cycleIsOnCycle.contains(cycle) else { continue }
 			bitByCycle[cycle] = bitByCycle.count
 		}
-		var bitByFillKey = [Int32: Int]()
-		var fillKeysByDeclaration = [DeclarationID: [Int32]]()
+		var bitByFill = [TypeFactsTakenFill: Int]()
+		var fillsByDeclaration = [DeclarationID: [TypeFactsTakenFill]]()
 		for fill in world.fills {
-			fillKeysByDeclaration[DeclarationID(TypeFactsGraph.source(ofEdge: Int(fill.edge), in: world.graph)), default: []].append(fill.key)
-			if bitByFillKey[fill.key] == nil {
-				bitByFillKey[fill.key] = bitByCycle.count + bitByFillKey.count
+			let identity = world.takenFill(fill)
+			fillsByDeclaration[DeclarationID(TypeFactsGraph.source(ofEdge: Int(fill.edge), in: world.graph)), default: []].append(identity)
+			if bitByFill[identity] == nil {
+				bitByFill[identity] = bitByCycle.count + bitByFill.count
 			}
 		}
-		let wordCount = max(1, (bitByCycle.count + bitByFillKey.count + 63) / 64)
+		let wordCount = max(1, (bitByCycle.count + bitByFill.count + 63) / 64)
 		var words = [UInt64](repeating: 0, count: world.variantCount * wordCount)
 		var callers = [[VariantID]](repeating: [], count: world.variantCount)
 		func set(_ bit: Int, of variant: Int) {
@@ -1001,8 +1003,8 @@ struct SeamSiteWalk {
 			if let bit = bitByCycle[world.cycle(of: declaration)] {
 				set(bit, of: Int(variant))
 			}
-			for key in fillKeysByDeclaration[declaration] ?? [] {
-				if let bit = bitByFillKey[key] {
+			for fill in fillsByDeclaration[declaration] ?? [] {
+				if let bit = bitByFill[fill] {
 					set(bit, of: Int(variant))
 				}
 			}
@@ -1028,7 +1030,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
-		return ReachSets(bitByCycle: bitByCycle, bitByFillKey: bitByFillKey, wordCount: wordCount, words: words)
+		return ReachSets(bitByCycle: bitByCycle, bitByFill: bitByFill, wordCount: wordCount, words: words)
 	}
 
 	private static func variantsLeadingOn(world: TypeFactsGraph, buildsInLine: [Bool]) -> [Bool] {
