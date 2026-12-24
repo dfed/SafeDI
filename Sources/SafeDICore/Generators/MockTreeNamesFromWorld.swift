@@ -232,12 +232,17 @@ enum MockTreeNamesFromWorld {
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
 			// Only a call passes a fill, so every edge here builds a child, but for a place that a public mock of the module
-			// publishes: the scopes of a module's mocks are the same, and in this mock's tree nothing builds it.
-			for edge in world.edgeFacts(from: declaration) where world.kind(of: edge.child) != .hole {
-				if let property = world.property(of: edge.child) {
+			// publishes: the scopes of a module's mocks are the same, and in this mock's tree nothing builds it. One
+			// instantiated only if available is `nil`, as it is where no public mock publishes it.
+			for edge in world.edgeFacts(from: declaration) {
+				let property = world.property(of: edge.child)
+				let isPlace = world.kind(of: edge.child) == .hole
+				if let property, !isPlace || property.typeDescription.isOptional {
 					builtLabels.insert(property.label)
 				}
-				children.append((edge.child, isInsideSendableFunction || edge.opens.isSendable))
+				if !isPlace {
+					children.append((edge.child, isInsideSendableFunction || edge.opens.isSendable))
+				}
 			}
 			// A dependency its type instantiates that no child builds, spelled as a hole can be, is a place, which the type binds
 			// from a builder `mock()` takes; one spelled as no hole can be is production's error, which the module reports
