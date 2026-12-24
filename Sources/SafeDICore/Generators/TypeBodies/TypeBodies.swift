@@ -780,7 +780,7 @@ struct TypeBodies: Sendable {
 	/// place that is a builder is there for what it builds.
 	private static func readsPlaceBeingBuilt(_ value: TypeBody.ReadValue, isRequired: Bool, at spot: Int32, inLevel body: TypeBody) -> Bool {
 		guard !isRequired, body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place,
-		      !ScopeGenerator.isBuilder(place.property), !place.fields.contains(where: { $0.property.label == value.property.label })
+		      place.property.label == value.property.label, !ScopeGenerator.isBuilder(place.property), !place.fields.contains(where: { $0.property.label == value.property.label })
 		else { return false }
 		return form(of: value, givenBy: place.property) != nil
 	}
