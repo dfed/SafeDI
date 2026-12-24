@@ -574,10 +574,10 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 			        default: String? = Service.__safeDI_publicMockDefault_default(),
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        func __safeDI_session() -> Session {
-			            return Session.__safeDI_init(value: safeDIOverrides.session.`inout`, safeDIBuilder: safeDIOverrides.session.safeDIBuilder)
+			        func __safeDI_session(safeDIOverrides: __safeDI_Session_MockConfiguration) -> Session {
+			            Session.__safeDI_init(value: safeDIOverrides.`inout`, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let session: Session = __safeDI_session()
+			        let session: Session = __safeDI_session(safeDIOverrides: safeDIOverrides.session)
 			        return Service(session: session, default: `default`)
 			    }
 			}

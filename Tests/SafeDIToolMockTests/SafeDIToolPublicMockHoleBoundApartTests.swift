@@ -1492,17 +1492,20 @@ struct HoleBoundApartShape: CustomTestStringConvertible, Sendable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let __safeDI_gadget = gadget
-			        let __safeDI_panel__safeDIBuilder = safeDIOverrides.panel
-			        @Sendable nonisolated func __safeDI_panel() -> Panel {
+			        @Sendable nonisolated func __safeDI_panel(safeDIBuilder: ((Gadget) -> Panel)?) -> Panel {
 			            let gadget = __safeDI_gadget()
-			            return if let safeDIBuilder = __safeDI_panel__safeDIBuilder { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
+			            return if let safeDIBuilder { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
 			        }
-			        let panel = SendableInstantiator<Panel>(__safeDI_panel)
-			        func __safeDI_settingsBuilder() -> Settings {
-			            let gizmo: Instantiator<Widget> = gizmo_Instantiator__Widget
-			            return if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(gizmo) } else { Settings(gizmo: gizmo) }
+			        let __safeDI_panel__overrides = safeDIOverrides.panel
+			        let panel = SendableInstantiator<Panel> {
+			            __safeDI_panel(safeDIBuilder: __safeDI_panel__overrides)
 			        }
-			        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
+			        func __safeDI_settingsBuilder(safeDIBuilder: ((Instantiator<Widget>) -> Settings)?) -> Settings {
+			            if let safeDIBuilder { safeDIBuilder(gizmo_Instantiator__Widget) } else { Settings(gizmo: gizmo_Instantiator__Widget) }
+			        }
+			        let settingsBuilder = Instantiator<Settings> {
+			            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
+			        }
 			        return Screen(settingsBuilder: settingsBuilder, gizmo: gizmo, panel: panel)
 			    }
 			""",
