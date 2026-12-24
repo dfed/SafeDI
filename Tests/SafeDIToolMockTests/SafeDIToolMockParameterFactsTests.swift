@@ -716,6 +716,258 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		#expect(answers.storedParametersOnNoTier == ["Screen": ["volume"]])
 	}
 
+	/// What fills the place of `Shelf` calls the public mock of `Crate`, whose own place nothing fills.
+	@Test
+	func mockParameterFacts_takesBuilderOfPlace_whenWhatFillsACallCallsAPublicMockThatPassesItUp() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    public init(shelf: Shelf) {
+		        self.shelf = shelf
+		    }
+		    @Instantiated let shelf: Shelf
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+		public final class Tag: Instantiable, Labeled {
+		    public init(crate: Crate) {
+		        self.crate = crate
+		    }
+		    @Instantiated let crate: Crate
+		}
+		""", importing: """
+		public protocol Labeled {}
+		public protocol Shiny {}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Shelf: Instantiable {
+		    init(label: any Labeled) {
+		        self.label = label
+		    }
+		    @Instantiated let label: any Labeled
+		}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Crate: Instantiable {
+		    init(gem: any Shiny) {
+		        self.gem = gem
+		    }
+		    @Instantiated let gem: any Shiny
+		}
+		""")
+
+		#expect(answers.parameters == [
+			"Home": [
+				"labeledBuilder: (() -> any Labeled)? = nil",
+				"shinyBuilder: @escaping () -> any Shiny",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+	}
+
+	/// No override that an internal mock binds could be captured by the function; a parameter of a public mock can.
+	@Test
+	func mockParameterFacts_keepsValueOfThePublicMockAlone_whenBothMocksPassItToACallInsideASendableFunction() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    init(playerBuilder: SendableInstantiator<Player>) {
+		        self.playerBuilder = playerBuilder
+		    }
+		    @Instantiated let playerBuilder: SendableInstantiator<Player>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Yard: Instantiable {
+		    init(playerBuilder: SendableInstantiator<Player>) {
+		        self.playerBuilder = playerBuilder
+		    }
+		    @Instantiated let playerBuilder: SendableInstantiator<Player>
+		}
+		""", importing: """
+		public struct Volume: Sendable {}
+
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable, Sendable {
+		    init(volume: Volume?) {
+		        self.volume = volume
+		    }
+		    @Received(onlyIfAvailable: true) let volume: Volume?
+		}
+		""")
+
+		#expect(answers.parameters == [
+			"Home": [
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+			"Yard": [
+				"volume: Volume? = nil",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+	}
+
+	/// `App` can’t name the `Volume` that `Player` receives.
+	@Test
+	func mockParameterFacts_leavesValueOut_whenOnlyACallInsideAFillReceivesItAndOmitsIt() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    public init(shelf: Shelf) {
+		        self.shelf = shelf
+		    }
+		    @Instantiated let shelf: Shelf
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+		public final class Tag: Instantiable, Labeled {
+		    public init(player: Player) {
+		        self.player = player
+		    }
+		    @Instantiated let player: Player
+		}
+		""", importing: """
+		public protocol Labeled {}
+		struct Volume {}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Shelf: Instantiable {
+		    init(label: any Labeled) {
+		        self.label = label
+		    }
+		    @Instantiated let label: any Labeled
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable {
+		    init(volume: Volume?) {
+		        self.volume = volume
+		    }
+		    @Received(onlyIfAvailable: true) let volume: Volume?
+		}
+		""")
+
+		#expect(answers.parameters == [
+			"Home": [
+				"labeledBuilder: (() -> any Labeled)? = nil",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+	}
+
+	/// `App` can’t name the `Volume` that `Player` receives, and its own `Knob` receives a `Double` of that label.
+	@Test
+	func mockParameterFacts_namesParameterAfterItsLabel_whenACallInsideAFillOmitsAnotherValueOfThatLabel() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    public init(shelf: Shelf) {
+		        self.shelf = shelf
+		    }
+		    @Instantiated let shelf: Shelf
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+		public final class Tag: Instantiable, Labeled {
+		    public init(player: Player, knob: Knob) {
+		        self.player = player
+		        self.knob = knob
+		    }
+		    @Instantiated let player: Player
+		    @Instantiated let knob: Knob
+		}
+
+		@Instantiable
+		public final class Knob: Instantiable {
+		    public init(volume: Double) {
+		        self.volume = volume
+		    }
+		    @Received let volume: Double
+		}
+		""", importing: """
+		public protocol Labeled {}
+		struct Volume {}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Shelf: Instantiable {
+		    init(label: any Labeled) {
+		        self.label = label
+		    }
+		    @Instantiated let label: any Labeled
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable {
+		    init(volume: Volume?) {
+		        self.volume = volume
+		    }
+		    @Received(onlyIfAvailable: true) let volume: Volume?
+		}
+		""")
+
+		#expect(answers.parameters == [
+			"Home": [
+				"labeledBuilder: (() -> any Labeled)? = nil",
+				"volume: Double",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+	}
+
+	/// `App` can’t name the `Mode` that `Player` takes by default.
+	@Test
+	func mockParameterFacts_takesNoParameter_whenACallOmitsAnArgumentWithADefault() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    init(playerBuilder: Instantiator<Player>) {
+		        self.playerBuilder = playerBuilder
+		    }
+		    @Instantiated let playerBuilder: Instantiator<Player>
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Yard: Instantiable {
+		    init(playerBuilder: Instantiator<Player>) {
+		        self.playerBuilder = playerBuilder
+		    }
+		    @Instantiated let playerBuilder: Instantiator<Player>
+		}
+		""", importing: """
+		struct Mode { init() {} }
+
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable {
+		    init(title: String, mode: Mode = .init()) {
+		        self.title = title
+		        self.mode = mode
+		    }
+		    @Forwarded let title: String
+		    let mode: Mode
+		}
+		""")
+
+		#expect(answers.parameters == [
+			"Home": [
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+			"Yard": [
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+		#expect(answers.storedParametersOnNoTier == ["Yard": []])
+	}
+
 	/// The ways past each type leave some of these questions to a search of the loop's ways.
 	@Test
 	func mockParameterFacts_namesParametersApartOnlyBeneathTheirLabels_whenMocksEnterALoopWithShortcuts() async throws {

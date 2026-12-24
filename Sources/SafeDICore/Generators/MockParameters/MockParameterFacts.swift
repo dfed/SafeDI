@@ -90,48 +90,50 @@ struct MockParameterFacts {
 		fills = MockParameterFills(walk: walk)
 
 		// What the calls of other modules' public mocks beneath each declaration omit, and what any other reader reads of it.
-		var omittedLabels = TypeFactsInterner<String>()
+		var omittedProperties = TypeFactsInterner<Property>()
 		let omittedByCall = graph.nodes.map { node -> [Int32] in
 			(node.scope.publicMockCall?.omittedParameters ?? []).compactMap { parameter in
 				switch parameter.role {
 				case let .received(property, _):
-					omittedLabels.id(of: property.label)
+					omittedProperties.id(of: property.asUnwrappedProperty)
 				case .forwarded, .constructionDefault, .overrides, .optionalBuilder:
 					nil
 				}
 			}
 		}
-		var idByOmittedLabel = [String: Int32]()
-		for (id, label) in omittedLabels.values.enumerated() {
-			idByOmittedLabel[label] = Int32(id)
+		var idByOmittedProperty = [Property: Int32]()
+		for (id, property) in omittedProperties.values.enumerated() {
+			idByOmittedProperty[property] = Int32(id)
 		}
-		func ownLabelsRead(of node: Int) -> [Int32] {
+		func ownPropertiesRead(of node: Int) -> [Int32] {
 			let scope = graph.nodes[node].scope
-			var labels = scope.fillReceivedProperties.values.flatMap { $0.map(\.label) }
+			var read = scope.fillReceivedProperties.values.flatMap(\.self).compactMap { idByOmittedProperty[$0.asUnwrappedProperty] }
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {
 				case .instantiated, .forwarded:
 					break
 				case .received:
-					if !omittedByCall[node].contains(where: { omittedLabels.values[Int($0)] == dependency.property.label }) {
-						labels.append(dependency.property.label)
+					if let id = idByOmittedProperty[dependency.property.asUnwrappedProperty], !omittedByCall[node].contains(id) {
+						read.append(id)
 					}
 				case let .aliased(fulfillingProperty, _, _):
-					labels.append(fulfillingProperty.label)
+					if let id = idByOmittedProperty[fulfillingProperty.asUnwrappedProperty] {
+						read.append(id)
+					}
 				}
 			}
-			return labels.compactMap { idByOmittedLabel[$0] }
+			return read
 		}
 		func foldedOverEveryEdge(_ own: (Int) -> [Int32]) -> BitRows {
 			ReadsFromAbove(
 				graph: graph,
-				own: BitRows(rowCount: graph.nodes.count, columnCount: omittedLabels.values.count) { node, insert in own(node).forEach(insert) },
-				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedLabels.values.count) { _, _ in },
+				own: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { node, insert in own(node).forEach(insert) },
+				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { _, _ in },
 			).rowsCountedForMockParameters
 		}
-		self.omittedLabels = omittedLabels.values
-		omittedLabelRows = foldedOverEveryEdge { omittedByCall[$0] }
-		readLabelRows = foldedOverEveryEdge(ownLabelsRead(of:))
+		self.omittedProperties = omittedProperties.values
+		omittedPropertyRows = foldedOverEveryEdge { omittedByCall[$0] }
+		readPropertyRows = foldedOverEveryEdge(ownPropertiesRead(of:))
 
 		// The names each declaration's tree declares `@escaping`, in its fills too.
 		var typeIndices = TypeFactsInterner<TypeDescription>()
@@ -250,9 +252,9 @@ struct MockParameterFacts {
 	let fills: MockParameterFills
 	/// What a mock passes `nil` because a required receive of the same label needs another form.
 	let pins: MockParameterPins
-	private let omittedLabels: [String]
-	private let omittedLabelRows: BitRows
-	private let readLabelRows: BitRows
+	private let omittedProperties: [Property]
+	private let omittedPropertyRows: BitRows
+	private let readPropertyRows: BitRows
 	private let typesDeclaredEscaping: [TypeDescription]
 	private let typesDeclaredEscapingRows: BitRows
 
@@ -261,8 +263,9 @@ struct MockParameterFacts {
 		Set(typesDeclaredEscapingRows.columns(inRow: node).map { typesDeclaredEscaping[Int($0)] })
 	}
 
-	/// The labels only calls of other modules' public mocks receive beneath `node`, each of which omits the label.
-	func labelsOmittedByEveryPublicMockCall(beneath node: Int) -> Set<String> {
-		Set(omittedLabelRows.columns(inRow: node)).subtracting(readLabelRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedLabels[Int($1)]) }
+	/// What only calls of other modules' public mocks receive beneath `node`, each of which omits it, unwrapped. A type of
+	/// the module may read another value of the same label there.
+	func propertiesOmittedByEveryPublicMockCall(beneath node: Int) -> Set<Property> {
+		Set(omittedPropertyRows.columns(inRow: node)).subtracting(readPropertyRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedProperties[Int($1)]) }
 	}
 }

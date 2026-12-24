@@ -151,7 +151,7 @@ extension MockParameterFacts {
 		// What the fills of the calls beneath the root read from above it that nothing else does.
 		let readOnlyByFills = readFromAboveOnlyByFills(at: node)
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
-		let labelsOmittedInFills = readByFills.isEmpty ? [] : labelsOmittedByEveryPublicMockCall(beneath: node)
+		let omittedInFills = readByFills.isEmpty ? [] : propertiesOmittedByEveryPublicMockCall(beneath: node)
 		let required = values(receives.required)
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
@@ -162,7 +162,7 @@ extension MockParameterFacts {
 				received.insert(bound[index])
 			} else {
 				received.insert(property)
-				if !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
+				if !readByFills.contains(property) || omittedInFills.contains(property.asUnwrappedProperty), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}

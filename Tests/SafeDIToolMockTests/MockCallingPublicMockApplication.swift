@@ -1491,4 +1491,69 @@ extension MockLibraryTypesApplication {
 		describe("Cache.mock, Sendable label", Cache.mock(labeledSendableBuilder: { Note(text: "note") }), rounds: 3)
 		"""# },
 	)
+
+	/// What fills the place of another module’s `Shelf` calls the public mock of `Player` without a `volume`, whose type
+	/// `Feature` can’t name, beside a type that receives a `volume` of another type.
+	static let fillHoldsCallThatOmitsValueBesideItsLabel = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			struct Volume {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Player: Instantiable {
+			    init(volume: Volume?, name: String = "player") {
+			        self.volume = volume
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let volume: Volume?
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(player: Player, knob: Knob) {
+			        self.player = player
+			        self.knob = knob
+			    }
+			    @Instantiated let player: Player
+			    @Instantiated let knob: Knob
+			}
+
+			@Instantiable
+			public final class Knob: Instantiable {
+			    public init(volume: Double?, name: String = "knob") {
+			        self.volume = volume
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let volume: Double?
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 1)
+		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: 2.5)), rounds: 1)
+		"""# },
+	)
 }
