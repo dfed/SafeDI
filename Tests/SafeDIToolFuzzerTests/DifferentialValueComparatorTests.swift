@@ -1265,11 +1265,11 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		    public let a: A
 		}
 		public final class F: Instantiable {
-		    public typealias ForwardedProperties = String
-		    public init(name: String) {
+		    public typealias ForwardedProperties = Character
+		    public init(name: Character) {
 		        self.name = name
 		    }
-		    public let name: String
+		    public let name: Character
 		}
 		extension Root {
 		    static func make() -> Root {
@@ -1298,8 +1298,8 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 
-		// `F` spells its `ForwardedProperties` itself and marks no property `@Forwarded`, so no sample is written for it. An
-		// instantiator is a class, so an instantiator two properties share is numbered once, and called once per visit,
+		// `F` spells its `ForwardedProperties` itself and marks no property `@Forwarded`, and no sample is written for a
+		// `Character`. An instantiator is a class, so an instantiator two properties share is numbered once, and called once per visit,
 		// twice. A lazily instantiated wrapper is compared by its instance: each meeting of it, the second meeting
 		// of a shared one included, takes a number of its own and reads its instance after the rest, which the instance's
 		// identity numbers.

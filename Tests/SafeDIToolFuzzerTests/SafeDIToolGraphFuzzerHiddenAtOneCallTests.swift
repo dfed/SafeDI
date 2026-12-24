@@ -113,9 +113,9 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		    let sample = S21_T3(t3_S21_T3: S21_Leaf(), t0Builder: Instantiator<S21_T0> { S21_T0(t3: nil) }, t6BuilderAlias: nil)
 		    let root = S21_Root0.mock(safeDIOverrides: .init(t3: sample))
 		    let lap1 = root.t1Builder.instantiate()
-		    let lap1T5 = lap1.anyT5Builder.instantiate(S21_T2(t1: lap1, t3_S21_T3: S21_Leaf(), anyT4Builder: ErasedInstantiator<(), S21_AnyT4> { fatalError() })).value
+		    let lap1T5 = lap1.anyT5Builder.instantiate(S21_T2(t1: lap1, t3_S21_T3: S21_Leaf(), anyT4Builder: differentialValueSample(ErasedInstantiator<(), S21_AnyT4> { fatalError() }))).value
 		    let lap2 = lap1T5.t1Builder.instantiate()
-		    let lap2T5 = lap2.anyT5Builder.instantiate(S21_T2(t1: lap2, t3_S21_T3: S21_Leaf(), anyT4Builder: ErasedInstantiator<(), S21_AnyT4> { fatalError() })).value
+		    let lap2T5 = lap2.anyT5Builder.instantiate(S21_T2(t1: lap2, t3_S21_T3: S21_Leaf(), anyT4Builder: differentialValueSample(ErasedInstantiator<(), S21_AnyT4> { fatalError() }))).value
 		    let lap3 = lap2T5.t1Builder.instantiate()
 		    return (sample: sample, rootT0: root.t0Builder.instantiate(), lap1: lap1, lap1T0: lap1.t3.t0Builder.instantiate(), lap1T5: lap1T5, lap2: lap2, lap2T0: lap2.t3.t0Builder.instantiate(), lap3: lap3, lap3T0: lap3.t3.t0Builder.instantiate())
 		}()

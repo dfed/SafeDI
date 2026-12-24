@@ -78,6 +78,15 @@ struct DifferentialValueSampleWriter {
 		let label: String?
 		let type: TypeSyntax
 		let hasDefault: Bool
+
+		/// The type of what a call passes: an autoclosure’s result, which the call wraps itself.
+		var argumentType: TypeSyntax {
+			guard let attributed = type.as(AttributedTypeSyntax.self),
+			      attributed.attributes.contains(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "autoclosure" }),
+			      let function = attributed.baseType.as(FunctionTypeSyntax.self)
+			else { return type }
+			return function.returnClause.type
+		}
 	}
 
 	private struct Initializer {
@@ -153,7 +162,7 @@ struct DifferentialValueSampleWriter {
 	private func arguments(for parameters: [Parameter], scope: String, genericArguments: [String: String], visiting: Set<String>) -> String? {
 		var arguments = [String]()
 		for parameter in parameters {
-			if let value = expression(of: SpelledType(type: parameter.type, scope: scope, genericArguments: genericArguments), visiting: visiting) {
+			if let value = expression(of: SpelledType(type: parameter.argumentType, scope: scope, genericArguments: genericArguments), visiting: visiting) {
 				arguments.append(parameter.label.map { "\($0): \(value)" } ?? value)
 			} else if !parameter.hasDefault {
 				return nil

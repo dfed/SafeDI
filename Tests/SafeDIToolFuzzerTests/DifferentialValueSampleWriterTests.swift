@@ -139,6 +139,48 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 		#expect(differences == [Self.creationOrderDifference(feature: creationOrder)])
 	}
 
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_opensABuilderOfAnInteger_whenNoTypeForwardsOne() async throws {
+		let description = try await Self.description(ofBuilder: "ErasedInstantiator<Int, String>", madeBy: #"ErasedInstantiator { "row \($0)" }"#, declarations: "", filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe Root.make()
+		<1> Root
+		  builder: ErasedInstantiator<Int, String>
+		    instantiate(sample): String "row 1000002"
+		    instantiate(sample) again: String "row 1000004"
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_opensAScreen_whenItsUsersInitializerTakesAnAutoclosure() async throws {
+		let description = try await Self.description(ofBuilder: "Instantiator<Screen>", madeBy: "Instantiator { Screen(user: $0) }", declarations: """
+		public struct User {
+		    public init(limit: @autoclosure @escaping () -> Int) { self.limit = limit() }
+		    let limit: Int
+		}
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(user: User) { self.user = user }
+		    @Forwarded let user: User
+		}
+		""", filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe Root.make()
+		<1> Root
+		  builder: Instantiator<Screen>
+		    instantiate(sample): <2> Screen
+		      user: User
+		        limit: <3> Int (sample)
+		    instantiate(sample) again: <4> Screen
+		      user: User
+		        limit: <5> Int (sample)
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -304,6 +346,29 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 		return try #require(comparison).differences
+	}
+
+	/// The description of a root that holds one builder, made by `builder`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func description(ofBuilder type: String, madeBy builder: String, declarations: String, filesToDelete: inout [URL]) async throws -> String? {
+		try await DifferentialValueOracle.describe(
+			DifferentialValuePath(
+				fixtureFiles: ["Fixture.swift": """
+				\(declarations)
+				public final class Root {
+				    init(builder: \(type)) { self.builder = builder }
+				    let builder: \(type)
+				}
+				"""],
+				generatedFiles: ["Root+Make.swift": """
+				extension Root {
+				    static func make() -> Root { Root(builder: \(builder)) }
+				}
+				"""],
+			),
+			probes: [DifferentialValueProbe("Root.make()")],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// A screen opened for a user, which holds a value each way it can.
