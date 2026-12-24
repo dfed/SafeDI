@@ -74,7 +74,7 @@ struct TypeBody: Sendable {
 	}
 
 	/// What a read finds where it is made.
-	enum Answer: Hashable, Sendable {
+	enum Answer: Equatable, Sendable {
 		/// The body's item of the index, bound before the read.
 		case item(Int32)
 		/// The loop member of the index, made again at the read.

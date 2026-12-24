@@ -1056,9 +1056,14 @@ struct TypeBodies: Sendable {
 				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
 				let dependency = Int(bodies[root].items[Int(call.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(dependency) && dependencies[dependency].isInstantiated
-				let rowsReadByType = isInstantiatedByType ? [] : Set(called.reads.map(\.answer))
+				var isReadByType = [Bool](repeating: false, count: called.rows.count)
+				if !isInstantiatedByType {
+					for case let .row(row) in called.reads.map(\.answer) {
+						isReadByType[Int(row)] = true
+					}
+				}
 				steps += called.reads.count + call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer == .nothing && !rowsReadByType.contains(.row(Int32(row))) {
+				for (row, answer) in call.answers.enumerated() where answer == .nothing && !isReadByType[row] {
 					let value = values[Int(called.rows[row].value)]
 					for parameter in positionsByLabel[value.property.label, default: []] {
 						// An item is built only where its own parameter is `nil`.
