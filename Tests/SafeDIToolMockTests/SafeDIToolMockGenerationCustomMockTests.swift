@@ -2047,7 +2047,7 @@ struct SafeDIToolMockGenerationCustomMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Engine() }
-		        @Sendable nonisolated func __safeDI_childServiceBuilder(safeDIBuilder: (@Sendable (Engine) -> ChildServiceProtocol)?) -> ChildServiceProtocol {
+		        @Sendable nonisolated func __safeDI_childServiceBuilder(safeDIBuilder: ((Engine) -> ChildServiceProtocol)?) -> ChildServiceProtocol {
 		            if let safeDIBuilder { safeDIBuilder(engine) } else { ChildService.customMock(engine: engine) }
 		        }
 		        let __safeDI_childServiceBuilder__overrides = safeDIOverrides.childServiceBuilder

@@ -2368,10 +2368,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder, nextHubBuilder) } else { Hub(feedBuilder: feedBuilder, nextHubBuilder: nextHubBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_trayBuilder(panelBuilder: SendableInstantiator<Panel>, safeDIBuilder: (@Sendable (SendableInstantiator<Panel>) -> Tray)?) -> Tray {
+		        @Sendable nonisolated func __safeDI_trayBuilder(panelBuilder: SendableInstantiator<Panel>, safeDIBuilder: ((SendableInstantiator<Panel>) -> Tray)?) -> Tray {
 		            if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Tray(panelBuilder: panelBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_panelBuilder(feedBuilder: SendableInstantiator<Feed>?, safeDIBuilder: (@Sendable (SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)?) -> Panel {
+		        @Sendable nonisolated func __safeDI_panelBuilder(feedBuilder: SendableInstantiator<Feed>?, safeDIBuilder: ((SendableInstantiator<Feed>?, SendableInstantiator<Hub>?) -> Panel)?) -> Panel {
 		            if let safeDIBuilder { safeDIBuilder(feedBuilder, hubBuilder) } else { Panel(feedBuilder: feedBuilder, hubBuilder: hubBuilder) }
 		        }
 		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder

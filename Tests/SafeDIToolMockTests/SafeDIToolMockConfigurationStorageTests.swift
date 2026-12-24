@@ -508,7 +508,7 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let user: User? = safeDIOverrides.user
-			        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: (@Sendable () -> Child)?) -> Child {
+			        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
 			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
 			        }
 			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder

@@ -7379,10 +7379,10 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(label, innerBuilder) } else { Redeclarer(label: label, innerBuilder: innerBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_label(safeDIBuilder: (@Sendable () -> Label)?) -> Label {
+		        @Sendable nonisolated func __safeDI_label(safeDIBuilder: (() -> Label)?) -> Label {
 		            if let safeDIBuilder { safeDIBuilder() } else { Label() }
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>, safeDIBuilder: (@Sendable (Label) -> Reader)?) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>, safeDIBuilder: ((Label) -> Reader)?) -> Reader {
 		            if let safeDIBuilder { safeDIBuilder(label.instance) } else { Reader(label: label.instance) }
 		        }
 		        let __safeDI_outerBuilder__overrides = safeDIOverrides.outerBuilder
