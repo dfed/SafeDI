@@ -126,6 +126,7 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 			}
 			""",
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<4).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }),
+			unrelatedLibraryType,
 		]
 		for screen in 0..<(layerCount * 4) {
 			let layer = screen / 4

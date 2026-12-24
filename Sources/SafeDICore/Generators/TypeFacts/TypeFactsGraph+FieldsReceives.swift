@@ -36,6 +36,8 @@ extension TypeFactsGraph {
 		let siblingOrderReceives: TypeFactsReceives
 		let rootLevelReceives: TypeFactsReceives?
 		let rootLevelSiblingOrderReceives: TypeFactsReceives?
+		/// The mock root's pins of the labels its mock binds in several forms (`TypeFactsMockRootPins.pinning(labels:)`).
+		let mockRootPins: TypeFactsMockRootPins?
 	}
 
 	/// The receives of each node of a world and what they fold to: each node’s own receives and declarations, the rows of
@@ -45,6 +47,7 @@ extension TypeFactsGraph {
 		forMockGeneration: Bool,
 		seeds _: [Seed]?,
 		mockRootPins: TypeFactsMockRootPins?,
+		makesFillsAtEveryCall: Bool,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		buildsInsideSendableFunction: [Bool],
@@ -455,8 +458,9 @@ extension TypeFactsGraph {
 			var fillCallerOnlyIfAvailableUnwrapped = [[Int32]](repeating: [], count: nodes.count)
 			// A fill a call above every route to its call already takes is re-entered (`OrderedGraph.isReentered`): its tree reads
 			// what that outer call's caller declares, outside the fill, never a sibling of the call inside it, so it orders none
-			// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare).
-			for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
+			// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare). Where every call
+			// makes its own fills, that fill reads the nearest declaration above the call, which is built before it.
+			for (edge, hole) in fillHoles where makesFillsAtEveryCall || !graph.isReentered(Int(edge)) {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
@@ -541,6 +545,9 @@ extension TypeFactsGraph {
 			guard reads.required != fillCallerRequired || reads.onlyIfAvailableUnwrapped != fillCallerOnlyIfAvailableUnwrapped else { break }
 			(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
 		}
+		let mockRootPins = mockRootPins.map { pins in
+			TypeFactsGraph.pinningLabelsBoundInSeveralForms(pins, of: graph, receives: receives, onlyIfAvailable: onlyIfAvailableRows, properties: ids.propertyValues)
+		}
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
 		func applyingRootLevelPins(to receives: TypeFactsReceives) -> TypeFactsReceives? {
@@ -564,7 +571,7 @@ extension TypeFactsGraph {
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
-		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives, mockRootPins: mockRootPins)
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller

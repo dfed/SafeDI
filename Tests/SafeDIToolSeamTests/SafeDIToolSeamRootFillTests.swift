@@ -61,45 +61,25 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: Service) -> ErasedInstantiator<Int, AnyScreen>.Builder {
-		            return __safeDI_fillBody_A9A9FB6A5ED20C19(service: service)
-		        }
-		        func __safeDI_fillBody_A9A9FB6A5ED20C19(service: Service) -> ErasedInstantiator<Int, AnyScreen>.Builder {
-		            func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		                func __safeDI_lastBuilder(id: Int) -> Last {
-		                    _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		                }
-		                let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                    AnyScreen(__safeDI_lastBuilder(id: $0))
-		                }
-		                return AppScreen(id: id, service: service, lastBuilder: lastBuilder)
-		            }
-		            return { forwarded in AnyScreen(__safeDI_screenBuilder(id: forwarded)) }
-		        }
-		        func __safeDI_appScreen_AnyScreenBuilder_Last() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
-		            .init(screenBuilder: { values_id, values_service in __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: values_service) })
-		        }
 		        let service = Service()
-		        func __safeDI_lastBuilder(id: Int) -> Last {
+		        func __safeDI_lastBuilder(id: Int, service: Service) -> Last {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
+		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
 		        }
-		        let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		            AnyScreen(__safeDI_lastBuilder(id: $0))
+		        func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
 		        }
-		        func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		            func __safeDI_lastBuilder(id: Int) -> Last {
-		                _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		            }
+		        func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {
 		            let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                AnyScreen(__safeDI_lastBuilder(id: $0))
+		                AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
 		            }
 		            return AppScreen(id: id, service: service, lastBuilder: lastBuilder)
 		        }
+		        let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
+		            AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
+		        }
 		        let screenBuilder = ErasedInstantiator<Int, AnyScreen> {
-		            AnyScreen(__safeDI_screenBuilder(id: $0))
+		            AnyScreen(__safeDI_screenBuilder(id: $0, service: service))
 		        }
 		        self.init(service: service, lastBuilder: lastBuilder, screenBuilder: screenBuilder)
 		    }
@@ -126,57 +106,24 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		    public convenience init() {
 		        let service = Service()
 		        let token = Token()
-		        func __safeDI_lastBuilder(id: Int) -> Last {
+		        func __safeDI_lastBuilder(id: Int, service: Service) -> Last {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: Service) -> ErasedInstantiator<Int, AnyScreen>.Builder {
-		                func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		                    func __safeDI_lastBuilder(id: Int) -> Last {
-		                        _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		                    }
-		                    let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                        AnyScreen(__safeDI_lastBuilder(id: $0))
-		                    }
-		                    return AppScreen(id: id, service: service, lastBuilder: lastBuilder, token: token)
-		                }
-		                return { forwarded in AnyScreen(__safeDI_screenBuilder(id: forwarded)) }
-		            }
-		            func __safeDI_appScreen_AnyScreenBuilder_Last() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
-		                .init(screenBuilder: { values_id, values_service in __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: values_service) })
-		            }
-		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
+		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
 		        }
-		        let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		            AnyScreen(__safeDI_lastBuilder(id: $0))
+		        func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
 		        }
-		        func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		            func __safeDI_lastBuilder(id: Int) -> Last {
-		                _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: Service) -> ErasedInstantiator<Int, AnyScreen>.Builder {
-		                    func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		                        func __safeDI_lastBuilder(id: Int) -> Last {
-		                            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		                        }
-		                        let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                            AnyScreen(__safeDI_lastBuilder(id: $0))
-		                        }
-		                        return AppScreen(id: id, service: service, lastBuilder: lastBuilder, token: token)
-		                    }
-		                    return { forwarded in AnyScreen(__safeDI_screenBuilder(id: forwarded)) }
-		                }
-		                func __safeDI_appScreen_AnyScreenBuilder_Last() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
-		                    .init(screenBuilder: { values_id, values_service in __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: values_service) })
-		                }
-		                return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		            }
+		        func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {
 		            let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                AnyScreen(__safeDI_lastBuilder(id: $0))
+		                AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
 		            }
 		            return AppScreen(id: id, service: service, lastBuilder: lastBuilder, token: token)
 		        }
+		        let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
+		            AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
+		        }
 		        let screenBuilder = ErasedInstantiator<Int, AnyScreen> {
-		            AnyScreen(__safeDI_screenBuilder(id: $0))
+		            AnyScreen(__safeDI_screenBuilder(id: $0, service: service))
 		        }
 		        self.init(service: service, lastBuilder: lastBuilder, screenBuilder: screenBuilder, token: token)
 		    }
@@ -203,28 +150,21 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        @Sendable nonisolated func __safeDI_lastBuilder(id: Int) -> Last {
+		        @Sendable nonisolated func __safeDI_lastBuilder(id: Int, service: Service) -> Last {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: Service) -> ErasedInstantiator<Int, AnyScreen>.Builder {
-		                func __safeDI_screenBuilder(id: Int) -> AppScreen {
-		                    func __safeDI_lastBuilder(id: Int) -> Last {
-		                        _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
-		                    }
-		                    let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
-		                        AnyScreen(__safeDI_lastBuilder(id: $0))
-		                    }
-		                    return AppScreen(id: id, service: service, lastBuilder: lastBuilder)
-		                }
-		                return { forwarded in AnyScreen(__safeDI_screenBuilder(id: forwarded)) }
+		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {
+		            let lastBuilder = ErasedInstantiator<Int, AnyScreen> {
+		                AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
 		            }
-		            func __safeDI_appScreen_AnyScreenBuilder_Last() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
-		                .init(screenBuilder: { values_id, values_service in __safeDI_appScreen_AnyScreenBuilder_Last_screenBuilder(service: values_service) })
-		            }
-		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder_Last())
+		            return AppScreen(id: id, service: service, lastBuilder: lastBuilder)
 		        }
 		        let lastBuilder = SendableErasedInstantiator<Int, AnyScreen> {
-		            AnyScreen(__safeDI_lastBuilder(id: $0))
+		            AnyScreen(__safeDI_lastBuilder(id: $0, service: service))
 		        }
 		        self.init(service: service, lastBuilder: lastBuilder)
 		    }

@@ -26,23 +26,30 @@
 /// declarations, never with its roots times them.
 struct TypeFactsModuleDeclarations {
 	/// - Parameters:
-	///   - roots: The scopes of the module's production roots, all of one table.
+	///   - roots: The scopes of the module's production roots, or of its mock roots, all of one table.
+	///   - forMockGeneration: Whether the roots are mock roots.
 	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet`).
-	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+		self.forMockGeneration = forMockGeneration
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
+		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
-		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
+		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was
+		// interned, so only the snapshot taken last names what every root's records hold.
+		let interner = roots.map(\.interner).max { $0.internedCount < $1.internedCount } ?? .empty
+		var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
 		recordFactsByRecord.tables = .empty
 		let nodeProperties = graph.nodes.map { ids.id(ofPropertyOf: $0) ?? -1 }
 		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
 		let receives = TypeFactsGraph.receiveColumns(
 			of: walk,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
 			mockRootPins: nil,
+			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
@@ -52,7 +59,7 @@ struct TypeFactsModuleDeclarations {
 		let order = TypeFactsGraph.buildOrder(
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
@@ -64,6 +71,7 @@ struct TypeFactsModuleDeclarations {
 		)
 		positions = order.positions
 		loops = order.loops
+		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
 	}
 
@@ -72,20 +80,28 @@ struct TypeFactsModuleDeclarations {
 		let declaration: Int
 		/// The loop of builders the child is a member of, by the position of the loop's first member, or -1.
 		let loop: Int32
+		/// The place of a library call the child fills, `nil` for a child that is no fill.
+		let filledHole: SeamSignature.Hole?
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// Whether the roots are mock roots.
+	let forMockGeneration: Bool
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
+	/// The declarations as the fill judge reads them, made once from the same walk.
+	let fillJudgeWorld: ModuleFillJudgeWorld
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
 		graph.edgeIndices(from: declaration)
 			.sorted { (positions[$0], $0) < (positions[$1], $1) }
-			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0]) }
+			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]
+	/// The place each fill's edge fills, by the edge: asked by edge alone, never walked.
+	private let filledHoleByEdge: [Int32: SeamSignature.Hole]
 }

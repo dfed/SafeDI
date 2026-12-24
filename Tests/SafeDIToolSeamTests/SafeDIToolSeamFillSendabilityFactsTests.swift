@@ -95,6 +95,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Impl\(index)", fulfilling: "Place\(index)", declarations: declarations))
 			}
 			app.append(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let seam0: Seam0"]))
+			app.append(unrelatedLibraryType)
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: core, app: app)
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {

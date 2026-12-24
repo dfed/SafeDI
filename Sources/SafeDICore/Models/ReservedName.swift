@@ -263,6 +263,13 @@ public enum ReservedName: Hashable, Sendable {
 	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
 	/// node around it, which reads the nearest configuration of its type.
 	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	/// The label under which that function is handed a configuration with no overrides, for a call that repeats one above it
+	/// and finds no nearest configuration of its type.
+	static let mockEnteringWithoutOverridesArgumentLabel = "withoutOverrides"
+	/// The label under which that function is handed the slots that build the type the way the call does, with its initializer
+	/// or with its hand-written mock method, where loops build it both ways: only a place of one of them is a nearest place
+	/// of the type.
+	static let mockEnteringBuiltAlikeArgumentLabel = "builtAlikeIn"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
@@ -304,6 +311,18 @@ public enum ReservedName: Hashable, Sendable {
 		} else {
 			return .simple(name: carrier.name, generics: [builtType])
 		}
+	}
+
+	/// The name of the parameter through which the function that forms a level of a library another library calls takes what
+	/// the level's places hold, a closure of the function's caller.
+	static let levelPlaceBuilderParameterName = "\(builderFunctionNamePrefix)placeBuilder"
+	/// The name of the generic parameter of such a function: the type the closure returns.
+	static let levelBuiltTypeName = "\(builderFunctionNamePrefix)Built"
+
+	/// The name of such a function where the module's file scope declares it, after the library whose level it forms and the
+	/// hash of the level and of the library call that reaches it.
+	static func levelFunctionName(ofLevelOf seamType: TypeDescription, hash: String) -> String {
+		"\(builderFunctionNamePrefix)level_\(seamType.simpleNameAndGenerics?.name ?? "")_\(hash)"
 	}
 
 	/// Whether `name` names the type of a level `levelType(ofEnum:built:)` spells: a builder struct, or a seam's carrier.

@@ -368,6 +368,8 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
 ///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
+///   - checksEveryWorldReport: Whether each world is checked against itself (`TypeFactsChecks`). A world’s report draws every
+///     path through it, so a test whose paths multiply with its size asks for none.
 ///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
 ///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
 ///     signature from the facts.
@@ -385,6 +387,7 @@ func executeSafeDIToolMultiModuleTest(
 	viewsReferToModules: Bool = false,
 	writesModuleTypes: Bool = false,
 	writesModuleProjections: Bool = false,
+	checksEveryWorldReport: Bool = true,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
 	generatesAsRunNoTestObserves: Bool = false,
@@ -407,6 +410,7 @@ func executeSafeDIToolMultiModuleTest(
 			viewsReferToModules: viewsReferToModules,
 			writesModuleTypes: writesModuleTypes,
 			writesModuleProjections: writesModuleProjections,
+			checksEveryWorldReport: checksEveryWorldReport,
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
 			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
@@ -431,6 +435,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	viewsReferToModules: Bool,
 	writesModuleTypes: Bool,
 	writesModuleProjections: Bool,
+	checksEveryWorldReport: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
 	generatesAsRunNoTestObserves _: Bool,
@@ -687,7 +692,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+				generateOutput = try await generateUnderTestObservers(tool: tool, checksEveryWorldReport: checksEveryWorldReport, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
 					for (type, claims) in claimsByType {
@@ -1000,6 +1005,7 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
+		let writesMocksFromTypeBodies = NodeRecordsObservation.writesMocksFromTypeBodies
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1024,6 +1030,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(writesMocksFromTypeBodies) {
 						try await generate()
 					}
 				}

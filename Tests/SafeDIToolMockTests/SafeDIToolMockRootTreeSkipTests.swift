@@ -83,30 +83,44 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    ) -> Ring0 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_ring1Builder(__safeDI_entered: __safeDI_Entered<Ring1.SafeDIMockConfiguration>) -> Ring1 {
-		            let ring2Builder = Instantiator<Ring2> { __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder)) }
+		            let ring2Builder = Instantiator<Ring2> {
+		                __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring2Builder) } else { Ring1(ring2Builder: ring2Builder) }
 		        }
 		        func __safeDI_ring2Builder(__safeDI_entered: __safeDI_Entered<Ring2.SafeDIMockConfiguration>) -> Ring2 {
-		            let ring3Builder = Instantiator<Ring3> { __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder)) }
+		            let ring3Builder = Instantiator<Ring3> {
+		                __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring3Builder) } else { Ring2(ring3Builder: ring3Builder) }
 		        }
 		        func __safeDI_ring3Builder(__safeDI_entered: __safeDI_Entered<Ring3.SafeDIMockConfiguration>) -> Ring3 {
-		            let ring4Builder = Instantiator<Ring4> { __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder)) }
+		            let ring4Builder = Instantiator<Ring4> {
+		                __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring4Builder) } else { Ring3(ring4Builder: ring4Builder) }
 		        }
 		        func __safeDI_ring4Builder(__safeDI_entered: __safeDI_Entered<Ring4.SafeDIMockConfiguration>) -> Ring4 {
-		            let ring5Builder = Instantiator<Ring5> { __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder)) }
+		            let ring5Builder = Instantiator<Ring5> {
+		                __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring5Builder) } else { Ring4(ring5Builder: ring5Builder) }
 		        }
 		        func __safeDI_ring5Builder(__safeDI_entered: __safeDI_Entered<Ring5.SafeDIMockConfiguration>) -> Ring5 {
-		            let ring0Builder = Instantiator<Ring0> { __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration())) }
+		            let ring0Builder = Instantiator<Ring0> {
+		                __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring0Builder) } else { Ring5(ring0Builder: ring0Builder) }
 		        }
 		        func __safeDI_ring0Builder(__safeDI_entered: __safeDI_Entered<Ring0.SafeDIMockConfiguration>) -> Ring0 {
-		            let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder)) }
-		            return Ring0(ring1Builder: ring1Builder)
+		            let ring1Builder = Instantiator<Ring1> {
+		                __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring1Builder) } else { Ring0(ring1Builder: ring1Builder) }
 		        }
-		        let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder)) }
+		        let ring1Builder = Instantiator<Ring1> {
+		            __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder))
+		        }
 		        return Ring0(ring1Builder: ring1Builder)
 		    }
 		}
@@ -154,17 +168,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -207,7 +227,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -4265,17 +4285,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -4318,7 +4344,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -4544,17 +4570,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -4597,7 +4629,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -4975,17 +5007,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -5028,7 +5066,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -5250,17 +5288,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -5303,7 +5347,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -5525,17 +5569,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -5578,7 +5628,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -6173,17 +6223,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -6226,7 +6282,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -8509,19 +8565,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
+		        }
+		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
+		        }
 		        func __safeDI_home() -> Home {
 		            _ = Home.__safeDI_Home_6EF258D13597A1F7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                .init(api: { scope_id in
-		                    let id = scope_id
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
-		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
+		            return Home(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let home: Home = __safeDI_home()
 		        self.init(service: service, home: home)
@@ -8690,21 +8742,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            Service()
 		        }
 		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
+		        func __safeDI_home() -> Home {
+		            _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
+		        }
+		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
+		        }
+		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
+		        }
 		        func __safeDI_root() -> Root {
-		            func __safeDI_home() -> Home {
-		                _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_apiBuilder_Home() -> Home.__safeDI_ApiCarrier<any Api> {
-		                    .init(screenBuilder: { values_service in __safeDI_apiBuilder_Home_Screen_Scope() })
-		                }
-		                func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
-		                    .init(api: { scope_id in
-		                        let id = scope_id
-		                        let api: any Api = LiveApi(id: id, service: service)
-		                        return api
-		                    })
-		                }
-		                return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder_Home())
-		            }
 		            let home: Home = __safeDI_home()
 		            return Root(service: service, home: home)
 		        }

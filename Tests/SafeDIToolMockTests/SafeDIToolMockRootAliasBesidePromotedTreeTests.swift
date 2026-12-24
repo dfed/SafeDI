@@ -598,11 +598,13 @@ struct SafeDIToolMockRootAliasBesidePromotedTreeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
-			        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-			            if let safeDIBuilder = __safeDI_leafBuilder__safeDIBuilder { safeDIBuilder() } else { Leaf() }
+			        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+			            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 			        }
-			        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+			        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
+			        let leafBuilder = SendableInstantiator<Leaf> {
+			            __safeDI_leafBuilder(safeDIBuilder: __safeDI_leafBuilder__overrides)
+			        }
 			        let leafBuilderAlias: SendableInstantiator<Leaf> = leafBuilder // Declared as Screen.leafBuilderAlias
 			        let promoted = if let safeDIBuilder = safeDIOverrides.promoted { safeDIBuilder(leafBuilderAlias, leafBuilder) } else { Promoted(leafBuilderAlias: leafBuilderAlias, leafBuilder: leafBuilder) }
 			        return Screen(leafBuilderAlias: leafBuilderAlias, promoted: promoted)
@@ -689,10 +691,12 @@ struct SafeDIToolMockRootAliasBesidePromotedTreeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_leafBuilder() -> Leaf {
-			            if let safeDIBuilder = safeDIOverrides.leafBuilder { safeDIBuilder() } else { Leaf() }
+			        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+			            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 			        }
-			        let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
+			        let leafBuilder = Instantiator<Leaf> {
+			            __safeDI_leafBuilder(safeDIBuilder: safeDIOverrides.leafBuilder)
+			        }
 			        let leafBuilderAlias: Instantiator<Leaf> = leafBuilder // Declared as Screen.leafBuilderAlias
 			        let promoted = if let safeDIBuilder = safeDIOverrides.promoted { safeDIBuilder(leafBuilderAlias) } else { Promoted(leafBuilderAlias: leafBuilderAlias) }
 			        return Screen(leafBuilderAlias: leafBuilderAlias, promoted: promoted)

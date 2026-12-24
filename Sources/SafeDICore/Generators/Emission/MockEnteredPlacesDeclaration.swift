@@ -59,15 +59,19 @@ extension MockEnteredSlot {
 	///
 	/// The text follows the five arguments and nothing else, so it is one text on every run.
 	/// - Parameter form: Whether the places take their `Sendable` form, where a function that is handed them is `@Sendable`
-	///   or builds a value an actor is sent: the three types are then `Sendable`, a place holds `any Sendable`, and all are
-	///   `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations default to the
-	///   main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
+	///   or builds a value an actor is sent: the three types are then `Sendable`, and a place holds `any Sendable`. In either
+	///   form they are `nonisolated`, so that a `nonisolated` function can enter a place in a module whose declarations
+	///   default to the main actor. The `Sendable` twin of plain places is named apart from them (`MockEnteredPlacesDeclarationForm`).
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
+	/// - Parameter leavesRepeatsOut: Whether, where calls read their own field first, a call that repeats a place no override
+	///   reaches also hands a configuration without overrides, which is entered in place of its own field.
+	/// - Parameter tellsConstructionsApart: Whether some call names the slots that build its type as it does, where loops build
+	///   a type with its initializer and with its hand-written mock method.
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero. A place holds one `UInt64` of
 	///   bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, readsFieldBeforeNearest: Bool = false, sharesWalkKeys: Bool = false, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, leavesRepeatsOut: Bool = false, readsFieldBeforeNearest: Bool = false, sharesWalkKeys: Bool = false, tellsConstructionsApart: Bool = false, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -90,21 +94,30 @@ extension MockEnteredSlot {
 				"}",
 			]
 		} else {
+			// Each declaration is `nonisolated`, since a module may put what spells no isolation on the main actor while a mock
+			// of it is spelled `nonisolated`. Swift 6.2 refuses a lazy property there ("'nonisolated' is not supported on
+			// lazy properties"), so the class keeps what it made itself.
 			lines += [
-				"final class \(made)<Configuration> {",
+				"nonisolated final class \(made)<Configuration> {",
 				"\(indent)init(_ make: @escaping () -> Configuration) {",
 				"\(indent)\(indent)self.make = make",
 				"\(indent)}",
-				"\(indent)lazy var \(configuration): Configuration = make()",
+				"\(indent)var \(configuration): Configuration {",
+				"\(indent)\(indent)if let kept { return kept }",
+				"\(indent)\(indent)let made = make()",
+				"\(indent)\(indent)kept = made",
+				"\(indent)\(indent)return made",
+				"\(indent)}",
+				"\(indent)private var kept: Configuration?",
 				"\(indent)let make: () -> Configuration",
 				"}",
-				"struct \(configured)<Configuration> {",
+				"nonisolated struct \(configured)<Configuration> {",
 				"\(indent)let made: \(made)<Configuration>",
 				"}",
 			]
 		}
 		lines += [
-			isSendable ? "nonisolated final class \(place): Sendable {" : "final class \(place) {",
+			isSendable ? "nonisolated final class \(place): Sendable {" : "nonisolated final class \(place) {",
 			"\(indent)let slot: Int?",
 			"\(indent)let isNearestOfType: Bool",
 			"\(indent)let configured: \(anyValue)",
@@ -203,7 +216,7 @@ extension MockEnteredSlot {
 				"\(indent)}",
 			]
 			if readsFieldBeforeNearest {
-				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, sharesWalkKeys: sharesWalkKeys)
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart)
 			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: Handed) -> \(entered)<Handed> {")
@@ -221,7 +234,7 @@ extension MockEnteredSlot {
 			// call hands along an edge the configurations leave out, whose defaults may have effects, is made only where
 			// a construction reads it, as the walk's construction evaluates its own defaults.
 			lines += [
-				"struct \(entered)<Configuration> {",
+				"nonisolated struct \(entered)<Configuration> {",
 				"\(indent)init(\(configuration): @autoclosure @escaping () -> Configuration, top: \(place)? = nil\(leavesOut ? ", \(isLeftOut): Bool = false" : "")) {",
 				"\(indent)\(indent)self.init(made: \(made)(\(configuration)), top: top\(carriedOn))",
 				"\(indent)}",
@@ -273,7 +286,7 @@ extension MockEnteredSlot {
 				"\(indent)}",
 			]
 			if readsFieldBeforeNearest {
-				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, sharesWalkKeys: sharesWalkKeys)
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart)
 			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: @autoclosure @escaping () -> Handed) -> \(entered)<Handed> {")
@@ -299,8 +312,9 @@ extension MockEnteredSlot {
 	/// nearest place of its type, as the walk reads no override path from a node that has none. Where `sharesWalkKeys`, the
 	/// function also takes the other slots the walk keys as the call's (`MockEnteredSlots.slotsSharingWalkKeyBySlot`), and
 	/// reads the nearest of its type where a place of one is entered above, as the walk reads a node that repeats a node
-	/// around it.
-	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool, sharesWalkKeys: Bool) -> [String] {
+	/// around it. Where `tellsConstructionsApart`, it takes the slots that build the type as the call does, and only a place
+	/// of one of them is a nearest place of the type; looking for it passes at most the places entered above, one a slot.
+	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool, leavesRepeatsOut: Bool, sharesWalkKeys: Bool, tellsConstructionsApart: Bool) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -314,7 +328,12 @@ extension MockEnteredSlot {
 		let handedType = isSendable ? "@autoclosure () -> Handed" : "@autoclosure @escaping () -> Handed"
 		let sharingWalkKey = ReservedName.mockEnteringSharingWalkKeyArgumentLabel
 		let ownFieldOrSharedKeyLeftOut = sharesWalkKeys ? "\(ownFieldLeftOut) || \(sharingWalkKey).contains { top?.has($0) == true }" : ownFieldLeftOut
+		let handsNoOverrides = leavesRepeatsOut && sharesWalkKeys
+		let withoutOverrides = ReservedName.mockEnteringWithoutOverridesArgumentLabel
+		let withoutOverridesType = isSendable ? "@autoclosure () -> Handed?" : "@autoclosure @escaping () -> Handed?"
+		let repeats = "\(sharingWalkKey).contains { top?.has($0) == true }"
 		let leftOut = leavesOut ? "\(ownFieldOrSharedKeyLeftOut) || self.\(isLeftOut)" : ownFieldOrSharedKeyLeftOut
+		let builtAlike = ReservedName.mockEnteringBuiltAlikeArgumentLabel
 		let nearestValue = isSendable ? "\(configuration): nearest" : "made: nearest"
 		let found = switch (isSendable, leavesOut) {
 		case (true, true): ".init(\(configuration): place.\(isLeftOut) && \(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
@@ -323,7 +342,7 @@ extension MockEnteredSlot {
 		case (false, false): ".init(made: found.made, top: place)"
 		}
 		var lines = [
-			"\(indent)func \(ReservedName.mockEnteringFieldFirstFunctionName)\(handed)(_ slot: Int, _ handed: \(handedType), \(ownFieldLeftOut): Bool = false\(sharesWalkKeys ? ", \(sharingWalkKey): Int..." : "")) -> \(entered)<Handed> {",
+			"\(indent)func \(ReservedName.mockEnteringFieldFirstFunctionName)\(handed)(_ slot: Int, _ handed: \(handedType), \(ownFieldLeftOut): Bool = false\(sharesWalkKeys ? ", \(sharingWalkKey): Int..." : "")\(handsNoOverrides ? ", \(withoutOverrides): \(withoutOverridesType) = nil" : "")\(tellsConstructionsApart ? ", \(builtAlike): Int..." : "")) -> \(entered)<Handed> {",
 			"\(indent)\(indent)if var place = top, place.has(slot) {",
 			"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
 			"\(indent)\(indent)\(indent)\(indent)place = next",
@@ -333,18 +352,37 @@ extension MockEnteredSlot {
 			"\(indent)\(indent)\(indent)}",
 			"\(indent)\(indent)}",
 			"\(indent)\(indent)let leftOut = \(leftOut)",
-			"\(indent)\(indent)if leftOut, let nearest = nearest(Handed.self) {",
+			tellsConstructionsApart
+				? "\(indent)\(indent)if leftOut, let nearest = \(builtAlike).isEmpty ? nearest(Handed.self) : nearest(Handed.self, \(builtAlike): \(builtAlike)) {"
+				: "\(indent)\(indent)if leftOut, let nearest = nearest(Handed.self) {",
 			"\(indent)\(indent)\(indent)return .init(\(nearestValue), top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(\(nearestValue))\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
 			"\(indent)\(indent)}",
 		]
 		if isSendable {
-			lines.append("\(indent)\(indent)let \(configuration) = handed()")
+			lines.append("\(indent)\(indent)let \(configuration) = \(handsNoOverrides ? "(\(repeats) ? \(withoutOverrides)() : nil) ?? " : "")handed()")
 			lines.append("\(indent)\(indent)return .init(\(configuration): \(configuration), top: \(place)(slot: slot, isNearestOfType: !leftOut, configured: \(configured)(\(configuration): \(configuration))\(leavesOut ? ", \(isLeftOut): leftOut" : ""), above: top)\(leavesOut ? ", \(isLeftOut): leftOut" : ""))")
 		} else {
-			lines.append("\(indent)\(indent)let made = \(made)(handed)")
+			if handsNoOverrides {
+				lines.append("\(indent)\(indent)let repeats = \(repeats)")
+				lines.append("\(indent)\(indent)let made = \(made) { (repeats ? \(withoutOverrides)() : nil) ?? handed() }")
+			} else {
+				lines.append("\(indent)\(indent)let made = \(made)(handed)")
+			}
 			lines.append("\(indent)\(indent)return .init(made: made, top: \(place)(slot: slot, isNearestOfType: !leftOut, configured: \(configured)(made: made)\(leavesOut ? ", \(isLeftOut): leftOut" : ""), above: top)\(leavesOut ? ", \(isLeftOut): leftOut" : ""))")
 		}
 		lines.append("\(indent)}")
+		if tellsConstructionsApart {
+			lines += [
+				"\(indent)func nearest\(handed)(_: Handed.Type, \(builtAlike) slots: [Int]) -> \(isSendable ? "Handed" : "\(made)<Handed>")? {",
+				"\(indent)\(indent)var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }",
+				"\(indent)\(indent)while let candidate = place, candidate.slot.map(slots.contains) != true {",
+				"\(indent)\(indent)\(indent)place = candidate.nearestOfTypeAbove",
+				"\(indent)\(indent)}",
+				"\(indent)\(indent)guard let place, let found = place.configured as? \(configured)<Handed>\(leavesOut ? ", !place.\(isLeftOut)" : "") else { return nil }",
+				"\(indent)\(indent)return found.\(isSendable ? configuration : "made")",
+				"\(indent)}",
+			]
+		}
 		return lines
 	}
 }

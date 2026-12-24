@@ -89,4 +89,166 @@ struct GraphFuzzerRestoredHomesTests {
 		}
 		""")
 	}
+
+	@Test
+	func restoring_writesHomeOutAsLocalFunction_whenMockThatCallsItRecordsNoClaims() {
+		let mock = """
+		#if DEBUG
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        let token = Token()
+		        let child: Child = Child.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.child)
+		        return Root(token: token, child: child)
+		    }
+		}
+		#endif
+		"""
+		let home = """
+		#if DEBUG
+		extension Child {
+		    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        let leafBuilder = Instantiator<Leaf> {
+		            __safeDI_leafBuilder(safeDIBuilder: safeDIOverrides.leafBuilder)
+		        }
+		        return Child(token: token, leafBuilder: leafBuilder)
+		    }
+		}
+		#endif
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": mock + "\n\n" + home], claimsByType: [:]) == ["Root.swift": """
+		#if DEBUG
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		        }
+		        func __safeDI_child(token: Token) -> Child {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIBuilder: safeDIOverrides.child.leafBuilder)
+		            }
+		            return Child(token: token, leafBuilder: leafBuilder)
+		        }
+		        let token = Token()
+		        let child: Child = __safeDI_child(token: token)
+		        return Root(token: token, child: child)
+		    }
+		}
+		#endif
+		"""])
+	}
+
+	@Test
+	func declaringFunctionsAsFirstCalled_dropsParameterEveryCallHandsUnderItsName_unlessCallerDeclaresTheNameItself() {
+		// Every call of `__safeDI_b` hands the token the mock holds. One call of `__safeDI_a` is made by a function that
+		// builds a token of its own, so what `__safeDI_a` reads depends on its caller.
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_a(token: Token) -> A {
+		            A(token: token)
+		        }
+		        let token = Token()
+		        func __safeDI_b(token: Token, count: Int) -> B {
+		            B(token: token, count: count)
+		        }
+		        func __safeDI_c() -> C {
+		            let token = Token()
+		            return C(a: __safeDI_a(token: token))
+		        }
+		        let b = __safeDI_b(token: token, count: 1)
+		        return Root(b: b, a: __safeDI_a(token: token), c: __safeDI_c())
+		    }
+		}
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_0(count: Int) -> B {
+		            B(token: token, count: count)
+		        }
+		        func __safeDI_1(token: Token) -> A {
+		            A(token: token)
+		        }
+		        func __safeDI_2() -> C {
+		            let token = Token()
+		            return C(a: __safeDI_1(token: token))
+		        }
+		        let token = Token()
+		        let b = __safeDI_0(count: 1)
+		        return Root(b: b, a: __safeDI_1(token: token), c: __safeDI_2())
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func numberingPlacesAsFirstEntered_numbersEachMocksPlacesInTheOrderItNamesThem_whenModuleNumbersThemForAllMocks() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            A(b: __safeDI_b(__safeDI_entered: __safeDI_entered.entering(7, B.SafeDIMockConfiguration(), nearestOfType: true)))
+		        }
+		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4, 7)))
+		        }
+		        return Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.a)))
+		    }
+		}
+		extension Other {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Other {
+		        Other(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.a)))
+		    }
+		}
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.numberingPlacesAsFirstEntered(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_a(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            A(b: __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, B.SafeDIMockConfiguration(), nearestOfType: true)))
+		        }
+		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0, unentered 4)))
+		        }
+		        return Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.a)))
+		    }
+		}
+		extension Other {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Other {
+		        Other(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)))
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func readingPlacesAsOneMocks_leavesOutTheNearestPlaceOfTheType_whenAnotherMockOfTheModuleDecidesIt() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.a, nearestOfType: true)))
+		    }
+		}
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a)))
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func declaresTypeOfItsModuleAtFileScope_findsTheType_whenItIsNonisolated() {
+		#expect(GraphFuzzerOracle.declaresTypeOfItsModuleAtFileScope(["nonisolated struct __safeDI_SendableConfigured {}"]))
+		#expect(!GraphFuzzerOracle.declaresTypeOfItsModuleAtFileScope(["extension Root {\n    nonisolated struct __safeDI_Storage {}\n}"]))
+	}
 }
