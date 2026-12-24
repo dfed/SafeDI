@@ -37,7 +37,7 @@ struct MockParameterStates {
 	let targets: [[Int32]]
 	let graph: OrderedGraph<Int32>
 	/// Where the rows of a fold hold each state.
-	private let nodeByState: [Int32]
+	fileprivate let nodeByState: [Int32]
 
 	/// What each state's own row and the rows of every state beneath it hold.
 	func folded(columnCount: Int, _ own: [[Int32]]) -> Rows {
@@ -58,6 +58,10 @@ struct MockParameterStates {
 
 		func columns(of state: Int32) -> [Int32] {
 			rows.columns(inRow: Int(nodeByState[Int(state)]))
+		}
+
+		func columnCount(of state: Int32) -> Int {
+			rows.columnCount(inRow: Int(nodeByState[Int(state)]))
 		}
 
 		/// What the rows of `states` hold together.
@@ -87,13 +91,14 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 		self.children = children
 		// Where a walk that enters a state that lists nothing itself goes straight on to.
 		let graph = states.graph
+		componentByState = states.nodeByState.map { graph.componentByNode[Int($0)] }
 		var onward = [Int32?](repeating: nil, count: children.count)
 		for (node, state) in graph.nodes.enumerated() where ownItems[Int(state)].isEmpty {
-			let itemCount = rows.columns(of: state).count
-			let listing = children[Int(state)].filter { !rows.columns(of: $0).isEmpty }
+			let itemCount = rows.columnCount(of: state)
+			let listing = children[Int(state)].filter { rows.columnCount(of: $0) > 0 }
 			guard let first = listing.first else { continue }
 			// Every row round a cycle holds what the cycle leads to, so only a lone way on says where that is listed first.
-			if graph.isOnCycle(node) ? Set(listing).count == 1 : rows.columns(of: first).count == itemCount {
+			if graph.isOnCycle(node) ? Set(listing).count == 1 : rows.columnCount(of: first) == itemCount {
 				onward[Int(state)] = first
 			}
 		}
@@ -126,29 +131,43 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 	}
 
 	/// The same: where no caller needs the states, a lone item left beneath a state is listed with that state, unwalked.
+	///
+	/// A walk that lists several items of a loop goes round the loop, so all mocks that enter one take steps as their number
+	/// times its size. Each such mock writes the loop's functions itself, so the steps grow no faster than the lines written.
+	/// Once mocks share those functions, this walk has to shrink with them.
 	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
-		var listed = Set<Int32>()
+		// A bit per item, and per loop how many words of its row are listed already, since all its types share that row.
+		var listed = [UInt64](repeating: 0, count: (items.count + 63) / 64)
+		var listedWordCountByComponent = [Int32: Int]()
 		var listedInOrder = [(item: Item, state: Int32)]()
+		func list(_ item: Int32, state: Int32) {
+			let (word, bit) = Int(item).quotientAndRemainder(dividingBy: 64)
+			guard listed[word] & 1 << UInt64(bit) == 0 else { return }
+			listed[word] |= 1 << UInt64(bit)
+			listedInOrder.append((items[Int(item)], state))
+		}
 		var visited = Set<Int32>()
 		var pending = Array(states.reversed())
-		var enteredCount = 0
-		defer { GenerationWork.record(enteredCount, by: .workingOutMockParameters) }
+		var stepCount = 0
+		defer { GenerationWork.record(stepCount, by: .workingOutMockParameters) }
 		while let entered = pending.popLast() {
-			enteredCount += 1
+			stepCount += 1
 			let state = next[Int(entered)]
-			guard !visited.contains(state) else { continue }
-			let unlisted = rows.columns(of: state).filter { !listed.contains($0) }
-			guard let item = unlisted.first else { continue }
-			if unlisted.count == 1, !needsStates {
-				listed.insert(item)
-				listedInOrder.append((items[Int(item)], state))
-				continue
+			guard !visited.contains(state), let unlisted = rows.rows.firstColumn(
+				inRow: Int(rows.nodeByState[Int(state)]),
+				lackedBy: listed,
+				passedWordCount: &listedWordCountByComponent[componentByState[Int(state)], default: 0],
+				readWordCount: &stepCount,
+			) else { continue }
+			if unlisted.isOnlyOne, !needsStates {
+				list(unlisted.column, state: state)
+			} else {
+				visited.insert(state)
+				for item in ownItems[Int(state)] {
+					list(item, state: state)
+				}
+				pending.append(contentsOf: children[Int(state)].reversed())
 			}
-			visited.insert(state)
-			for item in ownItems[Int(state)] where listed.insert(item).inserted {
-				listedInOrder.append((items[Int(item)], state))
-			}
-			pending.append(contentsOf: children[Int(state)].reversed())
 		}
 		return listedInOrder
 	}
@@ -157,6 +176,8 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 	private let ownItems: [[Int32]]
 	private let rows: MockParameterStates.Rows
 	private let children: [[Int32]]
+	/// The loop, or the state on none, that each state stands on.
+	private let componentByState: [Int32]
 	/// The state a walk that enters each state starts at.
 	private let next: [Int32]
 }

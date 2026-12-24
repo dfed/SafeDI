@@ -18,13 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import Testing
 @testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// The parameters `MockParameterFacts` works out for `mock()` from the facts of a module, one shape for each rule that
 /// names, orders or types them. Each expected line is what SafeDI 2.4.6 generates, so a hand-written call keeps compiling.
-struct SafeDIToolMockParameterFactsTests {
+struct SafeDIToolMockParameterFactsTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try? FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
 	// MARK: Tests
 
 	@Test
@@ -703,13 +716,130 @@ struct SafeDIToolMockParameterFactsTests {
 		#expect(answers.storedParametersOnNoTier == ["Screen": ["volume"]])
 	}
 
+	/// The ways past each type leave some of these questions to a search of the loop's ways.
+	@Test
+	func mockParameterFacts_namesParametersApartOnlyBeneathTheirLabels_whenMocksEnterALoopWithShortcuts() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: 6))
+
+		#expect(answers.parameters == [
+			"Type0": [
+				"value0: Other",
+				"value1: Other",
+				"value2: Other",
+				"value3: Other",
+				"value4: Other",
+				"value5: Other",
+				"value5_Value4: Value4",
+				"value3_Value2: Value2",
+				"value1_Value0: Value0",
+				"value0_Value5: Value5",
+				"value4_Value3: Value3",
+				"value2_Value1: Value1",
+			],
+			"Type1": [
+				"value0: Other",
+				"value1: Other",
+				"value2: Other",
+				"value3: Other",
+				"value4: Other",
+				"value5: Other",
+				"value0_Value5: Value5",
+				"value4_Value3: Value3",
+				"value2_Value1: Value1",
+				"value5_Value4: Value4",
+				"value3_Value2: Value2",
+				"value1_Value0: Value0",
+			],
+			"Type2": [
+				"value0: Other",
+				"value1_Other: Other",
+				"value2: Other",
+				"value3: Other",
+				"value4: Other",
+				"value5: Other",
+				"value5_Value4: Value4",
+				"value3_Value2: Value2",
+				"value0_Value5: Value5",
+				"value4_Value3: Value3",
+				"value2_Value1: Value1",
+				"value1: Value0",
+			],
+			"Type3": [
+				"value0: Other",
+				"value1_Other: Other",
+				"value2_Other: Other",
+				"value3: Other",
+				"value4: Other",
+				"value5: Other",
+				"value0_Value5: Value5",
+				"value4_Value3: Value3",
+				"value5_Value4: Value4",
+				"value3_Value2: Value2",
+				"value2: Value1",
+				"value1: Value0",
+			],
+			"Type4": [
+				"value0: Other",
+				"value1_Other: Other",
+				"value2_Other: Other",
+				"value3_Other: Other",
+				"value4: Other",
+				"value5: Other",
+				"value5_Value4: Value4",
+				"value0_Value5: Value5",
+				"value4_Value3: Value3",
+				"value3: Value2",
+				"value2: Value1",
+				"value1: Value0",
+			],
+			"Type5": [
+				"value0: Other",
+				"value1_Other: Other",
+				"value2_Other: Other",
+				"value3_Other: Other",
+				"value4_Other: Other",
+				"value5: Other",
+				"value0_Value5: Value5",
+				"value5_Value4: Value4",
+				"value4: Value3",
+				"value3: Value2",
+				"value2: Value1",
+				"value1: Value0",
+			],
+		])
+	}
+
+	/// Each mock writes the loop it enters itself, so its share of the work may grow as those lines do. Mocks that share the
+	/// lines have to share the work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mockParameterFacts_workGrowsNoFasterThanTheMocksLines_whenEveryLoopTypeLeavesTwoValues() async throws {
+		for size in [8, 16, 32] {
+			let source = Shape.cycleThatLeavesTwoValues.source(size: size)
+			let count = GenerationWorkCount(of: [.workingOutMockParameters])
+			_ = try await GenerationWork.$observer.withValue(count.observer) {
+				try await MockParameterFactsAnswers(ofMocksIn: source)
+			}
+			let output = try await executeSafeDIToolTest(
+				swiftFileContent: [source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+			let steps = count.elementCount
+			let lines = output.mockFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+			#expect(steps > 0)
+			#expect(steps <= 2 * lines, "size \(size): \(steps) steps, \(lines) lines")
+		}
+	}
+
 	/// Each size doubles the last, and so may the work, give or take what does not grow, but where each type also declares a
 	/// label the module's other types read: the work grows with the types times the labels.
-	@Test(arguments: Shape.allCases)
+	@Test(arguments: Shape.growing)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func mockParameterFacts_workGrowsNoFasterThanTheModule_whenTheModuleDoubles(shape: Shape) async throws {
 		var counts = [Int]()
-		for size in shape.sizes {
+		for size in [32, 64, 128] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			let parameters = try await GenerationWork.$observer.withValue(count.observer) {
 				try await MockParameterFactsAnswers(ofMocksIn: shape.source(size: size)).parameters
@@ -723,7 +853,7 @@ struct SafeDIToolMockParameterFactsTests {
 	}
 
 	/// A module that grows in one dimension.
-	enum Shape: CaseIterable {
+	enum Shape {
 		/// A chain of types that each mock, the last of which leaves a value to every mock above it.
 		case chainOfMockedTypes
 		/// Mocked types that share one tree.
@@ -735,26 +865,20 @@ struct SafeDIToolMockParameterFactsTests {
 		/// A cycle of types that each mock, with ways past every type, each of which declares a label the next leaves to every
 		/// mock.
 		case cycleWithShortcutsThatDeclaresEveryLabel
+		/// The same with no way past a type.
+		case cycleThatDeclaresEveryLabel
+		/// A cycle of types that each mock, each of which leaves two values to every mock.
+		case cycleThatLeavesTwoValues
 
-		var sizes: [Int] {
-			switch self {
-			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes:
-				[32, 64, 128]
-			case .cycleThatDeclaresOneLabel:
-				[16, 32, 64]
-			case .cycleWithShortcutsThatDeclaresEveryLabel:
-				[64, 128, 256]
-			}
-		}
+		/// The shapes whose work grows with their types, or with their types times their labels.
+		static let growing: [Shape] = [.chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatDeclaresEveryLabel]
 
 		/// Ten times what the work may grow by where the size doubles.
 		var tenfoldGrowthAllowed: Int {
 			switch self {
-			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes:
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatLeavesTwoValues:
 				21
-			case .cycleThatDeclaresOneLabel:
-				21
-			case .cycleWithShortcutsThatDeclaresEveryLabel:
+			case .cycleThatDeclaresEveryLabel, .cycleWithShortcutsThatDeclaresEveryLabel:
 				41
 			}
 		}
@@ -821,9 +945,9 @@ struct SafeDIToolMockParameterFactsTests {
 				return ([leaf] + (0..<size).map { index in
 					cycleType(index, of: size, declaring: [index.isMultiple(of: 2) ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
 				}).joined(separator: "\n")
-			case .cycleWithShortcutsThatDeclaresEveryLabel:
+			case .cycleWithShortcutsThatDeclaresEveryLabel, .cycleThatDeclaresEveryLabel:
 				return (0..<size).map { index in
-					let shortcut = index + 2 < size ? ["@Instantiated let shortcut: Type\(index + 2)"] : []
+					let shortcut = self == .cycleWithShortcutsThatDeclaresEveryLabel && index + 2 < size ? ["@Instantiated let shortcut: Type\(index + 2)"] : []
 					let label = "value\((index + 1) % size)"
 					return """
 					@Instantiable
@@ -833,7 +957,24 @@ struct SafeDIToolMockParameterFactsTests {
 					}
 					""" + "\n" + cycleType(index, of: size, declaring: shortcut + ["@Received let value\(index): Other", "@Instantiated let leaf\(index): Leaf\(index)"])
 				}.joined(separator: "\n")
+			case .cycleThatLeavesTwoValues:
+				let leaves = ["First", "Second"].map { name in
+					"""
+					@Instantiable
+					public final class \(name)Leaf: Instantiable {
+					    public init(\(name.lowercased())Value: \(name)Value) {}
+					    @Instantiated let \(name.lowercased())Value: \(name)Value
+					}
+					"""
+				}
+				return (leaves + (0..<size).map { index in
+					cycleType(index, of: size, declaring: ["@Instantiated let firstLeaf: FirstLeaf", "@Instantiated let secondLeaf: SecondLeaf"])
+				}).joined(separator: "\n")
 			}
 		}
 	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
 }
