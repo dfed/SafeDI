@@ -148,9 +148,20 @@ extension MockTypeCodeForm {
 		let item = body.items[spot]
 		let reach = types.inlinePlaces.reach(ofBody: index)
 		// A public mock's calls alone read its builders: its own tree has none of another's places.
-		guard publicMock == nil, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index),
-		      let builder = builder(for: holeType, isSendable: body.isSendable || item.property.propertyType.isSendable)
-		else { return nil }
+		guard publicMock == nil, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
+		let isInLoopWithSendableWay: Bool
+		let isNotOverridden: String?
+		switch item.kind {
+		case let .built(_, call, _):
+			isInLoopWithSendableWay = body.calls[Int(call)].isInLoopWithSendableWay
+			isNotOverridden = hasNoOverride(at: TypeCodeCall(caller: index, call: call))
+		case .alias, .evaluated, .unavailable, .place:
+			// Outside a call's fills, `mock()` takes a value of its own for a property that nothing builds.
+			guard body.isBuiltInFill else { return nil }
+			isInLoopWithSendableWay = false
+			isNotOverridden = nil
+		}
+		guard let builder = builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: body.isSendable || item.property.propertyType.isSendable || isInLoopWithSendableWay)] else { return nil }
 		let call = "\(builder.name)(\(builder.takesForwardedValue ? "()" : ""))"
 		let wrapper = item.property.typeDescription.unwrapped.spelledForConstruction
 		let built = if item.property.propertyType.isConstant {
@@ -159,12 +170,6 @@ extension MockTypeCodeForm {
 			"\(wrapper)(\(builder.name))"
 		} else {
 			"\(wrapper) { \(call) }"
-		}
-		let isNotOverridden: String? = switch item.kind {
-		case let .built(_, call, _):
-			hasNoOverride(at: TypeCodeCall(caller: index, call: call))
-		case .alias, .evaluated, .unavailable, .place:
-			nil
 		}
 		let conditions = [reach == .both ? ReservedName.mockIsBeneathPublicMockParameterName : nil, builder.isOptional ? "let \(builder.name)" : nil, isNotOverridden].compactMap(\.self)
 		return conditions.isEmpty ? built : "if \(conditions.joined(separator: ", ")) { \(built) } else { \(value) }"
