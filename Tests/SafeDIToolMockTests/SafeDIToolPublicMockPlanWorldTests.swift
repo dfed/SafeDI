@@ -2246,6 +2246,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 				    @Instantiated let api: any Api
 				}
+				""",
+				"""
+				import SafeDI
 
 				@Instantiable(generateMock: .public)
 				public final class Home: Instantiable {
@@ -2255,6 +2258,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 				    @Instantiated let reader: Reader
 				}
+				""",
+				"""
+				import SafeDI
 
 				@Instantiable(generateMock: .public)
 				public final class Settings: Instantiable {
