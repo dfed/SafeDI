@@ -71,7 +71,9 @@ struct TypeBodies: Sendable {
 		case level(LibraryLevel, group: Int, isSendable: Bool)
 	}
 
-	/// What a library call's levels read of the call, made once for each call the module's types make.
+	/// What a library call's levels read of the call, made once for each call the module's types make. It is held until the
+	/// module's bodies are made (`placesByCall`), and grows with the levels, places and fills the call reaches: a call copies no
+	/// other call's.
 	private struct CallPlaces {
 		/// The call's builders, in the order the library's tree first holds a place of each one's hole type
 		/// (`buildersInPlaceOrder(of:)`).
@@ -334,6 +336,7 @@ struct TypeBodies: Sendable {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level.key], groups.indices.contains(body.levelGroup), let facts = groups[body.levelGroup].facts.factsByLevel[level] else { return }
 		body.carrierType = ReservedName.levelType(ofEnum: facts.enumType, built: facts.builtType ?? .simple(name: ReservedName.levelBuiltTypeName, generics: []))
+		var steps = 1
 		for (enumCase, caseFacts) in zip(scopeEnum.cases, facts.cases) {
 			let spot = Int32(body.items.count)
 			var place: SeamSignature.Hole?
@@ -354,6 +357,7 @@ struct TypeBodies: Sendable {
 				// What the places hold is the caller's.
 				called.append(Int(body.placeBuilder))
 			}
+			steps += 1 + called.count + caseFacts.fields.count + caseFacts.labelsPassingWrappers.count + caseFacts.loopParameters.count
 			body.members.append(TypeBody.Member(
 				fields: caseFacts.fields.map { field in
 					field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
@@ -381,7 +385,7 @@ struct TypeBodies: Sendable {
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: spot, loop: -1))
 			}
 		}
-		GenerationWork.record(1 + body.items.count, by: .bindingTypeBodies)
+		GenerationWork.record(steps, by: .bindingTypeBodies)
 		bodies[index] = body
 	}
 
@@ -544,7 +548,8 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
-	/// bound from: the order of the levels around it, the names spelled `@escaping`, and where what it hands is declared.
+	/// bound from: the order of the levels around it, the names spelled `@escaping`, and where what it hands is declared. One
+	/// step for each value handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
@@ -552,6 +557,7 @@ struct TypeBodies: Sendable {
 			firstPositionByCall[reach.declaration] = positions
 			positions += Int32(reach.levelCount)
 		}
+		var steps = 0
 		for index in bodies.indices {
 			guard case let .level(key) = bodies[index].kind, groups.indices.contains(bodies[index].levelGroup) else { continue }
 			let calls = groups[bodies[index].levelGroup].calls
@@ -563,16 +569,19 @@ struct TypeBodies: Sendable {
 			bodies[index].namingType = calls.narrowest.calledType
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
-				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase))
+				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
 			}
 		}
+		GenerationWork.record(steps, by: .bindingTypeBodies)
 	}
 
 	/// Where each of `handed` is declared (`TypeBody.Member.declarationsOfFields`).
-	private static func declarations(of handed: [SeamSignature.Hole.Field], above places: [SeamSignature.Hole]) -> [[TypeBody.FieldDeclaration]] {
+	private static func declarations(of handed: [SeamSignature.Hole.Field], above places: [SeamSignature.Hole], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
 		var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 		var seen = Set<TypeBody.FieldDeclaration>()
+		steps += handed.count
 		for place in places {
+			steps += place.fields.count
 			for field in place.fields {
 				let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 				if seen.insert(declaration).inserted {
