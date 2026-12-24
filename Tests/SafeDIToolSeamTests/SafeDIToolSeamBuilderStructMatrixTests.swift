@@ -3298,12 +3298,12 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			import Middle
 			#endif
 
-			nonisolated func __safeDI_level_Inner_55EAB09A2B1AE14D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_AlphaCarrier<__safeDI_Built> {
-			    .init(alpha: { values_zeta in __safeDI_placeBuilder() })
-			}
-
 			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ZetaCarrier<__safeDI_Built> {
 			    .init(zeta: { __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_55EAB09A2B1AE14D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_AlphaCarrier<__safeDI_Built> {
+			    .init(alpha: { values_zeta in __safeDI_placeBuilder() })
 			}
 
 			extension Root {
@@ -3311,10 +3311,10 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 			            .init(inner_alphaBuilder: { values in __safeDI_level_Inner_55EAB09A2B1AE14D(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_alphaBuilder(tag: values_tag) }) }, inner_zetaBuilder: { values in __safeDI_level_Inner_486A26556CEDE067(__safeDI_placeBuilder: { [values_tag = values.tag] in __safeDI_inner_zetaBuilder(tag: values_tag) }) })
 			        }
-			        func __safeDI_inner_alphaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<any Gadget> {
+			        func __safeDI_inner_zetaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })
 			        }
-			        func __safeDI_inner_zetaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultZeta_Scope.__safeDI_Builder<any Gadget> {
+			        func __safeDI_inner_alphaBuilder(tag: Tag) -> Outer.SafeDIScope_Gadget.DefaultAlpha_Scope.__safeDI_Builder<any Gadget> {
 			            .init(gadget: { _ in LiveGadget(tag: tag) })
 			        }
 			        func __safeDI_outer() -> Outer {

@@ -175,6 +175,44 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: ["actor-with-own-tree-receives-lazy-value-in-loop", "actors-with-own-tree-receive-lazy-value-from-one-function"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorTheLazyValue_whenLibraryTypesTreeBuildsActorWithItsOwnTree(app: String, reversed: Bool) async throws {
+		// `Beacon`’s initializer takes its signal as a closure, which captures the lazy wrapper. Swift lets a function hand an
+		// actor a closure that captures what the function takes only where that is `Sendable`.
+		try await expectSameValuesAsOneModule(Self.app(app), reversed: reversed)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNonSendableCapture_whenLibraryHandsNineValuesToTheLevelOfPlainBuilderReceivedBySendableOne() async {
+		// More than eight values travel to `ferryBuilder`’s level as one struct, each field of which is read where the
+		// `@Sendable` function that makes a `Pier` would capture it.
+		await assertThrowsMultiModuleError(inModule: "Library", diagnostics: { fixtures in
+			"""
+			\(fixtures["Library"]!["Pier.swift"]):7:5: error: @Received property `ferryBuilder: Instantiator<Ferry>` cannot be received inside a `@Sendable` function in chain: Harbor -> Pier. SafeDI builds `pierBuilder: SendableInstantiator<Pier>` on `Harbor` in a `@Sendable` function, which cannot capture `ferryBuilder: Instantiator<Ferry>` on `Harbor`, because `Instantiator<Ferry>` is not `Sendable`. Declare `ferryBuilder` on `Harbor`, and this property, as `SendableInstantiator<Ferry>` to fix. `SendableInstantiator<Ferry>` builds `Ferry` in a `@Sendable` function, so what the tree of `Ferry` receives from outside that function must be `Sendable` too.
+			\(fixtures["Library"]!["Harbor.swift"]):26:5: note: `ferryBuilder: Instantiator<Ferry>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(
+					name: "Library",
+					packageName: "shop",
+					swiftFileContent: ["public protocol Flag {}"]
+						+ (0..<9).map { seamFixtureType(named: "Crate\($0)", isFinalClass: true, declarations: []) }
+						+ [
+							seamFixtureType(named: "Harbor", isSeam: true, isFinalClass: true, declarations: (0..<9).map { "@Instantiated public let crate\($0): Crate\($0)" } + ["@Instantiated public let ferryBuilder: Instantiator<Ferry>", "@Instantiated public let pierBuilder: SendableInstantiator<Pier>"]),
+							seamFixtureType(named: "Ferry", isFinalClass: true, declarations: ["@Received public let pierBuilder: SendableInstantiator<Pier>", "@Instantiated public let flag: any Flag"]),
+							seamFixtureType(named: "Pier", isFinalClass: true, declarations: ["@Received public let ferryBuilder: Instantiator<Ferry>"]),
+						],
+				)],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {
@@ -218,6 +256,9 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		}()
 		"""),
 		app("fill-in-sendable-loop-reads-value-only-if-available"),
+		app("loop-entered-lazily-and-through-builder-holds-sendable-builder"),
+		app("loop-made-again-holds-place-of-library-it-fills"),
+		app("loop-member-opens-library-whose-fill-reads-loop-mate"),
 	]
 
 	/// `S` receives `gone` only if available and `Top`, which fills `S`’s place with a type that builds `S` again, asks its own

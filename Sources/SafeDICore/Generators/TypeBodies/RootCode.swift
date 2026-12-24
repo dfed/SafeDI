@@ -194,7 +194,6 @@ struct RootCode {
 		var bindings = [Binding]()
 		var bindingByRun = [String: Int]()
 		var lastReadByName = [String: Int]()
-		var namesInLoops = Set<String>()
 		var position = 0
 		func read(_ name: String?) {
 			if let name {
@@ -203,10 +202,10 @@ struct RootCode {
 			position += 1
 		}
 		let firstItemsReading = firstItemsReadingInstances(in: function)
-		let usesAsWritten = body.levelUses.indices.sorted { lhs, rhs in
-			let (left, right) = (body.levelUses[lhs].spot, body.levelUses[rhs].spot)
-			return (Self.itemWritten(with: left, in: body), left, lhs) < (Self.itemWritten(with: right, in: body), right, rhs)
-		}
+		let usesAsWritten = body.levelUses.enumerated()
+			.map { index, use in (item: Self.itemWritten(with: use.spot, in: body), spot: use.spot, index: index) }
+			.sorted { $0 < $1 }
+			.map(\.index)
 		for index in usesAsWritten {
 			let use = body.levelUses[index]
 			guard !use.isMadeInClosure, let member = use.member, let level = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) else { continue }
@@ -219,13 +218,7 @@ struct RootCode {
 			for run in taken.runs where run.end <= takenRun.end {
 				let positions = (previous?.run.end ?? 0)..<run.end
 				let made = use.fields[positions].map { body.reads[Int($0)] }
-				guard made.allSatisfy({ read in
-					if isReadInPlace, case .made = read.answer {
-						false
-					} else {
-						isReadInPlace || isBoundOrMade(read, before: item, firstItemsReading: firstItemsReading, in: function)
-					}
-				}) else { break }
+				guard isReadInPlace || made.allSatisfy({ isBoundOrMade($0, before: item, firstItemsReading: firstItemsReading, in: function) }) else { break }
 				let values = zip(fields[positions], made).map { field, read in
 					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
 				}
@@ -248,17 +241,15 @@ struct RootCode {
 			if let previous {
 				runs[index] = previous
 				read(previous.name)
-				if body.items[Int(use.spot)].loop >= 0, levelNames[function][index].isEmpty {
-					namesInLoops.insert(previous.name)
-				}
 			}
 		}
 		for binding in bindings {
 			// The run before is handed on with `consume` where this is its last read. Without it, Swift 6.2's -O copies the whole
-			// chain of runs at each one, which made a build of a wide library's tree five times slower. The functions that make a
-			// loop's members capture what they read, and a later member calls them again.
+			// chain of runs at each one, which made a build of a wide library's tree five times slower. No function that makes a
+			// loop's member, which is called again, captures a run: what such a member is handed is bound where its first run is,
+			// so the level it returns is read before the loop (`namesOfLevelsReadFirst`).
 			let previous = binding.previous.map { name in
-				["\(SeamCarrierValues.previousName): \(lastReadByName[name] == binding.position && !namesInLoops.contains(name) ? "consume " : "")\(name)"]
+				["\(SeamCarrierValues.previousName): \(lastReadByName[name] == binding.position ? "consume " : "")\(name)"]
 			} ?? []
 			linesOfRuns[binding.spot, default: []].append("let \(binding.run.name) = \(binding.run.run.typeName)(\((previous + binding.values).joined(separator: ", ")))")
 		}
@@ -1174,15 +1165,10 @@ struct RootCode {
 	}
 
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
+	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
 	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
-		let fields = enumCase.values?.fields ?? []
-		if takesPayloadStruct(enumCase, of: scopeEnum) {
-			return ["_"]
-		} else if let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, fields: fields) }) {
-			return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
-		} else {
-			return [String](repeating: "_", count: fields.count)
-		}
+		guard let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, fields: enumCase.values?.fields ?? []) }) else { return ["_"] }
+		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
 	}
 
 	/// What a member that takes no values is called with: nothing, or the struct of its values, which holds none.
