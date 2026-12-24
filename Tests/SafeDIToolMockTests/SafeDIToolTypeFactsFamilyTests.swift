@@ -101,12 +101,14 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		        let plainBuilder = Instantiator<Plain> {
 		            __safeDI_plainBuilder(safeDIOverrides: safeDIOverrides.plainBuilder)
 		        }
-		        let __safeDI_sharedBuilder__overrides = safeDIOverrides.sharedBuilder
-		        @Sendable nonisolated func __safeDI_sharedBuilder() -> Shared {
-		            let leaf = if let safeDIBuilder = __safeDI_sharedBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = __safeDI_sharedBuilder__overrides.safeDIBuilder { safeDIBuilder(leaf) } else { Shared(leaf: leaf) }
+		        @Sendable nonisolated func __safeDI_sharedBuilder(safeDIOverrides: Shared.SafeDIMockConfiguration) -> Shared {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Shared(leaf: leaf) }
 		        }
-		        let sharedBuilder = SendableInstantiator<Shared>(__safeDI_sharedBuilder)
+		        let __safeDI_sharedBuilder__overrides = safeDIOverrides.sharedBuilder
+		        let sharedBuilder = SendableInstantiator<Shared> {
+		            __safeDI_sharedBuilder(safeDIOverrides: __safeDI_sharedBuilder__overrides)
+		        }
 		        return Root(plainBuilder: plainBuilder, sharedBuilder: sharedBuilder)
 		    }
 		}

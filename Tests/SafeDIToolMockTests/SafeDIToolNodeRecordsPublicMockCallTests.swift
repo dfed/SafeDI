@@ -3925,10 +3925,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-		        func __safeDI_detail() -> Detail {
-		            return if let safeDIBuilder = safeDIOverrides.detail.safeDIBuilder { safeDIBuilder(session, safeDIOverrides.detail.stamp) } else { Detail(session: session, stamp: safeDIOverrides.detail.stamp) }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, safeDIOverrides.stamp) } else { Detail(session: session, stamp: safeDIOverrides.stamp) }
 		        }
-		        let detail: Detail = __safeDI_detail()
+		        let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
 		        let list = if let safeDIBuilder = safeDIOverrides.list { safeDIBuilder(session_lazilyInstantiated) } else { List(session: session_lazilyInstantiated) }
 		        return Root(session: session_lazilyInstantiated, detail: detail, list: list)
 		    }
