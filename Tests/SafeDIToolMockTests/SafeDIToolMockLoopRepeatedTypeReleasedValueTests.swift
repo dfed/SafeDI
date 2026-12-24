@@ -25,8 +25,9 @@ import Testing
 
 /// Which override a type that a dependency loop builds again is built with, where the loop builds it through several
 /// properties or beneath a place that has no override. Each test compiles a fixture and its generated mock with a program
-/// that prints the name of each type at the paths it walks, and compares the print with published SafeDI 2.4.6’s. Both orders
-/// of each type’s properties print the same. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes
+/// that prints the name of each type at the paths it walks, and compares the print with published SafeDI 2.4.6’s, which it equals but
+/// for the line that `mock_takesOwnOverrideOnEachWayRound_whenOneWayBuildsTypeThroughAnotherProperty` names. Both orders of
+/// each type’s properties print the same. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes
 /// without judging.
 struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	// MARK: Initialization
@@ -48,7 +49,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsOwnOverrideOfEachProperty_whenLoopBuildsProtocolByValueAndInErasedBuilder(reversesProperties: Bool) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: ["Proving"], types: Self.gatewayTypes(panelBuildsAtlasAsItself: true), reversesProperties: reversesProperties),
 			running: Self.gatewayProgram(reversesProperties: reversesProperties),
 			printed: #"""
@@ -72,7 +73,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesNearestOverrideForBothProperties_whenLoopBuildsEachTypeAsOneType(reversesProperties: Bool) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: ["Proving"], types: Self.gatewayTypes(panelBuildsAtlasAsItself: false), reversesProperties: reversesProperties),
 			running: Self.gatewayProgram(reversesProperties: reversesProperties),
 			printed: #"""
@@ -98,7 +99,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesNoOverride_whenTypeBuiltAsTwoTypesRepeatsPlaceWithoutOverride(reversesProperties: Bool) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: ["Visiting"], types: Self.visitTypes(tokenBuildsVisitAsProtocol: true), reversesProperties: reversesProperties),
 			running: Self.visitProgram(tokenBuildsVisitAsProtocol: true, reversesProperties: reversesProperties),
 			printed: #"""
@@ -122,7 +123,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesOwnOverride_whenTypeBuiltAsOneTypeRepeatsPlaceWithoutOverride(reversesProperties: Bool) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: [], types: Self.visitTypes(tokenBuildsVisitAsProtocol: false), reversesProperties: reversesProperties),
 			running: Self.visitProgram(tokenBuildsVisitAsProtocol: false, reversesProperties: reversesProperties),
 			printed: #"""
@@ -148,7 +149,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 			FixtureType(name: "Other", isMocked: true, properties: [("cacheBuilder", "Instantiator<Cache>", nil), ("sideBuilder", "Instantiator<Side>", nil)]),
 		]
 		let program = Self.visitProgram(tokenBuildsVisitAsProtocol: false, reversesProperties: reversesProperties)
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: ["Pairing"], types: types, reversesProperties: reversesProperties),
 			running: Self.program(running: program, forMocks: ["Root", "Other"]),
 			printed: #"""
@@ -174,7 +175,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 			type.isMocked = type.name == "Side"
 			return type
 		}
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: Self.fixture(protocols: ["Proving", "Pairing"], types: types, reversesProperties: reversesProperties),
 			running: Self.program(running: Self.gatewayProgram(reversesProperties: reversesProperties), forMocks: ["Root"]),
 			printed: #"""
@@ -186,11 +187,43 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Depot` builds a `Parcel`, and so does its `Atrium`, in a builder, and both `Parcel`s lead round to another `Depot`. That
+	/// `Depot`’s own `Parcel` takes the override of `Depot`’s property whichever way the round came. Published 2.4.6 gives the
+	/// one the round reached through `otherParcelBuilder` no override, and the one it reached through `echoHaulerBuilder` its own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOwnOverrideOnEachWayRound_whenOneWayBuildsTypeThroughAnotherProperty(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Root", isMocked: true, properties: [("depot", "Depot", nil)]),
+					FixtureType(name: "Depot", properties: [("parcel", "Parcel", nil), ("atrium", "Atrium", nil)]),
+					FixtureType(name: "Atrium", properties: [("otherParcelBuilder", "Instantiator<Parcel>", nil), ("echoHaulerBuilder", "Instantiator<Hauler>", nil)]),
+					FixtureType(name: "Parcel", properties: [("haulerBuilder", "Instantiator<Hauler>", nil)]),
+					FixtureType(name: "Hauler", properties: [("depotBuilder", "Instantiator<Depot>", nil)], receivedOnlyIfAvailable: [("otherParcelBuilder", "Instantiator<Parcel>?")]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Root.mock(safeDIOverrides: .init(depot: .init(parcel: .init(name: "A"))))"#,
+			printed: #"""
+			depot.parcel = A
+			depot.parcel.haulerBuilder.depotBuilder.parcel = A
+			depot.parcel.haulerBuilder.depotBuilder.atrium.otherParcelBuilder = A
+			depot.atrium.otherParcelBuilder = parcel
+			depot.atrium.otherParcelBuilder.haulerBuilder.depotBuilder.parcel = A
+			depot.atrium.otherParcelBuilder.haulerBuilder.depotBuilder.atrium.otherParcelBuilder = parcel
+			depot.atrium.echoHaulerBuilder.depotBuilder.parcel = A
+			depot.atrium.echoHaulerBuilder.depotBuilder.atrium.otherParcelBuilder = parcel
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// A type of a fixture, with what it instantiates.
+	/// A type of a fixture, with what it instantiates and what it receives only if available.
 	private struct FixtureType {
 		let name: String
 		var conformsTo = "Node"
@@ -198,6 +231,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		var isMocked = false
 		var takesName = true
 		var properties = [(label: String, type: String, fulfilledByType: String?)]()
+		var receivedOnlyIfAvailable = [(label: String, type: String)]()
 	}
 
 	private static func gatewayTypes(panelBuildsAtlasAsItself: Bool) -> [FixtureType] {
@@ -234,14 +268,17 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		let declarations = types.map { type in
 			let properties = reversesProperties ? type.properties.reversed() : type.properties
 			let name = "\(type.name.prefix(1).lowercased())\(type.name.dropFirst())"
-			let parameters = (properties.map { "\($0.label): \($0.type)" } + (type.takesName ? ["name: String = \"\(name)\""] : [])).joined(separator: ", ")
+			let received = reversesProperties ? type.receivedOnlyIfAvailable.reversed() : type.receivedOnlyIfAvailable
+			let stored = properties.map { (label: $0.label, type: $0.type) }
+			let labeledTypes = reversesProperties ? received + stored : stored + received
+			let parameters = (labeledTypes.map { "\($0.label): \($0.type)" } + (type.takesName ? ["name: String = \"\(name)\""] : [])).joined(separator: ", ")
 			return """
 			@Instantiable\(type.isMocked ? "(generateMock: true)" : type.isDeclaredToFulfillIt ? "(fulfillingAdditionalTypes: [\(type.conformsTo).self])" : "")
 			public final class \(type.name): Instantiable, \(type.conformsTo) {
 			    public init(\(parameters)) {
-			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())        \(type.takesName ? "self.name = name" : "name = \"\(name)\"")
+			\(labeledTypes.map { "        self.\($0.label) = \($0.label)\n" }.joined())        \(type.takesName ? "self.name = name" : "name = \"\(name)\"")
 			    }
-			\(type.takesName ? "" : "    init(named name: String) {\n        self.name = name\n    }\n")\(properties.map { "    @Instantiated\($0.fulfilledByType.map { "(fulfilledByType: \"\($0)\")" } ?? "") let \($0.label): \($0.type)\n" }.joined())    public let name: String
+			\(type.takesName ? "" : "    init(named name: String) {\n        self.name = name\n    }\n")\(properties.map { "    @Instantiated\($0.fulfilledByType.map { "(fulfilledByType: \"\($0)\")" } ?? "") let \($0.label): \($0.type)\n" }.joined())\(received.map { "    @Received(onlyIfAvailable: true) let \($0.label): \($0.type)\n" }.joined())    public let name: String
 			    public func built(_ label: String) -> any Node {
 			        switch label {
 			\(properties.map { "        case \"\($0.label)\": \($0.label)\($0.type.contains("Instantiator<") ? ".instantiate()" : "")\n" }.joined())        default: fatalError(label)
@@ -297,9 +334,9 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 	}
 
 	/// Generates `fixture`’s code, compiles it with `program`, the start of a `main.swift` that makes `root`, runs it, and
-	/// expects the name of the type at the path of each line of `expected` to be the one published 2.4.6’s code gives.
+	/// expects the name of the type at the path of each line of `expected` to be the one `expected` gives.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(of fixture: String, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectPrint(of fixture: String, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": fixture]
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let printed = try await DifferentialValueOracle.output(

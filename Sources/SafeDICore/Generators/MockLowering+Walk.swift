@@ -359,6 +359,9 @@ extension MockLowering {}
 /// module that reaches it through `@Instantiated` dependencies spells them, and no `Sendable` wrapper, public mock or seam
 /// reaches it. Reaching is read from the module's declarations, which reach at least what any tree builds: a type some
 /// declaration reaches but no tree builds can lose its attributes, never gain wrong ones.
+/// A mock that builds a type only because it receives it and nothing provides it does not count: its own type may be
+/// isolated by a declaration SafeDI does not read, and taking the attributes off would break every mock's callers in the
+/// module. Where that type is not isolated, the compiler rejects the mock's call of the builder.
 ///
 /// Only an attribute a closure type takes is spelled: none with arguments, such as `@available(…)`, and none of the
 /// declaration attributes `declarationOnlyAttributes` lists.
@@ -450,30 +453,7 @@ enum MockBuilderIsolation {
 				return children
 			}
 		}
-		// Each reached type's `@Received` types a mock root that reaches it builds, as one that receives a type nothing above
-		// it provides promotes the type and builds it, read once. A renamed receive's type is its fulfilling property's.
-		var receivedTypesByType = [TypeDescription: [TypeDescription]]()
-		func receivedTypes(of type: TypeDescription) -> [TypeDescription] {
-			if let received = receivedTypesByType[type] {
-				return received
-			} else {
-				let received = (instantiables[type]?.dependencies ?? []).compactMap { dependency -> TypeDescription? in
-					let isPromotedWhereNothingProvidesIt = switch dependency.source {
-					case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable):
-						!onlyIfAvailable
-					case .instantiated, .forwarded:
-						false
-					}
-					guard isPromotedWhereNothingProvidesIt, let receivedInstantiable = instantiables[dependency.asInstantiatedType] else { return nil }
-					return receivedInstantiable.concreteInstantiable
-				}
-				receivedTypesByType[type] = received
-				return received
-			}
-		}
-		// The attributes of the mock roots that reach each type, each spelling carried down once per type: through the
-		// children each type instantiates, and the types it receives, which a mock root that reaches it builds where nothing
-		// above provides them.
+		// The attributes of the mock roots that reach each type, each spelling carried down once per type.
 		var callerAttributesByType = [TypeDescription: Set<String>]()
 		var reached = [(type: TypeDescription, attributes: String)]()
 		for (type, instantiable) in instantiables where type == instantiable.concreteInstantiable {
@@ -485,7 +465,6 @@ enum MockBuilderIsolation {
 			stepCount += 1
 			guard callerAttributesByType[type, default: []].insert(attributes).inserted else { continue }
 			reached += children(of: type).map { (type: $0.type, attributes: attributes) }
-			reached += receivedTypes(of: type).map { (type: $0, attributes: attributes) }
 		}
 		// What a `Sendable` wrapper, a public mock or a seam reaches among the reached types, whose generated callers do
 		// not take the mock roots' isolation.
