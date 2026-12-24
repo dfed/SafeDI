@@ -52,14 +52,24 @@ struct DifferentialValueSampleWriter {
 		aliasByName = collector.aliasByName
 	}
 
-	/// The sample of each type that forwards a value and has one, in the order of the types' names.
+	/// The sample of each type that forwards a value and has one, in the order of the types' names, and then one of each
+	/// standard type that an erased builder may take where no type of the path forwards it.
 	var forwardedPropertiesSamples: [DifferentialValueSample] {
-		typeNames.sorted().compactMap { typeName in
+		let samples = typeNames.sorted().compactMap { typeName -> DifferentialValueSample? in
 			guard let declaration = declarationByName[typeName], !declaration.forwardedProperties.isEmpty, declaration.isVisibleToTheProbes else { return nil }
 			return forwardedPropertiesExpression(of: declaration, visiting: []).map { expression in
 				DifferentialValueSample(type: "\(spelling(of: declaration)).ForwardedProperties", expression: expression)
 			}
 		}
+		return samples + ["Int", "String"].compactMap { name in
+			Self.numberedExpression(ofStandardType: name).map { DifferentialValueSample(type: name, expression: $0) }
+		}
+	}
+
+	/// The expression of a value of the standard type `name` that holds the number of the call it is made for, or `nil` for
+	/// a type without one.
+	static func numberedExpression(ofStandardType name: String) -> String? {
+		numberedValueByTypeName[name].map { "differentialValueNumberedSample { (number: Int) -> \($0.type) in \($0.value) }" }
 	}
 
 	// MARK: Private
@@ -224,7 +234,7 @@ struct DifferentialValueSampleWriter {
 		case "AnyObject":
 			return "differentialValueSample(DifferentialValueSampleObject())"
 		case let name:
-			return Self.numberedValueByTypeName[name].map { "differentialValueNumberedSample { (number: Int) -> \($0.type) in \($0.value) }" }
+			return Self.numberedExpression(ofStandardType: name)
 		}
 	}
 
