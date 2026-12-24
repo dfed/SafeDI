@@ -56,6 +56,23 @@ struct TypeBody: Sendable {
 		var isReturnedByClosure = false
 	}
 
+	/// A level a type makes for a type it builds, all of whose members return levels the type can read.
+	struct MadeLevel: Sendable {
+		let scopeEnum: SeamSignature.ScopeEnum
+		/// What the member of each case returns, in the cases' order.
+		let members: [MemberOfMadeLevel]
+	}
+
+	enum MemberOfMadeLevel: Sendable {
+		/// What the last of `way` returns, members that take no values, read one after another from the level the type is
+		/// handed: that level itself where there is none.
+		case read(way: [LevelStep])
+		case made(MadeLevel)
+	}
+
+	/// The member of a level for the case at `position` of its enum.
+	typealias LevelStep = (scopeEnum: SeamSignature.ScopeEnum, position: Int)
+
 	/// A read of a level: of one the body is handed or, where `member` is a case of its enum, of what that member returns.
 	struct LevelUse: Sendable {
 		/// The level the body is handed, by its index among the values.
@@ -64,7 +81,9 @@ struct TypeBody: Sendable {
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
 		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
-		var way = [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]()
+		var way = [LevelStep]()
+		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
+		var made: MadeLevel?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
@@ -227,6 +246,9 @@ struct TypeBody: Sendable {
 		/// builds reads in its place (`TypeBodies.readParametersOfItemsBoundLater()`).
 		var parametersOfItems = Set<Property>()
 		var namesApart = [Property: String]()
+		/// What reads each of `values` that a library's initializer takes as a closure and calls: its parameter's name and a call.
+		/// A rename of the library type's that keeps its label is bound to the label itself.
+		var callsByValue = [Property: String]()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
 	}
@@ -363,6 +385,54 @@ struct TypeBody: Sendable {
 				}
 			}
 			return nil
+		}
+
+		/// The shortest way from the level `key` to each level that it leads to through members that take no values: the first
+		/// found in the order of the enums' cases.
+		func ways(from key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum.Key: [LevelStep]] {
+			var ways: [SeamSignature.ScopeEnum.Key: [LevelStep]] = [key: []]
+			var reached = [key]
+			var next = 0
+			while next < reached.count {
+				let key = reached[next]
+				next += 1
+				guard let scopeEnum = enumsByKey[key], let way = ways[key] else { continue }
+				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+					guard case let .nested(heldKey, _, _) = enumCase.kind, ways[heldKey] == nil else { continue }
+					ways[heldKey] = way + [(scopeEnum, position)]
+					reached.append(heldKey)
+				}
+			}
+			GenerationWork.record(reached.count, by: .answeringReadsFromAbove)
+			return ways
+		}
+
+		/// The level `key` as a type makes it that can read the levels `ways` lead to: where each way on from `key` comes to one
+		/// of them before it comes to a place, the levels between are all the type has to make. `nil` where some way comes to a
+		/// place first, and where the levels between, each written once for each way to it, are more than the library has.
+		///
+		/// Every level of one enum fills the same places, whichever way leads to it. The members of a level of the `Sendable`
+		/// family are `@Sendable`, so none can read the plain level `ownKey`.
+		func level(_ key: SeamSignature.ScopeEnum.Key, madeFrom ownKey: SeamSignature.ScopeEnum.Key, leadingOn ways: [SeamSignature.ScopeEnum.Key: [LevelStep]]) -> MadeLevel? {
+			var levelsLeft = enumsByKey.count
+			func make(_ key: SeamSignature.ScopeEnum.Key) -> MadeLevel? {
+				guard levelsLeft > 0, ownKey.isSendable || !key.isSendable, let scopeEnum = enumsByKey[key] else { return nil }
+				levelsLeft -= 1
+				var members = [MemberOfMadeLevel]()
+				for enumCase in scopeEnum.cases {
+					guard case let .nested(heldKey, _, _) = enumCase.kind else { return nil }
+					if let way = ways[heldKey] {
+						members.append(.read(way: way))
+					} else {
+						guard let held = make(heldKey) else { return nil }
+						members.append(.made(held))
+					}
+				}
+				return MadeLevel(scopeEnum: scopeEnum, members: members)
+			}
+			let made = make(key)
+			GenerationWork.record(enumsByKey.count - levelsLeft, by: .answeringReadsFromAbove)
+			return made
 		}
 
 		/// The type of `level`, as the library's extension spells it.
@@ -512,6 +582,7 @@ struct TypeBody: Sendable {
 		labelsOfMemos = boundByRoot.library?.labelsOfMemos ?? []
 		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
 		namesApart = boundByRoot.namesApart
+		callsByForwarded = boundByRoot.callsByValue
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		parametersOfItems = boundByRoot.parametersOfItems
@@ -572,6 +643,8 @@ struct TypeBody: Sendable {
 	let parametersOfItems: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
+	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
+	private let callsByForwarded: [Property: String]
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -677,6 +750,11 @@ struct TypeBody: Sendable {
 	/// The name the body binds `property` under.
 	func name(of property: Property) -> String {
 		namesApart[property] ?? property.label
+	}
+
+	/// What reads `property`, one of `forwarded`.
+	func name(ofForwarded property: Property) -> String {
+		callsByForwarded[property] ?? name(of: property)
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

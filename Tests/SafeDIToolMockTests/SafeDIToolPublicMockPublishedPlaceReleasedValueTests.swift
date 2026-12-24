@@ -427,6 +427,40 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mock enters one loop at two of its types, and the way in at the plain builder makes the loop's plain levels too. The
+	/// loop's levels are those of both ways in, whichever is declared first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLoopThatHoldsPlaceIsEnteredAtTwoTypes(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopEnteredAtTwoTypes,
+			order: order,
+			printed: #"""
+			Garden.mock, moss 1 in a plain builder, 2 in a thread-safe one: Garden 1
+			  lakeBuilder(): Pond 2
+			    fernBuilder(): Fern 3
+			      pondBuilder(): Pond 4
+			        moss: Tuft 5 height=2
+			    moss: Tuft 6 height=1
+			  pathBuilder(): Path 7
+			    benchBuilder(): Bench 8
+			      fern: Fern 9
+			        pondBuilder(): Pond 10
+			          moss: Tuft 11 height=2
+			Garden.mock, moss 3 from the levels a caller hands: Garden 1
+			  lakeBuilder(): Pond 2 moss=nil
+			    fernBuilder(): Fern 3
+			      pondBuilder(): Pond 4
+			        moss: Tuft 5 height=3
+			  pathBuilder(): Path 6
+			    benchBuilder(): Bench 7
+			      fern: Fern 8
+			        pondBuilder(): Pond 9
+			          moss: Tuft 10 height=3
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

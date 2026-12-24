@@ -449,7 +449,7 @@ extension DependencyTreeGenerator {
 		ownAccessProof: OwnAccessProof,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace]) {
 		let seamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
@@ -535,7 +535,37 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, moduleBodies.bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName))
+		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
+		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
+			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: moduleBodies.bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index))
+		}
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, moduleBodies.bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
+	}
+
+	/// The first place, in source order, of each hole type whose level the bodies of a library type's tree read where nothing
+	/// hands it to them (`TypeBodies.levelsLacking(atRoot:)`).
+	private func openPlacesNotReached(ofLibrary signature: SeamSignature, lacking levels: Set<SeamSignature.HoleType>) -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
+		guard !levels.isEmpty else { return [] }
+		var places = [SeamSignature.HoleType: SeamSignature.Hole]()
+		for hole in signature.holes where levels.contains(hole.holeType) {
+			if let first = places[hole.holeType], !Self.declarationPrecedes(hole.declarationLocation, first.declarationLocation) {
+				continue
+			} else {
+				places[hole.holeType] = hole
+			}
+		}
+		return places
+			.sorted { Self.declarationPrecedes($0.value.declarationLocation, $1.value.declarationLocation) }
+			.map { _, hole in
+				DependencyTreeGeneratorError.UnreachableOpenPlace(
+					seamType: hole.scopeSeamType,
+					ownerType: hole.ownerType,
+					property: hole.property,
+					instantiatedType: hole.instantiatedType,
+					declarationLocation: hole.declarationLocation,
+					seamModuleName: seams.currentModule.moduleName,
+				)
+			}
 	}
 
 	/// Whose seams a computation of signatures builds trees for, which decides the guard those trees are built under.
@@ -1369,7 +1399,7 @@ extension DependencyTreeGenerator {
 		bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
 		let calls = seamRoot.autoclosureCallByLabel(of: seam)
 		for value in bindings.values where calls[value.label] != nil {
-			bindings.namesApart[value] = calls[value.label]
+			bindings.callsByValue[value] = calls[value.label]
 		}
 		bindings.library = TypeBody.Library(
 			of: seamRoot,
