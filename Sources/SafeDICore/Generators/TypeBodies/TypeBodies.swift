@@ -810,6 +810,7 @@ struct TypeBodies: Sendable {
 			let dependencies = bodies[root].scope.instantiable.dependencies
 			for (position, call) in bodies[root].calls.enumerated() {
 				let called = bodies[Int(call.body)]
+				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
 				let dependency = Int(bodies[root].items[Int(call.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(dependency) && dependencies[dependency].isInstantiated
 				let rowsReadByType = isInstantiatedByType ? [] : Set(called.reads.map(\.answer))
@@ -817,7 +818,10 @@ struct TypeBodies: Sendable {
 				for (row, answer) in call.answers.enumerated() where answer == .nothing && !rowsReadByType.contains(.row(Int32(row))) {
 					let value = values[Int(called.rows[row].value)]
 					for parameter in positionsByLabel[value.property.label, default: []] {
-						guard let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter]) else { continue }
+						// An item is built only where its own parameter is `nil`.
+						guard bodies[root].forwarded[parameter] != ownParameter,
+						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
+						else { continue }
 						bodies[root].calls[position].answers[row] = .forwarded(Int32(parameter))
 						bodies[root].calls[position].forms[row] = form
 						break
