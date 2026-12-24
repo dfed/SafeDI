@@ -45,7 +45,7 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheLibrary_whenAnErrorNamesItsPlaces(places: LayeredPlaces) async throws {
 		var counts = [Int]()
-		for size in [4, 8, 12] {
+		for size in places.sizes {
 			try await counts.append(stepsFound(in: places.modules(size: size)))
 		}
 
@@ -86,6 +86,21 @@ enum LayeredPlaces: CaseIterable {
 	case onePlaceClosingACycle
 	/// As many types as the size each build the place’s type by one label, which the place’s fill builds again.
 	case onePlaceClosingACycleOnEveryParent
+	/// The same, where each parent stands beneath a type that the shortest way on from the declaration builds again, so that
+	/// each has to be asked about by itself.
+	case onePlaceClosingACycleOnEveryParentOfALoop
+	/// Each type of a chain builds the next one and the place’s type, which the app leaves unfilled.
+	case onePlaceBuiltByEveryTypeOfAChain
+
+	/// Layers, or types: of a declaration’s owners, more than an error asks about one by one.
+	var sizes: [Int] {
+		switch self {
+		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle, .onePlaceBuiltByEveryTypeOfAChain:
+			[4, 8, 12]
+		case .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
+			[24, 48, 72]
+		}
+	}
 
 	func modules(size: Int) -> [ModuleFixture] {
 		let panel = seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"])
@@ -109,12 +124,27 @@ enum LayeredPlaces: CaseIterable {
 		case .onePlaceClosingACycleOnEveryParent:
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
 				+ [panel, seamFixtureType(named: "Home", isSeam: true, declarations: (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" })]
+		case .onePlaceClosingACycleOnEveryParentOfALoop:
+			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"]) } + [
+				panel,
+				seamFixtureType(named: "Looping", declarations: ["@Instantiated let panel: Panel"] + (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" }),
+				seamFixtureType(named: "Around", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Longer", declarations: ["@Instantiated let around: Around"]),
+				seamFixtureType(named: "Extra", declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>", "@Instantiated let longer: Longer"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let loopingBuilder: Instantiator<Looping>"]),
+			]
+		case .onePlaceBuiltByEveryTypeOfAChain:
+			feature = (0..<size).map { index in
+				seamFixtureType(named: "Link\(index)", declarations: (index + 1 < size ? ["@Instantiated let link\(index + 1): Link\(index + 1)"] : []) + ["@Instantiated let panel: Panel"])
+			} + [panel, seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let link0: Link0"])]
 		}
 		let fill: [String] = switch self {
-		case .onePlaceUnfilled, .everyPlaceUnfilled:
+		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
+		case .onePlaceClosingACycleOnEveryParentOfALoop:
+			["@Instantiated let extraBuilder: Instantiator<Extra>"]
 		case .onePlaceClosingACycleOnEveryParent:
 			["@Instantiated let panelBuilder: Instantiator<Panel>"]
 		}

@@ -1683,6 +1683,7 @@ extension DependencyTreeGenerator {
 							declaredPath: hole.declaredSitePath,
 							isOnlyWay: true,
 							closedOnDeclarations: declarationsBeneath.flatMap { hole.declaredSitePath.dropLast($0 + 1).last }.map { [$0] } ?? [],
+							moreDeclarationsCount: 0,
 						),
 						closesOnOwnerOfHole: declarationsBeneath == 0,
 						seamModule: seamModule,
@@ -2685,7 +2686,18 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				return [
 					SourceDiagnostic(severity: .error, location: declarationLocation, message: "SafeDI cannot fill \(builder) in \(seamName)’s dependency tree: \(closer) instantiates `\(closingProperty.asSource)`, which \(seamName)’s tree is building where it builds `\(hole.property.label)` (\(chain.joined(separator: " -> "))\(way.isOnlyWay ? "" : ", and other ways to the same place")). Code generated outside \(module(seamModule)) cannot refer to the function \(seamName)’s initializer builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` with, and building it again would hand it other values than \(seamName)’s tree holds. \(SeamAccessExplanation.joined(remedies))"),
-				] + way.closedOnDeclarations.map { SourceDiagnostic(severity: .note, location: $0.declarationLocation, message: "`\($0.declaringType?.asSource ?? "")` instantiates `\($0.property.asSource)` here.") }
+				] + way.closedOnDeclarations.enumerated().map { index, declared in
+					// The last note stands for the declarations that have none.
+					let more = switch index + 1 == way.closedOnDeclarations.count ? way.moreDeclarationsCount : 0 {
+					case 0:
+						""
+					case 1:
+						", and 1 more place instantiates it"
+					case let count:
+						", and \(count) more places instantiate it"
+					}
+					return SourceDiagnostic(severity: .note, location: declared.declarationLocation, message: "`\(declared.declaringType?.asSource ?? "")` instantiates `\(declared.property.asSource)` here\(more).")
+				}
 			case let .fieldFormsDifferBetweenPlaces(label, fields, seamModule):
 				let forms = fields.map { "`\($0.property.asSource)` (`\($0.declaringType.asSource)`)" }
 				let formList = listed(forms)
