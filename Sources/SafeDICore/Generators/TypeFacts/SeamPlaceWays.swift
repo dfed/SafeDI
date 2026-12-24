@@ -94,7 +94,7 @@ struct SeamPlaceWays {
 	/// of it: a way where both have to give way isn't found. Work: a few walks of the library's types.
 	func closedWay(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration) -> ClosedWay? {
 		let identity = declaration.identity
-		guard let way = steps(to: hole, through: { $0.identity == identity }) else { return nil }
+		guard let way = steps(to: hole, through: identity) else { return nil }
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		var stepsByStop = [Stop: [Stop]]()
 		var visited: Set = [start]
@@ -117,7 +117,7 @@ struct SeamPlaceWays {
 		}
 		// The declaration leads to the place from each of its owners, but one that only the place's own loop leads to is on no way.
 		let closedOn = way.filter { $0.identity == identity }
-		repeated.removeAll { owned in steps(to: hole, through: { $0.identity == identity && $0.owner == owned.owner }) == nil }
+		repeated.removeAll { owned in steps(to: hole, through: identity, builtBy: owned.owner) == nil }
 		return ClosedWay(
 			declaredPath: way.map(\.declared),
 			isOnlyWay: !leavesAndComesBack(way.map(\.owner), stepsByStop: stepsByStop),
@@ -158,7 +158,7 @@ struct SeamPlaceWays {
 				GenerationWork.record(steps.count, by: .findingSeamWays)
 				for step in steps {
 					guard let built = step.stop, componentByType[built.type] == component, !aboveOnFirstWay.contains(step.identity) else { continue }
-					if asked.insert(step.identity).inserted, ways.steps(to: hole, through: { $0.identity == step.identity }) != nil {
+					if asked.insert(step.identity).inserted, ways.steps(to: hole, through: step.identity) != nil {
 						if let instance = step.property.asLazilyInstantiatedInstanceProperty {
 							declarations.append(ScopeGenerator.BuiltDeclaration(property: instance, concreteType: built.type))
 						}
@@ -288,19 +288,20 @@ struct SeamPlaceWays {
 		}
 	}
 
-	/// The properties on a way to the place of `hole` through one that `isWayPoint` accepts, none building a declaration
-	/// another of them builds (`closedWay(to:through:)`).
-	private func steps(to hole: SeamSignature.Hole, through isWayPoint: (Step) -> Bool) -> [Step]? {
+	/// The properties on a way to the place of `hole` through one that builds `declaration`, of the type at `owner` where one
+	/// is given, none building a declaration another of them builds (`closedWay(to:through:)`).
+	private func steps(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration, builtBy owner: Stop? = nil) -> [Step]? {
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		let place = Place(hole)
 		let isPlace = { (step: Step) in step.place == place }
-		guard let nearest = shortestSteps(from: start, inTreeOf: start, to: isWayPoint, avoiding: []),
-		      let reached = nearest.last, let built = reached.stop
+		let buildsDeclaration = { (step: Step) in step.identity == declaration && (owner == nil || step.owner == owner) }
+		guard let nearest = shortestSteps(from: start, inTreeOf: start, to: buildsDeclaration, avoiding: [declaration]),
+		      let built = nearest.last?.stop
 		else { return nil }
 		if let onward = shortestSteps(from: built, inTreeOf: start, to: isPlace, avoiding: Set(nearest.map(\.identity))) {
 			return nearest + onward
-		} else if let onward = shortestSteps(from: built, inTreeOf: start, to: isPlace, avoiding: [reached.identity]),
-		          let clear = shortestSteps(from: start, inTreeOf: start, to: isWayPoint, avoiding: Set(onward.map(\.identity)))
+		} else if let onward = shortestSteps(from: built, inTreeOf: start, to: isPlace, avoiding: [declaration]),
+		          let clear = shortestSteps(from: start, inTreeOf: start, to: buildsDeclaration, avoiding: Set(onward.map(\.identity)).union([declaration]))
 		{
 			return clear + onward
 		} else {
@@ -309,7 +310,7 @@ struct SeamPlaceWays {
 	}
 
 	/// The fewest properties that lead from `start` to one that `isEnd` accepts, that one last, the first in declaration
-	/// order among equally few: none leads through a place of `library` or builds a declaration of `avoided`.
+	/// order among equally few: none before it leads through a place of `library` or builds a declaration of `avoided`.
 	/// Each type once.
 	private func shortestSteps(from start: Stop, inTreeOf library: Stop, to isEnd: (Step) -> Bool, avoiding avoided: Set<ScopeGenerator.BuiltDeclaration>) -> [Step]? {
 		var stepTo = [Stop: Step]()
@@ -320,14 +321,14 @@ struct SeamPlaceWays {
 			let steps = steps(from: pending[next], inTreeOf: library.type)
 			next += 1
 			GenerationWork.record(steps.count, by: .findingSeamWays)
-			for step in steps where !avoided.contains(step.identity) {
+			for step in steps {
 				if isEnd(step) {
 					var way = [step]
 					while let before = way.last.flatMap({ stepTo[$0.owner] }) {
 						way.append(before)
 					}
 					return way.reversed()
-				} else if !step.isPlace, let stop = step.stop, visited.insert(stop).inserted {
+				} else if !step.isPlace, !avoided.contains(step.identity), let stop = step.stop, visited.insert(stop).inserted {
 					stepTo[stop] = step
 					pending.append(stop)
 				}

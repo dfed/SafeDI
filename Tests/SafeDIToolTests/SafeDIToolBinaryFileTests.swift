@@ -785,6 +785,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.Hole.RouteStep.InnerScope.self,
 		SeamSignature.Hole.DeclaredProperty.self,
 		SeamSignature.Hole.Site.self,
+		SeamSignature.Hole.FactsOfOtherWay.self,
 		SeamSignature.HoleType.self,
 		SeamSignature.ScopeEnum.self,
 		SeamSignature.ScopeEnum.Key.self,
@@ -3322,6 +3323,7 @@ extension SeamSignature.Hole.RouteStep.Values: BinarySample {}
 extension SeamSignature.Hole.RouteStep.InnerScope: BinarySample {}
 extension SeamSignature.Hole.DeclaredProperty: BinarySample {}
 extension SeamSignature.Hole.Site: BinarySample {}
+extension SeamSignature.Hole.FactsOfOtherWay: BinarySample {}
 extension SeamSignature.HoleType: BinarySample {}
 extension SeamSignature.ScopeEnum: BinarySample {}
 extension SeamSignature.ScopeEnum.Key: BinarySample {}

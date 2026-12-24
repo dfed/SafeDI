@@ -163,7 +163,7 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		) { fixtures in
 			"""
 			\(Self.closedCycle(on: "shellBuilder", building: "Shell", chain: "Home -> shellBuilder -> Shell -> panel -> Panel -> api -> LiveApi -> shellBuilder, and other ways to the same place", in: fixtures))
-			\(fixtures["Feature"]!["Home.swift"]):\(closingWayIsDeclaredFirst ? 7 : 8):5: note: `Home` instantiates `shellBuilder: Instantiator<Shell>` here.
+			\(fixtures["Feature"]!["Home.swift"]):\(closingWayIsDeclaredFirst ? 8 : 9):5: note: `Home` instantiates `shellBuilder: Instantiator<Shell>` here.
 			"""
 		}
 	}
@@ -200,7 +200,12 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 				Self.home(["@Instantiated let panel: Panel"]),
 			],
 			app: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let extraBuilder: Instantiator<Extra>"])],
-		) { _ in "SEE" }
+		) { fixtures in
+			"""
+			\(fixtures["Feature"]!["Extra.swift"]):7:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `Extra`, beneath `LiveApi`, which fills it, instantiates `panel: Panel`, which `Home`’s tree is building where it builds `api` (Home -> panel -> Panel -> api -> LiveApi -> extraBuilder -> Extra -> panel). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `Extra` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `panel` on `Extra` another label, so the cycle closes at `api` itself.
+			\(fixtures["Feature"]!["Home.swift"]):7:5: note: `Home` instantiates `panel: Panel` here.
+			"""
+		}
 	}
 
 	/// `Middle` fills `Home`’s place with a type that has a place of its own, so the ways to that place part inside `Home`.
@@ -215,7 +220,12 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 				seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated let home: Home"]),
 			],
 			app: [],
-		) { _ in "SEE" }
+		) { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):10:5: error: No @Instantiable type or extension that module `App` can see fulfills `Deep`, which @Instantiated property `deep: any Deep` instantiates in chain: Root -> Outer -> Home -> Panel -> LiveApi, and other ways to the same place. `Outer` generates its dependency tree in module `Middle`, which cannot see one either, so the initializer SafeDI generated for it takes `deepBuilder`, whose member `deep` builds `deep`, and the root `Root` must fill it. Decorate `Deep`, or an extension of it, with @Instantiable; list `Deep` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
+			\(fixtures["Middle"]!["LiveApi.swift"]):9:5: note: `LiveApi` instantiates `deep: any Deep` here.
+			"""
+		}
 	}
 
 	// MARK: Shapes
