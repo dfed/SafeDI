@@ -823,7 +823,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        settingsBuilder: SendableInstantiator<Settings>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (SendableInstantiator<Widget>) -> Settings)?) -> Settings {
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>) -> Settings)?) -> Settings {
 			            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 			        }
 			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
@@ -983,7 +983,7 @@ struct SafeDIToolMockSendableBuilderCaptureTests: ~Copyable {
 			        settingsBuilder: SendableInstantiator<Settings>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: (@Sendable (SendableInstantiator<Widget>?) -> Settings)?) -> Settings {
+			        @Sendable nonisolated func __safeDI_settingsBuilder(safeDIBuilder: ((SendableInstantiator<Widget>?) -> Settings)?) -> Settings {
 			            if let safeDIBuilder { safeDIBuilder(gizmo_SendableInstantiator__Widget) } else { Settings(gizmo: gizmo_SendableInstantiator__Widget) }
 			        }
 			        let __safeDI_settingsBuilder__overrides = safeDIOverrides.settingsBuilder
