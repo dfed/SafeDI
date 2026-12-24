@@ -35,17 +35,17 @@ struct FillsEnclosingOnEveryWay {
 		var parents = [0]
 		var predecessors = [[Int]()]
 		var declarations = [DeclarationID]()
-		var pending = starts.reversed().map { (node: Node.declaration($0), parent: 0) }
-		while let (node, parent) = pending.popLast() {
+		var pending = starts.reversed().map { (node: Node.declaration($0), metFrom: 0) }
+		while let (node, metFrom) = pending.popLast() {
 			work += 1
 			if let number = numberByNode[node] {
-				predecessors[number].append(parent)
+				predecessors[number].append(metFrom)
 				continue
 			}
 			let number = parents.count
 			numberByNode[node] = number
-			parents.append(parent)
-			predecessors.append([parent])
+			parents.append(metFrom)
+			predecessors.append([metFrom])
 			let targets: [Node]
 			switch node {
 			case let .declaration(declaration):

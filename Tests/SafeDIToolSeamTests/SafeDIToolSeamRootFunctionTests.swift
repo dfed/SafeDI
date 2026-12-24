@@ -686,12 +686,12 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	}
 
 	/// `Home`'s two fills of `Service`, one beneath `Owner` and one beneath `Stager`, each build `Relay`, whose
-	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself and through `Both`, whose calls of `Home`'s
-	/// `Handed` dispatcher spell it apart, so the root keeps each call's dispatchers in its call. The dispatcher of `Relay`
-	/// held after each fill is declared once in `Home`'s call, after its first fill, not once per fill.
+	/// `Handed` dispatcher calls `Home`'s. The root calls `Home` itself, through `Both` and through each fill's `Relay`. All of
+	/// these calls give `Home`'s levels the same facts, so each dispatcher is declared once, `Relay`'s too, not once per call
+	/// or per fill.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresAKeptDispatcherOnceInItsCall_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
+	mutating func generate_declaresEachDispatcherOnce_whenTwoFillsOfTheCallBuildTheSeamThatHoldsIt() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
@@ -878,13 +878,11 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		)
 	}
 
-	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Each call's `Stager` and `Deep` dispatchers
-	/// call the fills of their own call, which `Top`'s call names apart from the root's, so each call keeps its
-	/// dispatchers: declared once at the root's top, the root's call's dispatchers would call `Top`'s fills in `Top`'s
-	/// call, and `Top`'s fills would be declared and never called.
+	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself. Both calls give `Home`'s levels the same facts
+	/// and the same fills, so the `Stager` and `Deep` dispatchers are declared once and both calls use them.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsEachCallsDispatchersInItsCall_whenTwoCallsOfOneLevelCallFillsOfTwoNames() async throws {
+	mutating func generate_declaresEachDispatcherOnce_whenRootAndAnotherSeamCallOneSeam() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "pkg", swiftFileContentByFilePath: ["Deep.swift": """
