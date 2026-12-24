@@ -68,6 +68,18 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		)])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFirstLibrarysLabelIsNameOfValueCapturedAroundIt(declaresInReverse: Bool) async throws {
+		// The closure `Lib1`'s level hands on takes `Lib0`'s `values_value` and captures its own `value` out of a struct.
+		try await expectInlineValues(of: Self.libraries(levels: 3, declaresInReverse: declaresInReverse, labelOfFirstMark: "values_value") + [Self.app(
+			levels: 3,
+			reads: ["@Received let values_value: Mark0", "@Received let value: Value"],
+			types: [],
+			roots: [Self.root("Root", ["@Instantiated let page2: Page2"])],
+		)])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
@@ -467,10 +479,10 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	/// Libraries `Lib0`, `Lib1` and so on. `Page<level>` declares `mark<level>`, and `value` again where the levels are odd.
 	/// `Page0` keeps `places` places. Every other builds the page beneath it, whose places it fills with types that keep
 	/// `places` places each, and where the types are `isSendable`, it builds that page in a `Sendable` builder.
-	private static func libraries(levels: Int, places: Int = 1, valuesOfFirst: Int = 1, isSendable: Bool = false, declaresInReverse: Bool = false) -> [ModuleFixture] {
+	private static func libraries(levels: Int, places: Int = 1, valuesOfFirst: Int = 1, isSendable: Bool = false, declaresInReverse: Bool = false, labelOfFirstMark: String = "mark0") -> [ModuleFixture] {
 		(0..<levels).map { level in
 			let kept = (0..<places).map { "@Instantiated public let place\(level)x\($0): any Place\(level)x\($0)" }
-			var page = ["@Instantiated public let mark\(level): Mark\(level)"]
+			var page = ["@Instantiated public let \(level == 0 ? labelOfFirstMark : "mark\(level)"): Mark\(level)"]
 			if level == 0 {
 				page += (1..<valuesOfFirst).map { "@Instantiated public let mark0x\($0): Mark0" } + kept
 			} else {
