@@ -268,6 +268,20 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A child of the mocked type holds a place of both builders. The mock's own child takes what the plain builder builds,
+	/// and what the thread-safe one builds where the caller hands in no plain one. 2.4.6 reads the thread-safe builder alone
+	/// there, so it hands the plain builder's value to nothing.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenCallerHandsNoPlainBuilderForPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfBothBuildersInChildOfMockedType,
+			order: order,
+			printed: #"""
+			"""#,
+		)
+	}
+
 	/// The mocked type receives a thread-safe builder of itself, which a type beside the place instantiates under the same
 	/// label. The mock takes both builders of the place.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

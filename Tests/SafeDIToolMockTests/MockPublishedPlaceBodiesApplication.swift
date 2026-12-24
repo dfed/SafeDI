@@ -59,6 +59,54 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock whose type a thread-safe builder builds again, and whose child holds a place beside such a builder, so
+	/// the place is one of both builders `mock()` takes.
+	static let publishedPlaceOfBothBuildersInChildOfMockedType = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Gnome: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Garden: Instantiable {
+			    public init(shedBuilder: SendableInstantiator<Shed>, bench: Bench) {
+			        self.shedBuilder = shedBuilder
+			        self.bench = bench
+			    }
+			    @Instantiated let shedBuilder: SendableInstantiator<Shed>
+			    @Instantiated let bench: Bench
+			}
+
+			@Instantiable
+			public final class Shed: Instantiable {
+			    public init(garden: Garden, shelves: Int = 3) {
+			        self.garden = garden
+			        self.shelves = shelves
+			    }
+			    @Instantiated let garden: Garden
+			    let shelves: Int
+			}
+
+			@Instantiable
+			public final class Bench: Instantiable {
+			    public init(gnome: (any Gnome)?, annexBuilder: SendableInstantiator<Shed>, seats: Int = 2) {
+			        self.gnome = gnome
+			        self.annexBuilder = annexBuilder
+			        self.seats = seats
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gnome: (any Gnome)?
+			    @Instantiated let annexBuilder: SendableInstantiator<Shed>
+			    let seats: Int
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Statue: Gnome { init(_ height: Int) { self.height = height }; let height: Int }
+		describe("Garden.mock, gnome 1 in a plain builder", Garden.mock(gnomeOptionalBuilder: { Statue(1) }))
+		describe("Garden.mock, gnome 2 in a thread-safe builder", Garden.mock(gnomeOptionalSendableBuilder: { Statue(2) }))
+		describe("Garden.mock, gnome 1 in a plain builder, 2 in a thread-safe one", Garden.mock(gnomeOptionalBuilder: { Statue(1) }, gnomeOptionalSendableBuilder: { Statue(2) }))
+		"""# },
+	)
+
 	/// A library type that leaves open a value, a value beneath a thread-safe builder, a builder and a lazy value, mocked in
 	/// its own module and built by a public mock and an ordinary mock of another module, which reads one of its values.
 	static let publishedPlacesOfLibraryTypeInEachForm = Self(

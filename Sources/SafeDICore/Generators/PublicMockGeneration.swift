@@ -418,6 +418,55 @@ struct PublicMockPlan: Sendable {
 	func parameters(ofTier tier: AccessLevel) -> [PublicMockParameter] {
 		parameters.filter { $0.access >= tier }.map { $0.atTier(tier) }
 	}
+
+	/// The names of the `Sendable` builders among a tier's `parameters` that step in for a plain one, by the plain builder's
+	/// key: each builds the plain one's places where a test hands `mock()` no plain builder, so that it returns `nil`.
+	///
+	/// A loop can build the mocked type again beneath a `@Sendable` function, and then both builders lead by the same child
+	/// of the mocked type to places outside such a function. The mock's own child reads the plain builder there, as the app's
+	/// code does, and SafeDI 2.4.6 read the `Sendable` one where the child holds a `Sendable` builder of the loop, so a test
+	/// may have set only that one. A place of the mocked type itself reads the plain builder in 2.4.6 too, so it alone lets
+	/// no builder step in.
+	///
+	/// The work grows with the parameters and with the members of the enums the mock declares.
+	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter]) -> [SeamSignature.ScopeEnum.Key: String] {
+		var parametersByHoleType = [SeamSignature.HoleType: (plain: PublicMockParameter?, sendable: PublicMockParameter?)]()
+		for parameter in parameters where parameter.defaultKind == .nilBuilder {
+			guard let key = parameter.builder?.enumKey else { continue }
+			if key.isSendable {
+				parametersByHoleType[key.holeType, default: (nil, nil)].sendable = parameter
+			} else {
+				parametersByHoleType[key.holeType, default: (nil, nil)].plain = parameter
+			}
+		}
+		let enumByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		return parametersByHoleType.values.reduce(into: [:]) { names, builders in
+			guard let plain = builders.plain?.builder?.enumKey,
+			      let sendable = builders.sendable,
+			      let sendableKey = sendable.builder?.enumKey,
+			      let plainMembers = enumByKey[plain]?.membersLeadingToPlainEnum,
+			      let sendableMembers = enumByKey[sendableKey]?.membersLeadingToPlainEnum,
+			      !plainMembers.isDisjoint(with: sendableMembers)
+			else { return }
+			names[plain] = sendable.name
+		}
+	}
+}
+
+extension SeamSignature.ScopeEnum {
+	/// The names of the members that lead to an enum of the plain family.
+	fileprivate var membersLeadingToPlainEnum: Set<String> {
+		cases.reduce(into: []) { members, enumCase in
+			switch enumCase.kind {
+			case .place:
+				break
+			case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _):
+				if !key.isSendable {
+					members.insert(enumCase.name)
+				}
+			}
+		}
+	}
 }
 
 extension ScopeGenerator {
@@ -926,9 +975,14 @@ extension ScopeGenerator {
 					"\(parameter.name.spelledAsArgumentLabel): \(parameter.typeSource)"
 				}
 			}
+			let sendableBuildersSteppingIn = plan.sendableBuildersSteppingIn(among: parameters)
 			let arguments = parameters.map { parameter in
 				let value = if parameter.builder?.takesBuilderStruct == true {
-					".init(\(ReservedName.noScopeArgumentLabel): \(parameter.name))"
+					if let sendable = parameter.builder.flatMap({ sendableBuildersSteppingIn[$0.enumKey] }) {
+						".init(\(ReservedName.noScopeArgumentLabel): { \(parameter.name)() ?? \(sendable)() })"
+					} else {
+						".init(\(ReservedName.noScopeArgumentLabel): \(parameter.name))"
+					}
 				} else if let joinedBuilder = parameter.joinedBuilder, let required = parameters.first(where: { $0.builder?.enumKey == joinedBuilder }) {
 					required.name
 				} else {
