@@ -384,10 +384,14 @@ struct DifferentialValueLimits: Equatable {
 	///     stricter: it also fails where one path shares an instantiator that the other path builds twice, and it
 	///     describes each instantiator once, which bounds a probe whose loops of builders meet one instantiator at every
 	///     lap.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false) {
+	///   - followsLoopsTwice: Whether a builder or a lazily instantiated wrapper met beneath itself is traversed once more,
+	///     so that what a second lap of a loop builds is compared too. Off, each is traversed once on a path, which bounds a
+	///     probe whose types build one another through many builders, and leaves the second lap to smaller fixtures.
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false, followsLoopsTwice: Bool = true) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
 		self.numbersInstantiators = numbersInstantiators
+		self.followsLoopsTwice = followsLoopsTwice
 	}
 
 	/// The limits of a fuzzer seed whose value graphs are compared on their own
@@ -410,6 +414,7 @@ struct DifferentialValueLimits: Equatable {
 	let probeTimeLimitInSeconds: Int
 	let traversalsPerProbe: Int
 	let numbersInstantiators: Bool
+	let followsLoopsTwice: Bool
 }
 
 // MARK: - Results
@@ -1322,7 +1327,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators), followsLoopsTwice: \(limits.followsLoopsTwice))
 		\(probeCalls)
 
 		"""
@@ -1480,11 +1485,13 @@ enum DifferentialValueOracle {
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
 		///   - numbersInstantiators: Whether each instantiator is numbered and described once (`DifferentialValueLimits`).
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool) {
+		///   - followsLoopsTwice: Whether a wrapper met beneath itself is traversed once more (`DifferentialValueLimits`).
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool, followsLoopsTwice: Bool) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
 			self.numbersInstantiators = numbersInstantiators
+			self.followsLoopsTwice = followsLoopsTwice
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
 		}
@@ -1507,6 +1514,7 @@ enum DifferentialValueOracle {
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
 			numbersInstantiators = describer.numbersInstantiators
+			followsLoopsTwice = describer.followsLoopsTwice
 			writesToStandardOutput = false
 		}
 
@@ -1739,6 +1747,7 @@ enum DifferentialValueOracle {
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
 		private let numbersInstantiators: Bool
+		private let followsLoopsTwice: Bool
 		private let writesToStandardOutput: Bool
 		/// A rendering describer's lines.
 		private var renderedLines = [String]()
@@ -1858,11 +1867,12 @@ enum DifferentialValueOracle {
 			}
 		}
 
-		/// Why a wrapper met as `call` is not traversed: it is being traversed twice on the path already, or the probe's
-		/// traversals are spent, which the oracle finds by the line's end, `DescribedLine.spentTraversalsSuffix`.
+		/// Why a wrapper met as `call` is not traversed: it is being traversed twice on the path already, or once where
+		/// loops are followed once, or the probe's traversals are spent, which the oracle finds by the line's end,
+		/// `DescribedLine.spentTraversalsSuffix`.
 		private func reasonNotToTraverse(_ call: String, verb: String) -> String? {
-			if callsOnPath.filter({ $0 == call }).count >= 2 {
-				"\(call) is being \(verb) twice on this path"
+			if callsOnPath.filter({ $0 == call }).count >= (followsLoopsTwice ? 2 : 1) {
+				"\(call) is being \(verb) \(followsLoopsTwice ? "twice" : "once") on this path"
 			} else if traversalsLeft <= 0 {
 				"the probe's \(traversalsPerProbe) traversals are spent"
 			} else {

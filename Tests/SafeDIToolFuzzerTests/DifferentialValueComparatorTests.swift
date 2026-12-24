@@ -106,6 +106,37 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_callsABuilderOnceOnAPath_whenLoopsAreFollowedOnce() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Node: Instantiable {
+			    public init(nodeBuilder: Instantiator<Node>) {
+			        self.nodeBuilder = nodeBuilder
+			    }
+			    public let nodeBuilder: Instantiator<Node>
+			}
+			extension Node {
+			    static func make() -> Node { Node(nodeBuilder: Instantiator { make() }) }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Node.make()")],
+			limits: DifferentialValueLimits(followsLoopsTwice: false),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe Node.make()
+		<1> Node
+		  nodeBuilder: Instantiator<Node>
+		    instantiate(): <2> Node
+		      nodeBuilder: Instantiator<Node> (not called: Node.nodeBuilder is being called once on this path)
+		    instantiate() again: <3> Node
+		      nodeBuilder: Instantiator<Node> (not called: Node.nodeBuilder is being called once on this path)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferentDefaultValue_whenFeaturePathPassesAnotherValueForTheStoredDefault() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["title: \"default\"": "title: \"other\""]), filesToDelete: &filesToDelete) == [
 			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
