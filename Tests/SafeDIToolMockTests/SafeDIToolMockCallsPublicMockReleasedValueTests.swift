@@ -806,6 +806,40 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A public mock built inline inside a fill gets the builder the mock takes for a value it holds, in a public mock as in an ordinary one.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsItsBuilderToPublicMockBuiltInlineInsideFill_whenThatHoldsValueOfPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsPublicMockInline,
+			order: order,
+			printed: #"""
+			Yard.mock: Yard 1
+			  shelf: Shelf 2
+			    badge: Pin 3
+			      crate: Crate 4
+			        ink: Ink 5
+			        label: Tag 6
+			          ink: Ink 5 again
+			    label: Tag 7 ink=nil
+			Yard.mock, label: Yard 1
+			  shelf: Shelf 2
+			    badge: Pin 3
+			      crate: Crate 4
+			        ink: Ink 5
+			        label: Note 6 text=note
+			    label: Note 7 text=note
+			Lane.mock, label: Lane 1
+			  shelf: Shelf 2
+			    badge: Pin 3
+			      crate: Crate 4
+			        ink: Ink 5
+			        label: Note 6 text=note
+			    label: Note 7 text=note
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -1347,4 +1347,82 @@ extension MockLibraryTypesApplication {
 		describe("Cache.mock, entry", Cache.mock(safeDIOverrides: .init(sorterBuilder: .init(tag: .init(name: "entry")))), rounds: 3)
 		"""# },
 	)
+
+	/// The fill of a called public mock's place builds another public mock inline, which has a place of its own that holds
+	/// the value itself. The mock that hands over the fill takes a builder for such a place, since the called mock has one.
+	static let fillBuildsPublicMockInline = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Badged {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(badge: any Badged, label: any Labeled) {
+			        self.badge = badge
+			        self.label = label
+			    }
+			    @Instantiated let badge: any Badged
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Crate: Instantiable {
+			    public init(ink: Ink, label: any Labeled) {
+			        self.ink = ink
+			        self.label = label
+			    }
+			    @Instantiated let ink: Ink
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init() {}
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Ink?) {
+			        self.ink = ink
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Badged.self])
+			public final class Pin: Instantiable, Badged {
+			    public init(crate: Crate) {
+			        self.crate = crate
+			    }
+			    @Instantiated let crate: Crate
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Yard: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Lane: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Yard.mock", Yard.mock())
+		describe("Yard.mock, label", Yard.mock(labeledBuilder: { Note(text: "note") }))
+		describe("Lane.mock, label", Lane.mock(labeledBuilder: { Note(text: "note") }))
+		"""# },
+	)
 }
