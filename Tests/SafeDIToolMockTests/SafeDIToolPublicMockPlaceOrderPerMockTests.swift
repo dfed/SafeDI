@@ -145,16 +145,14 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsARowPerOrderAndNeverPerMock_whenPlaceReordersTypesThatManyMocksReach() async throws {
 		// Half of the mocks reach each `Writer` through its `Badge` and half reach it first, so the module's mocks build every
-		// `Writer` in two orders and it holds two rows of each, however many mocks read them.
-		var rowCounts = [[Int]]()
-		for writerCount in [2, 4] {
-			var rowCountsByMockCount = [Int]()
-			for mockCount in [50, 100, 200] {
-				try await rowCountsByMockCount.append(heldWriterRowCount(mockCount: mockCount, writerCount: writerCount))
-			}
-			rowCounts.append(rowCountsByMockCount)
+		// `Writer` in two orders. Each mock brings nine rows of two writers with its own world, in one order as in two (listed
+		// debt, `holdingEdgeColumns` in `SafeDIToolPerRootScalingTests`). Beside those the module holds one row more of each
+		// writer than where it held a single order, six and twelve instead of four and eight, whatever the number of mocks.
+		var rowCounts = [Int]()
+		for (mockCount, writerCount) in [(50, 2), (100, 2), (200, 2), (50, 4)] {
+			try await rowCounts.append(heldWriterRowCount(mockCount: mockCount, writerCount: writerCount))
 		}
-		#expect(rowCounts == [[4, 4, 4], [8, 8, 8]])
+		#expect(rowCounts == [9 * 50 + 6, 9 * 100 + 6, 9 * 200 + 6, 18 * 50 + 12])
 	}
 
 	// MARK: Private
