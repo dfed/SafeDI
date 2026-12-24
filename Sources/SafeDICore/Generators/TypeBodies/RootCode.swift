@@ -891,7 +891,7 @@ struct RootCode {
 		var lines = members.flatMap { linesOfForm(before: $0, in: function) }
 		lines += members.flatMap { linesOfLevels(before: $0, in: function) }
 		return lines + members.flatMap { member in
-			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
+			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].boundProperty.typeDescription, writing: [value(at: member, in: function)])
 		} + members.filter { function > 0 || areRootItemsReadByName[$0] }.map { member in
 			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
 		}

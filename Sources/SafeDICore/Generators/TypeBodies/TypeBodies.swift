@@ -89,6 +89,7 @@ struct TypeBodies: Sendable {
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
+			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
 			hideValuesOfOtherForms()
 		}
@@ -285,23 +286,51 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether a closure that takes the place of the call `declaration`, of a public mock that takes no overrides, can be
-	/// handed a function over each fill of the call: where each builder the call fills has one place, whose fill takes
-	/// nothing of the called module's but what the called mock takes itself (`NodeRecords.overrideFillKeys(of:…)`). A call
-	/// that leads to a place of a public mock, `library`, is handed levels of its builders, which no closure takes.
+	/// handed a function over each fill of the call: where each builder the call fills has one place. A mock that publishes
+	/// a place of the called mock's, `library`, has no function to hand for a builder it doesn't fill.
 	private mutating func handsEveryFillToClosureInPlaceOfCall(at declaration: Int, leadingToPlaceOf library: TypeDescription?, in declarations: TypeFactsModuleDeclarations) -> Bool {
-		guard library == nil else { return false }
-		let scope = declarations.graph.nodes[declaration].scope
-		guard let calledBuilders = scope.calledBuilders else { return true }
+		guard let calledBuilders = declarations.graph.nodes[declaration].scope.calledBuilders else { return true }
 		let places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
-		let labelsOfBuilders = Set(places.builders.map(\.label))
-		let parameters = Dictionary((scope.instantiable.mockInitializer?.arguments ?? []).filter { !labelsOfBuilders.contains($0.innerLabel) }.map { ($0.innerLabel, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
 		return places.builders.allSatisfy { builder in
-			guard places.fillsByCase.values.contains(where: { $0.hole.holeType == builder.enumKey.holeType }) else { return true }
+			guard places.fillsByCase.values.contains(where: { $0.hole.holeType == builder.enumKey.holeType }) else { return library == nil }
 			guard let scopeEnum = places.enumsByKey[builder.enumKey], scopeEnum.cases.count == 1, case .place = scopeEnum.cases[0].kind,
-			      let fill = places.fillsByCase[Self.caseKey(of: scopeEnum.cases[0], in: scopeEnum)], !declarations.graph.nodes[fill.declaration].scope.isUnavailableDependency
+			      let fill = places.fillsByCase[Self.caseKey(of: scopeEnum.cases[0], in: scopeEnum)]
 			else { return false }
-			return (scopeEnum.cases[0].values?.fields ?? []).allSatisfy { parameters[$0.property.label] == $0.property.typeDescription }
+			return !declarations.graph.nodes[fill.declaration].scope.isUnavailableDependency
 		}
+	}
+
+	/// Leaves the calls out whose fills take something of the called module's that the called mock doesn't take itself, or a
+	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
+	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter.
+	///
+	/// The work grows with what the fills of the calls take.
+	private mutating func leaveOutClosuresInPlaceOfCallsMissingValues() {
+		var steps = 0
+		for index in bodies.indices where bodies[index].mockConstruction.override == .closureInPlaceOfCall {
+			let body = bodies[index]
+			let labelsOfBuilders = Set(body.builderArguments.map(\.label))
+			let parameters = Dictionary((body.scope.instantiable.mockInitializer?.arguments ?? []).filter { !labelsOfBuilders.contains($0.innerLabel) }.map { ($0.innerLabel, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
+			let handsEveryValue = body.calls.allSatisfy { made in
+				let level = bodies[Int(made.body)]
+				steps += level.calls.reduce(1) { $0 + $1.answers.count }
+				return level.calls.flatMap(\.answers).allSatisfy { answer in
+					switch answer {
+					case let .field(member, field):
+						let field = level.members[Int(member)].fields[Int(field)]
+						return parameters[field.label] == field.typeDescription
+					case .row, .nothing:
+						return true
+					case .item, .made, .forwarded, .handed, .level, .notBoundYet:
+						return false
+					}
+				}
+			}
+			if !handsEveryValue {
+				bodies[index].mockConstruction.override = .none
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// The index of `value` among the values the bodies read, which holds it from now on.
@@ -466,7 +495,9 @@ struct TypeBodies: Sendable {
 				// the root's tree binds to `nil` (`DependencyTreeGenerator.unavailableDependency(_:)`). In a library's own tree
 				// it is an open place, held by a level of the library.
 				let holeType = SeamSignature.HoleType(instantiatedType: instantiable.dependencies[Int(dependency)].asInstantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically)
-				if let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
+				// A mock binds a place inside a fill to `nil` where no way into the fill hands its level.
+				let isLeftOut = declarations.forMockGeneration && body.isBuiltInFill && instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable && body.library.flatMap { libraries[$0] }?.handsLevelInFill(to: instantiable.concreteInstantiable, of: holeType) == false
+				if !isLeftOut, let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
 					body.items.append(TypeBody.Item(property: property, kind: .place(use: Int32(body.levelUses.count)), dependency: dependency, loop: loop))
 					body.levelUses.append(use)
 				} else {
@@ -490,7 +521,7 @@ struct TypeBodies: Sendable {
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: self.library(body.library, handing: child.declaration), pending: &pending)
 				var item = TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop)
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
-				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil && property.propertyType.isConstant
+				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil
 				body.items.append(item)
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
@@ -1123,7 +1154,8 @@ struct TypeBodies: Sendable {
 				}
 				// A level of the `Sendable` family holds a plain one only where the library hands on such a level. Elsewhere it
 				// reads what it needs of a plain level from a closure.
-				let held = key.isSendable && kept?.isEmpty == false && libraries[library]?.levelsHolding.contains([key] + (kept ?? [])) != true ? [] : kept
+				// A loop through this level hands it what it holds on each way round, which it holds once.
+				let held = key.isSendable && kept?.isEmpty == false && libraries[library]?.levelsHolding.contains([key] + (kept ?? [])) != true ? [] : kept?.contains(key) == true ? [] : kept
 				guard let held else { break }
 				if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
