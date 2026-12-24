@@ -49,6 +49,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for layers in LayeredLibrary.layerCounts {
 			try await work.append(countedWork(of: library.module(layers: layers)))
 		}
+		#expect(work.allSatisfy { $0[.findingSeamWays, default: 0] > 0 }, "The step that finds the ways to the places counted nothing, so its growth shows nothing.")
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
