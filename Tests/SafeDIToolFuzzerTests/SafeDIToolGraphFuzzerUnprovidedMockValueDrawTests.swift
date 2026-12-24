@@ -39,11 +39,7 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 		let draws = Self.seeds.map(GraphFuzzerUnprovidedMockValueDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerUnprovidedMockValueDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
-			withKnownIssue("SafeDI refuses a public mock that takes a value for a type it builds itself and, `@Sendable`, for one that a builder's type builds (`publicMockForm`)") {
-				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
-			} when: {
-				draw.hallMockIsPublic && draw.hallEdge == .value && draw.guestEdge == .sendableInstantiator
-			}
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
 	}
 
