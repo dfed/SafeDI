@@ -25,6 +25,7 @@ import SafeDICore
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 struct Scan: AsyncParsableCommand {
 	static let configuration = CommandConfiguration(
+		commandName: "scan",
 		abstract: "Scan Swift files to discover SafeDI roots and mocks, producing a manifest for code generation.",
 	)
 
