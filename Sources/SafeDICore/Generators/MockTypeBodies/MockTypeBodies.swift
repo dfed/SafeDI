@@ -149,9 +149,17 @@ struct MockTypeBodies: Sendable {
 			bindings.overridesOfOnlyIfAvailable.insert(property)
 		}
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
-			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) where !bind(Property(label: label, typeDescription: type), as: name) {
-				return nil
+			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {
+				let wrapper = Property(label: label, typeDescription: type)
+				guard bind(wrapper, as: name) else { return nil }
+				// A wrapper around an override is that override in the form a type reads it lazily in.
+				if bindings.overridesOfOnlyIfAvailable.contains(wrapper.asValidatedForDependencyCycles) {
+					bindings.overridesOfOnlyIfAvailable.insert(wrapper)
+				}
 			}
+		}
+		for (position, (property, loop)) in zip(root.childrenInBuildOrder, root.loopsOfChildren).enumerated() {
+			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: loop)
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {

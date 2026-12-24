@@ -445,16 +445,16 @@ struct TypeBodies: Sendable {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
 		// A mock root may bind the label of its own dependency a second time, as another type, for the types beneath it.
-		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
-			? Set(declarations.children(of: declaration).compactMap { declarations.graph.nodes[$0.declaration].property })
-			: []
-		var bound = Set<Property>()
-		var firstMemberByLoop = [Int32: Int32]()
 		let children = if let library = body.library.flatMap({ libraries[$0] }) {
 			Self.children(of: declaration, inTreeOf: library, isRoot: body.isRoot, in: declarations)
 		} else {
-			declarations.children(of: declaration)
+			Self.children(of: declaration, boundBy: body, in: declarations)
 		}
+		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
+			? Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
+			: []
+		var bound = Set<Property>()
+		var firstMemberByLoop = [Int32: Int32]()
 		for child in children where child.filledHole == nil {
 			let node = declarations.graph.nodes[child.declaration]
 			if node.key.leaf == .none {
@@ -525,6 +525,19 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(1 + body.items.count + body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
+	}
+
+	/// The children of `declaration` in the order `body` builds them: the declarations' own, or, for a mock root, that of its
+	/// world.
+	private static func children(of declaration: Int, boundBy body: TypeBody, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
+		let children = declarations.children(of: declaration)
+		guard !body.placesOfChildren.isEmpty else { return children }
+		return children.map { child in
+			(child: child, place: declarations.graph.nodes[child.declaration].property.flatMap { body.placesOfChildren[$0] } ?? TypeBody.ChildPlace(position: children.count, loop: -1))
+		}
+		.enumerated()
+		.sorted { ($0.element.place.position, $0.offset) < ($1.element.place.position, $1.offset) }
+		.map { TypeFactsModuleDeclarations.Child(declaration: $0.element.child.declaration, loop: $0.element.place.loop, filledHole: $0.element.child.filledHole) }
 	}
 
 	/// Reads what the initializer of `body`'s type is handed from above, and spells the rest of its arguments.
