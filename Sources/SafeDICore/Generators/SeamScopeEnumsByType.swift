@@ -253,7 +253,9 @@ extension DependencyTreeGenerator {
 			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
 			var fieldsForwardedByFilledKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
 			guard let calledBuilders = child.calledBuilders else { return }
-			for fill in child.children where fill.fillEmitsCode {
+			// A call inside a fill that passes an enclosing call's fill by name leads to the type that fill builds, as the enclosing
+			// call does, so its case carries the same.
+			for fill in child.children.filter(\.fillEmitsCode) + Self.reenteredFills(by: child, in: reenteredFillsByKey) {
 				guard let fulfiller = fill.children.first, fulfiller.calledBuilders != nil, let filledKey = Self.filledRootKey(of: fill, in: child) else { continue }
 				let handedUpKeys = (plain: innerKey(handedUpBy: fulfiller, isSendable: false), sendable: innerKey(handedUpBy: fulfiller, isSendable: true))
 				if handedUpKeys.plain != nil || handedUpKeys.sendable != nil {

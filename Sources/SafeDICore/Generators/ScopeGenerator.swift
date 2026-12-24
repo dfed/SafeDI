@@ -641,7 +641,7 @@ actor ScopeGenerator: Sendable {
 		}
 		GenerationWork.record(scopeEnums.count, by: .declaringLevelsOfHoleTypes)
 		let ownEnums = scopeEnums.filter { $0.key.seamType == ownType }
-		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums, ofSeam: nil)
+		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums)
 		let valuesStructs = carrierValues.declarations(typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
 		return valuesStructs + ownEnums.filter { $0.rootTypeName == nil }.map { scopeEnum in
 			let key = scopeEnum.key
