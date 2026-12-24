@@ -4145,4 +4145,131 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    public init() {}
 	}
 	"""#,
+	"loop-reads-plain-and-sendable-lazy-value-of-one-label": #"""
+	// module: Feature package: Shop
+
+	public final class AnyList: Sendable {
+	    public init(_ value: List) { self.value = value }
+	    public let value: List
+	}
+
+	public final class AnyMenu: Sendable {
+	    public init(_ value: Menu) { self.value = value }
+	    public let value: Menu
+	}
+
+	@Instantiable
+	public final class Account: Instantiable, @unchecked Sendable {
+	    public init(boxedListBuilder: ErasedInstantiator<(), AnyList>) { self.boxedListBuilder = boxedListBuilder }
+	    @Instantiated(fulfilledByType: "List", erasedToConcreteExistential: true) public let boxedListBuilder: ErasedInstantiator<(), AnyList>
+	}
+
+	@Instantiable
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(boxedMenuBuilder: ErasedInstantiator<(), AnyMenu>, accountBuilder: Instantiator<Account>, reader: Reader) { self.boxedMenuBuilder = boxedMenuBuilder; self.accountBuilder = accountBuilder; self.reader = reader }
+	    @Instantiated(fulfilledByType: "Menu", erasedToConcreteExistential: true) public let boxedMenuBuilder: ErasedInstantiator<(), AnyMenu>
+	    @Instantiated public let accountBuilder: Instantiator<Account>
+	    @Instantiated public let reader: Reader
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable, @unchecked Sendable {
+	    public init(accountBuilder: Instantiator<Account>, account: LazilyInstantiated<Account>) { self.accountBuilder = accountBuilder; self.account = account }
+	    @Instantiated public let accountBuilder: Instantiator<Account>
+	    @Instantiated public let account: LazilyInstantiated<Account>
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable, @unchecked Sendable {
+	    public init(account: Account?) { self.account = account }
+	    @Received(onlyIfAvailable: true) public let account: Account?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable, @unchecked Sendable {
+	    public init(panel: Panel) { self.panel = panel }
+	    @Instantiated public let panel: Panel
+	}
+
+	@Instantiable
+	public final class Panel: Instantiable, @unchecked Sendable {
+	    public init(account: SendableLazilyInstantiated<Account>) { self.account = account }
+	    @Instantiated public let account: SendableLazilyInstantiated<Account>
+	}
+
+	// module: App package: Shop
+	import Feature
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(account: Account, screen: Screen) { self.account = account; self.screen = screen }
+	    @Instantiated public let account: Account
+	    @Instantiated public let screen: Screen
+	}
+	"""#,
+	"fill-behind-sendable-builder-builds-its-library-again": #"""
+	// module: Lib package: app
+
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: SendableInstantiator<Desk>) {
+	        self.deskBuilder = deskBuilder
+	    }
+
+	    @Instantiated public let deskBuilder: SendableInstantiator<Desk>
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(paintingBuilder: ErasedInstantiator<(), any Painting>) {
+	        self.paintingBuilder = paintingBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "Painter") public let paintingBuilder: ErasedInstantiator<(), any Painting>
+	}
+
+	// module: App package: app
+	import Lib
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(studio: LazilyInstantiated<Studio>) {
+	        self.studio = studio
+	    }
+
+	    @Instantiated public let studio: LazilyInstantiated<Studio>
+	}
+
+	@Instantiable
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(detecting: (any Detecting)?, studioBuilder: SendableInstantiator<Studio>) {
+	        self.detecting = detecting
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	// module: Top package: app
+	import Lib
+	import App
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+	"""#,
 ]
