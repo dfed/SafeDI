@@ -49,6 +49,16 @@ extension MockParameterFacts {
 			dependencies.append(dependency)
 		}
 		var unavailable = rootChildren.unavailable
+		var filledCalls = [MockParameterFills.FilledCall]()
+		var fillPlaces = [ScopeGenerator.FillPlace]()
+		var namesDeclaredInFills = Set<String>()
+		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
+		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool) {
+			let scope = graph.nodes[node].scope
+			if let call = scope.publicMockCall {
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: scope.instantiable.dependencies, capturesSendably: isInside, to: &passedUpBuilderFamilies)
+			}
+		}
 		for item in reach.items(from: states) {
 			switch item {
 			case let .creation(creation):
@@ -60,6 +70,20 @@ extension MockParameterFacts {
 				if !unavailable.contains(reach.propertyValues[Int(property)]) {
 					unavailable.append(reach.propertyValues[Int(property)])
 				}
+			case let .call(state):
+				let node = Int(state / 2)
+				let isInside = state % 2 == 1
+				if fills.fillsBuilders(atCall: node), let filledCall = fills.filledCall(at: node, isInsideSendableFunction: isInside) {
+					let contents = fills.contents(ofCallAt: node, isInsideSendableFunction: isInside, numberedFrom: fillPlaces.count)
+					filledCalls.append(filledCall)
+					filledCalls += contents.filledCalls
+					fillPlaces += contents.places
+					namesDeclaredInFills.formUnion(fills.names(ofCallAt: node))
+					for call in contents.callsPassingUpBuilders {
+						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction)
+					}
+				}
+				addBuildersPassedUp(byCallAt: node, isInside: isInside)
 			}
 		}
 		var creatingTypes = [Property: [TypeDescription]]()
@@ -101,6 +125,12 @@ extension MockParameterFacts {
 		names.unavailableDependencyPropertiesHiddenBeneath = Set(hidden.unavailable.map { reach.propertyValues[Int($0)] })
 		names.unavailableDependencyPropertiesOutsideSendableWrappers = reach.unavailableOutsideSendableWrappers(beneath: rootChildren.built).subtracting(unavailable)
 		names.rootHoleSiteProperties = rootChildren.sites
+		names.passedUpBuilderFamilies = passedUpBuilderFamilies
+		if !filledCalls.isEmpty {
+			names.namesDeclaredInFills = namesDeclaredInFills
+			names.fillPlaces = fillPlaces
+			names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+		}
 		return RootNames(
 			treeNames: ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))),
 			inputs: inputs(at: root, instantiable: instantiable, spelledAs: bound, surfacedByPublicMockCalls: surfacedByPublicMockCalls),
@@ -118,34 +148,56 @@ extension MockParameterFacts {
 		var received = Set<Property>()
 		var omittedByEveryPublicMockCall = Set<Property>()
 		let forwarded = Set(instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil })
+		// What the fills of the calls beneath the root read from above it that nothing else does.
+		let readOnlyByFills = readFromAboveOnlyByFills(at: node)
+		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		let labelsOmittedInFills = readByFills.isEmpty ? [] : labelsOmittedByEveryPublicMockCall(beneath: node)
 		let required = values(receives.required)
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
 		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
 		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
-		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }) {
+		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
 			} else {
 				received.insert(property)
-				if !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
+				if !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
 		}
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
+		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: node, receivedOnlyByCalls: receivedOnlyByCalls) ?? []
+		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
+		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
-			requiredReceivedProperties: required,
+			requiredReceivedProperties: required.union(readOnlyByFills.required),
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
 				.subtracting(receivedAsNil)
+				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
+				// What anything requires is required, though a fill reads it only if available.
+				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls.union(omittedByEveryPublicMockCall),
 			passedByPublicMockCalls: surfacedByPublicMockCalls,
-			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
+			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInside.map { properties[Int($0)].label }),
 			mockBuilders: nil,
 			offeredUnread: offeredUnread,
 		)
+	}
+
+	/// What the fills of the calls beneath `node` read from above it that nothing else beneath it reads: each value
+	/// required, and each only received if available.
+	private func readFromAboveOnlyByFills(at node: Int) -> (required: [Property], onlyIfAvailable: [Property]) {
+		guard let fillRows = receives.fillRows else { return ([], []) }
+		let received = Set(receives.received.columns(inRow: node))
+		let required = receives.requiredIncludingFills.columns(inRow: node).filter { !received.contains($0) }
+		let requiredSet = Set(required)
+		let onlyIfAvailable = fillRows.onlyIfAvailableIncludingFills.columns(inRow: node).filter { !received.contains($0) && !requiredSet.contains($0) }
+		return (required.map { properties[Int($0)] }, onlyIfAvailable.map { properties[Int($0)] })
 	}
 }

@@ -669,6 +669,55 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 	}
 
 	@Test
+	func mockParameterFacts_storesValueOnNoTier_whenALibrarysPublicMockOmitsIt() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(player: Player, title: Title) {
+		        self.player = player
+		        self.title = title
+		    }
+		    @Instantiated let player: Player
+		    @Instantiated let title: Title
+		}
+
+		@Instantiable
+		public final class Title: Instantiable {
+		    init(track: Track) {
+		        self.track = track
+		    }
+		    @Received let track: Track
+		}
+		""", importing: """
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable {
+		    init(track: Track, volume: Volume?) {
+		        self.track = track
+		        self.volume = volume
+		    }
+		    @Received let track: Track
+		    @Received(onlyIfAvailable: true) let volume: Volume?
+		}
+
+		public struct Track {}
+
+		struct Volume {}
+		""")
+
+		#expect(answers.parameters == [
+			"Screen": [
+				"track: Track",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+		#expect(answers.findings == ["Screen": []])
+		#expect(answers.storedParametersOnNoTier == ["Screen": ["volume"]])
+	}
+
+	/// The ways past each type leave some of these questions to a search of the loop's ways.
+	@Test
 	func mockParameterFacts_namesParametersApartOnlyBeneathTheirLabels_whenMocksEnterALoopWithShortcuts() async throws {
 		let answers = try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: 6))
 

@@ -121,21 +121,30 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 	}
 
 	/// What the trees of `states` list, in the order a walk of them first meets it.
-	///
-	/// A lone item left beneath a state is listed without walking on to it. A walk that lists several items of a loop goes
-	/// round the loop, so all mocks that enter one take steps as their number times its size. Each such mock writes the
-	/// loop's functions itself, so the steps grow no faster than the lines written. Once mocks share those functions, this
-	/// walk has to shrink with them.
 	func items(from states: [Int32]) -> [Item] {
+		walk(from: states, needsStates: false).map(\.item)
+	}
+
+	/// The same, each with the state that first lists it.
+	func itemsWithStates(from states: [Int32]) -> [(item: Item, state: Int32)] {
+		walk(from: states, needsStates: true)
+	}
+
+	/// The same: where no caller needs the states, a lone item left beneath a state is listed with that state, unwalked.
+	///
+	/// A walk that lists several items of a loop goes round the loop, so all mocks that enter one take steps as their number
+	/// times its size. Each such mock writes the loop's functions itself, so the steps grow no faster than the lines written.
+	/// Once mocks share those functions, this walk has to shrink with them.
+	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
 		// A bit per item, and per loop how many words of its row are listed already, since all its types share that row.
 		var listed = [UInt64](repeating: 0, count: (items.count + 63) / 64)
 		var listedWordCountByComponent = [Int32: Int]()
-		var listedInOrder = [Item]()
-		func list(_ item: Int32) {
+		var listedInOrder = [(item: Item, state: Int32)]()
+		func list(_ item: Int32, state: Int32) {
 			let (word, bit) = Int(item).quotientAndRemainder(dividingBy: 64)
 			guard listed[word] & 1 << UInt64(bit) == 0 else { return }
 			listed[word] |= 1 << UInt64(bit)
-			listedInOrder.append(items[Int(item)])
+			listedInOrder.append((items[Int(item)], state))
 		}
 		var visited = Set<Int32>()
 		var pending = Array(states.reversed())
@@ -150,11 +159,13 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 				passedWordCount: &listedWordCountByComponent[componentByState[Int(state)], default: 0],
 				readWordCount: &stepCount,
 			) else { continue }
-			if unlisted.isOnlyOne {
-				list(unlisted.column)
+			if unlisted.isOnlyOne, !needsStates {
+				list(unlisted.column, state: state)
 			} else {
 				visited.insert(state)
-				ownItems[Int(state)].forEach(list)
+				for item in ownItems[Int(state)] {
+					list(item, state: state)
+				}
 				pending.append(contentsOf: children[Int(state)].reversed())
 			}
 		}
