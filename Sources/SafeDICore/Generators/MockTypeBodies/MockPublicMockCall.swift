@@ -89,8 +89,14 @@ extension MockTypeCodeForm {
 	}
 
 	/// The called mock's builder is formed from the one `mock()` takes for the same places, where a test passes one.
+	///
+	/// A place can take a `Sendable` builder and a plain one apart. A call that a fill makes reads the `Sendable` one first
+	/// and then the plain one, so a test that passes either reaches it.
 	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody index: Int) -> String {
-		self.builder(for: builder, ofBody: index)?.structValue(fillsStruct: level) ?? level
+		guard let taken = self.builder(for: builder, ofBody: index) else { return level }
+		let ownValue = taken.structValue(fillsStruct: level)
+		guard bodies[index].isBuiltInFill, let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true), sendable.name != taken.name else { return ownValue }
+		return sendable.structValue(fillsStruct: ownValue)
 	}
 
 	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody index: Int, forwardsValue: Bool) -> String {

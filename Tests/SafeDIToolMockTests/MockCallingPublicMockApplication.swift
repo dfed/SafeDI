@@ -1007,4 +1007,53 @@ extension MockLibraryTypesApplication {
 		describe("Tag.mock, custom crate", Tag.mock(gem_ShinySendableBuilder: { Wax(text: "wax") }, safeDIOverrides: .init(crateBuilder: { _ in Crate.mock(tag_LabeledBuilder: { Note(text: "custom") }) })), rounds: 2)
 		"""# },
 	)
+
+	/// A called public mock’s place takes a plain builder and a `Sendable` one apart, and what fills the place calls the
+	/// public mock again both ways.
+	static let fillCallsPublicMockPlainlyAndSendably = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Crate: Instantiable {
+			    init(tag: LazilyInstantiated<any Labeled>, width: Int = 1) {
+			        self.tag = tag
+			        self.width = width
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let tag: LazilyInstantiated<any Labeled>
+			    let width: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(crateBuilder: Instantiator<Crate>, remoteCrateBuilder: SendableInstantiator<Crate>) {
+			        self.crateBuilder = crateBuilder
+			        self.remoteCrateBuilder = remoteCrateBuilder
+			    }
+			    @Instantiated let crateBuilder: Instantiator<Crate>
+			    @Instantiated let remoteCrateBuilder: SendableInstantiator<Crate>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Shelf: Instantiable {
+			    public init(crate: Crate) {
+			        self.crate = crate
+			    }
+			    @Instantiated let crate: Crate
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Shelf.mock", Shelf.mock(), rounds: 3)
+		describe("Shelf.mock, plain tag", Shelf.mock(tag_LabeledBuilder: { Note(text: "plain") }), rounds: 3)
+		describe("Shelf.mock, sendable tag", Shelf.mock(tag_LabeledSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		describe("Shelf.mock, both tags", Shelf.mock(tag_LabeledBuilder: { Note(text: "plain") }, tag_LabeledSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		"""# },
+	)
 }

@@ -579,6 +579,38 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A call inside a fill takes the `Sendable` builder a test passes, also where it is not made in a `@Sendable` function.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableBuilderToEveryCallInsideFill_whenItTakesPlainOneToo(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillCallsPublicMockPlainlyAndSendably,
+			order: order,
+			printed: #"""
+			Shelf.mock: Shelf 1
+			  crate: Crate 2 width=1
+			    tag(): Tag 3
+			      crateBuilder(): Crate 4 width=1
+			        tag(): Tag 5
+			      remoteCrateBuilder(): Crate 6 width=1
+			        tag(): Tag 7
+			Shelf.mock, plain tag: Shelf 1
+			  crate: Crate 2 width=1
+			    tag(): Note 3 text=plain
+			Shelf.mock, sendable tag: Shelf 1
+			  crate: Crate 2 width=1
+			    tag(): Tag 3
+			      crateBuilder(): Crate 4 width=1
+			        tag(): Note 5 text=sendable
+			      remoteCrateBuilder(): Crate 6 width=1
+			        tag(): Note 7 text=sendable
+			Shelf.mock, both tags: Shelf 1
+			  crate: Crate 2 width=1
+			    tag(): Note 3 text=plain
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
