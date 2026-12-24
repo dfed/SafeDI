@@ -65,7 +65,7 @@ struct MockParameterReach {
 		}
 
 		var uncovered = [[(property: Int32, label: String)]]()
-		var declaredLabels = [Set<String>]()
+		var declaredLabels = [Set<MockParameterHiding.Label>]()
 		for node in 0..<nodeCount {
 			let declaration = graph.nodes[node]
 			guard declaration.key.leaf == .none, declaration.property != nil else {
@@ -74,7 +74,10 @@ struct MockParameterReach {
 				continue
 			}
 			var ownUncovered = [(property: Int32, label: String)]()
-			var labels = Set<String>()
+			var labels = Set<MockParameterHiding.Label>()
+			// A type that takes an override of `mock()` itself declares its label for a parameter beneath it, and not for
+			// another override: both read the one override there.
+			let labelsOfOverrides = Set(children[node].unavailable.map(\.label))
 			for dependency in declaration.scope.instantiable.dependencies {
 				if dependency.source.isInstantiated, !children[node].labels.contains(dependency.property.label) {
 					let id = propertyIDs.id(of: dependency.property)
@@ -83,7 +86,11 @@ struct MockParameterReach {
 					}
 					ownUncovered.append((id, dependency.property.label))
 				} else {
-					labels.insert(dependency.property.label)
+					let label = dependency.property.label
+					labels.insert(MockParameterHiding.Label(label, isOfOverride: false))
+					if !labelsOfOverrides.contains(label) {
+						labels.insert(MockParameterHiding.Label(label, isOfOverride: true))
+					}
 				}
 			}
 			uncovered.append(ownUncovered)
@@ -132,6 +139,24 @@ struct MockParameterReach {
 			}
 		}
 		let states = MockParameterStates(targets: targets)
+
+		// A loop is left out here only where a `Sendable` wrapper is on every way round it. In any other, 2.4.6 builds a type
+		// inside a `@Sendable` function or not by the order the types declare in, and the types' bodies outside.
+		let plainGraph = OrderedGraph<Int32>(roots: (0..<Int32(nodeCount)).map(\.self)) { node in
+			children[Int(node)].built.filter { !$0.property.propertyType.isSendable }.map { Int32($0.node) }
+		}
+		var holdsPlainLoop = [Bool](repeating: false, count: builtGraph.componentCount)
+		for (position, node) in plainGraph.nodes.enumerated() where plainGraph.isOnCycle(position) {
+			holdsPlainLoop[Int(componentByNode[Int(node)])] = true
+		}
+		let isInSendableLoop = (0..<nodeCount).map { isBuiltInside[$0] && !holdsPlainLoop[Int(componentByNode[$0])] }
+		self.isInSendableLoop = isInSendableLoop
+		unavailableOutsideWrappers = (0..<nodeCount).contains { isBuiltInside[$0] && !isInSendableLoop[$0] } ? MockParameterStates(
+			targets: children.map { $0.built.filter { !$0.property.propertyType.isSendable && !isInSendableLoop[$0.node] }.map { Int32($0.node) } },
+		).folded(columnCount: propertyIDs.values.count, (0..<nodeCount).map { node in
+			guard graph.nodes[node].key.leaf == .none, graph.nodes[node].property != nil else { return [] }
+			return children[node].unavailable.map { propertyIDs.id(of: $0) }
+		}) : nil
 		let itemRows = states.folded(columnCount: items.values.count, ownItems)
 		let propertyCount = propertyIDs.values.count
 		let insideRows = states.folded(columnCount: propertyCount, ownInside)
@@ -175,13 +200,17 @@ struct MockParameterReach {
 			guard itemProperty[Int(item)] >= 0 else { return nil }
 			return itemProperty[Int(item)] + (itemIsUnavailable[Int(item)] ? Int32(propertyCount) : 0)
 		}
-		let instantiated = ownItems.map { $0.compactMap(hiddenColumn(ofItem:)) }
-		let propertyLabels = propertyIDs.values.map(\.label)
+		var instantiated = ownItems.map { $0.compactMap(hiddenColumn(ofItem:)) }
+		// In a loop that also has a way round without a `Sendable` wrapper, the types' bodies read an override wherever they
+		// are built outside one, which the state inside stands for too.
+		for node in 0..<nodeCount where isBuiltInside[node] && !isInSendableLoop[node] && graph.nodes[node].key.leaf == .none && graph.nodes[node].property != nil {
+			instantiated[2 * node + 1] += children[node].unavailable.map { propertyIDs.id(of: $0) + Int32(propertyCount) }
+		}
 		hiding = MockParameterHiding(
 			states: states,
 			instantiated: instantiated,
 			reached: states.folded(columnCount: 2 * propertyCount, instantiated),
-			labelByColumn: propertyLabels + propertyLabels,
+			labelByColumn: [false, true].flatMap { isOfOverride in propertyIDs.values.map { MockParameterHiding.Label($0.label, isOfOverride: isOfOverride) } },
 			declaredLabels: (0..<2 * nodeCount).map { declaredLabels[$0 / 2] },
 		)
 
@@ -213,6 +242,14 @@ struct MockParameterReach {
 	/// Each value the trees of `states` hold that some type built inside a `@Sendable` function instantiates.
 	func instantiatedInsideSendableFunctions(from states: [Int32]) -> Set<Int32> {
 		insideRows.union(of: states)
+	}
+
+	/// The values some type built inside no `Sendable` wrapper instantiates only if available and nothing fulfills, in the
+	/// trees of `children`; none where no loop has both a way round with such a wrapper and one without.
+	func unavailableOutsideSendableWrappers(beneath children: [(node: Int, property: Property)]) -> Set<Property> {
+		guard let unavailableOutsideWrappers else { return [] }
+		let outside = children.filter { !$0.property.propertyType.isSendable && !isInSendableLoop[$0.node] }.map { Int32($0.node) }
+		return Set(unavailableOutsideWrappers.union(of: outside).map { propertyValues[Int($0)] })
 	}
 
 	/// Of the values the trees of `states` instantiate, those a declaration above hides where they are, and of those they
@@ -250,6 +287,8 @@ struct MockParameterReach {
 	private let reservedLabelRows: MockParameterStates.Rows
 	private let reservedBuilderRows: MockParameterStates.Rows
 	private let isBuiltInside: [Bool]
+	private let isInSendableLoop: [Bool]
+	private let unavailableOutsideWrappers: MockParameterStates.Rows?
 	private let inBuildOrder: MockParameterLists<Item>
 	private let asDeclared: MockParameterLists<Item>
 }

@@ -47,13 +47,14 @@ struct MockParameterFacts {
 			forMockGeneration: true,
 			seeds: nil,
 			mockRootPins: nil,
+			makesFillsAtEveryCall: false,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
 			ids: &ids,
 			recordFacts: &recordFactsByRecord,
 		)
-		let positions = TypeFactsGraph.buildOrder(
+		let buildOrder = TypeFactsGraph.buildOrder(
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: true,
@@ -65,17 +66,28 @@ struct MockParameterFacts {
 			rootLevelSiblingOrderReceives: nil,
 			propertyFactsOfNodes: receiveColumns.propertyFactsOfNodes,
 			ids: &ids,
-		).positions
+		)
 		receives = receiveColumns.receives
 		properties = ids.propertyValues
 		recordFactsByRecord.tables = ids.returningTables()
 
 		let edgeIsFill = walk.edgeIsFill
+		pins = MockParameterPins(graph: graph, roots: self.roots, edgeIsFill: edgeIsFill, receives: receives, properties: properties) { node in
+			let recordFacts = recordFactsByRecord.facts(of: node.scope)
+			return node.property == nil ? recordFacts.declaredAtRoot : recordFacts.declaredBeneathRoot
+		}
+		var positions = buildOrder.positions
+		for (root, level) in pins.rootLevels where !level.passedNilByChild.isEmpty {
+			let order = Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: buildOrder.carrierEdges, passedNil: level.passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
+			for (position, edge) in order.enumerated() {
+				positions[edge] = Int32(position)
+			}
+		}
 		let children = graph.nodes.indices.map { Children(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
 		self.children = children
+		rootLevelNodes = self.roots.map { Self.levelNodes(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
 		reach = MockParameterReach(graph: graph, children: children)
 		fills = MockParameterFills(walk: walk)
-		pins = MockParameterPins(graph: graph, roots: self.roots, edgeIsFill: edgeIsFill)
 
 		// What the calls of other modules' public mocks beneath each declaration omit, and what any other reader reads of it.
 		var omittedLabels = TypeFactsInterner<String>()
@@ -135,6 +147,71 @@ struct MockParameterFacts {
 			hidden: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { _, _ in },
 			followsEdge: { !edgeIsFill[$0] },
 		).rowsCountedForMockParameters
+	}
+
+	/// The edges from the root at `root` to its children, no fills, in the order the root builds them, where the tree of
+	/// each child waits on no sibling for what it is passed `nil` for (`passedNil`, by child). Reads the rows of the
+	/// root's children alone.
+	private static func childrenInBuildOrder(of root: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], carrierEdges: Set<Int>, passedNil: [Int: Set<Int32>], nodeProperties: [Int32], receiveColumns: TypeFactsGraph.ReceiveColumns) -> [Int] {
+		let edges = graph.edgeIndices(from: root).filter { !edgeIsFill[$0] }
+		let targets = edges.map { Int(graph.edgeTargets[$0]) }
+		let facts = receiveColumns.propertyFactsOfNodes
+		let receives = receiveColumns.siblingOrderReceives
+		/// The rows of the children alone.
+		func rows(_ columns: (_ child: Int) -> [Int32]) -> BitRows {
+			let columnsByChild = targets.map(columns)
+			return BitRows(rowCount: targets.count, space: BitColumnSpace(ids: Set(columnsByChild.joined()).sorted())) { row, insert in columnsByChild[row].forEach(insert) }
+		}
+		let required = rows { receives.required.columns(inRow: $0) }
+		let received = rows { child in receives.received.columns(inRow: child).filter { passedNil[child]?.contains($0) != true } }
+		let childReceives = TypeFactsReceives(
+			received: received,
+			required: required,
+			requiredIncludingFills: required,
+			fillRows: nil,
+			onlyIfAvailableUnwrapped: rows { child in
+				let unwrappedPassedNil = Set((passedNil[child] ?? []).map { facts.unwrapped[Int($0)] })
+				let read = Set(receives.received.columns(inRow: child).lazy.filter { passedNil[child]?.contains($0) != true }.map { facts.unwrapped[Int($0)] })
+				return receives.onlyIfAvailableUnwrapped.columns(inRow: child).filter { !unwrappedPassedNil.contains($0) || read.contains($0) }
+			},
+			requiredAliasFulfilling: rows { receives.requiredAliasFulfilling.columns(inRow: $0) },
+		)
+		let order = SiblingOrder.order(
+			of: zip(edges, targets).enumerated().map { row, child in
+				let (edge, target) = child
+				return SiblingOrder.Child(
+					property: nodeProperties[target],
+					instance: receiveColumns.childProperties[target].instance,
+					node: Int32(row),
+					isAlias: graph.nodes[target].key.leaf == .alias,
+					isErasedAlias: graph.nodes[target].key.leaf == .alias && graph.nodes[target].key.erasedToConcreteExistential,
+					onlyIfAvailableAliasFulfilling: receiveColumns.childProperties[target].aliasFulfilling,
+					isCarrier: carrierEdges.contains(edge),
+				)
+			},
+			receives: childReceives,
+			facts: facts,
+		).orderedIndices
+		// A child that lists a property a sibling before it lists is never built: it follows the children built.
+		return order.map { edges[$0] } + edges.indices.filter(Set(edges.indices).subtracting(order).contains).map { edges[$0] }
+	}
+
+	/// What the mocked type of each root builds or renames itself, in the order it does.
+	let rootLevelNodes: [[MockLowering.LevelNode]]
+
+	/// What the mocked type of the root at `node` builds or renames itself, as `MockLowering.rootLevelNodes(ofWorld:at:)`
+	/// lists it.
+	private static func levelNodes(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32]) -> [MockLowering.LevelNode] {
+		var listed = Set<Property>()
+		return graph.edgeIndices(from: node).sorted { (positions[$0], $0) < (positions[$1], $1) }.map { edge in
+			let child = graph.nodes[Int(graph.edgeTargets[edge])]
+			guard !edgeIsFill[edge], let property = child.property, listed.insert(property).inserted else { return .other }
+			return switch child.key.leaf {
+			case .hole: .other
+			case .alias: .alias(property)
+			case .none: .property(property, isUnavailableDependency: child.scope.isUnavailableDependency)
+			}
+		}
 	}
 
 	/// The children of one declaration, in the order it builds them, as `mock()`'s names read them.

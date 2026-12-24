@@ -62,6 +62,9 @@ struct UnbuiltMockRoot: Sendable {
 	/// public mock left unbuilt takes the parameters they omit that nothing else in its tree receives on no tier
 	/// (`ScopeGenerator.noTierParameters(ofCalls:leftOut:)`), as its tree would.
 	var omittingPublicMockCalls = [PublicMockCall]()
+	/// The modules of the types that receive each label in a public mock's tree, where the root is named from the facts of
+	/// the module's mock roots (`MockParameterFacts`); `nil` for any other, whose world lists them.
+	var receiverModulesByLabel: [String: Set<String?>]?
 	/// Whether the root's tree's names were read (`named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`).
 	/// `false` for a root that may be one call of its own type's home, made before any name is read
 	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`): its
@@ -894,7 +897,7 @@ extension ScopeGenerator {
 			signature: signature,
 			promotedNodes: promotedNodes,
 			builders: root.inputs.mockBuilders,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
+			receiverModulesByLabel: root.receiverModulesByLabel ?? receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
 			filledFamilies: publicMockFilledFamilies(ofWorldNames: root.treeNames.names),
 			hasOverrides: root.rootLevelNodes.contains { node in
 				if case .property(_, isUnavailableDependency: false) = node {

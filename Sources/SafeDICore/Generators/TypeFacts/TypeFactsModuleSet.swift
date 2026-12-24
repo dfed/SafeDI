@@ -46,3 +46,24 @@ struct TypeFactsModuleSet {
 
 	private var recordFacts = TypeFactsRecordFacts.ByRecord()
 }
+
+extension TypeFactsGraph {
+	/// The worlds of the mock roots `roots`, joined into one graph with each declaration once, however many of them reach
+	/// it. It answers what a world holds beneath one root (`cycleFunctionParameters(in:beneath:)`), and lays no root out.
+	init(joiningMockWorldsRootedAt roots: [ConstructionScope], recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		self.init(
+			roots: roots.map(TypeFactsDeclaration.init(mockWorldRoot:)),
+			forMockGeneration: true,
+			mockRootNames: MockRootNames(),
+			seeds: [],
+			recordFacts: &recordFacts,
+		)
+	}
+}
+
+extension TypeFactsDeclaration {
+	/// The declaration at the root of a mock's world, which no property names.
+	init(mockWorldRoot root: ConstructionScope) {
+		self.init(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)
+	}
+}

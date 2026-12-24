@@ -25,16 +25,16 @@
 ///
 /// Every row is keyed by a declaration, never by a root. A column is a receive only if available, or a required receive's
 /// read set, of a label that some required receive of the module can pin, so a module whose labels have one form each
-/// folds nothing. The three folds follow each edge once, and a root reads the rows of itself and of the children it
-/// promotes. Judging which required read sets pin which receives grows with the forms one label is received in, squared.
+/// folds nothing. The four folds follow each edge once, and a root reads the rows of itself and of its children. Judging which required read sets pin which receives grows with the forms one label is received in, squared.
 struct MockParameterPins {
-	init(graph: OrderedGraph<TypeFactsDeclaration>, roots: [Int], edgeIsFill: [Bool]) {
+	/// - Parameters:
+	///   - receives: What each declaration's tree receives from above it, by the positions of `properties`.
+	///   - declaredProperties: What a declaration's type declares for its tree.
+	init(graph: OrderedGraph<TypeFactsDeclaration>, roots: [Int], edgeIsFill: [Bool], receives receivesFromAbove: TypeFactsReceives, properties: [Property], declaredProperties: (TypeFactsDeclaration) -> [Property]) {
 		let nodes = graph.nodes
 		let reads = nodes.map { node in
 			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], declaredLabels: [])
 		}
-		declaredLabels = reads.map(\.declaredLabels)
-		ownReceivesByRoot = roots.reduce(into: [:]) { $0[$1] = Set(reads[$1].onlyIfAvailable.map(\.property.asUnwrappedProperty)) }
 
 		// The required read sets and the receives only if available of each label, each once.
 		var required = TypeFactsInterner<RequiredReceive>()
@@ -52,10 +52,8 @@ struct MockParameterPins {
 				pinnedBy[requiredReceive, default: []].insert(Int32(index))
 			}
 		}
-		self.receives = receives.values
-		pinnableLabels = Set(pinnedBy.keys.map { required.values[Int($0)].label })
+		let pinnableLabels = Set(pinnedBy.keys.map { required.values[Int($0)].label })
 		ownRequired = ownRequired.map { $0.filter { pinnedBy[$0] != nil } }
-		let pinnableLabels = pinnableLabels
 		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives.values[Int($0)].property.label) } }
 
 		// The children a root promotes are built above the mocked type, so nothing of the mocked type pins in their trees.
@@ -73,7 +71,6 @@ struct MockParameterPins {
 			}
 			promotedChildren[root] = promoted
 		}
-		self.promotedChildren = promotedChildren
 
 		// What each declaration's tree requires, back to a declaration of each label.
 		let requiredRows = ReadsFromAbove(
@@ -86,21 +83,21 @@ struct MockParameterPins {
 			},
 			followsEdge: { followsEdge[$0] },
 		).rowsCountedForMockParameters
-		// What no required receive on the receiving type or beneath it pins, back to the root.
-		unpinnedRows = ReadsFromAbove(
+		// What no required receive on the receiving type or beneath it pins of the type's own.
+		func unpinnedOwnReceives(of node: Int) -> [Int32] {
+			guard !ownReceives[node].isEmpty else { return [] }
+			var pinned = ownRequired[node].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
+			for edge in graph.edgeIndices(from: node) where followsEdge[edge] {
+				for requiredReceive in requiredRows.columns(inRow: Int(graph.edgeTargets[edge])) {
+					pinned.formUnion(pinnedBy[requiredReceive] ?? [])
+				}
+			}
+			return ownReceives[node].filter { !pinned.contains($0) }
+		}
+		// The same, back to the root.
+		let unpinnedRows = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: receives.values.count) { node, insert in
-				guard !ownReceives[node].isEmpty else { return }
-				var pinned = ownRequired[node].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
-				for edge in graph.edgeIndices(from: node) where followsEdge[edge] {
-					for requiredReceive in requiredRows.columns(inRow: Int(graph.edgeTargets[edge])) {
-						pinned.formUnion(pinnedBy[requiredReceive] ?? [])
-					}
-				}
-				for receive in ownReceives[node] where !pinned.contains(receive) {
-					insert(receive)
-				}
-			},
+			own: BitRows(rowCount: nodes.count, columnCount: receives.values.count) { node, insert in unpinnedOwnReceives(of: node).forEach(insert) },
 			hidden: BitRows(rowCount: nodes.count, columnCount: receives.values.count) { node, insert in
 				for label in reads[node].declaredLabels where pinnableLabels.contains(label) {
 					receivesByLabel[label]?.forEach(insert)
@@ -111,23 +108,135 @@ struct MockParameterPins {
 			},
 			followsEdge: { followsEdge[$0] },
 		).rowsCountedForMockParameters
-	}
 
-	/// The properties, unwrapped, of those `received` only if available by the tree of the root at `root` that every
-	/// receiver is passed `nil` for.
-	func receivedAsNil(byRootAt root: Int, among received: some Sequence<Property>) -> Set<Property> {
-		// Beneath a root that declares a label, only a receive of the root's own, a rename's, reads that label from above it.
-		let pinnable = received.filter { property in
-			pinnableLabels.contains(property.label) && (!declaredLabels[root].contains(property.label) || ownReceivesByRoot[root]?.contains(property.asUnwrappedProperty) == true)
-		}
-		guard !pinnable.isEmpty else { return [] }
-		var unpinned = Set<Property>()
-		for node in [root] + (promotedChildren[root] ?? []) {
-			for receive in unpinnedRows.columns(inRow: node) {
-				unpinned.insert(receives[Int(receive)].property.asUnwrappedProperty)
+		// What a declaration built as a pinnable label receives of that label only if available, in a form it is not.
+		var receivesBeneathOwnLabel = [Int: [Int32]]()
+		for (node, declaration) in nodes.enumerated() where declaration.key.leaf == .none {
+			guard let label = declaration.property?.label, pinnableLabels.contains(label) else { continue }
+			let requiredProperties = Set(receivesFromAbove.required.columns(inRow: node))
+			let received = receivesFromAbove.received.columns(inRow: node).filter { properties[Int($0)].label == label && !requiredProperties.contains($0) }
+			if !received.isEmpty {
+				receivesBeneathOwnLabel[node] = received
 			}
 		}
-		return Set(pinnable.map(\.asUnwrappedProperty)).subtracting(unpinned)
+		let columnsBeneathOwnLabel = Set(receivesBeneathOwnLabel.values.joined()).sorted()
+		let beneathOwnLabelRows: BitRows? = if columnsBeneathOwnLabel.isEmpty {
+			nil
+		} else {
+			{
+				let space = BitColumnSpace(ids: columnsBeneathOwnLabel)
+				// A receive only if available reads a declaration of any of its forms.
+				var columnsByFormRead = [Property: [Int32]]()
+				for column in columnsBeneathOwnLabel {
+					for form in Self.formsThatHide(properties[Int(column)]) {
+						columnsByFormRead[form, default: []].append(column)
+					}
+				}
+				return ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: space) { node, insert in
+						receivesBeneathOwnLabel[node]?.forEach(insert)
+					},
+					hidden: BitRows(rowCount: nodes.count, space: space) { node, insert in
+						guard nodes[node].key.leaf == .none else { return }
+						for property in declaredProperties(nodes[node]) {
+							columnsByFormRead[property]?.forEach(insert)
+						}
+					},
+					followsEdge: { !edgeIsFill[$0] },
+				).rowsCountedForMockParameters
+			}()
+		}
+
+		rootLevels = pinnableLabels.isEmpty ? [:] : roots.reduce(into: [:]) { rootLevels, root in
+			guard rootLevels[root] == nil else { return }
+			let labels = Self.labelsBoundInSeveralForms(byRootAt: root, among: pinnableLabels, graph: graph, receives: receivesFromAbove, properties: properties)
+			guard !labels.isEmpty else { return }
+			/// What `node` receives only if available, of the labels the root binds in several forms.
+			func received(by node: Int) -> [Int32] {
+				let received = receivesFromAbove.received.columns(inRow: node)
+				GenerationWork.record(received.count, by: .workingOutMockParameters)
+				return received.filter { labels.contains(properties[Int($0)].label) && !receivesFromAbove.required.contains($0, inRow: node) }
+			}
+			let ownReceivesRead = Set(unpinnedOwnReceives(of: root).map { receives.values[Int($0)].property })
+			let pinnedByRoot = ownRequired[root].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
+			let declaredByRoot = Set(declaredProperties(nodes[root]))
+			var level = RootLevel()
+			var read = ownReceivesRead
+			for edge in graph.edgeIndices(from: root) where !edgeIsFill[edge] {
+				let child = Int(graph.edgeTargets[edge])
+				let receivedByChild = received(by: child)
+				guard !receivedByChild.isEmpty else { continue }
+				let isPromoted = promotedChildren[root]?.contains(child) == true
+				let unpinned = nodes[child].key.leaf == .alias
+					? ownReceivesRead
+					: Set(unpinnedRows.columns(inRow: child).filter { isPromoted || !pinnedByRoot.contains($0) }.map { receives.values[Int($0)].property })
+				let beneathOwnLabel = Set(beneathOwnLabelRows?.columns(inRow: child) ?? [])
+				for column in receivedByChild {
+					let property = properties[Int(column)]
+					// A receive of a label the root declares reads no declaration of the mock's in the trees of the root's own
+					// children.
+					if unpinned.contains(property) || (!isPromoted && nodes[child].key.leaf == .none && reads[root].declaredLabels.contains(property.label)) {
+						if Self.formsThatHide(property).isDisjoint(with: declaredByRoot) {
+							read.insert(property)
+						}
+					} else if !beneathOwnLabel.contains(column) {
+						level.passedNilByChild[child, default: []].insert(column)
+					}
+				}
+			}
+			let receivedByRoot = received(by: root).map { properties[Int($0)] }
+			level.passedNil = Set(receivedByRoot.lazy.filter { !read.contains($0) }.map(\.asUnwrappedProperty))
+				.subtracting(receivedByRoot.lazy.filter { read.contains($0) }.map(\.asUnwrappedProperty))
+			level.offeredUnread = level.passedNil.intersection((beneathOwnLabelRows?.columns(inRow: root) ?? []).map { properties[Int($0)].asUnwrappedProperty })
+			rootLevels[root] = level
+		}
+	}
+
+	/// What the mock of a root passes `nil` at the root's level.
+	struct RootLevel {
+		/// For each child of the root, the properties, by position, its tree receives only if available that every receiver in
+		/// it is passed `nil` for, so that it waits on no sibling for them.
+		fileprivate(set) var passedNilByChild = [Int: Set<Int32>]()
+		/// The properties, unwrapped, the root's tree receives only if available that every receiver is passed `nil` for.
+		fileprivate(set) var passedNil = Set<Property>()
+		/// Those of `passedNil` that a declaration of their label in another form leaves `nil` at some place. `mock()` offers
+		/// such a value, as 2.4.6 does, though nothing reads it.
+		fileprivate(set) var offeredUnread = Set<Property>()
+	}
+
+	/// The level of each root that binds a label in several forms, some receive of which may be passed `nil`.
+	let rootLevels: [Int: RootLevel]
+
+	/// The labels among `pinnableLabels` that the mock of the root at `root` binds in several forms: a label bound in one form
+	/// hands every receive of it that one declaration, so nothing is passed `nil` for it. What binds a label is a receive
+	/// that reaches the root or a child it builds, and what the root declares itself.
+	private static func labelsBoundInSeveralForms(byRootAt root: Int, among pinnableLabels: Set<String>, graph: OrderedGraph<TypeFactsDeclaration>, receives: TypeFactsReceives, properties: [Property]) -> Set<String> {
+		var formsByLabel = [String: Set<Property>]()
+		func bind(_ property: Property) {
+			if pinnableLabels.contains(property.label) {
+				formsByLabel[property.label, default: []].insert(property.asUnwrappedProperty)
+			}
+		}
+		for node in [root] + graph.edges(from: root).map(Int.init) {
+			let received = receives.received.columns(inRow: node)
+			GenerationWork.record(received.count, by: .workingOutMockParameters)
+			for property in received {
+				bind(properties[Int(property)])
+			}
+			if let property = graph.nodes[node].property {
+				bind(property)
+			}
+		}
+		for dependency in graph.nodes[root].scope.instantiable.dependencies where !dependency.source.isReceived {
+			bind(dependency.property)
+		}
+		return Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
+	}
+
+	/// The forms whose declaration hides a receive only if available of `property` from what is above it.
+	private static func formsThatHide(_ property: Property) -> Set<Property> {
+		Set([property, property.asUnwrappedProperty] + property.formsReadByOnlyIfAvailableReceive)
 	}
 
 	/// A required receive as a pin reads it: its label, and the properties it reads.
@@ -141,13 +250,4 @@ struct MockParameterPins {
 		let property: Property
 		let propertiesRead: Set<Property>
 	}
-
-	private let receives: [Receive]
-	private let pinnableLabels: Set<String>
-	private let declaredLabels: [Set<String>]
-	/// What each root receives itself only if available, unwrapped.
-	private let ownReceivesByRoot: [Int: Set<Property>]
-	private let promotedChildren: [Int: [Int]]
-	/// The receives only if available beneath each declaration that nothing in its tree pins.
-	private let unpinnedRows: BitRows
 }

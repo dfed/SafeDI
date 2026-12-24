@@ -27,12 +27,23 @@
 /// which depends on the one the root's tree enters it by, so each loop that both declares the label of a value and leads to
 /// a type that instantiates it is judged for each of its types a tree can enter it by, all of them together.
 struct MockParameterHiding {
+	/// The label of a value, apart for the values `mock()` takes as parameters and for those it takes only as overrides.
+	struct Label: Hashable {
+		init(_ label: String, isOfOverride: Bool) {
+			self.label = label
+			self.isOfOverride = isOfOverride
+		}
+
+		private let label: String
+		private let isOfOverride: Bool
+	}
+
 	/// - Parameters:
 	///   - instantiated: What each state's type instantiates that nothing fulfills, by the column of the value.
 	///   - reached: The columns of what the tree of each state instantiates so, the state's own included.
 	///   - labelByColumn: The label of each column's value.
 	///   - declaredLabels: The labels the type of each state declares, but for those of what it leaves to `mock()`.
-	init(states: MockParameterStates, instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [String], declaredLabels: [Set<String>]) {
+	init(states: MockParameterStates, instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [Label], declaredLabels: [Set<Label>]) {
 		let graph = states.graph
 		var positionByState = [Int32](repeating: 0, count: graph.nodes.count)
 		for (position, state) in graph.nodes.enumerated() {
@@ -95,18 +106,18 @@ struct MockParameterHiding {
 
 	/// One loop of the states, and the values whose label some type of it declares that it leads to.
 	private struct Loop {
-		init(members: [Int32], targets: [[Int32]], instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [String], declaredLabels: [Set<String>]) {
+		init(members: [Int32], targets: [[Int32]], instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [Label], declaredLabels: [Set<Label>]) {
 			self.members = members
 			var indexByState = [Int32: Int32]()
 			for (index, member) in members.enumerated() {
 				indexByState[member] = Int32(index)
 			}
-			var labels = Set<String>()
+			var labels = Set<Label>()
 			for member in members {
 				labels.formUnion(declaredLabels[Int(member)])
 			}
 			self.targets = members.map { member in targets[Int(member)].compactMap { indexByState[$0] } }
-			var declarersByLabel = [String: [Int32]]()
+			var declarersByLabel = [Label: [Int32]]()
 			for (index, member) in members.enumerated() {
 				for label in declaredLabels[Int(member)] {
 					declarersByLabel[label, default: []].append(Int32(index))

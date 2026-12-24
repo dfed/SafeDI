@@ -123,6 +123,7 @@ extension MockParameterFacts {
 		)
 		names.unavailableDependencyProperties = unavailable
 		names.unavailableDependencyPropertiesHiddenBeneath = Set(hidden.unavailable.map { reach.propertyValues[Int($0)] })
+		names.unavailableDependencyPropertiesOutsideSendableWrappers = reach.unavailableOutsideSendableWrappers(beneath: rootChildren.built).subtracting(unavailable)
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
@@ -154,7 +155,8 @@ extension MockParameterFacts {
 		let required = values(receives.required)
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
-		let receivedAsNil = pins.receivedAsNil(byRootAt: node, among: allReceived.subtracting(required))
+		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
+		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
 		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
@@ -184,6 +186,7 @@ extension MockParameterFacts {
 			passedByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInside.map { properties[Int($0)].label }),
 			mockBuilders: nil,
+			offeredUnread: offeredUnread,
 		)
 	}
 

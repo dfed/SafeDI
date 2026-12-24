@@ -4332,11 +4332,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// As above, with each type of the chain also building `One`: a path leaves the chain at `One` as well as at `Three`, so
-	/// the search keeps its types, the component holding `Two` holds more declarations than the world searches exactly
-	/// (`MockTreeNamesFromWorld.exactSearchComponentLimit`), so the world refuses to name the root
-	/// (`MockTreeNamesFromWorld.Refusal.hiddenOnCycle`), and the root keeps its tree, which the generator no longer builds.
+	/// the loop holding `Two` holds more declarations than a search of a root's world covers. `mock()` takes `engine` under
+	/// its label, as 2.4.6's does.
 	@Test
-	mutating func mock_refusesRootItsWorldDoesNotName_whenComponentTooLargeToSearchHoldsDeclarationOfLabelOnSomePathsToCreator() async throws {
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesParameterUnderItsLabel_whenManyTypesFormLoopWhereSomePathsToItsCreatorDeclareLabel() async throws {
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -4510,17 +4510,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		var messages = [String]()
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
-		} catch {
-			messages = "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
-			}
-		}
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock keeps tree (treeNames). Please file an issue with this graph."])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let text = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(text.matches(of: /static func mock\([^)]*\) -> Root/).map { String($0.output) } == ["""
+		static func mock(
+		        engine: Engine,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root
+		"""], "Unexpected output \(text)")
 	}
 
 	/// A mock root `A` builds the loop of `aBuilder` and `bBuilder`, the second of which it receives in production and builds

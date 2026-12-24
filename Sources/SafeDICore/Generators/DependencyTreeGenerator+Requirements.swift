@@ -113,11 +113,12 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 			let facts = MockParameterFacts(roots: roots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 			let publicFacts = roots.contains(where: \.generatesPublicMock) ? PublicMockParameterFacts(facts: facts, context: makePublicMockContext(proof: ownAccessProof().proof)) : nil
+			let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: roots.map(\.promoted.worldRoot), asks: roots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 			let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 			var worldAnswersFold = TypeFactsWorldAnswersFold()
 			for (position, root) in roots.enumerated() {
 				do {
-					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, erasedInstantiatorErrors: erasedInstantiatorErrors, mockScopes: mockScopes, worldAnswersFold: &worldAnswersFold))
+					results[root.index] = try .success(requirements(of: root, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, mockScopes: mockScopes, worldAnswersFold: &worldAnswersFold))
 				} catch {
 					failure = (root.index, error)
 					break
@@ -190,6 +191,7 @@ extension DependencyTreeGenerator {
 		at position: Int,
 		facts: MockParameterFacts,
 		publicFacts: PublicMockParameterFacts?,
+		mayHoldUnpassableCycleLabel: Bool,
 		erasedInstantiatorErrors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
 		mockScopes: MockScopes,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
@@ -199,7 +201,7 @@ extension DependencyTreeGenerator {
 		let concreteType = instantiable.concreteInstantiable
 		// The labels no one parameter of a cycle's function can pass are reported before anything else of the root, as
 		// `generateMockCode` reports them.
-		if let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
+		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
 		let treeNodes = facts.builtNodes(ofRoot: position)

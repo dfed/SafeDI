@@ -24,25 +24,36 @@
 /// Made once for the module, in the driver's serial phase, and read by every mock root's lowering. The work and the memory
 /// grow with the module's declarations; what a root adds is its own (`RootReads`).
 struct MockTypeBodies: Sendable {
-	/// - Parameter roots: The module's mock roots, in type order.
-	/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-	///   records, all of them, since the mocks of a module share its types' configurations.
-	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, isDeclaredInModule: (Instantiable) -> Bool) throws {
-		var boundByRoots = [TypeBody.RootBindings]()
-		var closuresOfValuesByRoot = [[ClosureOfValue]]()
-		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
-		var typeFacts = TypeFactsModuleSet()
-		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
-		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
-		for (instantiable, unbuilt) in roots {
-			let closuresOfValues = Self.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
-			guard let bound = Self.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues) else { return nil }
-			boundByRoots.append(bound)
-			closuresOfValuesByRoot.append(closuresOfValues)
+	/// The module's mock roots, in type order, with what each binds.
+	struct BoundRoots {
+		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
+		///   records, all of them, since the mocks of a module share its types' configurations.
+		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+			guard roots.allSatisfy({ MockTypeBodies.supports($0.unbuilt) }) else { return nil }
+			var typeFacts = TypeFactsModuleSet()
+			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
+			guard declarations.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
+			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
+			for (instantiable, unbuilt) in roots {
+				let closuresOfValues = MockTypeBodies.closuresOfValues(takenBy: unbuilt.signature, amongClosuresOfTakenValues: closuresOfTakenValues)
+				guard let bound = MockTypeBodies.bindings(of: unbuilt, of: instantiable, closuresOfValues: closuresOfValues) else { return nil }
+				boundByRoots.append(bound)
+				closuresOfValuesByRoot.append(closuresOfValues)
+			}
+			self.roots = roots
 		}
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: [:])
-		self.closuresOfValuesByRoot = closuresOfValuesByRoot
+
+		fileprivate let roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]
+		fileprivate let declarations: TypeFactsModuleDeclarations
+		fileprivate let closuresOfTakenValues: [Property: Property]
+		fileprivate private(set) var boundByRoots = [TypeBody.RootBindings]()
+		fileprivate private(set) var closuresOfValuesByRoot = [[ClosureOfValue]]()
+	}
+
+	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, isDeclaredInModule: (Instantiable) -> Bool) throws {
+		let roots = bound.roots
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: [:])
+		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
 			rootByMockedType[instantiable.concreteInstantiable] = position
@@ -125,7 +136,7 @@ struct MockTypeBodies: Sendable {
 			&& signature.labelsPassedNilByPublicMockCalls.isEmpty
 	}
 
-	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
+	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
 		let scope = declaration.scope
 		return declaration.key.leaf != .hole
 			&& !declaration.key.isFill
