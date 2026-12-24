@@ -382,22 +382,19 @@ struct DifferentialValueLimits: Equatable {
 	///     corpora traversed when it was set, 908, which keeps a probe that runs away cheap in a batch of hundreds of
 	///     graphs. A seed whose probes need more is compared on its own with `isolatedFuzzerGraph`. A probe that spends
 	///     them on either path fails its graph's comparison, unless an exemption accepts each node where it did.
-	///   - numbersInstantiators: Whether each instantiator takes a number of its own, as a class instance does, and is
-	///     described as `(seen)` from its second meeting on, without being called again. Off by default, since whether
-	///     two receivers hold one instantiator or two that build the same thing is not a promise. On, the comparison is
-	///     stricter: it also fails where one path shares an instantiator that the other path builds twice, and it
-	///     describes each instantiator once, which bounds a probe whose loops of builders meet one instantiator at every
-	///     lap.
 	///   - traversalContextLength: When set, a wrapper is traversed only the first time a probe meets it, by its owner
 	///     type and property and by the stored properties that lead to it from the call before, beneath the same last calls,
 	///     this many of them. It bounds a probe of a small graph whose loops of builders re-enter one another, whose paths
 	///     otherwise multiply with each lap, by the number of such contexts, at the price of not judging a place that differs
 	///     from an earlier one only further up.
-	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, numbersInstantiators: Bool = false, traversalContextLength: Int? = nil) {
+	///   - countsInstancesNotMet: Whether each probe's description also counts the stamped instances built between the first
+	///     and the last it met that it did not meet (`DifferentialValueCreationStamp`): what a builder builds and throws
+	///     away, which no line shows.
+	init(probeTimeLimitInSeconds: Int = 60, traversalsPerProbe: Int = 10_000, traversalContextLength: Int? = nil, countsInstancesNotMet: Bool = false) {
 		self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 		self.traversalsPerProbe = traversalsPerProbe
-		self.numbersInstantiators = numbersInstantiators
 		self.traversalContextLength = traversalContextLength
+		self.countsInstancesNotMet = countsInstancesNotMet
 	}
 
 	/// The limits of a fuzzer seed whose value graphs are compared on their own
@@ -410,25 +407,26 @@ struct DifferentialValueLimits: Equatable {
 	/// at 10,000 traversals and the batch stays fast; the seed takes two to three minutes to fuzz on its own.
 	static let isolatedFuzzerGraph = DifferentialValueLimits(probeTimeLimitInSeconds: 300, traversalsPerProbe: 200_000)
 
-	/// The limits of a fuzzer seed whose value graphs are compared on their own with each instantiator numbered, for the
-	/// seeds listed by name because a root's mock meets the instantiators of its loops of builders at every lap, so that
-	/// describing each meeting anew spends even 100,000 traversals (base corpus seeds 1677 and 2675, which take minutes
-	/// and gigabytes that way). Numbered, each instantiator is described once, and the seeds' values are compared within
-	/// the ordinary limits, and more strictly than the batch compares them.
-	static let numberedInstantiatorsFuzzerGraph = DifferentialValueLimits(numbersInstantiators: true)
+	/// The limits of a graph compared on its own whose loops of builders re-enter one another in so many orders that
+	/// describing each meeting of a builder spends even `isolatedFuzzerGraph`'s traversals, after minutes and gigabytes:
+	/// each builder is called once beneath the same last calls. A round of a loop is told from the rounds before by those
+	/// calls, so a value that is wrong from a later round on still differs, and an instance built and thrown away is
+	/// counted. Which builder object a type holds is not compared, as everywhere (`Documentation/Manual.md`, instantiators
+	/// received from above).
+	static let loopsOfBuildersFuzzerGraph = DifferentialValueLimits(probeTimeLimitInSeconds: 300, traversalsPerProbe: 200_000, traversalContextLength: 5, countsInstancesNotMet: true)
 
 	let probeTimeLimitInSeconds: Int
 	let traversalsPerProbe: Int
-	let numbersInstantiators: Bool
 	let traversalContextLength: Int?
+	let countsInstancesNotMet: Bool
 
 	/// These limits with `traversalContextLength`.
 	func tellingContextsApart(byCalls traversalContextLength: Int?) -> Self {
 		Self(
 			probeTimeLimitInSeconds: probeTimeLimitInSeconds,
 			traversalsPerProbe: traversalsPerProbe,
-			numbersInstantiators: numbersInstantiators,
 			traversalContextLength: traversalContextLength,
+			countsInstancesNotMet: countsInstancesNotMet,
 		)
 	}
 }
@@ -1342,7 +1340,7 @@ enum DifferentialValueOracle {
 		import \(describerModuleName)
 		\(imports)
 
-		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), numbersInstantiators: \(limits.numbersInstantiators), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"))
+		let describer = Describer(moduleNames: [\(moduleNameLiterals)], probeTimeLimitInSeconds: \(limits.probeTimeLimitInSeconds), traversalsPerProbe: \(limits.traversalsPerProbe), traversalContextLength: \(limits.traversalContextLength.map(String.init) ?? "nil"), countsInstancesNotMet: \(limits.countsInstancesNotMet))
 		\(probeCalls)
 
 		"""
@@ -1497,14 +1495,14 @@ enum DifferentialValueOracle {
 		///   - moduleNames: The path's modules, whose leading qualifiers type names leave out.
 		///   - probeTimeLimitInSeconds: How long each probe may run before `SIGALRM` stops the process.
 		///   - traversalsPerProbe: How many wrappers each probe traverses at most.
-		///   - numbersInstantiators: Whether each instantiator is numbered and described once (`DifferentialValueLimits`).
 		///   - traversalContextLength: How many calls above a wrapper tell its meetings apart (`DifferentialValueLimits`).
-		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, numbersInstantiators: Bool, traversalContextLength: Int?) {
+		///   - countsInstancesNotMet: Whether each probe counts the instances built that it did not meet (`DifferentialValueLimits`).
+		public init(moduleNames: [String], probeTimeLimitInSeconds: UInt32, traversalsPerProbe: Int, traversalContextLength: Int?, countsInstancesNotMet: Bool) {
 			moduleQualifiers = (["Swift", "SafeDI"] + moduleNames).map { "\($0)." }
 			self.probeTimeLimitInSeconds = probeTimeLimitInSeconds
 			self.traversalsPerProbe = traversalsPerProbe
-			self.numbersInstantiators = numbersInstantiators
 			self.traversalContextLength = traversalContextLength
+			self.countsInstancesNotMet = countsInstancesNotMet
 			writesToStandardOutput = true
 			Self.letTheAlarmStopTheProcess()
 		}
@@ -1526,8 +1524,8 @@ enum DifferentialValueOracle {
 			moduleQualifiers = describer.moduleQualifiers
 			probeTimeLimitInSeconds = 0
 			traversalsPerProbe = 0
-			numbersInstantiators = describer.numbersInstantiators
 			traversalContextLength = describer.traversalContextLength
+			countsInstancesNotMet = false
 			writesToStandardOutput = false
 		}
 
@@ -1565,6 +1563,7 @@ enum DifferentialValueOracle {
 			describe(probeValue, label: "", owner: "probe", indent: 0)
 			describeDeferredInstances()
 			describeCreationOrder()
+			describeInstancesNotMet()
 			self.probeValue = nil
 			if judgingRetention {
 				describeRetention(of: value)
@@ -1743,8 +1742,8 @@ enum DifferentialValueOracle {
 		private let moduleQualifiers: [String]
 		private let probeTimeLimitInSeconds: UInt32
 		private let traversalsPerProbe: Int
-		private let numbersInstantiators: Bool
 		private let traversalContextLength: Int?
+		private let countsInstancesNotMet: Bool
 		/// Each context the current probe traversed a wrapper in: the last calls above it, then its own.
 		private var traversedContexts = Set<[String]>()
 		private let writesToStandardOutput: Bool
@@ -1804,26 +1803,12 @@ enum DifferentialValueOracle {
 			let call = "\(owner).\(label)"
 			// An instantiator takes no identity of its own: whether two receivers hold one instantiator or two that build the
 			// same thing is not a promise (`Documentation/Manual.md`, instantiators received from above), so each meeting of
-			// one is described, and called, alike. What it builds keeps its identity. Where the limits number instantiators,
-			// each takes a number, as a class instance does, and a later meeting is `(seen)`.
-			/// What starts the wrapper's line: its number and what its first visit adds, where instantiators are numbered,
-			/// or `nil` once its line is written: a later visit, or a sample.
+			// one is described, and called, alike. What it builds keeps its identity.
+			/// What starts the wrapper's line, or `nil` once its line is written, as a sample's is.
 			func lineStart() -> String? {
-				guard numbersInstantiators else {
-					guard let sampleNote = Self.sampleNote(of: wrapper) else { return "\(prefix)\(typeName)" }
-					emit("\(prefix)\(typeName) \(sampleNote)")
-					return nil
-				}
-				let (number, isFirstVisit, annotation) = identity(of: wrapper)
-				if !isFirstVisit {
-					emit("\(prefix)<\(number)> \(typeName) (seen)")
-					return nil
-				} else if let sampleNote = Self.sampleNote(of: wrapper) {
-					emit("\(prefix)<\(number)> \(typeName)\(annotation) \(sampleNote)")
-					return nil
-				} else {
-					return "\(prefix)<\(number)> \(typeName)\(annotation)"
-				}
+				guard let sampleNote = Self.sampleNote(of: wrapper) else { return "\(prefix)\(typeName)" }
+				emit("\(prefix)\(typeName) \(sampleNote)")
+				return nil
 			}
 			switch wrapper.wrapperTraversal(samples: samples) {
 			case let .instantiate(instantiate, takesSample):
@@ -2127,6 +2112,15 @@ enum DifferentialValueOracle {
 			emit("creation order: " + numbersByCreationStamp.sorted { $0.stamp < $1.stamp }.map { "<\($0.number)>" }.joined(separator: " "))
 		}
 
+		/// How many stamped instances were initialized between the first and the last the probe met without the probe
+		/// meeting them, such as one a builder builds and throws away: `instances not met: 1`. Nothing where the limits
+		/// don't count them or the probe met no stamped object.
+		private func describeInstancesNotMet() {
+			let stamps = numbersByCreationStamp.map(\.stamp)
+			guard countsInstancesNotMet, let firstStamp = stamps.min(), let lastStamp = stamps.max() else { return }
+			emit("instances not met: \(lastStamp - firstStamp + 1 - stamps.count)")
+		}
+
 		/// The next number of the current probe, which numbers each object at its first visit and each meeting of a lazily
 		/// instantiated wrapper.
 		private func meetingNumber() -> Int {
@@ -2357,7 +2351,9 @@ private struct DescribedProbe {
 		creationOrder = allRawLines.last { $0.hasPrefix(Self.creationOrderPrefix) }.map { line in
 			line.dropFirst(Self.creationOrderPrefix.count).split(separator: " ").map { String($0.dropFirst().dropLast()) }
 		} ?? []
-		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(Self.creationOrderPrefix) }
+		// So is how many instances were built that the probe did not meet.
+		instancesNotMet = allRawLines.last { $0.hasPrefix(Self.instancesNotMetPrefix) }.map(String.init)
+		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(Self.creationOrderPrefix) && !$0.hasPrefix(Self.instancesNotMetPrefix) }
 		text = ([section.heading] + rawLines).map { "\($0)\n" }.joined()
 		var lines = [DescribedLine]()
 		var children = [[Int]]()
@@ -2408,6 +2404,11 @@ private struct DescribedProbe {
 	let creationOrder: [String]
 	/// What the line of the creation order starts with.
 	static let creationOrderPrefix = "creation order: "
+	/// The line that counts the instances built that the probe did not meet (`Describer.describeInstancesNotMet()`), if the
+	/// limits count them.
+	let instancesNotMet: String?
+	/// What the line of the instances not met starts with.
+	static let instancesNotMetPrefix = "instances not met: "
 	let lines: [DescribedLine]
 	let children: [[Int]]
 	/// The line each line lies beneath, or `nil` for a top-level line.
@@ -2571,6 +2572,10 @@ private struct ProbeComparison {
 			}
 		}
 		compareCreationOrder()
+		if feature.instancesNotMet != knownRight.instancesNotMet {
+			let absent = "(absent)"
+			differences.append(DifferentialValueDifference(probe: knownRight.name, path: ["instances not met"], feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
+		}
 	}
 
 	// MARK: Private

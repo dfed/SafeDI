@@ -1024,14 +1024,12 @@ struct GraphFuzzerMockMirror: Equatable {
 
 	/// The mirror's file: a root, or, when the mirror forwards the mock's required parameters, the mirror and a root of
 	/// its own that holds an instantiator of it.
-	/// - Parameters:
-	///   - conformance: What the mirror conforms to beyond `Instantiable`, as the graph's roots and types do.
-	///   - stamp: The creation stamp's stored property, in a fixture that stamps every class.
-	func source(conformance: String, stamp: String?) -> String {
+	///
+	/// The mirror stores no creation stamp (`DifferentialValueCreationStamp`): no probe describes the mirror itself, so its
+	/// stamp would count as an instance built and never met.
+	/// - Parameter conformance: What the mirror conforms to beyond `Instantiable`, as the graph's roots and types do.
+	func source(conformance: String) -> String {
 		var lines = [isForwarding ? "@Instantiable" : "@Instantiable(isRoot: true)", "public final class \(name): Instantiable\(conformance) {"]
-		if let stamp {
-			lines += ["\t\(stamp)", ""]
-		}
 		lines.append("\tpublic init(\(declarations.map { "\($0.property.label): \(GraphFuzzerSpelling.escapingType(of: $0.property.type))" }.joined(separator: ", "))) {")
 		lines += declarations.map { "\t\tself.\($0.property.label) = \($0.property.label)" }
 		if argumentBindings.isEmpty {
@@ -1052,9 +1050,6 @@ struct GraphFuzzerMockMirror: Equatable {
 			// A `Sendable` root stores only `Sendable` wrappers.
 			let builderType = "\(conformance == ", Sendable" ? "SendableInstantiator" : "Instantiator")<\(name)>"
 			lines += ["", "@Instantiable(isRoot: true)", "public final class \(hostName): Instantiable\(conformance) {"]
-			if let stamp {
-				lines += ["\t\(stamp)", ""]
-			}
 			lines += [
 				"\tpublic init(\(Self.builderLabel): \(builderType)) {",
 				"\t\tself.\(Self.builderLabel) = \(Self.builderLabel)",
@@ -2097,16 +2092,11 @@ struct GraphFuzzerValueOraclePlan {
 	/// of the override oracle's record (`GraphFuzzerOverrideSentinel`), which the tool does not read.
 	func valueOracleFixture(storingEveryParameter: Bool) -> GraphFuzzerFixture {
 		let base = storingEveryParameter ? storingFixture : fixture
-		let counterName = "\(fixture.typeNamePrefix)CreationStamp"
-		// A fixture whose classes store creation stamps declares their counter, and so does each mirror.
-		let stamp = storingEveryParameter && base.swiftFileContent.contains(where: { $0.contains("enum \(counterName)") })
-			? DifferentialValueCreationStamp.property(counterNamed: counterName)
-			: nil
 		let conformance = Self.mirrorConformance(of: fixture)
 		var swiftFileContent = base.swiftFileContent.map { $0.replacingOccurrences(of: "@Instantiable(isRoot: true)\n", with: "@Instantiable(isRoot: true, generateMock: true)\n") }
-		swiftFileContent += mirrors.map { $0.source(conformance: conformance, stamp: stamp) }
+		swiftFileContent += mirrors.map { $0.source(conformance: conformance) }
 		if pinnedPlacePair != nil {
-			swiftFileContent.append(Self.pinnedPlaceRootSource(typeNamePrefix: fixture.typeNamePrefix, conformance: conformance, stamp: stamp))
+			swiftFileContent.append(Self.pinnedPlaceRootSource(typeNamePrefix: fixture.typeNamePrefix, conformance: conformance))
 		}
 		if let nestedCycleShape {
 			swiftFileContent.append(nestedCycleShape.mirrorSource(typeNamePrefix: fixture.typeNamePrefix))
@@ -2118,11 +2108,8 @@ struct GraphFuzzerValueOraclePlan {
 	}
 
 	/// The source of the root that builds `PinHost` for `pinnedPlacePair`, which conforms to what the mirrors conform to.
-	private static func pinnedPlaceRootSource(typeNamePrefix: String, conformance: String, stamp: String?) -> String {
+	private static func pinnedPlaceRootSource(typeNamePrefix: String, conformance: String) -> String {
 		var lines = ["@Instantiable(isRoot: true)", "public final class \(typeNamePrefix)\(pinnedPlaceRootName): Instantiable\(conformance) {"]
-		if let stamp {
-			lines += ["\t\(stamp)", ""]
-		}
 		lines += [
 			"\tpublic init(pinHost: \(typeNamePrefix)PinHost) {",
 			"\t\tself.pinHost = pinHost",
