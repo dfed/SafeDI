@@ -38,12 +38,12 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+				allocator.claim(InventedName(.function, of: function.label))
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier)
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
@@ -104,12 +104,9 @@ struct RootCode {
 				var named = [String](repeating: "_", count: closure.rows.count)
 				for row in closure.rowsInParameterOrder where reads.rows[reads.index(ofRow: row, in: handed)].exists && rowsRead.contains(HandedRow(call: Int32(position), row: row)) {
 					let label = rowNames[reads.index(ofRow: row, in: handed)]
-					var name = label
-					var suffix = 1
-					while namesOfRows.contains(name) || !taken.insert(name).inserted {
-						name = "\(label)_handed\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
-						suffix += 1
-					}
+					let isTaken = { namesOfRows.contains($0) || taken.contains($0) }
+					let name = isTaken(label) ? InventedName(.handed, of: label).free(where: isTaken) : label
+					taken.insert(name)
 					named[Int(row)] = name
 				}
 				names[HandingCall(function: index, call: Int32(position))] = named
@@ -163,12 +160,9 @@ struct RootCode {
 				let index = function.firstRow + Int(row)
 				guard reads.rows[index].exists, reads.rows[index].capturedItem == nil else { continue }
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
-				var name = label
-				var suffix = 1
-				while body.ownNames.contains(name) || !taken.insert(name).inserted {
-					name = "\(label)_above\(suffix == 1 ? "" : "\(suffix)")".spelledAsJoinedIdentifier
-					suffix += 1
-				}
+				let isTaken = { body.ownNames.contains($0) || taken.contains($0) }
+				let name = isTaken(label) ? InventedName(.fromAbove, of: label).free(where: isTaken) : label
+				taken.insert(name)
 				names[index] = name
 			}
 		}
@@ -179,34 +173,21 @@ struct RootCode {
 	/// more for as long as a name the closures read from outside could be one of theirs. Every name such a closure invents
 	/// begins with it: the struct of values is named for it alone, a value taken by itself and a value captured out of the
 	/// struct for it and their label (`fieldRead(_:ofMember:readsWrapper:in:)`). So a closure's own name never hides a value
-	/// from above whose label is spelled like one, such as `values` or `values_token`.
+	/// from above whose label is spelled like one, such as `values` or `values_token` (`InventedName`).
 	///
 	/// The work is a look at each row of the levels' functions and of the closures handed to them, once and once more for
 	/// each underscore that follows `values` in one of their labels.
 	private static func valuesNames(of reads: RootReads, in module: TypeBodies, amongRowsNamed rowNames: [String]) -> [String] {
 		reads.functions.map { function in
 			let body = module.bodies[function.body]
-			var valuesName = "values"
-			guard case .level = body.kind else { return valuesName }
+			guard case .level = body.kind else { return InventedName(.values).spelling(0) }
 			// What a closure is handed stands under its row's name, or under one that begins with it (`nameHandedValues()`).
 			let handed = body.calls.map { module.bodies[Int($0.body)].placeBuilder }.filter { $0 >= 0 }.map { reads.functions[reads.function(ofBody: $0)] }
 			let names = ([function] + handed).flatMap { rowNames[$0.firstRow..<($0.firstRow + module.bodies[$0.body].rows.count)] }
-			while names.contains(where: { isName($0, of: valuesName) }) {
-				valuesName += "_"
+			return InventedName(.values).free { values in
+				names.contains { InventedName.isName($0, amongThoseOf: values) }
 			}
-			return valuesName
 		}
-	}
-
-	/// Whether `name` is one a closure that takes its values under `valuesName` can invent: that name, or that name, the
-	/// number of a run of values and `Instance`, where it has them, and a label after an underscore.
-	private static func isName(_ name: String, of valuesName: String) -> Bool {
-		guard name.hasPrefix(valuesName) else { return false }
-		var rest = name.dropFirst(valuesName.count).drop(while: \.isNumber)
-		if rest.hasPrefix("Instance") {
-			rest = rest.dropFirst("Instance".count)
-		}
-		return rest.isEmpty || rest.hasPrefix("_")
 	}
 
 	// MARK: Statements
