@@ -50,6 +50,7 @@ extension MockParameterFacts {
 		}
 		var unavailable = rootChildren.unavailable
 		var filledCalls = [MockParameterFills.FilledCall]()
+		var buildersOfFirstCall: SharedFilledCallBuilders?
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		var namesDeclaredInFills = Set<String>()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
@@ -75,6 +76,9 @@ extension MockParameterFacts {
 				let isInside = state % 2 == 1
 				if fills.fillsBuilders(atCall: node), let filledCall = fills.filledCall(at: node, isInsideSendableFunction: isInside) {
 					let contents = fills.contents(ofCallAt: node, isInsideSendableFunction: isInside, numberedFrom: fillPlaces.count)
+					if filledCalls.isEmpty {
+						buildersOfFirstCall = fills.sharedBuilders(ofCallAt: node, isInsideSendableFunction: isInside)
+					}
 					filledCalls.append(filledCall)
 					filledCalls += contents.filledCalls
 					fillPlaces += contents.places
@@ -129,7 +133,12 @@ extension MockParameterFacts {
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
 			names.fillPlaces = fillPlaces
-			names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+			if filledCalls.count == 1, let buildersOfFirstCall {
+				names.filledFamiliesOfWorld = buildersOfFirstCall.families
+				names.sharedFilledCallBuilders = buildersOfFirstCall
+			} else {
+				names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+			}
 		}
 		return RootNames(
 			treeNames: ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))),
