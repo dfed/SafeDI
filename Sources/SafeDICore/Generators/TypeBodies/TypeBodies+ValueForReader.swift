@@ -115,7 +115,7 @@ extension TypeBodies {
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
 			}
 		}
-		return (0 ... 5).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	private func origin(of binding: Binding, in body: TypeBody) -> TypeBody.ValueOrigin {
@@ -126,17 +126,17 @@ extension TypeBodies {
 	}
 
 	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app
-	/// that builds it could not give the value: the nearest declaration above gives a label in one form only, while a mock root holds every form its
-	/// types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
+	/// that builds it could not give the value: the nearest declaration above gives a label in one form only, while a mock root
+	/// holds every form its types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
 	/// the mock's caller passes, but for three values. One is what the type declares itself under the label, as a rename that
 	/// keeps its label does: that declaration is the nearest to what the type builds. Another is an override that the type
 	/// hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round. The third
 	/// is what the mock makes for a type beneath, where the mocked type receives the label through a rename.
 	///
-	/// Where only a type beneath the reader needs the other form, the reader still gets an override that the mock offers for reads that are made only if available, unless the reader is
-	/// built in a `@Sendable` function that cannot capture it. A type that
-	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
-	/// its form.
+	/// Where only a type beneath the reader needs the other form, the reader still gets an override that the mock offers for
+	/// reads made only if available, unless the reader is built in a `@Sendable` function that cannot capture it. A type that
+	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so it needs no form
+	/// from there and gets none taken away.
 	///
 	/// The work grows with the dependencies and rows of the bodies and what each call hands.
 	func answersWithoutValue() -> [(body: Int, call: Int, row: Int)] {
@@ -144,11 +144,9 @@ extension TypeBodies {
 		var answers = [(body: Int, call: Int, row: Int)]()
 		/// The rows of each body that a caller may leave without a value, each with whether what the body needs hides it.
 		let optionalRowsByBody = bodies.map { body in
-			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter(\.isRequired).map { values[Int($0.value)] }, by: \.property.label)
+			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 			steps += body.rows.count
-			return body.rows.indices.filter { row in
-				!body.rows[row].isRequired && !body.rows[row].readers.contains(.declaring) && !Self.isRequired(values[Int(body.rows[row].value)], among: needed)
-			}.map { row in
+			return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 				(row: row, isHidden: Self.isHidden(values[Int(body.rows[row].value)], by: needed))
 			}
 		}
@@ -198,12 +196,6 @@ extension TypeBodies {
 	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
 	private static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
 		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
-	}
-
-	/// Whether a type that a body builds requires `value` itself from above. What the body hands that type is the value for
-	/// every read of it in the body, whatever else the label is needed as.
-	private static func isRequired(_ value: TypeBody.ReadValue, among needed: [String: [TypeBody.ReadValue]]) -> Bool {
-		needed[value.property.label, default: []].contains { $0.property == value.property }
 	}
 
 	/// What the type of `body` itself needs from above, by label.

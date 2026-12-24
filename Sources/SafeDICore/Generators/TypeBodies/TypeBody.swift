@@ -138,9 +138,9 @@ struct TypeBody: Sendable {
 	struct Readers: OptionSet, Sendable {
 		let rawValue: UInt8
 
-		/// One instantiates the value only if available, and nothing in the module provides it (`Read.isUnprovided`).
+		/// One instantiates the value, and nothing in the module provides it.
 		static let declaring = Readers(rawValue: 1 << 0)
-		/// One receives the value, and no type that it is built beneath in the body declares it.
+		/// One receives the value.
 		static let receiving = Readers(rawValue: 1 << 1)
 	}
 

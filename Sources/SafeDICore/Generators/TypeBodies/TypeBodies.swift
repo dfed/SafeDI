@@ -933,6 +933,11 @@ struct TypeBodies: Sendable {
 
 	// MARK: What a body reads from above
 
+	/// Whether `read` is of a value that the body's type instantiates and nothing in the module builds, so `mock()` takes it.
+	private func instantiatesUnbuilt(_ read: TypeBody.Read, in body: TypeBody) -> Bool {
+		!body.isRoot && read.isRequired && body.scope.instantiable.dependencies[Int(read.dependency)].isInstantiated
+	}
+
 	/// Answers each read and each row, and finds each body's rows: what it reads itself or
 	/// hands a body it calls, and binds nowhere. A row is added once, turns required and gains each kind of reader once, and
 	/// takes a more explicit spelling as often as its value has one, and each time asks every call of its body once.
@@ -956,7 +961,7 @@ struct TypeBodies: Sendable {
 			}
 			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(bodies[index].name(of:)))
 			let dependencies = bodies[index].scope.instantiable.dependencies
-			for (position, read) in bodies[index].reads.enumerated() where !bodies[index].isRoot && read.isRequired && dependencies[Int(read.dependency)].isInstantiated {
+			for (position, read) in bodies[index].reads.enumerated() where instantiatesUnbuilt(read, in: bodies[index]) {
 				unsettled[index].readsOfTakenValues[dependencies[Int(read.dependency)].property.label] = position
 			}
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1000,16 +1005,6 @@ struct TypeBodies: Sendable {
 			}
 			return row
 		}
-		/// Whether the type itself instantiates `value`, which nothing in the module provides, though it binds it later.
-		func declaresUnprovided(_ value: TypeBody.ReadValue, in index: Int) -> Bool {
-			bodies[index].declaresUnprovidedValue && unsettled[index].bindingsByLabel[value.property.label, default: []].contains { binding in
-				if case let .item(item) = binding, case .alias(_, _, _, reference: nil) = bodies[index].items[Int(item)].kind {
-					Self.form(of: value, givenBy: bodies[index].items[Int(item)].property) != nil
-				} else {
-					false
-				}
-			}
-		}
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			let (answer, form) = switch bodies[index].kind {
@@ -1027,9 +1022,8 @@ struct TypeBodies: Sendable {
 				return (answer, form)
 			} else if !values[Int(value)].isGivenOnlyByOverride, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
-				return (.row(addRow(of: taken.value, isRequired: true, readers: .receiving, spelledAs: taken.spelling, in: index)), form)
+				return (.row(addRow(of: taken.value, isRequired: true, readers: .declaring, spelledAs: taken.spelling, in: index)), form)
 			} else {
-				let readers = declaresUnprovided(values[Int(value)], in: index) ? readers.subtracting(.receiving) : readers
 				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
 			}
 		}
@@ -1124,7 +1118,7 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
 				let made = bodies[index].reads[read]
-				let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided ? .declaring : .receiving, spelledAs: made.spelling, in: index)
+				let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index]) ? .declaring : .receiving, spelledAs: made.spelling, in: index)
 				bodies[index].reads[read].answer = answer
 				bodies[index].reads[read].form = form
 			}
