@@ -653,7 +653,8 @@ enum GraphFuzzerLazyReceiveOnCycleDraw {
 /// generated code, with `-package-name`, `ExistentialAny` enabled and the verifier's warning filter, so that generated
 /// code that does not compile, or draws a warning its fixture does not, fails the graph; and the shared value comparator
 /// (`DifferentialValueOracle.compare(graphs:)`) runs every probe of every graph that compiled in one batch, each a pair of
-/// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link.
+/// the probe and the `String` the draw says it reads, so that a batch costs one compile of each module and one link. A graph
+/// whose generated code declares a type once for its module (`declaresTypeOfItsModule`) compiles and compares alone.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerLazyReceiveOnCycleOracle {
 	/// How a graph fared: accepted and judged sound, accepted and not judged, or the first way it failed.

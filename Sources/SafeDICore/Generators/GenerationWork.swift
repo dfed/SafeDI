@@ -597,7 +597,7 @@ public struct GenerationWork: Sendable {
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
-		/// only through one another, each member the loop's one walk meets and each row.
+		/// only through one another, each row a call of the loop hands on.
 		case orderingRowsOfTypeBodies
 		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
 		/// module.

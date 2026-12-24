@@ -177,6 +177,18 @@ struct SafeDIToolGraphFuzzerTemplateDrawTests {
 		#expect(outcomes == [.generatedCodeDoesNotCompile(causeLine: #"Feature: Feature.swift:11:28: error: cannot convert value of type 'String' to specified type 'Int'"#)])
 	}
 
+	/// A batch that does not compile is halved down to the graph that breaks it: that graph alone fails, at its own place in
+	/// the outcomes and with its own code in the message, and the graphs that shared its compile still pass.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_failOnlyTheBrokenGraph_whenOneGraphOfABatchDoesNotCompile() async throws {
+		let seeds = UInt64(0)..<7
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map(GraphFuzzerTemplateDraw.draw(seed:)), editingGeneratedCode: { generatedCode in
+			generatedCode.contains("extension S4_Root {") ? generatedCode + "\nlet brokenOnPurpose: Int = S4_Root()\n" : generatedCode
+		})
+		#expect(outcomes == seeds.map { $0 == 4 ? .generatedCodeDoesNotCompile(causeLine: "App: App.swift:27:28: error: cannot convert value of type 'S4_Root' to specified type 'Int'") : .passed })
+	}
+
 	/// The oracle fails a graph whose generated code draws a warning its fixture does not, with `ExistentialAny` on.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code, which happens only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
