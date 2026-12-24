@@ -23,18 +23,27 @@ work=$(mktemp -d "$HOME/Library/Caches/SafeDITuistUpdateTrial.XXXXXX")
 # Tuist's own cache and state stay in the folder too.
 export XDG_CACHE_HOME="$work/xdg-cache" XDG_STATE_HOME="$work/xdg-state" TMPDIR="$work/tmp/"
 mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$TMPDIR"
+# The address of the "2.4.7" package. git reads it from this run's folder. A file:// address would make Tuist treat
+# SafeDI as a local package, whose test targets it maps too, which it never does for an adopter's.
+host="safedi-trial-$(basename "$work" | sed 's/.*\.//' | tr '[:upper:]' '[:lower:]')-$$.invalid"
 swiftpm_repositories="$HOME/Library/Caches/org.swift.swiftpm/repositories"
 
 cleanup() {
 	status=$?
 	if [ "${KEEP:-}" = 1 ]; then echo "kept $work"; exit "$status"; fi
-	# SwiftPM caches a clone of the local "2.4.7" package. Remove only a clone whose origin is in this run's folder.
+	# SwiftPM caches a clone of the "2.4.7" package and records its revision. Remove only what names this run's host
+	# or this run's commit.
 	for clone in "$swiftpm_repositories"/[Ss]afe[Dd][Ii]-*; do
 		[ -d "$clone" ] || continue
 		case "$(git -C "$clone" config --get remote.origin.url 2>/dev/null || true)" in
-			*"$work"*) rm -rf "$clone" ;;
+			*"$host"*) rm -rf "$clone" ;;
 		esac
 	done
+	if [ -n "${release_revision:-}" ]; then
+		for record in "$HOME"/Library/org.swift.swiftpm/security/fingerprints/[Ss]afe[Dd][Ii]-*.json "$HOME"/.swiftpm/security/fingerprints/[Ss]afe[Dd][Ii]-*.json; do
+			if [ -f "$record" ] && grep -q "$release_revision" "$record"; then rm -f "$record"; fi
+		done
+	fi
 	rm -rf "$work"
 	echo "deleted $work"
 	exit "$status"
@@ -77,6 +86,12 @@ git -C "$release" init -q
 git -C "$release" add -A -f
 git -C "$release" -c user.name=trial -c user.email=trial@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm 2.4.7
 git -C "$release" -c tag.gpgsign=false tag 2.4.7
+release_revision=$(git -C "$release" rev-parse HEAD)
+{
+	if [ -f "$HOME/.gitconfig" ]; then printf '[include]\n\tpath = %s\n' "$HOME/.gitconfig"; fi
+	printf '[url "%s"]\n\tinsteadOf = https://%s/SafeDI.git\n' "$release" "$host"
+} >"$work/gitconfig"
+export GIT_CONFIG_GLOBAL="$work/gitconfig"
 
 plugin_file=TuistPlugins/SafeDITuist/ProjectDescriptionHelpers/SafeDI.swift
 bundle_in_example=Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle
@@ -126,13 +141,13 @@ start() { # start NAME COMMIT_OF_THE_PLUGIN: a project on the published 2.4.6, b
 update() {
 	before_tool=$(shasum -a 256 "$bundle_in_example/SafeDITool-macos-$(uname -m)/bin/SafeDITool" | cut -c1-16)
 	before_state=$(state)
-	python3 - "$release" <<'EOF'
+	python3 - "$host" <<'EOF'
 import sys
 path = "Tuist/Package.swift"
 text = open(path).read()
 old = '.package(url: "https://github.com/dfed/SafeDI.git", exact: "2.4.6")'
 assert old in text
-open(path, "w").write(text.replace(old, '.package(url: "file://%s", exact: "2.4.7")' % sys.argv[1]))
+open(path, "w").write(text.replace(old, '.package(url: "https://%s/SafeDI.git", exact: "2.4.7")' % sys.argv[1]))
 EOF
 	install_and_generate
 	after_tool=$(shasum -a 256 "$bundle_in_example/SafeDITool-macos-$(uname -m)/bin/SafeDITool" | cut -c1-16)
