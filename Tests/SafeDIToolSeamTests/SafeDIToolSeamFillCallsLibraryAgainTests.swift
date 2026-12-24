@@ -365,6 +365,13 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(steps == [4_514, 6_556, 9_123, 12_233])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeThatCompiles_whenFillClosesLoopBesideLibrariesThatLeadBackToTheirCaller() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: 3), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles.isEmpty == false)
+	}
+
 	// MARK: Fixtures
 
 	enum WhoDeclares: CaseIterable {

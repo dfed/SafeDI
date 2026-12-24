@@ -49,6 +49,9 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		let path = try #require(module.moduleInfoOutputPath)
 		let expected = try await Self.generatedCode(readingLibraryAt: path, filesToDelete: &filesToDelete)
 
+		let compiled = try await executeSafeDIToolMultiModuleTest(modules: [Self.library, Self.app], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(compiled.modules["App"]?.generatedFiles.values.sorted() == expected?.values.sorted())
+
 		try ModuleInfoFile(module: file.module, moduleName: "Lib", seamSignatures: file.seamSignatures.decoded.map(Self.listingPlacesAtAnotherSite), view: file.view)
 			.moduleInfoData
 			.write(to: URL(fileURLWithPath: path))
@@ -88,15 +91,19 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		})
 	}
 
-	/// The code of an app that builds `Screen` and declares a type for its place.
+	/// An app that builds `Screen` and declares a type for its place.
+	private static let app = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+		"import Lib\n\n" + seamFixtureType(named: "LiveDetail", isFinalClass: true, declarations: [], conformances: ", Detail")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Detail.self])\n"),
+		"import Lib\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+	], dependencies: ["Lib"])
+
+	/// The code of `app` with the library's file at `path`. A run that reads one file has no module to compile the code with,
+	/// so the test compiles it beside the library in a run of both.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func generatedCode(readingLibraryAt path: String, filesToDelete: inout [URL]) async throws -> [String: String]? {
 		try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"import Lib\n\n" + seamFixtureType(named: "LiveDetail", isFinalClass: true, declarations: [], conformances: ", Detail")
-					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Detail.self])\n"),
-				"import Lib\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
-			],
+			swiftFileContent: app.swiftFileContent,
 			dependentModuleInfoPaths: [path],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
