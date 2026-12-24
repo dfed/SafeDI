@@ -75,6 +75,7 @@ struct MockParameterFacts {
 		self.children = children
 		reach = MockParameterReach(graph: graph, children: children)
 		fills = MockParameterFills(walk: walk)
+		pins = MockParameterPins(graph: graph, roots: self.roots, edgeIsFill: edgeIsFill)
 
 		// What the calls of other modules' public mocks beneath each declaration omit, and what any other reader reads of it.
 		var omittedLabels = TypeFactsInterner<String>()
@@ -176,6 +177,8 @@ struct MockParameterFacts {
 	let reach: MockParameterReach
 	/// What the fills of the module's calls leave to it.
 	let fills: MockParameterFills
+	/// What a mock passes `nil` because a required receive of the same label needs another form.
+	let pins: MockParameterPins
 	private let omittedLabels: [String]
 	private let omittedLabelRows: BitRows
 	private let readLabelRows: BitRows

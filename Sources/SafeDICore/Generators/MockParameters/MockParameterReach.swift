@@ -171,17 +171,19 @@ struct MockParameterReach {
 			}
 		}
 		// The first `propertyCount` columns are the values instantiated, the next the values instantiated only if available.
-		var ownHidden = [[Int32]](repeating: [], count: 2 * nodeCount)
-		for state in 0..<2 * nodeCount where !declaredLabels[state / 2].isEmpty {
-			var hidden = Set<Int32>()
-			for target in targets[state] {
-				for item in itemRows.columns(of: target) where itemProperty[Int(item)] >= 0 && declaredLabels[state / 2].contains(propertyIDs.values[Int(itemProperty[Int(item)])].label) {
-					hidden.insert(itemProperty[Int(item)] + (itemIsUnavailable[Int(item)] ? Int32(propertyCount) : 0))
-				}
-			}
-			ownHidden[state] = hidden.sorted()
+		func hiddenColumn(ofItem item: Int32) -> Int32? {
+			guard itemProperty[Int(item)] >= 0 else { return nil }
+			return itemProperty[Int(item)] + (itemIsUnavailable[Int(item)] ? Int32(propertyCount) : 0)
 		}
-		hiddenRows = states.folded(columnCount: 2 * propertyCount, ownHidden)
+		let instantiated = ownItems.map { $0.compactMap(hiddenColumn(ofItem:)) }
+		let propertyLabels = propertyIDs.values.map(\.label)
+		hiding = MockParameterHiding(
+			states: states,
+			instantiated: instantiated,
+			reached: states.folded(columnCount: 2 * propertyCount, instantiated),
+			labelByColumn: propertyLabels + propertyLabels,
+			declaredLabels: (0..<2 * nodeCount).map { declaredLabels[$0 / 2] },
+		)
 
 		self.insideRows = insideRows
 		propertyValues = propertyIDs.values
@@ -218,7 +220,7 @@ struct MockParameterReach {
 		var instantiated = Set<Int32>()
 		var unavailable = Set<Int32>()
 		let propertyCount = Int32(propertyValues.count)
-		for column in hiddenRows.union(of: states) {
+		for column in hiding.hidden(from: states) {
 			if column < propertyCount {
 				instantiated.insert(column)
 			} else {
@@ -242,7 +244,7 @@ struct MockParameterReach {
 	/// The dependency that instantiates each.
 	let dependencyByProperty: [Dependency]
 	private let insideRows: MockParameterStates.Rows
-	private let hiddenRows: MockParameterStates.Rows
+	private let hiding: MockParameterHiding
 	private let reservedLabels: [String]
 	private let reservedLabelRows: MockParameterStates.Rows
 	private let reservedBuilderRows: MockParameterStates.Rows

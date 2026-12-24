@@ -145,7 +145,11 @@ extension MockParameterFacts {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: node)
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
 		let labelsOmittedInFills = readByFills.isEmpty ? [] : labelsOmittedByEveryPublicMockCall(beneath: node)
-		for property in values(receives.received).union(readByFills) {
+		let required = values(receives.required)
+		let allReceived = values(receives.received)
+		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
+		let receivedAsNil = pins.receivedAsNil(byRootAt: node, among: allReceived.subtracting(required))
+		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
 			} else {
@@ -160,8 +164,9 @@ extension MockParameterFacts {
 		let passedInside = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
-			requiredReceivedProperties: values(receives.required).union(readOnlyByFills.required),
+			requiredReceivedProperties: required.union(readOnlyByFills.required),
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
+				.subtracting(receivedAsNil)
 				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
 				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
