@@ -584,6 +584,106 @@ struct SafeDIToolQueryNeedsAnswerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_throwsError_whenACycleHandsOnOneLabelInTwoFormsOneValueCannotCarry() async {
+		await assertThrowsQueryError(
+			diagnostics: { moduleFiles in
+				"""
+				\(moduleFiles["Feature"]![2].path):5:5: error: @Received property `tag: Tag` is received in chain: Editor -> Reader. A dependency cycle builds `Editor` again beneath `Screen`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Editor` one value of `tag`. `Editor` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
+				\(moduleFiles["Feature"]![0].path):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
+				"""
+			},
+		) {
+			try await executeSafeDIToolQuery(
+				typeName: "Screen",
+				modules: [
+					QueryTestModule("Feature", [
+						"""
+						@Instantiable(generateMock: true)
+						public final class Screen: Instantiable {
+						    public init(tag: LazilyInstantiated<Tag>, editorBuilder: Instantiator<Editor>) {
+						        self.tag = tag
+						        self.editorBuilder = editorBuilder
+						    }
+
+						    @Instantiated let tag: LazilyInstantiated<Tag>
+						    @Instantiated let editorBuilder: Instantiator<Editor>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Editor: Instantiable {
+						    public init(reader: Reader, other: Other, screenBuilder: Instantiator<Screen>) {
+						        self.reader = reader
+						        self.other = other
+						        self.screenBuilder = screenBuilder
+						    }
+
+						    @Instantiated let reader: Reader
+						    @Instantiated let other: Other
+						    @Instantiated let screenBuilder: Instantiator<Screen>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Reader: Instantiable {
+						    public init(tag: Tag) { self.tag = tag }
+
+						    @Received let tag: Tag
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Other: Instantiable {
+						    public init(tag: LazilyInstantiated<Tag>?) { self.tag = tag }
+
+						    @Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Tag: Instantiable {
+						    public init() {}
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_throwsError_whenAPublicMocksTypeIsNestedInANarrowerType() async {
+		await assertThrowsQueryError(
+			diagnostics: { moduleFiles in
+				"""
+				\(moduleFiles["Feature"]![0].path):2:33: error: `Shelf.Store` cannot have a public mock because `Shelf` is `internal`. Make `Shelf` `public`, or use `generateMock: .internal`.
+				\(moduleFiles["Feature"]![0].path):2:33-2:40: fixit: .internal
+				"""
+			},
+		) {
+			try await executeSafeDIToolQuery(
+				typeName: "Shelf.Store",
+				modules: [
+					QueryTestModule("Feature", [
+						"""
+						enum Shelf {
+						    @Instantiable(generateMock: .public)
+						    public final class Store: Instantiable {
+						        public init() {}
+						    }
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_reportsNoArgumentThatDefaults_whenTypesDeclareThem() async throws {
 		let output = try await executeSafeDIToolQuery(
 			typeName: "Screen",

@@ -58,7 +58,8 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 	}
 
 	/// The mocks enter the cycle by `Editor`, above `Screen`, so each builds the `tag` its `Editor` reads itself and nothing is
-	/// reported. Only the cycle's own types say that a value might be handed on in two forms.
+	/// reported. Only the cycle's own types say that a value might be handed on in two forms. Each mock names its builder
+	/// differently, so each enters the cycle from a declaration of its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_solvesCycleOnceForAllMocks_whenEveryMockEntersItByEditor() async throws {
@@ -67,7 +68,7 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 			let totals = GenerationWorkTotals()
 			let output = try await GenerationWork.$observer.withValue(totals.observer) {
 				try await executeSafeDIToolTest(
-					swiftFileContent: Self.cycle(isScreenMocked: false) + (0..<size).map { Self.home($0, building: "Editor") },
+					swiftFileContent: Self.cycle(isScreenMocked: false) + (0..<size).map { Self.home($0, building: "Editor", label: "child\($0)Builder") },
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: size > 16,
@@ -151,13 +152,13 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 		]
 	}
 
-	private static func home(_ index: Int, building child: String) -> String {
+	private static func home(_ index: Int, building child: String, label: String = "childBuilder") -> String {
 		"""
 		@Instantiable(generateMock: true)
 		public final class Home\(index): Instantiable {
-		    public init(childBuilder: Instantiator<\(child)>) { self.childBuilder = childBuilder }
+		    public init(\(label): Instantiator<\(child)>) { self.\(label) = \(label) }
 
-		    @Instantiated let childBuilder: Instantiator<\(child)>
+		    @Instantiated let \(label): Instantiator<\(child)>
 		}
 		"""
 	}

@@ -265,26 +265,28 @@ struct MockParameterHiding {
 			var previous = [Int](repeating: -1, count: targets.count)
 			var entered = [start]
 			var position = 0
-			defer { GenerationWork.record(position, by: .workingOutMockParameters) }
-			while position < entered.count {
+			var reachedEnd: Int?
+			while reachedEnd == nil, position < entered.count {
 				let type = entered[position]
 				position += 1
 				if isEnd[type] {
-					var way = [Int]()
-					var passed = type
-					while passed != start {
-						way.append(passed)
-						passed = previous[passed]
+					reachedEnd = type
+				} else {
+					for target in targets[type].map(Int.init) where target != start && previous[target] < 0 {
+						previous[target] = type
+						entered.append(target)
 					}
-					return way
-				}
-				for target in targets[type].map(Int.init) where target != start && previous[target] < 0 {
-					previous[target] = type
-					entered.append(target)
 				}
 			}
-			return []
+			GenerationWork.record(position, by: .workingOutMockParameters)
+			var way = [Int]()
+			while let passed = reachedEnd, passed != start {
+				way.append(passed)
+				reachedEnd = previous[passed]
+			}
+			return way
 		}
+
 
 		/// The types a walk from `start` along `edges` enters, itself included, that enters none of `isAvoided`.
 		private func walk(from start: Int, along edges: [[Int32]], avoiding isAvoided: [Bool]) -> [Int] {
