@@ -122,6 +122,8 @@ struct MockTypeBodies: Sendable {
 		let signature = root.signature
 		return signature.passedUpBuilders.allSatisfy(\.places.isEmpty)
 			&& signature.seamMockBuilders.allSatisfy { $0.places.isEmpty && $0.fillPlaces.isEmpty }
+			// What a public mock publishes builders for, its own places and those its calls pass on, has no level here.
+			&& root.inputs.mockBuilders?.builders.isEmpty != false
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {

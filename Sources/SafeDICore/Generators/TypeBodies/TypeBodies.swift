@@ -497,12 +497,13 @@ struct TypeBodies: Sendable {
 		// Only a scope that makes a call is a call's body (`index(of:in:isSendable:isRoot:level:pending:)`).
 		guard let calledBuilders = body.scope.calledBuilders else { return }
 		let places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
+		let labelsPassedOn = Set(body.scope.publicMockCall.map(\.passedUpBuilders)?.map(\.label) ?? calledBuilders.builders.filter { !places.filledHoleTypes.contains($0.enumKey.holeType) }.map(\.label))
 		// A builder of places this module fills with nothing, which an internal mock takes, is read from above.
-		let labelsPassedUp = body.library == nil ? Set((body.scope.publicMockCall?.passedUpBuilders ?? []).map(\.label)).intersection(body.scope.instantiable.dependencies.map(\.property.label)) : []
+		let labelsPassedUp = body.library == nil && body.scope.publicMockCall != nil ? labelsPassedOn.intersection(body.scope.instantiable.dependencies.map(\.property.label)) : []
 		var spotByLabel = [String: Int32]()
 		for builder in places.builders where !labelsPassedUp.contains(builder.label) {
 			spotByLabel[builder.label] = Int32(body.items.count)
-			if let library = body.library, !places.filledHoleTypes.contains(builder.enumKey.holeType) {
+			if let library = body.library, labelsPassedOn.contains(builder.label) {
 				// What this module fills with nothing, the library's own caller is handed the level of.
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
