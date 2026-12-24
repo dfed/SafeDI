@@ -138,8 +138,8 @@ public struct GenerationWork: Sendable {
 		/// each binding takes the names it must avoid.
 		case namingValuesBindings
 		/// Declaring the levels a seam's or a public mock's builders are handed (`ScopeGenerator.ownScopeTypeDeclarations`):
-		/// each level filed under its hole type, and each level of its hole type a root enum reads. It grows with the levels,
-		/// never with the levels times the hole types.
+		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
+		/// in a `@Sendable` level is forwarded. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
 		/// Reserving the names a seam call's fills and dispatchers avoid: the enclosing calls' fills and the names the seam
 		/// whose tree holds the call binds, which each call takes.

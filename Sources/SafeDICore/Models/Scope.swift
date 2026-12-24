@@ -1104,8 +1104,9 @@ struct SeamHoles: Sendable {
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		let builderByEnum = Dictionary(builders.map { ($0.enumKey, $0) }, uniquingKeysWith: { first, _ in first })
 		// The payload of each case that wraps another on the way to a place or a call nested by type, bound just before the
-		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries none. A call's
-		// case for a builder it fills carries the scope value the inner seam handed the fill, which the fill takes.
+		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries at most what a
+		// called seam is forwarded. A call's case for a builder it fills carries the scope value the inner seam handed the
+		// fill, which the fill takes.
 		var valuesBindingsByName = [[Property]: [String: ValuesBinding]]()
 		var innerScopesByCall = [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]()
 		var carriedStructsByCall = [RouteCall: [String: String]]()

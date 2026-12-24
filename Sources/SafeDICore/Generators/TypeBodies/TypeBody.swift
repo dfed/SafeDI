@@ -58,10 +58,10 @@ struct TypeBody: Sendable {
 		/// Whether a function takes a `@Sendable` closure that returns the level, and not the level: what a `@Sendable` function
 		/// inside another library builds reads a level that isn't `Sendable`, which the function can't capture.
 		var isReturnedByClosure = false
-		/// The types of what a function takes that returns the level, where a function takes such a function and not the level:
-		/// what the library whose level it is is forwarded. A level of the `Sendable` family is read outside the
-		/// `@Sendable` function that a fill beneath it is built in, so each call of the library asks for the level of what it is
-		/// forwarded itself. Empty where the library is forwarded nothing.
+		/// The types of what a function takes that returns the level, each spelled as a parameter, where a function takes
+		/// such a function and not the level: what the library whose level it is is forwarded. A level of the `Sendable`
+		/// family is read outside the `@Sendable` function that a fill beneath it is built in, so each call of the library
+		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing.
 		var forwarded = [TypeDescription]()
 
 		/// Whether the places in the level are those that a library's own initializer takes, built only if available. Such a

@@ -56,6 +56,13 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule("panel-reads-one-of-two-values", reversed: reversed)
 	}
 
+	@Test(arguments: ["panel-that-hands-on-closure", "panel-that-hands-on-named-closure"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheClosureOfItsRound_whenLibraryTypeForwardsClosure(name: String, reversed: Bool) async throws {
+		// What takes a closure to hand it on has to declare it `@escaping`, which SafeDI can’t tell from a closure’s other name.
+		try await expectSameValuesAsOneModule(name, reversed: reversed)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueOfItsRound_whenLibraryTypeBuildsItselfAgain(reversed: Bool) async throws {
@@ -279,7 +286,14 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 	/// The app `name`, which opens three screens, the second and the third from what the screen before holds.
 	private static func app(_ name: String) -> LibraryOwnTreeApp? {
 		guard let (next, text) = sources[name] else { return nil }
-		let values = name == "panel-reads-one-of-two-values" ? "(cursor: Cursor(name: $0), user: User(name: $0))" : "User(name: $0)"
+		let values = switch name {
+		case "panel-reads-one-of-two-values":
+			"(cursor: Cursor(name: $0), user: User(name: $0))"
+		case "panel-that-hands-on-closure", "panel-that-hands-on-named-closure":
+			"{ User(name: $0) }"
+		default:
+			"User(name: $0)"
+		}
 		return LibraryOwnTreeApp(
 			name: name,
 			text: text,
@@ -300,6 +314,8 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 
 	/// Each app, and what opens the next screen from the screen `$0`.
 	private static let sources: [String: (next: String, text: String)] = [
+		"panel-that-hands-on-closure": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: closureText(typed: "@Sendable () -> User")),
+		"panel-that-hands-on-named-closure": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: closureText(typed: "UserMaker")),
 		"panel-beneath-lazy-place": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: """
 		// module: Kit package: shop
 
@@ -606,4 +622,70 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		}
 		"""),
 	]
+
+	/// An app whose `Screen` forwards a closure, spelled as `type`, that `Panel` receives and calls once.
+	private static func closureText(typed type: String) -> String {
+		"""
+		// module: Kit package: shop
+
+		public final class User: Sendable {
+		    public init(name: String) {
+		        self.name = name
+		    }
+
+		    public let name: String
+		}
+
+		public typealias UserMaker = @Sendable () -> User
+
+		public protocol Badging: Sendable {}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(makeUser: @escaping \(type), badge: SendableLazilyInstantiated<any Badging>) {
+		        self.makeUser = makeUser
+		        self.badge = badge
+		        user = makeUser()
+		    }
+
+		    @Forwarded public let makeUser: \(type)
+		    @Instantiated public let badge: SendableLazilyInstantiated<any Badging>
+		    public let user: User
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Panel: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: Instantiator<Screen>, makeUser: @escaping \(type)) {
+		        self.screenBuilder = screenBuilder
+		        self.makeUser = makeUser
+		        user = makeUser()
+		    }
+
+		    @Instantiated public let screenBuilder: Instantiator<Screen>
+		    @Received public let makeUser: \(type)
+		    public let user: User
+		}
+
+		// module: App package: shop
+		import Kit
+
+		@Instantiable(fulfillingAdditionalTypes: [Badging.self])
+		public final class Badge: Instantiable, Badging, @unchecked Sendable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated public let panel: Panel
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: Instantiator<Screen>
+		}
+		"""
+	}
 }
