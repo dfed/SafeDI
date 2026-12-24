@@ -80,6 +80,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for length in [50, 100, 200] {
 			try await work.append(countedWork(of: [Self.chainOfLibraryTypes(length)]))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
@@ -92,6 +93,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for depth in [50, 100, 200] {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth)]))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
@@ -104,6 +106,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in counts {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)]))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let steps = work.map { $0[step, default: 0] }
 			return !((steps[2] - steps[1]) * (counts[1] - counts[0])).isAtMost(1, times: (steps[1] - steps[0]) * (counts[2] - counts[1]))
@@ -121,6 +124,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in typeCounts {
 			try await work.append(countedWork(of: Self.fillsBuildingLibraryAgain(typeCount: count)))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: typeCounts) == [])
 	}
 

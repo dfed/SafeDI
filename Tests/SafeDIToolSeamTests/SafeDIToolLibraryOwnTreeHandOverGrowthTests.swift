@@ -55,6 +55,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			functions.append(code.matches(of: /\b(?:func|init)\b/).count)
 			values.append(code.matches(of: /\bvalue\d+\b/).count)
 		}
+		#expect(functions.allSatisfy { $0 > 0 })
 		#expect(Self.growsNoFasterThanTheChain(functions))
 		#expect(Self.growsNoFasterThanTheChain(values))
 	}
@@ -82,6 +83,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			let beneath = try await countedWork(of: Self.chainOfMiddleLibraries(length - 1))
 			work.append(whole.merging(beneath, uniquingKeysWith: -))
 		}
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
@@ -104,6 +106,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			}
 			names.append(namesOfPlaces)
 		}
+		#expect(names.joined().allSatisfy { $0 > 0 })
 		#expect(Self.addsNoMoreForTheSameValues(names))
 	}
 
