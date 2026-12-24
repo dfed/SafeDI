@@ -645,4 +645,209 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock, ink red", Home.mock(ink: Ink(color: "red")), rounds: 1)
 		"""# },
 	)
+
+	/// `Home` calls the public mock of another module’s `Shelf` and builds that of its `Crate` inline, and one type fills the
+	/// places of both. The builder that `mock()` takes for `Shelf`’s place builds those of `Crate` and of the `Lid` beneath
+	/// it too, and not that of the `Lid` that `Home` holds itself. Random apps 100611 and 200410 have this shape.
+	static let mockBuildsPublicMockInlineBesideCall = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.label = label
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Crate: Instantiable {
+			    public init(label: any Labeled, lid: Lid, labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.label = label
+			        self.lid = lid
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated let lid: Lid
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    public init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(text: String = "tag") {
+			        self.text = text
+			    }
+			    let text: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(crate: Crate, lid: Lid, shelf: Shelf) {
+			        self.crate = crate
+			        self.lid = lid
+			        self.shelf = shelf
+			    }
+			    @Instantiated let crate: Crate
+			    @Instantiated let lid: Lid
+			    @Instantiated let shelf: Shelf
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 1)
+		describe("Home.mock, builder", Home.mock(labeledBuilder: { Tag(text: "passed") }, tag_LabeledBuilder: { Tag(text: "erased") }), rounds: 1)
+		describe("Home.mock, builder and override", Home.mock(labeledBuilder: { Tag(text: "passed") }, tag_LabeledBuilder: { Tag(text: "erased") }, safeDIOverrides: .init(crate: .init(labelBuilder: .init(text: "own")))), rounds: 1)
+		"""# },
+	)
+
+	/// The same in the public mock of `Yard`, whose tree builds `Crate` inline because what fills its places receives an
+	/// `Ink` of `Crate`’s. Random app 101071 has this shape.
+	static let publicMockBuildsPublicMockInlineBesideCall = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.label = label
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Crate: Instantiable {
+			    public init(ink: Ink, label: any Labeled, lid: Lid, labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.ink = ink
+			        self.label = label
+			        self.lid = lid
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated let ink: Ink
+			    @Instantiated let label: any Labeled
+			    @Instantiated let lid: Lid
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    public init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Ink?, text: String = "tag") {
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			    let text: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Yard: Instantiable {
+			    public init(crate: Crate, lid: Lid, shelf: Shelf) {
+			        self.crate = crate
+			        self.lid = lid
+			        self.shelf = shelf
+			    }
+			    @Instantiated let crate: Crate
+			    @Instantiated let lid: Lid
+			    @Instantiated let shelf: Shelf
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Yard.mock", Yard.mock(), rounds: 1)
+		describe("Yard.mock, builder", Yard.mock(labeledBuilder: { Tag(ink: nil, text: "passed") }, tag_LabeledBuilder: { Tag(ink: nil, text: "erased") }), rounds: 1)
+		describe("Yard.mock, builder and override", Yard.mock(labeledBuilder: { Tag(ink: nil, text: "passed") }, tag_LabeledBuilder: { Tag(ink: nil, text: "erased") }, safeDIOverrides: .init(crate: .init(labelBuilder: .init(text: "own")))), rounds: 1)
+		"""# },
+	)
+
+	/// What fills the place of another module’s `Shelf` instantiates a `polish` and a `gloss` that nothing in the module
+	/// can build, in a loop through the called public mock, so the mock of `Home` takes builders of them.
+	static let fillInstantiatesWhatNothingFulfills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init(glossBuilder: ErasedInstantiator<(), any Shiny>, polish: any Shiny, shelfBuilder: Instantiator<Shelf>, wax: LazilyInstantiated<any Shiny>) {
+			        self.glossBuilder = glossBuilder
+			        self.polish = polish
+			        self.shelfBuilder = shelfBuilder
+			        self.wax = wax
+			    }
+			    @Instantiated(fulfilledByType: "Gloss") let glossBuilder: ErasedInstantiator<(), any Shiny>
+			    @Instantiated let polish: any Shiny
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			    @Instantiated let wax: LazilyInstantiated<any Shiny>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Ink, text: String = "tag") {
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Instantiated let ink: Ink
+			    let text: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(gloss_ShinyBuilder: { Wax(text: "g") }, shinyBuilder: { Wax(text: "w") }), rounds: 2)
+		"""# },
+	)
 }

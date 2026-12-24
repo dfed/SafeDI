@@ -73,6 +73,25 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		#expect(bindings == [21, 39, 219])
 	}
 
+	/// `Home` builds the public mocks of 2, 4 and 8 modules inline, each over the same chain of eight types with a place at
+	/// its end, and calls the public mock of `Shelf`. Each module adds its own type's body and its one call of the chain, and
+	/// the chain is walked as often for eight modules as for two.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksSharedTypesOnce_whenManyModulesPublicMocksAreBuiltInline() async throws {
+		var visits = [Int]()
+		for moduleCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.publicMocksBuiltInline(moduleCount: moduleCount, chainLength: 8), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			visits.append(workTotals.recorded.filter { $0.step == .findingInlinePlacesOfMockTypes }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(visits == [0, 0, 0])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -122,6 +141,78 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 					"""
 				},
 				dependencies: ["Kit"],
+			),
+		]
+	}
+
+	/// `Core` declares `Shelf`, whose public mock `Feature` can only call, and a chain of `chainLength` types whose last has
+	/// a place. Each of `moduleCount` modules declares a type with a public mock that builds the chain, and `Feature` a mock
+	/// that builds them all and fills the places.
+	private static func publicMocksBuiltInline(moduleCount: Int, chainLength: Int) -> [ModuleFixture] {
+		let kits = (0..<moduleCount).map { "Kit\(padded($0))" }
+		return [
+			ModuleFixture(
+				name: "Core",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				public protocol Labeled {}
+
+				@Instantiable(generateMock: .public)
+				public final class Shelf: Instantiable {
+				    init(label: any Labeled) { self.label = label }
+				    @Instantiated let label: any Labeled
+				}
+				"""] + (0..<chainLength).map { number in
+					let next = number + 1 == chainLength ? "label: any Labeled" : "next: Link\(padded(number + 1))"
+					let label = next.prefix { $0 != ":" }
+					return """
+					@Instantiable
+					public final class Link\(padded(number)): Instantiable {
+					    public init(\(next)) { self.\(label) = \(label) }
+					    @Instantiated let \(next)
+					}
+					"""
+				},
+			),
+		] + kits.map { kit in
+			ModuleFixture(
+				name: kit,
+				packageName: "Shop",
+				swiftFileContent: ["""
+				import Core
+
+				@Instantiable(generateMock: .public)
+				public final class \(kit)Crate: Instantiable {
+				    public init(link: Link00) { self.link = link }
+				    @Instantiated let link: Link00
+				}
+				"""],
+				dependencies: ["Core"],
+			)
+		} + [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				import Core
+				\(kits.map { "import \($0)" }.joined(separator: "\n"))
+
+				@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+				public final class Tag: Instantiable, Labeled {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Home: Instantiable {
+				    public init(shelf: Shelf, \(kits.map { "\($0.lowercased()): \($0)Crate" }.joined(separator: ", "))) {
+				        self.shelf = shelf
+				        \(kits.map { "self.\($0.lowercased()) = \($0.lowercased())" }.joined(separator: "\n        "))
+				    }
+				    @Instantiated let shelf: Shelf
+				    \(kits.map { "@Instantiated let \($0.lowercased()): \($0)Crate" }.joined(separator: "\n    "))
+				}
+				"""],
+				dependencies: ["Core"] + kits,
 			),
 		]
 	}

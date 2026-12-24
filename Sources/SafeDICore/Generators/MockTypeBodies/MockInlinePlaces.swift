@@ -25,8 +25,8 @@
 /// A type that a mock builds beneath such a public mock and elsewhere too has one function, which is told where it is
 /// called from (`Reach.both`).
 ///
-/// Made once per module. A body is visited once for each module that declares a public mock built inline above it, since
-/// each of these modules sees types of its own, and twice more.
+/// Made once per module. A body is visited for each kind of place that it leads to without another public mock built inline
+/// between them, at most twice, since each module that declares a public mock sees types of its own, and three times more.
 struct MockInlinePlaces: Sendable {
 	/// - Parameter holeTypes: What the mocks of the module take builders for.
 	init(of module: TypeBodies, takingBuildersFor holeTypes: Set<SeamSignature.HoleType>, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]) throws {
@@ -34,38 +34,44 @@ struct MockInlinePlaces: Sendable {
 		let publicMocks = module.bodies.map { body in
 			body.isRoot || body.scope.calledBuilders != nil ? nil : foreignPublicMocks[body.scope.instantiable.concreteInstantiable]
 		}
-		var bodiesByModule = [(publicMock: SeamResolution.ForeignPublicMock, bodies: [Int])]()
-		var positionByModule = [ModuleIdentity: Int]()
-		for (index, publicMock) in publicMocks.enumerated() {
-			guard let publicMock else { continue }
-			if let position = positionByModule[publicMock.declaringModule] {
-				bodiesByModule[position].bodies.append(index)
-			} else {
-				positionByModule[publicMock.declaringModule] = bodiesByModule.count
-				bodiesByModule.append((publicMock: publicMock, bodies: [index]))
+		var spotsByHoleType = [SeamSignature.HoleType: [(body: Int, spot: Int, type: TypeDescription)]]()
+		for (index, body) in module.bodies.enumerated() {
+			guard case .type = body.kind else { continue }
+			let dependencies = body.scope.instantiable.dependencies
+			for (spot, item) in body.items.enumerated() where dependencies.indices.contains(Int(item.dependency)) {
+				let dependency = dependencies[Int(item.dependency)]
+				guard case .instantiated = dependency.source, dependency.property == item.property else { continue }
+				let holeType = SeamSignature.HoleType(instantiatedType: dependency.asInstantiatedType.spelledCanonically, builtType: item.property.typeDescription.builtTypeOfWrapper.spelledCanonically)
+				guard holeTypes.contains(holeType) else { continue }
+				spotsByHoleType[holeType, default: []].append((body: index, spot: spot, type: dependency.asInstantiatedType))
 			}
 		}
 		var sight = ScopeGenerator.DeclaringModulesSight()
-		var visits = module.bodies.count
-		for (publicMock, bodies) in bodiesByModule {
-			var isVisited = [Bool](repeating: false, count: module.bodies.count)
-			var pending = bodies
+		var visits = module.bodies.reduce(module.bodies.count) { $0 + $1.items.count }
+		let callers = MockTypeHomes.callers(in: module)
+		for (holeType, spots) in spotsByHoleType {
+			// The types beneath another public mock built inline are that mock's, so no way passes one.
+			var leadsToPlace = Set<Int>()
+			var pending = spots.map(\.body)
 			while let index = pending.popLast() {
-				guard !isVisited[index] else { continue }
-				isVisited[index] = true
-				let body = module.bodies[index]
-				visits += 1 + body.calls.count
-				// The types beneath another public mock built inline are that mock's.
-				pending += body.calls.lazy.map { Int($0.body) }.filter { publicMocks[$0] == nil }
-				guard case .type = body.kind else { continue }
-				let dependencies = body.scope.instantiable.dependencies
-				for (spot, item) in body.items.enumerated() where dependencies.indices.contains(Int(item.dependency)) {
-					let dependency = dependencies[Int(item.dependency)]
-					guard case .instantiated = dependency.source, dependency.property == item.property else { continue }
-					let holeType = SeamSignature.HoleType(instantiatedType: dependency.asInstantiatedType.spelledCanonically, builtType: item.property.typeDescription.builtTypeOfWrapper.spelledCanonically)
-					guard holeTypes.contains(holeType), try !sight.sees(dependency.asInstantiatedType, declaredBesides: publicMock) else { continue }
-					holeTypesByBody[index, default: [:]][spot] = holeType
+				guard leadsToPlace.insert(index).inserted else { continue }
+				visits += 1 + callers[index].count
+				if publicMocks[index] == nil {
+					pending += callers[index]
 				}
+			}
+			var isBeneathBlindModule = Set<Int>()
+			for index in leadsToPlace {
+				guard let publicMock = publicMocks[index], try !spots.allSatisfy({ try sight.sees($0.type, declaredBesides: publicMock) }) else { continue }
+				pending.append(index)
+			}
+			while let index = pending.popLast() {
+				guard isBeneathBlindModule.insert(index).inserted else { continue }
+				visits += 1 + module.bodies[index].calls.count
+				pending += module.bodies[index].calls.lazy.map { Int($0.body) }.filter { publicMocks[$0] == nil && leadsToPlace.contains($0) }
+			}
+			for place in spots where isBeneathBlindModule.contains(place.body) {
+				holeTypesByBody[place.body, default: [:]][place.spot] = holeType
 			}
 		}
 		defer {
@@ -75,7 +81,7 @@ struct MockInlinePlaces: Sendable {
 		isBuiltInline = publicMocks.map { $0 != nil }
 		let isBeneath = Self.reached(from: isBuiltInline.indices.filter { isBuiltInline[$0] }, in: module, stoppingAt: isBuiltInline)
 		let isElsewhere = Self.reached(from: module.roots, in: module, stoppingAt: isBuiltInline)
-		let leadsToPlace = MockTypeHomes.reaching(bodies, callers: MockTypeHomes.callers(in: module))
+		let leadsToPlace = MockTypeHomes.reaching(bodies, callers: callers)
 		loopWithSendableWay = Self.loopsWithSendableWay(in: module)
 		visits += 5 * module.bodies.count
 		reachByBody = module.bodies.indices.map { index in
