@@ -231,8 +231,9 @@ enum MockTreeNamesFromWorld {
 			guard world.kind(of: declaration) != .alias else { continue }
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
-			// Only a call passes a fill, so every edge here builds a child.
-			for edge in world.edgeFacts(from: declaration) {
+			// Only a call passes a fill, so every edge here builds a child, but for a place that a public mock of the module
+			// publishes: the scopes of a module's mocks are the same, and in this mock's tree nothing builds it.
+			for edge in world.edgeFacts(from: declaration) where world.kind(of: edge.child) != .hole {
 				if let property = world.property(of: edge.child) {
 					builtLabels.insert(property.label)
 				}
