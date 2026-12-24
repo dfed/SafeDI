@@ -180,7 +180,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		// Numbering, listing and sharing what public mocks build runs only in a module with a public mock that holds a place of
 		// its own, which no seam shape here has: `SafeDIToolPublicMockSharedWorldTests` counts it.
-		// Listing the places beneath types has no reader in `generate` yet: `SafeDIToolPlacesBeneathTypesTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -299,7 +298,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutRootBodyNested,
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
-			.listingPlacesBeneathTypes,
 			.listingTreesOfPublicMocks,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
