@@ -162,7 +162,7 @@ extension MockTypeBodies {
 		// A public mock's configurations are its own, so its functions are none that an internal mock's could be.
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
-		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module, takingPlaces: places.takesPlaces) { shared($0) != nil }
+		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
 		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
 	}
 

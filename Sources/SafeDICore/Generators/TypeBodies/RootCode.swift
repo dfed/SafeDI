@@ -32,7 +32,7 @@ struct RootCode {
 		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
 		let root = reads.functions.first.map { module.bodies[$0.body] }
 		let library = root.flatMap { module.libraries[$0.scope.instantiable.concreteInstantiable] }
-		var allocator = GeneratedNameAllocator(reserving: Set(root.map { root in root.forwarded.map(root.name(of:)) } ?? []).union(library?.parameterNames ?? []).union(form.namesRead))
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(form.namesRead).union(root.map { root in root.forwarded.map(root.name(of:)) } ?? []).union(library?.parameterNames ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -44,17 +44,17 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(InventedName(.function, of: function.label))
+				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
+				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
-		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
+		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(functionNames).union(makerNames.joined())
@@ -77,6 +77,9 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name the closures of each level's function take their cases' values under, by function
+	/// (`valuesNames(of:in:amongRowsNamed:)`).
+	private let valuesNames: [String]
 	/// Whether anything reads the constant that binds each of the root's items.
 	private let areRootItemsReadByName: [Bool]
 
@@ -94,9 +97,6 @@ struct RootCode {
 		return areRead
 	}
 
-	/// The name the closures of each level's function take their cases' values under, by function
-	/// (`valuesNames(of:in:amongRowsNamed:)`).
-	private let valuesNames: [String]
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
 
@@ -917,9 +917,10 @@ struct RootCode {
 			let isSpelledByConstruction = !property.propertyType.isConstant && property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction
 			return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"
 		case let .alias(fulfilling, read, isErased, reference):
-			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
+			let answer = body.reads[Int(read)].answer
+			let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
 			let code = source.exists
-				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: fulfilling.typeDescription, erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
+				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 				: "let \(property.asSource) = nil"
 			return ScopeGenerator.referencingDeclaration(of: code, by: reference)
 		case .evaluated:
@@ -1230,4 +1231,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
+	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+	}
 }
