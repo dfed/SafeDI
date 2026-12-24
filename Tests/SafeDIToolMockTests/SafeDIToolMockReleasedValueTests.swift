@@ -133,6 +133,23 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `mock()` offers an override of `token` as a builder, which `Badge` gets. `Feed` receives one as well, and builds
+	/// `Client`, which requires `token` as a value. `Feed` is built in a `@Sendable` function, which cannot capture the
+	/// override, so the mock compiles and gives `Feed` `nil`, as in 2.4.6.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToTypeBuiltInSendableFunction_whenTypeBeneathItRequiresLabelOfItsBuilderAsValue(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.sendableBuilderAboveOtherFormFixture : Self.sendableBuilderAboveOtherFormReversedFixture,
+			running: Self.sendableBuilderAboveOtherFormProgram,
+			printed: #"""
+			Screen.mock: badge=nil feed=nil client=token
+			Screen.mock, token V: badge=nil feed=nil client=V
+			Screen.mock, token's builder B: badge=B feed=nil client=token
+			"""#,
+		)
+	}
+
 	/// A mock's functions read the values `mock()` holds from around them, except where another call hands a different value of
 	/// the same label: `Detail`, two levels down in a loop, forwards `user` again, and `Item` and `Row`, in `Sendable` builders,
 	/// declare `tracker` and `user` again. Each type holds the value of the nearest place above it, in every round, as in 2.4.6.
@@ -1596,6 +1613,108 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	    print("\(name): \(rounds.joined(separator: " | "))")
 	}
 	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token_Instantiator__Token: .init { Token(name: "B") })))
+	"""#
+
+	private static let sendableBuilderAboveOtherFormFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(feedBuilder: SendableInstantiator<Feed>, badge: Badge) {
+	        self.feedBuilder = feedBuilder
+	        self.badge = badge
+	    }
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	    @Instantiated let badge: Badge
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(token: Instantiator<Token>?, client: Client) {
+	        self.token = token
+	        self.client = client
+	    }
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	    @Instantiated let client: Client
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(token: Token) {
+	        self.token = token
+	    }
+	    @Received let token: Token
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Instantiator<Token>?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let sendableBuilderAboveOtherFormReversedFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(badge: Badge, feedBuilder: SendableInstantiator<Feed>) {
+	        self.badge = badge
+	        self.feedBuilder = feedBuilder
+	    }
+	    @Instantiated let badge: Badge
+	    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+	}
+
+	@Instantiable
+	public final class Feed: Instantiable {
+	    public init(client: Client, token: Instantiator<Token>?) {
+	        self.client = client
+	        self.token = token
+	    }
+	    @Instantiated let client: Client
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	}
+
+	@Instantiable
+	public final class Client: Instantiable {
+	    public init(token: Token) {
+	        self.token = token
+	    }
+	    @Received let token: Token
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(token: Instantiator<Token>?) {
+	        self.token = token
+	    }
+	    @Received(onlyIfAvailable: true) let token: Instantiator<Token>?
+	}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let sendableBuilderAboveOtherFormProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    let feed = screen.feedBuilder.instantiate()
+	    print("\(name): badge=\(screen.badge.token?.instantiate().name ?? "nil") feed=\(feed.token?.instantiate().name ?? "nil") client=\(feed.client.token.name)")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, token V", Screen.mock(safeDIOverrides: .init(token: .init(name: "V"))))
 	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token_Instantiator__Token: .init { Token(name: "B") })))
 	"""#
 
