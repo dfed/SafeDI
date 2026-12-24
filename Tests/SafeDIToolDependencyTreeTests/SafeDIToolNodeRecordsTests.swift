@@ -4334,10 +4334,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_screenBuilder())
-		        }
-		        func __safeDI_screenBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { __safeDI_api() })
+		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
@@ -4391,26 +4388,20 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_loggerBuilder: __safeDI_loggerBuilder(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_screenBuilder())
-		        }
-		        func __safeDI_screenBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { __safeDI_api() })
+		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
 		        }
 		        func __safeDI_loggerBuilder() -> Panel.__safeDI_LoggerCarrier<any Logger> {
-		            .init(screenBuilder: __safeDI_screenBuilder_())
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder_() -> Screen.__safeDI_LoggerCarrier<any Logger> {
-		            .init(logger: { values_api in LiveLogger(token: token) })
-		        }
-		        func __safeDI_loggerBuilder_() -> Screen.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_screenBuilder() -> Screen.__safeDI_LoggerCarrier<any Logger> {
 		            .init(logger: { values_api in LiveLogger(token: token) })
 		        }
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_F19515253E70660A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_loggerBuilder: __safeDI_loggerBuilder_())
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_loggerBuilder: __safeDI_screenBuilder())
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(token: token, screen: screen)
@@ -4453,26 +4444,20 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_loggerBuilder: __safeDI_loggerBuilder(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
 		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_screenBuilder())
-		        }
-		        func __safeDI_screenBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { __safeDI_api() })
+		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
 		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
 		        }
 		        func __safeDI_loggerBuilder() -> Panel.__safeDI_LoggerCarrier<any Logger> {
-		            .init(screenBuilder: __safeDI_screenBuilder_())
+		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder_() -> Screen.__safeDI_LoggerCarrier<any Logger> {
-		            .init(logger: { values_api in LiveLogger(token: token) })
-		        }
-		        func __safeDI_loggerBuilder_() -> Screen.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_screenBuilder() -> Screen.__safeDI_LoggerCarrier<any Logger> {
 		            .init(logger: { values_api in LiveLogger(token: token) })
 		        }
 		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_F19515253E70660A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
-		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_loggerBuilder: __safeDI_loggerBuilder_())
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder(), __safeDI_loggerBuilder: __safeDI_screenBuilder())
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        self.init(token: token, screen: screen)
