@@ -331,7 +331,7 @@ extension DependencyTreeGenerator {
 	///   - ownPlanScopes: The mock scopes the plans of the module's own public mocks are built from, once an earlier call
 	///     built them, which this call builds when none did.
 	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed.
-	///   - recordFacts: The caller's store of the facts of the records the worlds of the two plans are built from.
+	///   - recordFacts: The caller's store of the facts of the records the world of this run's own plan is built from.
 	func callersViewFinding(
 		of instantiable: Instantiable,
 		publicMockContext: PublicMockContext,
@@ -357,7 +357,11 @@ extension DependencyTreeGenerator {
 		// see, as for a plan that differs.
 		let callersPlan: OwnPublicMockPlan?
 		do {
-			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+			// The callers' generator holds records of its own, and a store's tables number what it read of one generator's, so
+			// its world reads a store of its own: the module's gave it rows of the module's numbering, past the end of its own.
+			var callersRecordFacts = TypeFactsRecordFacts.ByRecord()
+			GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
+			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &callersRecordFacts)
 		} catch DependencyTreeGeneratorError.publicMockCannotBeGenerated {
 			callersPlan = nil
 		}
