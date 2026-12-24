@@ -1705,6 +1705,54 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func integrationsDisagreeFailure_returnsNil_whenOnlyPluginFlowWritesAssertionBeforeFunctionDeclaredOncePerModule() {
+		// A function the module declares once stands between the imports and the first extension, and the plugin's assertion
+		// about a dependency's block stands right before it: the function is a declaration of its own in both flows.
+		let assertion = "#if !(FUZZ_FLAG)\n#error(\"SafeDI scanned this module assuming `#if FUZZ_FLAG` was active, but it is inactive in this compilation.\")\n#endif\n"
+		let runs = GraphFuzzerOracle.firstDeclarationOneIntegrationGenerates(
+			moduleInfoFiles: ["FuzzApp/S31_Root+SafeDI.swift": "import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(Self.rootExtension)\n"],
+			pluginFiles: ["FuzzApp/S31_Root+SafeDI.swift": "import FuzzFeature\n\n\(assertion)\n\(Self.functionDeclaredOnce)\n\n\(Self.rootExtension)\n"],
+			conditionsSpelledOnlyInDependencies: ["FuzzApp": ["FUZZ_FLAG"]],
+		)
+		#expect(runs == nil)
+	}
+
+	@Test
+	func decomposingCombinedOutput_writesFunctionDeclaredOncePerModuleIntoOneFile_whenTwoRootsFollowIt() {
+		let sendableFunction = "@Sendable " + Self.functionDeclaredOnce.replacingOccurrences(of: "Nest", with: "Ring")
+		let first = "extension S31_First {\n    public convenience init() {\n        self.init(nest: __safeDI_level_S31_Nest_1())\n    }\n}"
+		let second = first.replacingOccurrences(of: "First", with: "Second")
+		#expect(GraphFuzzerOracle.decomposingCombinedOutput("import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(sendableFunction)\n\n\(first)\n\n\(second)\n") == [
+			"S31_First+SafeDI.swift": "import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(sendableFunction)\n\n\(first)\n",
+			"S31_Second+SafeDI.swift": "import FuzzFeature\n\n\(second)\n",
+		])
+	}
+
+	@Test
+	func decomposingCombinedOutput_keepsBothDeclarations_whenModuleDeclaresFunctionTwice() {
+		// A module that declares the function twice does not compile, so the files must hold both declarations.
+		let first = "extension S31_First {\n    public convenience init() {\n        self.init(nest: __safeDI_level_S31_Nest_1())\n    }\n}"
+		let second = first.replacingOccurrences(of: "First", with: "Second")
+		#expect(GraphFuzzerOracle.decomposingCombinedOutput("import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(first)\n\n\(Self.functionDeclaredOnce)\n\n\(second)\n") == [
+			"S31_First+SafeDI.swift": "import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(first)\n",
+			"S31_Second+SafeDI.swift": "import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(second)\n",
+		])
+	}
+
+	@Test
+	func firstDeclarationOneIntegrationGenerates_returnsFunctionDeclaredOncePerModule_whenItsBodyDiffersBetweenFlows() {
+		let otherFunction = Self.functionDeclaredOnce.replacingOccurrences(of: ".init()", with: ".init(token: nil)")
+		#expect(GraphFuzzerOracle.firstDeclarationOneIntegrationGenerates(
+			moduleInfoFiles: ["FuzzApp/S31_Root+SafeDI.swift": "import FuzzFeature\n\n\(Self.functionDeclaredOnce)\n\n\(Self.rootExtension)\n"],
+			pluginFiles: ["FuzzApp/S31_Root+SafeDI.swift": "import FuzzFeature\n\n\(otherFunction)\n\n\(Self.rootExtension)\n"],
+			conditionsSpelledOnlyInDependencies: [:],
+		) == "Only the module-info flow generates, in FuzzApp:\n\(Self.functionDeclaredOnce)")
+	}
+
+	/// A function a module declares once at file scope, as generated code writes one for a library's level.
+	private static let functionDeclaredOnce = "nonisolated func __safeDI_level_S31_Nest_1() -> S31_Nest {\n    .init()\n}"
+
+	@Test
 	func knownIssueMatches_matchesFailureOfSignaturesKind_whenDetailsContainSignaturesText() {
 		// A known issue of either new oracle documents a failure of its kind whose details contain its text, and no other.
 		let acceptance = GraphFuzzerKnownIssue(reason: "r", signatures: [.seamAcceptsGraphInlineRejects(containing: "error: e")], seeds: [1])
@@ -2065,6 +2113,29 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func results_findsNilPassedInPlaceOfAValue_whenInlinePassesNilAtAnotherPlaceOfTheSameFunction() async throws {
+		// In seam corpus seed 330, `HoleRouteImpl` reads `holeRouteToken` at two places: beneath `HoleRouteDesk`, which
+		// declares it, and beside it, where nothing does and inline hands the shared function a wrapper that makes `nil`. The
+		// count of literal `nil`s can't tell the two places apart, so the values must: with `nil` planted beneath the desk,
+		// the value comparison fails.
+		let runs = try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 330, features: [.generateDependencyTree]), renamings: [])
+		#expect(runs.nilArgumentFailure == nil)
+		let passed = "Scope(holeRouteToken: values_holeRouteToken)"
+		var plantedPlaces = 0
+		let plantedFiles = runs.generatedFiles.mapValues { contents in
+			plantedPlaces += contents.components(separatedBy: passed).count - 1
+			return contents.replacingOccurrences(of: passed, with: "Scope(holeRouteToken: nil)")
+		}
+		#expect(plantedPlaces == 1)
+		let planted = GraphFuzzerToolOutcome.accepted(generatedFiles: plantedFiles, warnings: [])
+		let plantedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: planted, secondOutcome: planted, inlineOutcome: runs.inlineOutcome)
+		let failure = try #require(try await GraphFuzzerOracle.results(of: [plantedRuns]).first?.failure)
+		#expect(failure.kind == .seamBuildsOtherValuesThanInline)
+		#expect(failure.details.prefix { $0 != "\n" } == "probe `S330_Root0()` at <1> S330_Root0 > holeLoggerTop > holeOuter > holeSeam > holeRouteDesk > holeRouteModelBuilder > instantiate() > holeRouteService > holeRouteToken:")
+	}
+
+	@Test
 	func nilArgumentFailure_comparesOnlyWhetherNilIsPassed_whenInlinePassesItInASharedBuilderFunction() {
 		// The type key builds a type that two places build alike in one function, which each place calls, where the seam
 		// writes the type's code at each place: the text of the shared function does not count its places, so a seam that
@@ -2152,6 +2223,23 @@ struct SafeDIToolGraphFuzzerTests {
 		    return S7_C(a: a)
 		}
 		let a: S7_A = __safeDI_a(tag: nil)
+		"""
+		#expect(GraphFuzzerOracle.nilArgumentKeysInSharedBuilderFunctions(in: ["S7_Root+SafeDI.swift": file], typeNamePrefix: "S7_", excluding: []) == ["S7_Reader(tag:)"])
+	}
+
+	@Test
+	func nilArgumentKeysInSharedBuilderFunctions_holdsAConstructionReadingTheWrappersInstance_whenACallPassesAWrapperThatMakesNil() {
+		// Without the library, a place that has no value hands the shared function a wrapper that makes `nil`.
+		let file = """
+		let model: S7_Model = __safeDI_modelBuilder(tag: LazilyInstantiated<S7_Tag?> { nil })
+		func __safeDI_deskBuilder() -> S7_Desk {
+		    let tag = LazilyInstantiated<S7_Tag>(__safeDI_tag)
+		    return S7_Desk(model: __safeDI_modelBuilder(tag: LazilyInstantiated<S7_Tag?> { tag.instance }))
+		}
+		func __safeDI_modelBuilder(tag: LazilyInstantiated<S7_Tag?>) -> S7_Model {
+		    let reader = S7_Reader(tag: tag.instance)
+		    return S7_Model(reader: reader)
+		}
 		"""
 		#expect(GraphFuzzerOracle.nilArgumentKeysInSharedBuilderFunctions(in: ["S7_Root+SafeDI.swift": file], typeNamePrefix: "S7_", excluding: []) == ["S7_Reader(tag:)"])
 	}
@@ -7983,11 +8071,11 @@ struct SafeDIToolGraphFuzzerTests {
 	static let cleanSubtreeSkipOffGraphFloor = 10
 
 	/// What the retention oracle judges over the seam corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let seamCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 112, judgedDrawingRetentionShape: 108, judgedThroughHandWrittenBuilder: 69, unpairedExperiments: 0, judgedHoldingForwardingWrapper: ["ErasedInstantiator": 77, "SendableErasedInstantiator": 22, "Instantiator": 73, "SendableInstantiator": 21])
+	static let seamCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 114, judgedDrawingRetentionShape: 110, judgedThroughHandWrittenBuilder: 70, unpairedExperiments: 0, judgedHoldingForwardingWrapper: ["ErasedInstantiator": 78, "SendableErasedInstantiator": 22, "Instantiator": 75, "SendableInstantiator": 21])
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_384, conversions: 0, fills: 422)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 249, judgedWithNamed: 216, named: 2_411, conversions: 0, fills: 389)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
@@ -7998,11 +8086,11 @@ struct SafeDIToolGraphFuzzerTests {
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
-	static let seamCorpusAcceptedSeedCount = 609
-	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
+	static let seamCorpusAcceptedSeedCount = 612
+	static let seamCorpusAcceptedSeedsSum: UInt64 = 0xD198A3C7E47BEAB1
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
 	/// oracle compares.
-	static let seamCorpusValueOracleInspectedGraphCount = 477
+	static let seamCorpusValueOracleInspectedGraphCount = 479
 	/// How many of the seam corpus's graphs the tool rejects because a caller holds a value the tier it calls omits.
 	static let seamCorpusOmittedValueGraphCount = 0
 	/// The errors of a cycle's label in a seam's tree whose rejections the seam corpus pins, which
@@ -8023,7 +8111,7 @@ struct SafeDIToolGraphFuzzerTests {
 		"would get another value.",
 	]
 	/// How many of the seam corpus's graphs the tool rejects with each error of `seamCorpusErrorMarkers`, in its order.
-	static let seamCorpusErrorGraphCounts = [17, 15, 7, 53, 35, 8]
+	static let seamCorpusErrorGraphCounts = [17, 15, 7, 53, 31, 8]
 	/// How many of the seam corpus's graphs the tool accepts show each of `addingCycleParameterShapes`' draws, so that a
 	/// draw the tool rejects every time, or a change that rejects more of them, names the shape. Four draws the tool rejects
 	/// by design are pinned at none: an instantiator declaration between beside by-value ones, which hides the reads beneath
@@ -8031,64 +8119,64 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `seamCorpusErrorMarkers`), and a screen's fill that builds its seam again and reads, only if available or as
 	/// required, a value only the place it fills carries (`fieldOfReenteringPlace`, the last two of `seamCorpusErrorMarkers`).
 	static let seamCorpusAcceptedDrawFeatureCounts: [GraphFuzzerSeamDrawFeature: Int] = [
-		.cycleParameterDeclaredAfterCloser: 26,
+		.cycleParameterDeclaredAfterCloser: 27,
 		.cycleParameterDeclaredAsAlias: 19,
 		.cycleParameterDeclaredAsHidingInstantiator: 1,
-		.cycleParameterDeclaredAsInstantiators: 30,
-		.cycleParameterDeclaredBySeam: 93,
+		.cycleParameterDeclaredAsInstantiators: 31,
+		.cycleParameterDeclaredBySeam: 95,
 		.cycleParameterDeclaredLazily: 36,
 		.cycleParameterDeferredFromCaller: 45,
-		.cycleParameterDeferredNote: 45,
-		.cycleParameterFillReadsLabel: 83,
+		.cycleParameterDeferredNote: 47,
+		.cycleParameterFillReadsLabel: 85,
 		.cycleParameterFillReadsLabelNoParameterCarries: 0,
-		.cycleParameterFillReadsNote: 51,
-		.cycleParameterHoleAtOrBeneathDeclaration: 52,
-		.cycleParameterHoleBetween: 57,
+		.cycleParameterFillReadsNote: 52,
+		.cycleParameterHoleAtOrBeneathDeclaration: 53,
+		.cycleParameterHoleBetween: 59,
 		.cycleParameterHoleOnClosedOnType: 52,
 		.cycleParameterHoleOnReader: 14,
-		.cycleParameterHoleOnSeam: 18,
+		.cycleParameterHoleOnSeam: 19,
 		.cycleParameterMixedWrapperKinds: 6,
-		.cycleParameterMocked: 32,
+		.cycleParameterMocked: 33,
 		.cycleParameterNestedCycle: 20,
 		.cycleParameterNoteDeclaredAgain: 15,
-		.cycleParameterNoteReceivedAfterLabel: 27,
-		.cycleParameterOpenedByInstantiator: 63,
+		.cycleParameterNoteReceivedAfterLabel: 28,
+		.cycleParameterOpenedByInstantiator: 64,
 		.cycleParameterOpenedByValue: 20,
-		.cycleParameterOpenedLazily: 58,
+		.cycleParameterOpenedLazily: 60,
 		.cycleParameterReaderBetween: 26,
-		.cycleParameterReaderReceivesInstantiator: 24,
-		.cycleParameterReaderReceivesOnlyIfAvailable: 32,
+		.cycleParameterReaderReceivesInstantiator: 25,
+		.cycleParameterReaderReceivesOnlyIfAvailable: 33,
 		.cycleParameterReaderReceivesWrapperOnlyIfAvailable: 3,
 		.cycleParameterReaderRequiresValue: 48,
 		.cycleParameterReaderRequiresWrapper: 5,
-		.cycleParameterSeam: 141,
+		.cycleParameterSeam: 144,
 		.cycleParameterSendableWrappers: 34,
 		.cycleParameterSideReceivesInstantiator: 9,
 		.cycleParameterSideReceivesValue: 45,
 		.cycleParameterSideReceivesWrapper: 5,
-		.cycleParameterTwoLevelsDeep: 58,
-		.cycleParameterUndeclaredAbove: 3,
-		.cycleParameterWithoutReader: 15,
-		.forwardedLabelAcrossSeamCall: 169,
-		.forwardedLabelAcrossSeamCallCallerInsideSeam: 57,
+		.cycleParameterTwoLevelsDeep: 59,
+		.cycleParameterUndeclaredAbove: 4,
+		.cycleParameterWithoutReader: 16,
+		.forwardedLabelAcrossSeamCall: 170,
+		.forwardedLabelAcrossSeamCallCallerInsideSeam: 58,
 		.forwardedLabelAcrossSeamCallFillReadsLabel: 76,
 		.forwardedLabelAcrossSeamCallInnerOptional: 21,
-		.forwardedLabelAcrossSeamCallOtherTypes: 48,
+		.forwardedLabelAcrossSeamCallOtherTypes: 49,
 		.forwardedLabelAcrossSeamCallOuterDefers: 29,
-		.forwardedLabelAcrossSeamCallPlaceBeneath: 50,
+		.forwardedLabelAcrossSeamCallPlaceBeneath: 51,
 		.forwardedLabelAcrossSeamCallSameClassType: 38,
 		.forwardedLabelAcrossSeamCallSameValueType: 33,
 		.forwardedLabelAcrossSeamCallSendable: 46,
-		.retentionLoopOfBuilders: 130,
+		.retentionLoopOfBuilders: 131,
 		.retentionLoopOfBuildersBeneathSeam: 52,
-		.retentionLoopOfBuildersFourMembers: 45,
+		.retentionLoopOfBuildersFourMembers: 46,
 		.retentionLoopOfBuildersSendable: 30,
-		.retentionSeamValueBeforeBuilder: 185,
+		.retentionSeamValueBeforeBuilder: 187,
 		.retentionSeamValueBeforeBuilderFillReadsValue: 33,
 		.retentionSeamValueBeforeBuilderInnerSeam: 61,
-		.retentionSeamValueBeforeBuilderLeafThroughInstantiator: 98,
+		.retentionSeamValueBeforeBuilderLeafThroughInstantiator: 99,
 		.retentionSeamValueBeforeBuilderSendable: 47,
-		.holeErasureBeneathSeamInSendableFamily: 44,
+		.holeErasureBeneathSeamInSendableFamily: 45,
 		.holeErasureInsidePlainFill: 48,
 		.holeErasureInsideSendableFill: 31,
 		.holeForwardingPlace: 70,
@@ -8096,9 +8184,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeForwardingPlacePassedUp: 50,
 		.holeForwardingPlaceSecondPlace: 63,
 		.holeForwardingPlaceSecondPlaceSpelledOtherwise: 60,
-		.holeInstantiatorPlace: 176,
-		.holeInstantiatorPlaceBesideErased: 146,
-		.holeInstantiatorPlaceBesidePlain: 152,
+		.holeInstantiatorPlace: 179,
+		.holeInstantiatorPlaceBesideErased: 148,
+		.holeInstantiatorPlaceBesidePlain: 154,
 		.holeInstantiatorPlaceBesidePlainAcrossFamilies: 41,
 		.holeLazyRoute: 97,
 		.holeLazyRouteBeneathInstantiator: 33,
@@ -8107,113 +8195,113 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeLazyRouteSecondFormPlace: 46,
 		.holeLazyRouteSecondFormBeneathLevel: 27,
 		.holeLazyRouteSendableWrapper: 20,
-		.holeNothingForwardedPlace: 174,
-		.holeNothingForwardedPlaceBesideInstantiator: 75,
-		.holeNothingForwardedPlaceBesidePlain: 71,
-		.holeNothingForwardedPlacePassedUp: 112,
-		.retentionSeamValueBeforeBuilderForwardingPlace: 82,
-		.carriedLevel: 124,
+		.holeNothingForwardedPlace: 177,
+		.holeNothingForwardedPlaceBesideInstantiator: 76,
+		.holeNothingForwardedPlaceBesidePlain: 73,
+		.holeNothingForwardedPlacePassedUp: 114,
+		.retentionSeamValueBeforeBuilderForwardingPlace: 83,
+		.carriedLevel: 125,
 		.carriedLevelFillReadsForwarded: 41,
-		.carriedLevelTwoRoutes: 83,
-		.fillCallReadsOwnLevel: 165,
+		.carriedLevelTwoRoutes: 84,
+		.fillCallReadsOwnLevel: 166,
 		.fillCallReadsOwnLevelInsideSendableFill: 44,
 		.fillCallReadsOwnLevelSendableCall: 53,
 		.fillCallReadsOwnLevelSendableRoute: 23,
 		.fillCallReadsOwnLevelSharedLabel: 52,
-		.holePassedUpPlaceReadsLazyValue: 37,
-		.holePassedUpPlaceReadsOptionalField: 40,
+		.holePassedUpPlaceReadsLazyValue: 38,
+		.holePassedUpPlaceReadsOptionalField: 41,
 		.holePassedUpPlaceReadsPassingSeamsValue: 39,
-		.holePassedUpPlaceReadsValueTwoSeamsUp: 37,
+		.holePassedUpPlaceReadsValueTwoSeamsUp: 38,
 		.passingUpCopies: 113,
 		.passingUpCopiesFillReadsLabel: 50,
 		.passingUpCopiesSeamsBindLabel: 27,
-		.reenteredFill: 148,
-		.reenteredFillCallBeneathFilledType: 41,
-		.reenteredFillCallThroughSeamPassingPlaceUp: 61,
-		.holeScreenPlace: 86,
+		.reenteredFill: 150,
+		.reenteredFillCallBeneathFilledType: 42,
+		.reenteredFillCallThroughSeamPassingPlaceUp: 63,
+		.holeScreenPlace: 87,
 		.holeScreenValueBuiltBySeam: 27,
-		.holeScreenValueLostOnReentry: 0,
+		.holeScreenValueLostOnReentry: 1,
 		.holeScreenValueReadWithoutReentry: 40,
 		.holeScreenValueReceivedBySeam: 19,
 		.holeScreenValueRequiredLostOnReentry: 0,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 13,
 		.nestedCallChain: 40,
-		.nestedCycleHole: 57,
-		.nestedCycleHoleLabelDeclaredAfterCloser: 30,
-		.nestedCycleHoleLabelReceivedBySeamPassingPlaceUp: 21,
-		.nestedCycleHoleLabelReceivedByTypeBuiltAgain: 36,
-		.nestedCycleHolePlaceOnScreen: 28,
-		.nestedCycleHolePlacePassedUp: 21,
-		.nestedCycleHoleThirdCycle: 17,
-		.wrapperMix: 88,
-		.wrapperMixValueAndSendableWrapper: 78,
-		.wrapperMixWrapperReadInSendableFunction: 42,
-		.placesOfOneCase: 133,
-		.placesOfOneCaseHandFillsOtherValues: 111,
-		.placesOfOneCaseFillReadsOnlyIfAvailable: 36,
-		.reenteredFillCallThroughSeamPassingPlaceUpInSendableFill: 13,
+		.nestedCycleHole: 59,
+		.nestedCycleHoleLabelDeclaredAfterCloser: 31,
+		.nestedCycleHoleLabelReceivedBySeamPassingPlaceUp: 22,
+		.nestedCycleHoleLabelReceivedByTypeBuiltAgain: 37,
+		.nestedCycleHolePlaceOnScreen: 29,
+		.nestedCycleHolePlacePassedUp: 22,
+		.nestedCycleHoleThirdCycle: 19,
+		.wrapperMix: 89,
+		.wrapperMixValueAndSendableWrapper: 80,
+		.wrapperMixWrapperReadInSendableFunction: 43,
+		.placesOfOneCase: 136,
+		.placesOfOneCaseHandFillsOtherValues: 114,
+		.placesOfOneCaseFillReadsOnlyIfAvailable: 37,
+		.reenteredFillCallThroughSeamPassingPlaceUpInSendableFill: 14,
 		.reenteredFillReadsPlaceFieldDeclaredInFill: 40,
 		.reenteredFillReadsPlaceFieldRemedied: 74,
-		.reenteredFillEnclosingFillHoldsPlace: 57,
+		.reenteredFillEnclosingFillHoldsPlace: 58,
 		.reenteredFillReadsValueAbove: 65,
-		.reenteredFillReadsValueOfOneRouteRemedied: 67,
-		.reenteredFillReentersEnclosingFill: 49,
-		.carriedLevelFillReadsDeferredValue: 75,
-		.carriedLevelFillReadsDeferredValueRootDeclares: 36,
-		.carriedLevelFillReadsDeferredValueOnTopsRouteToo: 18,
-		.carriedLevelFillReadsDeferredValueFromTwoSeams: 42,
+		.reenteredFillReadsValueOfOneRouteRemedied: 69,
+		.reenteredFillReentersEnclosingFill: 50,
+		.carriedLevelFillReadsDeferredValue: 76,
+		.carriedLevelFillReadsDeferredValueRootDeclares: 37,
+		.carriedLevelFillReadsDeferredValueOnTopsRouteToo: 19,
+		.carriedLevelFillReadsDeferredValueFromTwoSeams: 43,
 		.carriedLevelFillReadsSendableWrapper: 14,
 		.carriedLevelFillReadsSendableWrapperAlone: 14,
 		.reenteredFillSendableCall: 13,
-		.seamDependencyChainReadThroughView: 12,
-		.seamDependencyReadThroughView: 77,
+		.seamDependencyChainReadThroughView: 14,
+		.seamDependencyReadThroughView: 80,
 		.spelledAliasNamingProtocolWithoutAny: 23,
 		.spelledAliasOnlyReceiveOfMockedChild: 13,
-		.carrierDrawCoincidingLabel: 75,
+		.carrierDrawCoincidingLabel: 76,
 		.carrierDrawCoincidingLabelOnSeamToo: 28,
-		.carrierDrawKeySplitFamilies: 35,
-		.carrierDrawLoopLevelReadByFill: 84,
-		.carrierDrawLoopLevelReadByFillThreeMembers: 38,
-		.optionalPlace: 149,
-		.optionalPlaceFilled: 93,
+		.carrierDrawKeySplitFamilies: 36,
+		.carrierDrawLoopLevelReadByFill: 86,
+		.carrierDrawLoopLevelReadByFillThreeMembers: 39,
+		.optionalPlace: 150,
+		.optionalPlaceFilled: 94,
 		.optionalPlaceUnfilled: 56,
 		.optionalPlaceOnSeam: 47,
 		.optionalPlaceThroughInstantiator: 39,
 		.optionalPlacePassedUp: 53,
 		.optionalPlaceBesideRequiredPlace: 35,
-		.optionalPlaceReceivedRequired: 59,
+		.optionalPlaceReceivedRequired: 60,
 		.optionalPlaceSeamMocked: 14,
 		.carrierDrawMixedInnerSeamFillAndPassUp: 60,
 		.carrierDrawMixedInnerSeamFillAndPassUpThroughInstantiator: 29,
-		.carrierDrawUnequalSiblings: 68,
+		.carrierDrawUnequalSiblings: 69,
 		.carrierDrawUnequalSiblingsBeneathChild: 45,
-		.carrierDrawWrappedBesidePlain: 81,
-		.carrierDrawWrappedBesidePlainErased: 45,
+		.carrierDrawWrappedBesidePlain: 84,
+		.carrierDrawWrappedBesidePlainErased: 48,
 		.carrierDrawWrappedBesidePlainLazy: 36,
-		.nestedFillHole: 123,
+		.nestedFillHole: 124,
 		.nestedFillHoleBeneathInstantiator: 49,
-		.nestedFillHoleInnerPlaceBeneathInstantiator: 44,
-		.seamRing: 59,
-		.seamRingOfSendableInstantiators: 15,
+		.nestedFillHoleInnerPlaceBeneathInstantiator: 45,
+		.seamRing: 61,
+		.seamRingOfSendableInstantiators: 16,
 		.seamRingWithoutRootValues: 27,
-		.seamRingRooted: 29,
-		.twinsOverSharedScreen: 50,
+		.seamRingRooted: 31,
+		.twinsOverSharedScreen: 51,
 		.twinsOverSharedScreenValueFirst: 27,
-		.twinsOverSharedScreenWrapperFirst: 23,
+		.twinsOverSharedScreenWrapperFirst: 24,
 		.twinsOverSharedScreenSendableWrapper: 12,
 		.twinsOverSharedScreenScreenReceivesOnlyIfAvailable: 17,
-		.twinsOverSharedScreenScreenBuildsPanel: 15,
-		.twinsOverSharedScreenFirstThroughInstantiator: 27,
+		.twinsOverSharedScreenScreenBuildsPanel: 16,
+		.twinsOverSharedScreenFirstThroughInstantiator: 28,
 		.twinsOverSharedScreenTopOpensSecond: 21,
-		.twinsOverSharedScreenInSeam: 50,
-		.twinsOverSharedScreenThemeInSameForm: 15,
+		.twinsOverSharedScreenInSeam: 51,
+		.twinsOverSharedScreenThemeInSameForm: 16,
 		.twinsOverSharedScreenThemeInMixedForms: 14,
 		.twinsOverSharedScreenThemeInMixedFormsInsideSendableBuilder: 12,
-		.holeSeamCallReachedOnTwoPaths: 68,
+		.holeSeamCallReachedOnTwoPaths: 70,
 		.holeSendableFillKeptInItsCallCallsSeamItFills: 26,
-		.holeRootDispatcherHandsCallersValue: 65,
-		.holeFillBodySharedByCallsAtTwoDepths: 75,
-		.holeFillBodySharedByPlacesAtTwoLevels: 39,
+		.holeRootDispatcherHandsCallersValue: 66,
+		.holeFillBodySharedByCallsAtTwoDepths: 76,
+		.holeFillBodySharedByPlacesAtTwoLevels: 40,
 		.holeFillBodySharedReadsValueLevelBindsAgain: 16,
 	]
 	/// How many of the seam corpus's graphs name a type no declaration SafeDI reads declares, which the oracle compares
@@ -8295,7 +8383,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x47A5FFCA0F899DAB
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x435F7379543C0B50
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -8740,14 +8828,16 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 		// The nested builders' design orders a seam's builders by label, so by their hole types' names, which the move
 		// across wrapper names reorders where two hole types take other letters, such as the two erasures of
-		// `HoleGadgetImpl`, labeled by the types they return.
+		// `HoleGadgetImpl`, labeled by the types they return. 600 and 945 are the same: 2.4.6 rejected both for a fill that
+		// calls its own seam again, and the seams' initializers list their builders in the order 2.4.6 gave them. Only
+		// functions that wrap closures move, so no object is created at another time.
 		GraphFuzzerKnownIssue(
 			reason: seamBuilderOrderReason,
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
 			seeds: [
 				15, 38, 69, 93, 94, 98, 121, 151, 164, 227, 273, 277, 283, 298, 309, 341, 347, 348, 407, 478, 481, 494,
-				500, 527, 556, 562, 564, 594, 605, 618, 663, 669, 670, 699, 701, 710, 752, 769, 787, 838, 850, 876, 883,
-				892, 905, 930, 931, 976, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320, 1_336,
+				500, 527, 556, 562, 564, 594, 600, 605, 618, 663, 669, 670, 699, 701, 710, 752, 769, 787, 838, 850, 876, 883,
+				892, 905, 930, 931, 945, 976, 1_020, 1_048, 1_050, 1_094, 1_096, 1_142, 1_156, 1_269, 1_317, 1_320, 1_336,
 				1_340, 1_355, 1_393, 1_454, 1_463, 1_471, 1_475, 1_511, 1_528, 1_536, 1_541, 1_569, 1_581, 1_599, 1_605,
 				1_610, 1_637, 1_657, 1_661, 1_668, 1_674, 1_678, 1_720, 1_763, 1_773, 1_788, 1_790, 1_794, 1_813, 1_849,
 				1_850, 1_860, 1_890, 1_914, 1_954,
@@ -8866,6 +8956,16 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: remedySeamFillCycleReceiveNotSendableReason,
 			signatures: [.remedyLeavesErrorAtSite(.receiveOnTypeTheCycleBuilds, containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [1_916],
+		),
+		GraphFuzzerKnownIssue(
+			reason: remedyWrapperHiddenOnSecondLapReason,
+			signatures: [.remedyLeavesErrorAtSite(.declareAsSendableWrapper, containing: "is hidden in chain")],
+			seeds: [1_509],
+		),
+		GraphFuzzerKnownIssue(
+			reason: seamLoopLabelInTwoFormsReason,
+			signatures: [.seamRejectsGraphInlineAccepts(containing: "which one value cannot carry together")],
+			seeds: [451, 480, 505, 723, 1_964],
 		),
 	]
 
@@ -10209,6 +10309,8 @@ struct SafeDIToolGraphFuzzerTests {
 
 	static let remedyHidingDeclarationMasksMockTreeReceiveReason = "In a mock whose tree a cycle builds again, the error for a receive that a declaration of its label hides names a declaration that a type above the receive also receives, so relabeling it leaves that type’s receive of the label, which the mock’s tree then reports as hiding the receive (\"Receive … under different labels\"), an error the first one masked (remedyRuns_relabelTheHidingDeclarationAndLeaveNoErrorAtTheReceive_whenAMockWhoseTreeACycleBuildsAgainReceivesTheLabelInTheHidingForm: S1_T1, which generates a mock, declares `t3: S1_T4` and builds S1_T2 through an instantiator, which generates a mock, receives `t3: S1_T4` and builds S1_T0, which receives `t3: S1_T3` and builds S1_T1 again; once S1_T1’s declaration is relabeled, both mocks report S1_T0’s receive hidden by S1_T2’s). The advice fixes the error it states; the error it uncovers is another one, which a root reports only once its first is gone"
 	static let remedySeamFillInstantiatedOutsideNotSendableReason = "A fill's error for a value inside a `@Sendable` function advises instantiating it outside the seam as declared, a wrapper that is not `Sendable`, which the fill, inside that function, cannot capture from the builder's caller (a neighbour of adopter shape W8; seed 1401; remedyRuns_leaveNoErrorAtTheReceive_whenTheValueInstantiatedOutsideTheSeamIsALazyWrapperTheSendableFillCannotCapture: S1_Outer declares `logger: LazilyInstantiated<S1_Logger>` and calls S1_Inner, which builds the place in a `SendableInstantiator`, and the error says to instantiate `logger` outside S1_Outer). Its fix names the `Sendable` wrapper in the advice, `SendableLazilyInstantiated<S1_Logger>`"
+	static let remedyWrapperHiddenOnSecondLapReason = "The error for a lazy wrapper read beneath a `SendableInstantiator` advises declaring it, on the seam and on the reader, as a `SendableLazilyInstantiated`; where the loop beneath the seam declares the label again as a plain wrapper, the reader’s second lap then finds that declaration in the other form (seed 1509: S1509_CycleSeam declares `cycle6Tag`, S1509_CycleB declares it again and builds S1509_CycleA again, whose S1509_Cycle5Side reads it). 2.4.6 rejects the graph too. The advice fixes the error it states, and the second error names the declaration that is left. Its fix names both declarations in the advice"
+	static let seamLoopLabelInTwoFormsReason = "A seam whose tree holds a loop of builders that declares a label again, read in the loop both lazily and by value, is rejected (\"which one value cannot carry together\"), as 2.4.6 rejects it, where the same graph without a seam builds: a module without seams passes each reader the form it reads, and a seam’s own tree is still laid out from its root’s tree. Gone once a seam’s tree is laid out as a root’s is without one"
 	static let remedySeamFillCycleReceiveNotSendableReason = "A fill's error for a value a cycle in the seam's tree declares again advises receiving it on the type the cycle builds again, which a `@Sendable` function builds, as the wrapper the cycle declares, which is not `Sendable`, so that type cannot receive it there (seed 1916; remedyRuns_leaveNoErrorAtTheReceive_whenTheTypeTheCycleBuildsAgainIsInsideASendableFunctionAndTheValueIsNotSendable: S1_Home declares `cache: Instantiator<S1_Cache>` and builds S1_Screen in a `SendableInstantiator`, S1_Screen builds S1_Step in another, and S1_Step declares `cache` again and builds S1_Screen again, and the error says to declare `@Received(onlyIfAvailable: true) let cache: Instantiator<S1_Cache>?` on S1_Screen). Its fix names the `Sendable` wrapper in the advice, `SendableInstantiator<S1_Cache>`"
 	static let remedySeamFillBuilderPassedOnReason = "A fill's error for a value a type receives beneath a builder that a type in the seam's tree passes on from its own caller advises receiving the value on the seam, or instantiating it outside the seam, which leaves that builder passed on, so the error stays (\"passes the builder … on from its own caller\", or, where the builder is `@Sendable`, \"would get another value\"; seed 614: `S614_HoleRelay` passes the builder for `S614_HoleStageOwner`’s `holeService` on from its own caller, and the error at `S614_HoleImpl` says to declare `@Received let holeLogger: S614_HoleLogger` on `S614_HoleSeam`)"
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
