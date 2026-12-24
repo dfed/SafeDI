@@ -494,10 +494,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        }
 		        let f0: F0 = __safeDI_f0()
 		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
-		            .init(inner: __safeDI_inner_())
-		        }
-		        func __safeDI_inner_() -> Inner.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { values_token, values_leafBuilder in __safeDI_api() })
+		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
 		            _ = F1.__safeDI_F1_662E4FC5D4A33B62.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -555,10 +552,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        }
 		        let f0: F0 = __safeDI_f0()
 		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
-		            .init(inner: __safeDI_inner_())
-		        }
-		        func __safeDI_inner_() -> Inner.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { values_token, values_leafBuilder in __safeDI_api(token: values_token) })
+		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
 		            _ = F1.__safeDI_F1_662E4FC5D4A33B62.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -621,10 +615,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        }
 		        let f0: F0 = __safeDI_f0()
 		        func __safeDI_liveApi_ApiBuilder_() -> F1.__safeDI_LiveApi_ApiCarrier<any Api> {
-		            .init(inner: __safeDI_inner_())
-		        }
-		        func __safeDI_inner_() -> Inner.__safeDI_LiveApi_ApiCarrier<any Api> {
-		            .init(apiBuilder: { values_token, values_leafBuilder in { _ in __safeDI_apiBuilder(token: values_token) } })
+		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
 		            _ = F1.__safeDI_F1_0BEBD9B5AB7F5D56.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

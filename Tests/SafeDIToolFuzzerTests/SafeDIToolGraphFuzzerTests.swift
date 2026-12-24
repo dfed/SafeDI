@@ -440,7 +440,7 @@ struct SafeDIToolGraphFuzzerTests {
 			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 206, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 11),
 			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 254, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 1),
 			705: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 89, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			743: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 119, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
+			743: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 115, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
 			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 187, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 3),
 			881: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			892: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 243, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 7),
@@ -449,9 +449,9 @@ struct SafeDIToolGraphFuzzerTests {
 			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 222, namedMemberClosureCount: 39, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_450: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 211, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_837: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 299, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 2),
+			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 275, namedMemberClosureCount: 7, conversionFunctionCount: 0, fillFunctionCount: 2),
 			1_986: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 219, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
-			3_575: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 166, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 1),
+			3_575: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 152, namedMemberClosureCount: 5, conversionFunctionCount: 0, fillFunctionCount: 1),
 		])
 	}
 

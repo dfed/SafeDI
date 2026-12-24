@@ -587,11 +587,17 @@ public struct GenerationWork: Sendable {
 		/// in every world, which grew with the worlds times the module's reads.
 		case sizingWorldFoldColumns
 		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
-		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
+		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to, and,
+		/// for a level of a library, each value handed at each of its cases and each value in reach of each of its places.
 		case bindingTypeBodies
+		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
+		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
+		/// each value handed at it, and each value in reach of each of its places.
+		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
-		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, and each call that is
-		/// handed a more explicit spelling of a row.
+		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
+		/// more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
+		/// (`TypeBodies.markRowsSentToActors()` and `TypeBodies.markLevelsSentToActors(_:calledBy:)`).
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
@@ -619,6 +625,14 @@ public struct GenerationWork: Sendable {
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
+		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
+		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
+		/// types, once for the module. Read again for every root, it grew with the roots times the types.
+		case findingWrappersAndSendableBuilders
+		/// Finding whether a table of scopes holds a call of a seam tier that omits a parameter
+		/// (`ScopeTable.holdsSeamCallOmittingParameter`): each record put over the map's, once, as it is put there. Read again
+		/// for every root, it grew with the roots times the module's types.
+		case findingSeamCallsOmittingParameters
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part

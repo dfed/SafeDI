@@ -73,7 +73,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
@@ -81,7 +81,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return T3(__safeDI_t1Builder: t1Builder)
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
 			            let t3Builder = Instantiator<T3> {
 			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
@@ -984,7 +984,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
@@ -992,7 +992,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return T3(__safeDI_t1Builder: t1Builder)
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
 			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
@@ -4038,7 +4038,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// `leaf` lazily. `Reader`'s `SendableInstantiator<Inner>` builds `Inner`, which receives `leaf` only if available, in a
 		// `@Sendable` function nested in `Reader`'s, which captures `Reader`'s parameter. The loop is entered outside every
 		// `@Sendable` function, so `leaf` stays lazy, and the compiler reports the capture: a warning in the Swift 5 language
-		// mode, an error in Swift 6's, so nothing compiles the code here.
+		// mode, in which the code is compiled here, and an error in Swift 6's.
 		let modules = [
 			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
 			import SafeDI
@@ -4055,7 +4055,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
 			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
 			}
-			"""]),
+			"""], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
 			import Core
 			import SafeDI
@@ -4111,10 +4111,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    @Instantiated public let readerBuilder: Instantiator<Reader>
 			    @Instantiated public let leaf: Leaf
 			}
-			"""], dependencies: ["Core"]),
+			"""], dependencies: ["Core"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 		]
 		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		let appOutput = try #require(output.modules["App"])
 		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
@@ -4177,6 +4177,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+		if let compilation = output.compilation {
+			#expect(messagesOfGeneratedCodeWarnings(in: compilation) == [
+				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			])
+		}
 	}
 
 	@Test
@@ -4185,8 +4190,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// `Reader`, built through `SendableInstantiator<Reader>` in the loop of `Hub`, `Reader` and `Opener`, whose `Opener` holds
 		// `leaf` lazily, builds `Service` through a `SendableInstantiator`, whose hole `App` fills with `Router`, which receives `leaf`
 		// only if available. The loop is entered outside every `@Sendable` function, so `leaf` stays lazy, and the compiler reports
-		// that `Reader`'s `@Sendable` builder of `Service` captures it: a warning in the Swift 5 language mode, an error in
-		// Swift 6's, so nothing compiles the code here.
+		// that `Reader`'s `@Sendable` builder of `Service` captures it: a warning in the Swift 5 language mode, in which
+		// the code is compiled here, and an error in Swift 6's.
 		let modules = [
 			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: ["Core.swift": """
 			import SafeDI
@@ -4203,7 +4208,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public init(routerBuilder: ErasedInstantiator<(), AnyRouting>) { self.routerBuilder = routerBuilder }
 			    @Instantiated(fulfilledByType: "Router", erasedToConcreteExistential: true) let routerBuilder: ErasedInstantiator<(), AnyRouting>
 			}
-			"""]),
+			"""], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
 			import Core
 			import SafeDI
@@ -4259,10 +4264,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public init(leaf: Leaf?) { self.leaf = leaf }
 			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
 			}
-			"""], dependencies: ["Core"]),
+			"""], dependencies: ["Core"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 		]
 		// One integration: the two differ in how a module's facts arrive, which this layout does not depend on.
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		let appOutput = try #require(output.modules["App"])
 		#expect(appOutput.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
@@ -4333,6 +4338,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    }
 		}
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
+		if let compilation = output.compilation {
+			#expect(messagesOfGeneratedCodeWarnings(in: compilation) == [
+				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
+			])
+		}
 	}
 
 	@Test

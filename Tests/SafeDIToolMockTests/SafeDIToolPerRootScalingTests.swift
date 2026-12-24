@@ -459,8 +459,13 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each type's body is bound, its reads are answered, and its rows ordered, once per module. What each production root adds grows with
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
+		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
+		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
+		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		// The functions that mocks share, the places of their loops and their configurations are the module's.
 		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),

@@ -591,7 +591,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
-			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
+			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			            let hubBuilder = Instantiator<Hub> {
 			                __safeDI_hub(leaf: leaf, leaf_above: leaf)
 			            }
@@ -602,7 +602,7 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
-			        @inline(never) func __safeDI_leaf() -> Leaf {
+			        @inline(never) func __safeDI_leaf_() -> Leaf {
 			            Leaf()
 			        }
 			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {

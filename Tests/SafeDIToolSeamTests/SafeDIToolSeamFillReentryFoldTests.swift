@@ -161,16 +161,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            return Book(__safeDI_loggerBuilder: __safeDI_loggerBuilder_(), __safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
 		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
-		            .init(pageBuilder: __safeDI_pageBuilder_())
-		        }
-		        @inline(never) func __safeDI_pageBuilder_() -> Page.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { values_logger in __safeDI_service() })
+		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
 		        @inline(never) func __safeDI_loggerBuilder_() -> Book.__safeDI_LoggerCarrier<any Logger> {
-		            .init(pageBuilder: __safeDI_pageBuilder())
-		        }
-		        @inline(never) func __safeDI_pageBuilder() -> Page.__safeDI_LoggerCarrier<any Logger> {
-		            .init(logger: { __safeDI_logger() })
+		            .init(pageBuilder: __safeDI_loggerBuilder())
 		        }
 		        @inline(never) func __safeDI_page() -> Page {
 		            _ = Page.__safeDI_Page_F20981E1730A4006.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -291,10 +285,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            return Book(__safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
 		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
-		            .init(pageBuilder: __safeDI_pageBuilder())
-		        }
-		        @inline(never) func __safeDI_pageBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { __safeDI_service() })
+		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
 		        @inline(never) func __safeDI_chapter() -> Chapter {
 		            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -312,10 +303,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            return Volume(__safeDI_shelfBuilder: __safeDI_shelfBuilder(), __safeDI_storeBuilder: __safeDI_storeBuilder_())
 		        }
 		        @inline(never) func __safeDI_storeBuilder_() -> Volume.__safeDI_StoreCarrier<any Store> {
-		            .init(chapter: __safeDI_chapter_())
-		        }
-		        @inline(never) func __safeDI_chapter_() -> Chapter.__safeDI_StoreCarrier<any Store> {
-		            .init(store: { __safeDI_store() })
+		            .init(chapter: __safeDI_storeBuilder())
 		        }
 		        @inline(never) func __safeDI_shelfBuilder() -> Volume.__safeDI_ShelfCarrier<any Shelf> {
 		            .init(shelf: { values_chapter in DefaultShelf() })

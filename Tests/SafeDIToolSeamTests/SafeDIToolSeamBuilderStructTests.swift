@@ -1664,13 +1664,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		            return HoleRelay(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_())
 		        }
 		        func __safeDI_holeServiceBuilder_() -> HoleRelay.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeSeamBuilder: __safeDI_holeSeamBuilder())
-		        }
-		        func __safeDI_holeSeamBuilder() -> HoleSeam.__safeDI_HoleServiceCarrier<any HoleService> {
-		            .init(holeOwnerBuilder: { values_holeAnalytics in __safeDI_holeOwnerBuilder_(holeAnalytics: values_holeAnalytics) })
-		        }
-		        func __safeDI_holeOwnerBuilder_(holeAnalytics: HoleAnalytics) -> HoleSeam.__safeDI_HoleServiceCarrier_HoleOwner<any HoleService> {
-		            .init(holeService: { __safeDI_holeService(holeAnalytics: holeAnalytics) })
+		            .init(holeSeamBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        func __safeDI_holeSeam() -> HoleSeam {
 		            _ = HoleSeam.__safeDI_HoleSeam_5FD372FEB0CFA415.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

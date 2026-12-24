@@ -1352,15 +1352,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			        func __safeDI_thirdBuilder_() -> SubC.__safeDI_ThirdCarrier<any Third> {
 			            .init(third: { DefaultThird() })
 			        }
-			        func __safeDI_thirdBuilder__() -> Top.__safeDI_ThirdCarrier<any Third> {
-			            .init(subC: __safeDI_subC__())
-			        }
-			        func __safeDI_subC__() -> SubC.__safeDI_ThirdCarrier<any Third> {
-			            .init(third: { DefaultThird() })
+			        func __safeDI_thirdBuilder_3() -> Top.__safeDI_ThirdCarrier<any Third> {
+			            .init(subC: __safeDI_thirdBuilder_())
 			        }
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_2C9038B6F47B5DFF.self\(seamCallComment(seam: "Top", module: "Feature"))
-			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder__())
+			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder_3())
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)
@@ -1668,8 +1665,10 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            .init(widget: { values_analytics in __safeDI_widget(up: up.widget(values_analytics), up_above: up_above) })
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_widget(up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let up_above_hostBuilder_Sendable = up_above.hostBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.hostBuilder_Sendable_Values())
+			            let up_hostBuilder = up.hostBuilder(SafeDIScope_Gadget.DefaultWidget_Scope.hostBuilder_Values())
 			            let hostBuilder = Instantiator<Host> {
-			                __safeDI_hostBuilder(up: up.hostBuilder(SafeDIScope_Gadget.DefaultWidget_Scope.hostBuilder_Values()), up_above: up_above.hostBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.hostBuilder_Sendable_Values()))
+			                __safeDI_hostBuilder(up: up_hostBuilder, up_above: up_above_hostBuilder_Sendable)
 			            }
 			            return DefaultWidget(hostBuilder: hostBuilder)
 			        }
@@ -1805,8 +1804,9 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            .init(widget: { values_analytics in __safeDI_widget(analytics: values_analytics, up: up.widget(values_analytics)) })
 			        }
 			        @inline(never) func __safeDI_widget(analytics: Analytics, up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let up_holderBuilder = up.holderBuilder(SafeDIScope_Gadget.DefaultWidget_Scope.holderBuilder_Values())
 			            let holderBuilder = Instantiator<Holder> {
-			                __safeDI_holderBuilder(analytics: analytics, up: up.holderBuilder(SafeDIScope_Gadget.DefaultWidget_Scope.holderBuilder_Values()))
+			                __safeDI_holderBuilder(analytics: analytics, up: up_holderBuilder)
 			            }
 			            return DefaultWidget(analytics: analytics, holderBuilder: holderBuilder)
 			        }
@@ -2501,10 +2501,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            return DefaultSecond(gadget: gadget)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder_(up: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top.__safeDI_SecondCarrier<any Second> {
-			            .init(subB: __safeDI_subB_(up: up.subB))
-			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_subB_(up: SubB.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> SubB.__safeDI_SecondCarrier<any Second> {
-			            .init(second: { __safeDI_second(up: up.second()) })
+			            .init(subB: __safeDI_secondBuilder(up: up.subB))
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_topBuilder(up: Top.__safeDI_FirstCarrier<SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>>, up_above: Top.__safeDI_SecondCarrier<SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>>) -> Top {
 			            _ = Top.__safeDI_Top_9F42E50147BFAB2E.self\(seamCallComment(seam: "Top", module: "Feature"))
@@ -2686,8 +2683,9 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            .init(widget: { values_analytics in __safeDI_widget(analytics: values_analytics, up: up.widget(values_analytics), up_above: up_above) })
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_widget(analytics: Analytics, up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let up_above_otherBuilder_Sendable = up_above.otherBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.otherBuilder_Sendable_Values())
 			            let otherBuilder = Instantiator<Other> {
-			                __safeDI_otherBuilder(up: up_above.otherBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.otherBuilder_Sendable_Values()))
+			                __safeDI_otherBuilder(up: up_above_otherBuilder_Sendable)
 			            }
 			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values(otherBuilder: otherBuilder))
 			            return DefaultWidget(analytics: analytics, gadget: gadget, otherBuilder: otherBuilder)
@@ -2816,8 +2814,9 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			            .init(widget: { values_analytics in __safeDI_widget(analytics: values_analytics, up: up.widget(values_analytics), up_above: up_above) })
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_widget(analytics: Analytics, up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDISendableScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let up_above_hostBuilder_Sendable = up_above.hostBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.hostBuilder_Sendable_Values())
 			            let hostBuilder = Instantiator<Host> {
-			                __safeDI_hostBuilder(up: up_above.hostBuilder_Sendable(SafeDISendableScope_Gadget.DefaultWidget_Scope.hostBuilder_Sendable_Values()))
+			                __safeDI_hostBuilder(up: up_above_hostBuilder_Sendable)
 			            }
 			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values(hostBuilder: hostBuilder))
 			            return DefaultWidget(analytics: analytics, gadget: gadget, hostBuilder: hostBuilder)
@@ -3856,8 +3855,9 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				            .init(widget: { values_analytics in __safeDI_widget(up: up.widget(values_analytics)) })
 				        }
 				        @inline(never) func __safeDI_widget(up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+				            let up_holderMaker = up.holderMaker(SafeDIScope_Gadget.DefaultWidget_Scope.holderMaker_Values())
 				            let holderMaker = Instantiator<Holder> {
-				                __safeDI_holderMaker(analytics: $0, up: up.holderMaker(SafeDIScope_Gadget.DefaultWidget_Scope.holderMaker_Values()))
+				                __safeDI_holderMaker(analytics: $0, up: up_holderMaker)
 				            }
 				            return DefaultWidget(holderMaker: holderMaker)
 				        }
