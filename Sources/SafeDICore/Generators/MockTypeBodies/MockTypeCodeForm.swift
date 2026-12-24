@@ -44,7 +44,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	func parameters(ofBody index: Int) -> [Property] {
-		overrideParameters(ofBody: index) + (publicMock == nil && types.inlinePlaces.reach(ofBody: index) == .both ? [Property(label: ReservedName.mockIsBeneathPublicMockParameterName, typeDescription: .simple(name: "Bool", generics: []))] : [])
+		overrideParameters(ofBody: index) + (types.inlinePlaces.reach(ofBody: index) == .both ? [Property(label: ReservedName.mockIsBeneathPublicMockParameterName, typeDescription: .simple(name: "Bool", generics: []))] : [])
 	}
 
 	private func overrideParameters(ofBody index: Int) -> [Property] {
@@ -73,7 +73,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
-		overrideArguments(of: call) + ((publicMock == nil ? types.inlinePlaces.isBeneathPublicMock(at: call, in: types.module) : nil).map { [TypeConstruction.Argument(label: ReservedName.mockIsBeneathPublicMockParameterName, value: $0)] } ?? [])
+		overrideArguments(of: call) + (types.inlinePlaces.isBeneathPublicMock(at: call, in: types.module).map { [TypeConstruction.Argument(label: ReservedName.mockIsBeneathPublicMockParameterName, value: $0)] } ?? [])
 	}
 
 	func overrideArguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
