@@ -323,7 +323,7 @@ struct TypeBody: Sendable {
 			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
 			}
-			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
+			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums.filter { $0.key.seamType == type })
 			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
 		}
 
