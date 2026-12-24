@@ -570,13 +570,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsSendableCapturesFlatPerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
-		// One, two and then four copies in one module of a seam whose hole's fill reads a lazy cycle's label
-		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). The layout of each seam's mock finds what its `@Sendable` calls capture in
-		// the visits of its own call sites: one layout of four visits per seam, its mock's.
+	mutating func mock_findsHomesAndPlacesFlatPerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
+		// Two, four and then eight copies in one module of a seam whose hole's fill reads a lazy cycle's label
+		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own mock is written from the bodies of its types, which
+		// finds where each type is built and what fills each place once per seam. The mock of a seam alone in its
+		// module has no function another mock could share, so no home is looked for there.
 		var countsBySeams = [[Int]]()
-		for seamCount in [1, 2, 4] {
-			let workLog = GenerationWorkLog(of: [.findingSendableCaptures])
+		for seamCount in [2, 4, 8] {
+			let workLog = GenerationWorkLog(of: [.findingHomesOfMockTypes, .findingPlacesOfMockTypes])
 			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: (0..<seamCount).map(Self.seamWhoseHoleFillReadsLazyCycleLabel(index:)),
@@ -586,13 +587,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					moduleMembershipArguments: ["--module-name", "Feature"],
 				)
 			}
-			var counts = [Int]()
-			for work in workLog.recorded where work.step == .findingSendableCaptures {
-				counts.append(work.elementCount)
-			}
-			countsBySeams.append(counts)
+			countsBySeams.append([GenerationWork.Step.findingHomesOfMockTypes, .findingPlacesOfMockTypes].map { step in
+				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+			})
 		}
-		#expect(countsBySeams == [[4], [4, 4], [4, 4, 4, 4]])
+		#expect(countsBySeams == [[12, 28], [24, 56], [48, 112]])
 	}
 
 	// MARK: Private
