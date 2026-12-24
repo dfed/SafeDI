@@ -1413,15 +1413,12 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			        func __safeDI_thirdBuilder_() -> SubC.__safeDI_ThirdCarrier<any Third> {
 			            .init(third: { DefaultThird() })
 			        }
-			        func __safeDI_thirdBuilder__() -> Top.__safeDI_ThirdCarrier<any Third> {
-			            .init(subC: __safeDI_subC__())
-			        }
-			        func __safeDI_subC__() -> SubC.__safeDI_ThirdCarrier<any Third> {
-			            .init(third: { DefaultThird() })
+			        func __safeDI_thirdBuilder_3() -> Top.__safeDI_ThirdCarrier<any Third> {
+			            .init(subC: __safeDI_thirdBuilder_())
 			        }
 			        func __safeDI_top() -> Top {
 			            _ = Top.__safeDI_Top_2C9038B6F47B5DFF.self\(seamCallComment(seam: "Top", module: "Feature"))
-			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder__())
+			            return Top(__safeDI_firstSendableBuilder: __safeDI_firstSendableBuilder(), __safeDI_secondBuilder: __safeDI_secondBuilder_(), __safeDI_thirdBuilder: __safeDI_thirdBuilder_3())
 			        }
 			        let top: Top = __safeDI_top()
 			        self.init(top: top)

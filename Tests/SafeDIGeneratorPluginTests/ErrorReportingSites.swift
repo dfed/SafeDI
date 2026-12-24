@@ -42,6 +42,12 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
+		// Thrown while the bodies of a module's types are made, before any root's code: a fault of SafeDI's in what it reads
+		// of a library, so nothing joins it, and `generate` prints it.
+		"PlaceWithoutFillError": ErrorReportingSite(
+			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+			code: "catch let error as any SourceLocatedError",
+		),
 		// Never reported: a run of filled calls' records made in parallel stops at a call whose records refuse it, which
 		// the walk that reads them refuses too.
 		"RefusingFilledCallRecords": ErrorReportingSite(
