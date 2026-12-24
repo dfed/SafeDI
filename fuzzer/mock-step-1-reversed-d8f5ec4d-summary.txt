@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:19:37Z.
-Apps judged 767 of 1000.
-2.4.6 refuses or fails: needs no look: 204
-equal: 398
-head differs: 19
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:20:32Z.
+Apps judged 800 of 1000.
+2.4.6 refuses or fails: needs no look: 215
+equal: 413
+head differs: 21
 head no-compile: 10
-head refused: 136
+head refused: 141
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -171,3 +171,10 @@ head refused: 136
 200806	refused	/reversed/200801/graphs/200806/mocks/Sources/Storing/Models/WillowRoot.swift:4:1: error: SafeDI cannot yet generate code for `WillowRoot`: mock built after records refused (builderLoop). Please file an issue with this graph.
 200839	differs	release: DuneManager#6.cedarProviding = FakeCedarProviding#7 | here: DuneManager#6.cedarProviding = FernScreen#7
 200848	refused	/reversed/200801/graphs/200848/mocks/Sources/Storing/TypesExtra.swift:4:1: error: SafeDI cannot yet generate code for `UplandMain`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/200801/graphs/200848/mocks/Sources/Storing/VesperTracker.swift:4:1: error: 
+200908	differs	release: VelvetSession#46.note = note@5 | here: VelvetSession#46.note = note@24
+200917	refused	/reversed/200901/graphs/200917/mocks/Sources/App/FernRoot.swift:75:1: error: SafeDI cannot yet generate code for `AlderBadge`: mock built after records refused (sendable). Please file an issue with this graph.
+200935	differs	release: QuartzRouter#2.argument0 = TimberDetectingStandIn from safeDIOverrides.timberDetecting@0 | here: QuartzRouter#2.argument0 = nil
+200956	refused	
+200968	refused	/reversed/200951/graphs/200968/mocks/Sources/Calendar/Views/Thistleing.swift:95:1: error: SafeDI cannot yet generate code for `YarrowRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+200983	refused	/reversed/200951/graphs/200983/mocks/Sources/Profile/Models/ZephyrWriter.swift:4:1: error: SafeDI cannot yet generate code for `ZephyrWriter`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/200951/graphs/200983/mocks/Sources/Profile/Models/ZephyrWriter.s
+200986	refused	/reversed/200951/graphs/200986/mocks/Sources/Billing/Models/MapleManager.swift:31:1: error: SafeDI cannot yet generate code for `HazelQueue`: mock built after records refused (notLaidOut). Please file an issue with this graph.
