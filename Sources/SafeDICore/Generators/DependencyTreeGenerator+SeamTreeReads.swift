@@ -713,9 +713,9 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// as the tree counts a child's `ScopeGenerator.buildsInSendableFunction`), reads from above it, where no node on the
 	/// route from the root to the edge binds it and, for a fill's edge, the fill does not bind it from its site's struct. A route is walked only in plain code:
 	/// beneath such an edge, what the subtree reads from above it already holds every read beneath. A fill that is no
-	/// `@Sendable` function is not entered: the call hands it what its tree reads from the caller's scope where the call
-	/// is, in plain code (`ScopeGenerator.FillCallerReads`). A visit is a node with the labels the nodes above it bind, of
-	/// those its subtree reads from above, which alone decide a read beneath it; the visits made die with the walk.
+	/// `@Sendable` function is entered as any type is, since its body reads the seam's parameter itself, in the form the
+	/// types beneath it need. A visit is a node with the labels the nodes and fills above it bind, of those its subtree
+	/// reads from above, which alone decide a read beneath it; the visits made die with the walk.
 	private static func labelsReadInsideSendableFunction(in graph: some SeamTreeFoldInputs, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
 		typealias Visit = BoundLabelsVisit
 		let fillEdgesBuiltInSendableFunction = graph.fillEdgesBuiltInSendableFunction
@@ -737,8 +737,8 @@ extension DependencyTreeGenerator.ParameterReads {
 					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
 						labels.insert(readsBeneathFills.text(of: label))
 					}
-				} else if !graph.isFillEdge(edge) {
-					pending.append(Visit(node: target, boundLabels: boundLabels.intersection(labelsOfTarget)))
+				} else {
+					pending.append(Visit(node: target, boundLabels: Set(labelsOfTarget.filter { boundLabels.contains($0) || readsBeneathFills.edge(edge, bindsFromScopeStruct: $0) })))
 				}
 			}
 		}

@@ -308,6 +308,14 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
                                seam writes the whole tree. It compares 20 seams with 40.
+  RA-app-roots-beside-each-other
+                               one module: as many roots of an app as the row's number, each building a model and a
+                               service of its own. What is asked of the whole module for each root grows with the roots
+                               times the types. It compares 400 roots with 800.
+  RL-library-types-beside-each-other
+                               the shape I800-seam (`shape_i`): module `Feature` with as many seams as the row's number,
+                               each building a model of its own, and a root in `App` that builds them all. It compares
+                               400 seams with 800.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -582,6 +590,16 @@ def shape_i(count):
         feature += declaration("@Instantiable", f"Model{seam}", [received])
     app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service")] + [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_app_roots(count):
+    """One module: `count` roots of an app, each building a model and a service of its own, which the model receives."""
+    app = "import SafeDI\n\n"
+    for root in range(count):
+        app += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", f"model{root}", f"Model{root}"), ("@Instantiated", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Model{root}", [("@Received", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Service{root}", [])
+    return [("App", [], app)]
 
 
 def shape_h(count):
@@ -1564,6 +1582,54 @@ def shape_seam_screens_opening_screen_above(layers, width=2):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_loop_of_sendable_library_builders(types):
+    """Module `Stages`: `types` seams in a loop, each holding a `SendableInstantiator` of the next; the first also holds an
+    `ErasedInstantiator` of `any Prop`, which no type of the module fulfills. Module `Theaters`: `Theater`, a seam that
+    instantiates the loop's second type lazily, and `Puppet`, which fills the place, holds a `SendableInstantiator` of the
+    loop's first type and instantiates `any Glow` only if available, a place of `Theater`. Module `App`: the root and the
+    only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    stages = "import SafeDI\n\npublic protocol Prop: AnyObject, Sendable {}\n\npublic protocol Glow: Sendable {}\n\n"
+    for index in range(types):
+        following = (index + 1) % types
+        properties = [("@Instantiated", f"stage{following}Builder", f"SendableInstantiator<Stage{following}>")]
+        if index == 0:
+            properties.append(('@Instantiated(fulfilledByType: "Puppet")', "prop", "ErasedInstantiator<(), any Prop>"))
+        stages += declaration("@Instantiable(generateDependencyTree: true)", f"Stage{index}", properties, conformances=sendable)
+    theaters = declaration("@Instantiable(generateDependencyTree: true)", "Theater", [("@Instantiated", "stage1", "LazilyInstantiated<Stage1>")], conformances=sendable)
+    theaters += declaration("@Instantiable", "Puppet", [("@Instantiated", "stage0Builder", "SendableInstantiator<Stage0>"), ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?")], conformances="Instantiable, Prop, @unchecked Sendable")
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances="Instantiable, Glow, @unchecked Sendable")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "theater", "Theater")], conformances=sendable)
+    return [
+        ("Stages", [], stages),
+        ("Theaters", ["Stages"], "import SafeDI\nimport Stages\n\n" + theaters),
+        ("App", ["Stages", "Theaters"], "import SafeDI\nimport Stages\nimport Theaters\n\n" + app),
+    ]
+
+
+def shape_library_fills_filled_themselves(fills):
+    """Module `Services`: a protocol per fill and `Glow`. One module per library: `Library0`, and `Library1` through
+    `Library<fills>`, each fulfilling the place of the one before it and holding a place of its own for the next; the last
+    one's place, `any Glow` only if available, only `App` fulfills. Module `Shell`: `Caller`, a seam that instantiates
+    `Library0` and so fills every place but the last. Module `App`: the root and the only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    services = "import SafeDI\n\npublic protocol Glow: Sendable {}\n\n" + "".join(f"public protocol Service{index}: Sendable {{}}\n" for index in range(fills))
+    modules = [("Services", [], services)]
+    for index in range(fills + 1):
+        place = ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?") if index == fills else ("@Instantiated", "service", f"any Service{index}")
+        fulfilled = "" if index == 0 else f", fulfillingAdditionalTypes: [(any Service{index - 1}).self]"
+        library = declaration(f"@Instantiable(generateDependencyTree: true{fulfilled})", f"Library{index}", [place], conformances=sendable + ("" if index == 0 else f", Service{index - 1}"))
+        modules.append((f"Library{index}Module", ["Services"], "import SafeDI\nimport Services\n\n" + library))
+    beneath = [name for name, _, _ in modules]
+    caller = declaration("@Instantiable(generateDependencyTree: true)", "Caller", [("@Instantiated", "library", "Library0")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances=f"{sendable}, Glow")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "caller", "Caller")], conformances=sendable)
+    return modules + [
+        ("Shell", beneath, "import SafeDI\n" + "".join(f"import {name}\n" for name in beneath) + "\n" + caller),
+        ("App", beneath + ["Shell"], "import SafeDI\nimport Services\nimport Shell\n\n" + app),
+    ]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1928,6 +1994,12 @@ GROWTH_ROWS = {
     # 433,607 and 866,987 bytes of code, 3.02 G and 5.66 G instructions (1.88). Facts and records shared per declaration
     # across the seams of a module would make the instructions grow slower than the code.
     "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (20, 40), {}),
+    # RA and RL: 400 roots or seams against 800, each with types of its own, so what a module holds and writes doubles. A
+    # tool that read every type of the module again for each root, to learn whether one of them holds a plain builder,
+    # executed 1.70 G and 4.50 G instructions for RA (2.65) and 2.60 G and 6.20 G for RL (2.38). Asked once per module it
+    # takes 1.10 G and 2.11 G (1.92), and 2.01 G and 3.85 G (1.91); 2.4.6 took 1.32 G and 2.56 G, and 2.07 G and 3.98 G.
+    "RA-app-roots-beside-each-other": (lambda roots: shape_app_roots(roots), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "RL-library-types-beside-each-other": (lambda seams: shape_i(seams), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
@@ -2054,6 +2126,12 @@ GROWTH_ROWS = {
     # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
     # room for noise, and no more.
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
+    # LSB: a loop of library types behind `Sendable` builders, and a fill that builds the first of them again. A level that
+    # held itself once more in each round never let `Theaters` end; a run that does not end fails the row at the time limit.
+    "LSB-loop-of-sendable-library-builders": (lambda types: shape_loop_of_sendable_library_builders(types), (8, 16), {}),
+    # LFF: a chain of libraries, each filling the place of the one before it, whose last place only the app's module fills.
+    # `Shell`, the caller that makes every fill, has a level for each: one member, whose type names the next level's.
+    "LFF-library-fills-filled-themselves": (lambda fills: shape_library_fills_filled_themselves(fills), (8, 16), {}, lambda fills: "Shell"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

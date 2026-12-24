@@ -34,19 +34,6 @@ public enum NodeRecordsObservation {
 	/// production roots are laid out from records. A mock root's filled calls are recorded always.
 	@TaskLocal public static var recordsFilledCalls = true
 
-	/// The fewest filled seam calls plus hole arguments, over every route to a production root's filled seam calls, from
-	/// which their records are made in parallel before the walk that reads them
-	/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`). A call's records cost about as much for the
-	/// call itself as for each hole argument it passes: a world of 1,200 calls of one argument each and one of 16 calls of
-	/// 10,000 arguments both spend most of their root's layout making them. A world with less makes each as the walk
-	/// reaches it: making small records on several cores costs more processor time than it saves. Either way the records,
-	/// and so the code, are the same. A test moves it to compare both ways.
-	@TaskLocal public static var fewestCallsAndHoleArgumentsMadeInParallel = 1_024
-
-	/// How many runs of filled calls' records are made at once where they are made in parallel, `nil` for one per
-	/// processor. A test sets it, to compare widths with each other and with the serial walk.
-	@TaskLocal public static var filledCallRecordsWidth: Int?
-
 	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
 	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
 	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
@@ -65,6 +52,11 @@ public enum NodeRecordsObservation {
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
+
+	/// Whether the mocks of a module without a public mock or a library type are written from its types' bodies
+	/// (`MockTypeBodies`), as they are wherever no test turns it off. A test of the node records that still lay out every
+	/// other module's mocks does, to state them on a small module.
+	@TaskLocal public static var writesMocksFromTypeBodies = true
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and

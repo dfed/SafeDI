@@ -728,18 +728,14 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_database __safeDI_database_: @autoclosure @escaping () -> Database?) {
 			        let database = LazilyInstantiated<Database?>(__safeDI_database_)
-			        @inline(never) func __safeDI_store() -> Store {
+			        @inline(never) func __safeDI_store(database: LazilyInstantiated<Database?>) -> Store {
 			            let storeDatabase: Database? = database.instance // Declared as Store.storeDatabase
 			            return Store(storeDatabase: storeDatabase)
 			        }
-			        let store: Store = __safeDI_store()
-			        @inline(never) func __safeDI_store_(database: Database) -> Store {
-			            let storeDatabase: Database? = database // Declared as Store.storeDatabase
-			            return Store(storeDatabase: storeDatabase)
-			        }
+			        let store: Store = __safeDI_store(database: database)
 			        @inline(never) func __safeDI_cache() -> Cache {
 			            let database = Database()
-			            let store: Store = __safeDI_store_(database: database)
+			            let store: Store = __safeDI_store(database: LazilyInstantiated<Database?> { database })
 			            return Cache(database: database, store: store)
 			        }
 			        let cache: Cache = __safeDI_cache()

@@ -138,9 +138,9 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// The hole sites of a public mock's own, with the builders `mock()` takes for them; `nil` for a root with none.
-	func ownHoles(of instantiable: Instantiable) -> SeamHoles? {
+	func ownHoles() -> SeamHoles? {
 		inputs.mockBuilders.flatMap { builders in
-			builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			builders.holes.isEmpty ? nil : SeamHoles(holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 		}
 	}
 
@@ -609,7 +609,7 @@ extension ScopeGenerator {
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext, let lowered = publicMockWithoutTree(ifBuildingNothingButTypeOf: instantiable, publicMockContext: publicMockContext, context: context) {
 			return (lowered, nil)
 		}
-		let signature = root.signature
+		let signature = context.typeBodies == nil ? root.signature : root.signature.bindingOverridesReadByNoNestedFunction(of: instantiable)
 		let bodyIndent = "\(standardIndent)\(standardIndent)"
 		// `mock()` binds what it takes before its nodes as the walk does, with no builder a call passes up: each override of
 		// what its tree receives only if available that something fulfills, then the wrappers it makes of the instances it
@@ -651,7 +651,10 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
-		if let names {
+		if let fromTypeBodies = try context.typeBodies.flatMap({ try MockLowering.typeBodyStatements(of: instantiable, from: $0, bindings: rootBindings(levelNames)) }) {
+			laidOut = fromTypeBodies.statements
+			fulfillersOfWorldBuiltWhole = fromTypeBodies.fulfillers
+		} else if let names {
 			guard let named = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused) else { return nil }
 			laidOut = named.layout
 			fulfillersOfWorldBuiltWhole = named.fulfillersOfWorldBuiltWhole
@@ -733,6 +736,7 @@ extension ScopeGenerator {
 				calledHomeRows: layout.calledHomeRows,
 				homeClaims: homeClaims,
 				moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
+				fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole,
 				laidOutStatements: layout.statements,
 			),
 			layout.surface.cleanConfigurationWalk,
@@ -839,7 +843,7 @@ extension ScopeGenerator {
 			declaresEnteredPlacesInModule: publicMockRoot == nil,
 			// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
 			// (`lowerMockRootWithTree(of:context:worldRoot:)`).
-			mockRootHoles: root.ownHoles(of: instantiable),
+			mockRootHoles: root.ownHoles(),
 			refused: refused,
 		)
 		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
@@ -985,6 +989,11 @@ extension DependencyTreeGenerator {
 	/// scope inlined into an async caller out of order).
 	@inline(never)
 	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, cleanWorld cleanWorldOfRoot: () -> MockWorldsSharing.CleanWorld?, ownHomeCallWorld: MockWorldsSharing.OwnHomeCallWorld?, prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) throws -> UnbuiltMockRootLowering {
+		guard context.typeBodies == nil else {
+			// Written from the bodies of the module's types, which read no name of the root's world.
+			let lowered = try ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: nil, context: context)
+			return UnbuiltMockRootLowering(result: lowered?.result, path: .worldBuiltWhole, oracleDifference: nil)
+		}
 		guard let names else {
 			// Where the pass of rows spells no home the root may call, `clean` is `nil`, and the caller names the root and
 			// lowers it again as a named root (`DependencyTreeGenerator.generateMockCode`'s lowering of the roots left unbuilt).

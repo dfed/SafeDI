@@ -26,22 +26,27 @@
 /// declarations, never with its roots times them.
 struct TypeFactsModuleDeclarations {
 	/// - Parameters:
-	///   - roots: The scopes of the module's production roots, all of one table.
+	///   - roots: The scopes of the module's production roots, or of its mock roots, all of one table.
+	///   - forMockGeneration: Whether the roots are mock roots.
 	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet`).
-	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+		self.forMockGeneration = forMockGeneration
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
 		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
-		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
+		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was
+		// interned, so only the snapshot taken last names what every root's records hold.
+		let interner = roots.map(\.interner).max { $0.internedCount < $1.internedCount } ?? .empty
+		var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
 		recordFactsByRecord.tables = .empty
 		let nodeProperties = graph.nodes.map { ids.id(ofPropertyOf: $0) ?? -1 }
 		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
 		let receives = TypeFactsGraph.receiveColumns(
 			of: walk,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
 			mockRootPins: nil,
 			makesFillsAtEveryCall: true,
@@ -54,8 +59,9 @@ struct TypeFactsModuleDeclarations {
 		let order = TypeFactsGraph.buildOrder(
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
-			forMockGeneration: false,
+			forMockGeneration: forMockGeneration,
 			seeds: nil,
+			readsEveryRoot: !forMockGeneration,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receives.childProperties,
@@ -68,6 +74,12 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
+		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree } ? OrderColumns(
+			nodeProperties: nodeProperties,
+			childProperties: receives.childProperties,
+			receives: receives.siblingOrderReceives,
+			facts: receives.propertyFactsOfNodes,
+		) : nil
 	}
 
 	/// A child of a declaration.
@@ -80,6 +92,8 @@ struct TypeFactsModuleDeclarations {
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// Whether the roots are mock roots.
+	let forMockGeneration: Bool
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
 	/// The declarations as the fill judge reads them, made once from the same walk.
@@ -87,11 +101,62 @@ struct TypeFactsModuleDeclarations {
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
+		// The closure captures the positions alone: one that captured `self` would copy the whole table for each declaration.
 		graph.edgeIndices(from: declaration)
-			.sorted { (positions[$0], $0) < (positions[$1], $1) }
+			.sorted { [positions] in (positions[$0], $0) < (positions[$1], $1) }
 			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
+	/// The children of `declaration` in a library's own tree, in the order it builds them: those for `properties`, which hold an
+	/// open place of the library or lead to one, start after their siblings.
+	func children(of declaration: Int, startingAfterSiblings properties: Set<Property>) -> [Child] {
+		let children = graph.edgeIndices(from: declaration).map { Child(declaration: Int(graph.edgeTargets[$0]), loop: -1, filledHole: filledHoleByEdge[Int32($0)]) }
+		guard let orderColumns, !properties.isEmpty else { return self.children(of: declaration) }
+		let built = children.filter { $0.filledHole == nil }
+		let order = SiblingOrder.order(
+			of: built.map { child in
+				SiblingOrder.Child(
+					of: child.declaration,
+					in: graph,
+					nodeProperties: orderColumns.nodeProperties,
+					childProperties: orderColumns.childProperties,
+					isCarrier: graph.nodes[child.declaration].property.map(properties.contains) ?? false,
+				)
+			},
+			receives: orderColumns.receives,
+			facts: orderColumns.facts,
+		)
+		var positionByChild = [Int](repeating: 0, count: built.count)
+		for (position, child) in order.orderedIndices.enumerated() {
+			positionByChild[child] = position
+		}
+		return order.orderedIndices.map { child in
+			let loop = order.loopByChild[child]
+			return Child(declaration: built[child].declaration, loop: loop < 0 ? -1 : Int32(positionByChild[loop]), filledHole: nil)
+		} + children.filter { $0.filledHole != nil }
+	}
+
+	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
+	/// is the constant it stands for: a scope closes a cycle on either.
+	func declarationsByValue() -> [Int] {
+		guard let orderColumns else { return Array(graph.nodes.indices) }
+		return TypeFactsGraph.declarationsByValue(
+			nodeProperties: orderColumns.nodeProperties,
+			childProperties: orderColumns.childProperties,
+			builtType: { graph.nodes[$0].scope.instantiable.concreteInstantiable },
+		)
+	}
+
+	/// What the order of a declaration's children is made from, kept for the order a library's own tree builds them in.
+	private struct OrderColumns {
+		let nodeProperties: [Int32]
+		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
+		let receives: TypeFactsReceives
+		let facts: TypeFactsPropertyFacts
+	}
+
+	/// `nil` where no root is a library's.
+	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]

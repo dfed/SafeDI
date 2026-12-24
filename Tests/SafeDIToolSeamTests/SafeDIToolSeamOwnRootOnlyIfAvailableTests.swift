@@ -95,23 +95,19 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 			    public convenience init(__safeDI_b __safeDI_b_: @autoclosure @escaping @Sendable () -> B?) {
 			        let b = SendableLazilyInstantiated<B?>(__safeDI_b_)
 			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder() -> A {
-			            let b: B = __safeDI_b()
+			            let b: B = __safeDI_b(b: SendableLazilyInstantiated<B?> { nil })
 			            return A(b: b)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_b() -> B {
-			            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
-			                AnyA(__safeDI_aBuilder())
-			            }
-			            return B(anyABuilder: anyABuilder, b: nil)
-			        }
-			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
-			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			        @inline(never) @Sendable nonisolated func __safeDI_b(b: SendableLazilyInstantiated<B?>) -> B {
 			            let anyABuilder = SendableErasedInstantiator<(), AnyA> {
 			                AnyA(__safeDI_aBuilder())
 			            }
 			            return B(anyABuilder: anyABuilder, b: b.instance)
 			        }
-			        let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			        let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)
+			        let bBuilder = SendableInstantiator<B> {
+			            __safeDI_b(b: b)
+			        }
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}

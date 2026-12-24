@@ -142,30 +142,25 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> C {
-		        let __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder = safeDIOverrides.token_SendableLazilyInstantiated__Token
-		        @Sendable nonisolated func __safeDI_token_SendableLazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder { safeDIBuilder() } else { Token() }
+		        @Sendable nonisolated func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token>(__safeDI_token_SendableLazilyInstantiated__Token)
-		        func __safeDI_token_LazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token_LazilyInstantiated__Token { safeDIBuilder() } else { Token() }
+		        let __safeDI_token_SendableLazilyInstantiated__Token__overrides = safeDIOverrides.token_SendableLazilyInstantiated__Token
+		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
+		            __safeDI_token(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token>(__safeDI_token_LazilyInstantiated__Token)
-		        func __safeDI_leaf(safeDIOverrides: ((SendableLazilyInstantiated<Token>) -> Leaf)?) -> Leaf {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Leaf(token: token) }
+		        func __safeDI_token_(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
+		        }
+		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token> {
+		            __safeDI_token_(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
 		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Leaf(token: token_SendableLazilyInstantiated__Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_LazilyInstantiated__Token.instance, leaf) } else { Source(token: token_LazilyInstantiated__Token.instance, leaf: leaf) }
 		        }
 		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
-		        func __safeDI_pinner() -> Pinner {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.pinner { safeDIBuilder(token) } else { Pinner(token: token) }
-		        }
-		        let pinner: Pinner = __safeDI_pinner()
+		        let pinner = if let safeDIBuilder = safeDIOverrides.pinner { safeDIBuilder(token_LazilyInstantiated__Token) } else { Pinner(token: token_LazilyInstantiated__Token) }
 		        return C(source: source, pinner: pinner)
 		    }
 		}
@@ -296,31 +291,28 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder = safeDIOverrides.token_SendableLazilyInstantiated__Token
-		        @Sendable nonisolated func __safeDI_token_SendableLazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder { safeDIBuilder() } else { Token() }
+		        @Sendable nonisolated func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token>(__safeDI_token_SendableLazilyInstantiated__Token)
-		        func __safeDI_gauge() -> Gauge {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token) } else { Gauge(token: token) }
+		        let __safeDI_token_SendableLazilyInstantiated__Token__overrides = safeDIOverrides.token_SendableLazilyInstantiated__Token
+		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
+		            __safeDI_token(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let gauge: Gauge = __safeDI_gauge()
-		        func __safeDI_token_LazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token_LazilyInstantiated__Token { safeDIBuilder() } else { Token() }
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
+		        func __safeDI_token_(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token>(__safeDI_token_LazilyInstantiated__Token)
-		        func __safeDI_panel() -> Panel {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token) } else { Panel(token: token) }
+		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token> {
+		            __safeDI_token_(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_workerBuilder__safeDIBuilder = safeDIOverrides.workerBuilder
-		        @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = __safeDI_workerBuilder__safeDIBuilder { safeDIBuilder(token.instance) } else { Worker(token: token.instance) }
+		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
+		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
-		        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
+		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
+		        let workerBuilder = SendableInstantiator<Worker> {
+		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
+		        }
 		        return Screen(gauge: gauge, panel: panel, workerBuilder: workerBuilder)
 		    }
 		}
@@ -450,31 +442,28 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_token_LazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token_LazilyInstantiated__Token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token>(__safeDI_token_LazilyInstantiated__Token)
-		        func __safeDI_panel() -> Panel {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token) } else { Panel(token: token) }
+		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder = safeDIOverrides.token_SendableLazilyInstantiated__Token
-		        @Sendable nonisolated func __safeDI_token_SendableLazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder { safeDIBuilder() } else { Token() }
+		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
+		        @Sendable nonisolated func __safeDI_token_(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token>(__safeDI_token_SendableLazilyInstantiated__Token)
-		        func __safeDI_gauge() -> Gauge {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token) } else { Gauge(token: token) }
+		        let __safeDI_token_SendableLazilyInstantiated__Token__overrides = safeDIOverrides.token_SendableLazilyInstantiated__Token
+		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
+		            __safeDI_token_(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let gauge: Gauge = __safeDI_gauge()
-		        let __safeDI_workerBuilder__safeDIBuilder = safeDIOverrides.workerBuilder
-		        @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = __safeDI_workerBuilder__safeDIBuilder { safeDIBuilder(token.instance) } else { Worker(token: token.instance) }
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
+		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
-		        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
+		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
+		        let workerBuilder = SendableInstantiator<Worker> {
+		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
+		        }
 		        return Screen(panel: panel, gauge: gauge, workerBuilder: workerBuilder)
 		    }
 		}
