@@ -582,6 +582,9 @@ public struct GenerationWork: Sendable {
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
 		/// in every world, which grew with the worlds times the module's reads.
 		case sizingWorldFoldColumns
+		/// Finding the open places beneath each declaration of a module once (`PlacesBeneathTypes`): each declaration, what it
+		/// builds and holds, and the words of the rows its ways reach; and each kind of place and builder a root lists.
+		case listingPlacesBeneathTypes
 		/// Finding what each body of a module's types binds, reads and calls, once per body for the module (`TypeBodies`):
 		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to.
 		case bindingTypeBodies
