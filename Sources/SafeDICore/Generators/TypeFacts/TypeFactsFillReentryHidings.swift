@@ -30,23 +30,6 @@ extension TypeFactsGraph {
 		let target: DeclarationID
 	}
 
-	/// The fill edges of `declaration`, in the order its scope passes them; none for a declaration that makes no call
-	/// that passes fills.
-	func reentryFillEdges(of declaration: DeclarationID) -> [ReentryFillEdge] {
-		let edges = edges(from: declaration)
-		let fillIndices = fillIndices(ofEdgesIn: edges.indices)
-		guard !fillIndices.isEmpty else { return [] }
-		// Read once: `ConstructionScope.holeArguments` makes each argument's scope every time it is read.
-		let holeArguments = scope(of: declaration).holeArguments
-		return fillIndices.compactMap { index in
-			let fill = fill(index)
-			// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording its
-			// index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is among `edges`.
-			guard case let .fill(hole, _, _) = holeArguments[Int(fill.holeIndex)] else { return nil }
-			return ReentryFillEdge(key: ScopeGenerator.fillKey(of: hole), hole: hole, target: edges[Int(fill.edge)])
-		}
-	}
-
 	/// What each fill of `call` that `enclosingKeys` does not hold declares for the scopes beneath it, by the fill's key,
 	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
 	/// places' structs do not carry, each label once, then the fields it binds from its struct.
@@ -82,20 +65,6 @@ extension TypeFactsGraph {
 			declarationsByKey[fill.key] = declarations
 		}
 		return declarationsByKey
-	}
-
-	/// What the scope of `declaration` declares for the scopes beneath it: its children and aliases, and its forwarded
-	/// properties, as the tree's walk counts them (`declarationsBound(by:…)` in `SeamBuilderParameters`).
-	func reentryScopeDeclarations(of declaration: DeclarationID) -> [SeamSignature.Hole.UncarriedDeclaration] {
-		let instantiable = scope(of: declaration).instantiable
-		return instantiable.dependencies.compactMap { dependency in
-			switch dependency.source {
-			case .instantiated, .aliased, .forwarded:
-				SeamSignature.Hole.UncarriedDeclaration(property: dependency.property, declaringType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, builtAfter: nil, reason: .other)
-			case .received:
-				nil
-			}
-		}
 	}
 
 	/// What folding one call's fills over the world comes to.

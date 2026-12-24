@@ -66,48 +66,32 @@ struct SafeDIToolSeamFillReachedPlainlyAndInSendableFunctionTests: ~Copyable {
 		    public init() {
 		        func __safeDI_panel() -> Panel {
 		            _ = Panel.__safeDI_Panel_0B55343D1B24A58D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_serviceBuilder_Panel_Screen_Scope_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_panelBuilder() -> Panel {
-		                        _ = Panel.__safeDI_Panel_0B55343D1B24A58D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
-		                    }
-		                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-		                    return DefaultService(panelBuilder: panelBuilder)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Panel() -> Panel.__safeDI_ServiceCarrier<any Service> {
-		                .init(screen: __safeDI_serviceBuilder_Panel_Screen_Scope())
-		            }
-		            func __safeDI_serviceBuilder_Panel_Screen_Scope() -> Panel.__safeDI_ServiceCarrier_Screen<any Service> {
-		                .init(service: { __safeDI_serviceBuilder_Panel_Screen_Scope_service() })
-		            }
-		            return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
+		            return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
+		        }
+		        func __safeDI_serviceBuilder() -> Panel.__safeDI_ServiceCarrier<any Service> {
+		            .init(screen: __safeDI_screen())
+		        }
+		        func __safeDI_screen() -> Panel.__safeDI_ServiceCarrier_Screen<any Service> {
+		            .init(service: { __safeDI_service() })
+		        }
+		        func __safeDI_service() -> DefaultService {
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panel)
+		            return DefaultService(panelBuilder: panelBuilder)
 		        }
 		        let panel: Panel = __safeDI_panel()
 		        @Sendable nonisolated func __safeDI_panelSendableBuilder() -> Panel {
 		            _ = Panel.__safeDI_Panel_0B55343D1B24A58D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_serviceBuilder_Panel_Screen_Scope_service() -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_panelBuilder() -> Panel {
-		                        _ = Panel.__safeDI_Panel_0B55343D1B24A58D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
-		                    }
-		                    let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-		                    return DefaultService(panelBuilder: panelBuilder)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Panel() -> Panel.__safeDI_ServiceCarrier<any Service> {
-		                .init(screen: __safeDI_serviceBuilder_Panel_Screen_Scope())
-		            }
-		            func __safeDI_serviceBuilder_Panel_Screen_Scope() -> Panel.__safeDI_ServiceCarrier_Screen<any Service> {
-		                .init(service: { __safeDI_serviceBuilder_Panel_Screen_Scope_service() })
-		            }
-		            return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Panel())
+		            return Panel(__safeDI_serviceBuilder: __safeDI_serviceBuilder_())
+		        }
+		        @Sendable nonisolated func __safeDI_serviceBuilder_() -> Panel.__safeDI_ServiceCarrier<any Service> {
+		            .init(screen: __safeDI_screen_())
+		        }
+		        @Sendable nonisolated func __safeDI_screen_() -> Panel.__safeDI_ServiceCarrier_Screen<any Service> {
+		            .init(service: { __safeDI_service_() })
+		        }
+		        @Sendable nonisolated func __safeDI_service_() -> DefaultService {
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelSendableBuilder)
+		            return DefaultService(panelBuilder: panelBuilder)
 		        }
 		        let panelSendableBuilder = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder)
 		        self.init(panel: panel, panelSendableBuilder: panelSendableBuilder)

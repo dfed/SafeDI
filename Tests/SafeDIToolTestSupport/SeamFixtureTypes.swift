@@ -114,3 +114,18 @@ func platformConditionedDeclaration(_ declaration: String) -> String {
 /// records, and one that declares none from the bodies of its types (`TypeBodies`), so a test that counts the work of node
 /// records adds it to a fixture of plain types.
 let unrelatedLibraryType = seamFixtureType(named: "UnrelatedLibrary", isSeam: true, declarations: [])
+
+/// `modules` with `unrelatedLibraryType` among the types of `App`, which then lays its roots out from node records.
+func addingLibraryType(to modules: [ModuleFixture]) -> [ModuleFixture] {
+	modules.map { module in
+		module.name == "App"
+			? ModuleFixture(
+				name: module.name,
+				packageName: module.packageName,
+				swiftFileContent: module.swiftFileContent + [unrelatedLibraryType],
+				swiftFileContentByFilePath: module.swiftFileContentByFilePath,
+				dependencies: module.dependencies,
+			)
+			: module
+	}
+}

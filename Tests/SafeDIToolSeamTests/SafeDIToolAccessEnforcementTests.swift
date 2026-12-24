@@ -738,11 +738,11 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			        }
 			        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 			        let session = Session()
+			        func __safeDI_service() -> Service {
+			            _ = Service.__safeDI_Service_EEBD82F55D1C7D4A.self\(pluginComment)
+			            return Service(__safeDI_analytics: analytics, __safeDI_session: session)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_EEBD82F55D1C7D4A.self\(pluginComment)
-			                return Service(__safeDI_analytics: analytics, __safeDI_session: session)
-			            }
 			            let service: Service = __safeDI_service()
 			            return Screen(analytics: analytics, session: session, service: service)
 			        }
@@ -780,11 +780,11 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			        }
 			        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 			        let session = Session()
+			        func __safeDI_service() -> Service {
+			            _ = Service.__safeDI_Service_EEBD82F55D1C7D4A.self\(pluginComment)
+			            return Service(__safeDI_analytics: analytics, __safeDI_session: session)
+			        }
 			        func __safeDI_screen() -> Screen {
-			            func __safeDI_service() -> Service {
-			                _ = Service.__safeDI_Service_EEBD82F55D1C7D4A.self\(pluginComment)
-			                return Service(__safeDI_analytics: analytics, __safeDI_session: session)
-			            }
 			            let service: Service = __safeDI_service()
 			            return Screen(analytics: analytics, session: session, service: service)
 			        }
@@ -1247,20 +1247,16 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self\(integration.seamCallComment(type: "DefaultUserService", declaringModule: "FeatureImpl"))
-			                return DefaultUserService()
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(userService: { __safeDI_userService() })
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })
+			        func __safeDI_userService() -> DefaultUserService {
+			            _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self\(integration.seamCallComment(type: "DefaultUserService", declaringModule: "FeatureImpl"))
+			            return DefaultUserService()
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)
@@ -1320,20 +1316,16 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
-			            func __safeDI_userService() -> DefaultUserService {
-			                _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self\(integration.seamCallComment(type: "DefaultUserService", declaringModule: "FeatureImpl"))
-			                return DefaultUserService()
-			            }
-			            let userService: any UserService = __safeDI_userService()
-			            return userService
+			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(userService: { __safeDI_userService() })
 			        }
-			        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })
+			        func __safeDI_userService() -> DefaultUserService {
+			            _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self\(integration.seamCallComment(type: "DefaultUserService", declaringModule: "FeatureImpl"))
+			            return DefaultUserService()
 			        }
 			        func __safeDI_service() -> Service {
 			            _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self\(integration.seamCallComment(type: "Service", declaringModule: "Feature"))
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let service: Service = __safeDI_service()
 			        self.init(service: service)

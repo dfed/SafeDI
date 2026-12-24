@@ -75,7 +75,7 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		// One level function for the root carrier and one for each level's carrier, each returning its level's carrier; the
 		// fill of `held`, which returns the gadget, is no level function.
 		let generatedFill = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		#expect(generatedFill.split(separator: "\n").filter { $0.contains("@Sendable nonisolated func __safeDI_gadgetSendableBuilder_Host") && $0.contains("Carrier") && $0.hasSuffix("<any Gadget> {") }.count == carrierCount + 2)
+		#expect(generatedFill.split(separator: "\n").filter { $0.contains("@Sendable nonisolated func __safeDI_") && $0.contains("Carrier") && $0.hasSuffix("<any Gadget> {") }.count == carrierCount + 2)
 	}
 
 	@Test(arguments: [false, true])

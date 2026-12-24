@@ -226,6 +226,10 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   P-seam-hole-at-every-screen  module `Feature`: a seam over layers of six screens, each holding `Instantiator`s of
                                three screens of the next layer, instantiating `any Tracker`, which only `LiveTracker`
                                in module `App` fulfills, and receiving `service`. Every screen is a place of the hole.
+  PD-seam-hole-at-every-screen-of-deep-library
+                               the same at ten and twelve layers, each screen opening two of the next layer, so that
+                               1,023 and 4,095 paths lead to a place: what each path costs once the paths are most of
+                               the work, which six and eight layers don't show.
   L-label-declared-again       one module: layers of four screens, each holding `Instantiator`s of three screens of
                                the next layer and instantiating `model`, of a type of its own, and `viewModel`, which
                                receives it. Validation once kept one answer per path to a screen, since the label is
@@ -856,15 +860,15 @@ def shape_seams_over_shared_tree(seams, types=200):
     return [("Feature", [], source)]
 
 
-def shape_p(layers, width=6):
-    """Module `Feature`: a seam over `layers` layers of `width` screens, each holding `Instantiator`s of three screens
+def shape_p(layers, width=6, opened=3):
+    """Module `Feature`: a seam over `layers` layers of `width` screens, each holding `Instantiator`s of `opened` screens
     of the next layer, instantiating `any Tracker`, which no type of the module fulfills, and receiving `service`.
-    Module `App`: the root and the only `Tracker`. Every screen is a place of the hole, and 3^(layers - 1) paths
-    reach the last layer."""
+    Module `App`: the root and the only `Tracker`. Every screen is a place of the hole, and
+    opened^(layers - 1) paths reach the last layer."""
     feature = "import SafeDI\n\npublic protocol Tracker: AnyObject {}\n\n" + declaration("@Instantiable", "Service", [])
     for layer in range(layers):
         for position in range(width):
-            children = [f"Screen{layer + 1}x{(position + offset) % width}" for offset in range(3)] if layer + 1 < layers else []
+            children = [f"Screen{layer + 1}x{(position + offset) % width}" for offset in range(opened)] if layer + 1 < layers else []
             properties = [("@Instantiated", "tracker", "any Tracker"), ("@Received", "service", "Service")]
             properties += [("@Instantiated", f"screen{child[6:]}Builder", f"Instantiator<{child}>") for child in children]
             attribute = "@Instantiable(generateDependencyTree: true)" if (layer, position) == (0, 0) else "@Instantiable"
@@ -1813,6 +1817,14 @@ GROWTH_ROWS = {
     # the quiet-subtree pass of MockEnteredSlots runs for each call.
     "PSL-public-mock-calls-beneath-sendable-self-loop": (lambda calls: shape_public_mock_calls_beneath_sendable_self_loop(calls), (40, 80), {}),
     "P-seam-hole-at-every-screen": (lambda layers: shape_p(layers), 6, {"time": 13.0, "memory": 5.5, "size": 12.5}),
+    # PD: P over a deeper library, each screen opening two of the next layer, so that 1,023 and 4,095 paths lead to the 60
+    # and 72 places of the hole. A library's `.safedi` file publishes a place once for each path to it, so its bytes grow
+    # 4.93 times where the code grows 1.29 times. The row holds that growth at what it measured, with room for noise, until
+    # a place is published once per type, which removes it. Release builds, four-core Linux: 0.957 s and 3.448 s (3.60; 4.6
+    # beside other work), 76.1 MB and 198.2 MB (2.61), 3,998,127,717 and 16,912,578,735 instructions (4.23). Where the
+    # judge of the app's fills met a call's one fill once per place, with the keys of every place, it took 1.103 s and
+    # 9.333 s (8.47) and 9.18 times the instructions, which P's six and eight layers don't show.
+    "PD-seam-hole-at-every-screen-of-deep-library": (lambda layers: shape_p(layers, opened=2), (10, 12), {"time": 4.9, "memory": 2.9, "size": 5.0, "instructions": 4.4}),
     "L-label-declared-again": (lambda layers: shape_l(layers), 9, {}),
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
     "M-public-mock-layers": (lambda layers: shape_public_mock_layers(layers, hole=False), 6, {"time": 5.0, "code": 9.0}),
