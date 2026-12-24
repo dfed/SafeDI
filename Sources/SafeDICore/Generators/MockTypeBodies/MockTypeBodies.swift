@@ -173,6 +173,17 @@ struct MockTypeBodies: Sendable {
 				bindings.namesApart[Property(label: label, typeDescription: type)] = name
 			}
 		}
+		if instantiable.generateMock == .public {
+			let promotedNodes = ScopeGenerator.publicMockPromotedNodes(of: instantiable, root: root)
+			for (property, name) in ScopeGenerator.publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(signature.parameters.map(\.name))) {
+				let parameter = ScopeGenerator.publicMockParameterProperty(of: property)
+				guard bind(parameter, as: name) else { return nil }
+				bindings.parametersOfItems.insert(parameter)
+				if declared.contains(property.asUnwrappedProperty) {
+					bindings.declaredByType.insert(parameter)
+				}
+			}
+		}
 		return bindings
 	}
 }

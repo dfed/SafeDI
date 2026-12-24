@@ -863,6 +863,22 @@ extension ScopeGenerator {
 		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
 	}
 
+	/// The nodes of the level of `root` that the public mock of `instantiable` takes parameters for
+	/// (`publicMockPromotedProperties(of:amongRootLevelProperties:)`), in generation order, each with the name its level
+	/// binds it under.
+	static func publicMockPromotedNodes(of instantiable: Instantiable, root: UnbuiltMockRoot) -> [(property: Property, name: String)] {
+		let builtProperties: [Property?] = root.rootLevelNodes.map { node in
+			guard case let .property(property, isUnavailableDependency: false) = node else { return nil }
+			return property
+		}
+		let promotedProperties = Set(publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: builtProperties.compactMap(\.self)))
+		let bindingNames = MockLowering.levelBindingNames(of: root.rootLevelNodes, besideParametersKeepingTheirLabels: MockLowering.RootLevelNamesTaken(of: root.signature).parametersKeepingTheirLabels)
+		return zip(builtProperties, bindingNames).compactMap { property, bindingName in
+			guard let property, let bindingName, promotedProperties.contains(property) else { return nil }
+			return (property: property, name: bindingName)
+		}
+	}
+
 	/// The plan of the public mock of `instantiable`, a root left unbuilt as `root`, and the names its records read of it
 	/// (`PublicMockRootNames`), or `nil` for a root that is no public mock. Its world holds no call but one that fills every
 	/// builder it takes (`MockTreeNamesFromWorld`), whose families the plan takes optional builders of, named as a tree's
@@ -872,27 +888,17 @@ extension ScopeGenerator {
 	private static func publicMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, publicMockContext: PublicMockContext, context: MockContext) -> (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)? {
 		guard instantiable.generateMock == .public else { return nil }
 		let signature = root.signature
-		var builtProperties = [Property?]()
-		for node in root.rootLevelNodes {
-			if case let .property(property, isUnavailableDependency: false) = node {
-				builtProperties.append(property)
-			} else {
-				builtProperties.append(nil)
-			}
-		}
-		let promotedProperties = Set(publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: builtProperties.compactMap(\.self)))
-		let rootBindingNames = MockLowering.levelBindingNames(of: root.rootLevelNodes, besideParametersKeepingTheirLabels: MockLowering.RootLevelNamesTaken(of: signature).parametersKeepingTheirLabels)
+		let promotedNodes = publicMockPromotedNodes(of: instantiable, root: root)
 		var plan = publicMockPlan(
 			of: instantiable,
 			signature: signature,
-			promotedNodes: zip(builtProperties, rootBindingNames).compactMap { property, bindingName in
-				guard let property, let bindingName, promotedProperties.contains(property) else { return nil }
-				return (property: property, name: bindingName)
-			},
+			promotedNodes: promotedNodes,
 			builders: root.inputs.mockBuilders,
 			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
 			filledFamilies: publicMockFilledFamilies(ofWorldNames: root.treeNames.names),
-			hasOverrides: builtProperties.contains { $0 != nil },
+			hasOverrides: root.rootLevelNodes.contains { node in
+				if case .property(_, isUnavailableDependency: false) = node { true } else { false }
+			},
 			context: context,
 			publicMockContext: publicMockContext,
 		)
@@ -907,7 +913,7 @@ extension ScopeGenerator {
 		return (
 			plan,
 			publicMockContext,
-			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames, instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters),
+			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: Set(promotedNodes.map(\.property)), promotedParameterNames: plan.promotedParameterNames, instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters),
 		)
 	}
 }
