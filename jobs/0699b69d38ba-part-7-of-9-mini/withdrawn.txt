@@ -1,0 +1,1 @@
+2026-12-24T17:29:44Z	cut: no result 27 minutes after its tests started, or no test start 40 minutes after the Mac gave it a slot
