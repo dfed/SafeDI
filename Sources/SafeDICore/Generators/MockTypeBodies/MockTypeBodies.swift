@@ -194,9 +194,10 @@ struct MockTypeBodies: Sendable {
 			}
 			return true
 		}
+		let namesReadThroughClosures = Set(closuresOfValues.map(\.valueName))
 		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
-			guard bind(parameter.property, as: parameter.name) || closuresOfValues.contains(where: { $0.valueName == parameter.name }) else { return nil }
+			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
 		}
 		let instantiatedByType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
 		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {
