@@ -200,7 +200,8 @@ struct VerdictFromLookups {
 				|| body.forwarded.contains { $0.typeDescription.isOptional && $0.asUnwrappedProperty == property }
 				|| body.ownNames.contains(label) == false && body.reads.contains { read in
 					guard Int(read.spot) >= body.items.count, read.value == value, case let .row(row) = read.answer else { return false }
-					return read.isRequired || isGiven[firstRows[index] + Int(row)]
+					// One chain without a value is enough: in a loop, a later turn can give what the first one lacks.
+					return read.isRequired || !isUngiven[firstRows[index] + Int(row)]
 				}
 			if !provides {
 				pending += body.calls.map { Int($0.body) }
