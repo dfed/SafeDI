@@ -195,7 +195,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// The app's work reads the library types its calls reach, never the whole library. The run asks once of every file it
-	/// knows whether the file is its own, which `askingWhetherFileIsOwn` counts.
+	/// knows whether the file is its own, which `askingWhetherFileIsOwn` counts, and once of every type it knows whether it
+	/// names a wrapper that is not `Sendable` or a `Sendable` builder, which `findingWrappersAndSendableBuilders` counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_countsTheSameWorkForTheApp_whenLibraryHoldsMoreTypesNoCallReaches() async throws {
@@ -205,7 +206,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
 			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
 		}
-		let stepsThatGrow = GenerationWork.Step.allCases.filter { step in step != .askingWhetherFileIsOwn && Set(appWork.map { $0[step, default: 0] }).count > 1 }
+		let askedOnceOfAll: Set<GenerationWork.Step> = [.askingWhetherFileIsOwn, .findingWrappersAndSendableBuilders]
+		let stepsThatGrow = GenerationWork.Step.allCases.filter { step in !askedOnceOfAll.contains(step) && Set(appWork.map { $0[step, default: 0] }).count > 1 }
 		#expect(stepsThatGrow == [])
 	}
 
