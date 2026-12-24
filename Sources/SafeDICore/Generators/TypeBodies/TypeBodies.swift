@@ -39,6 +39,7 @@ struct TypeBodies: Sendable {
 		let levelsLacking = levelsLackingAtRoots
 		if !levelsLacking.isEmpty {
 			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
+			handNothingForOptionalLevels()
 		}
 		finish(forMockGeneration: declarations.forMockGeneration)
 	}
@@ -72,6 +73,30 @@ struct TypeBodies: Sendable {
 		settleReads()
 	}
 
+	/// Hands a level whose places all hold `nil` where nothing hands a library's own root the level of places built only if
+	/// available, as the library's initializer, which its caller's code relies on, asks for none.
+	private mutating func handNothingForOptionalLevels() {
+		for root in roots where bodies[root].library != nil {
+			let levels = bodies[root].rows.map { row in values[Int(row.value)].level.flatMap { $0.isOfLibraryPlacesBuiltOnlyIfAvailable ? $0 : nil } }
+			guard levels.contains(where: { $0 != nil }) else { continue }
+			for use in bodies[root].levelUses.indices {
+				if case let .row(row) = bodies[root].levelUses[use].answer, let level = levels[Int(row)] {
+					bodies[root].levelUses[use].levelMadeAround = level
+					bodies[root].levelUses[use].answer = .nothing
+				}
+			}
+			for call in bodies[root].calls.indices {
+				for (position, answer) in bodies[root].calls[call].answers.enumerated() {
+					if case let .row(row) = answer, let level = levels[Int(row)] {
+						bodies[root].calls[call].answers[position] = .level(Int32(bodies[root].levelUses.count))
+						bodies[root].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
+						bodies[root].levelUses.append(TypeBody.LevelUse(level: bodies[root].rows[Int(row)].value, levelMadeAround: level, spot: bodies[root].calls[call].spot))
+					}
+				}
+			}
+		}
+	}
+
 	/// The levels that a library's own root reads from above, where nothing hands it any.
 	private var levelsLackingAtRoots: Set<TypeBody.Level> {
 		Set(roots.flatMap { root in
@@ -80,10 +105,10 @@ struct TypeBodies: Sendable {
 	}
 
 	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing
-	/// hands it any.
+	/// hands it any, for places that something has to build.
 	func levelsLacking(atRoot position: Int) -> Set<SeamSignature.HoleType> {
 		Set(bodies[roots[position]].rows.compactMap { row in
-			values[Int(row.value)].level.map { $0.keys[$0.keys.count - 1].holeType }
+			values[Int(row.value)].level.flatMap { $0.isOfLibraryPlacesBuiltOnlyIfAvailable ? nil : $0.keys[$0.keys.count - 1].holeType }
 		})
 	}
 
@@ -103,6 +128,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
+		markRowsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -700,7 +726,7 @@ struct TypeBodies: Sendable {
 					called = [self.index(of: fill.declaration, in: declarations, isSendable: body.isSendable || fill.hole.property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: library(body.library, handing: fill.declaration), pending: &pending)]
 				}
 			case .nested, .inner, .fill:
-				let levels = Self.levelsHeld(by: enumCase)
+				let levels = enumCase.levelsHeld
 				let levelsHeldAtPlaces = levels.dropFirst() + body.levelsHeldAtPlaces
 				if body.library != nil, !takesPlaceBuilder, !levelsHeldAtPlaces.isEmpty, Set(levels.prefix(1) + levelsHeldAtPlaces).count == 1 + levelsHeldAtPlaces.count, places.holeTypesLeadingToOpenPlaces.contains(levelsHeldAtPlaces[levelsHeldAtPlaces.endIndex - 1].holeType) {
 					called = [self.index(of: declaration, in: declarations, isSendable: body.isSendable || levels[0].isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, level: levels[0], levelsHeldAtPlaces: Array(levelsHeldAtPlaces), library: body.library, pending: &pending)]
@@ -805,7 +831,7 @@ struct TypeBodies: Sendable {
 		while let level = toVisit.popLast() {
 			if positionByLevel[level] == nil {
 				positionByLevel[level] = Int32(positionByLevel.count)
-				toVisit += (calledBuilders.enumsByKey[level]?.cases ?? []).flatMap(Self.levelsHeld(by:)).reversed()
+				toVisit += (calledBuilders.enumsByKey[level]?.cases ?? []).flatMap(\.levelsHeld).reversed()
 			}
 		}
 		return CallPlaces(
@@ -858,26 +884,12 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// The levels `enumCase` leads to, the outermost first: none for a place.
-	private static func levelsHeld(by enumCase: SeamSignature.ScopeEnum.Case) -> [SeamSignature.ScopeEnum.Key] {
-		switch enumCase.kind {
-		case .place:
-			[]
-		case let .nested(heldKey, _, _),
-		     let .inner(heldKey, _, _):
-			[heldKey]
-		case let .fill(innerKey, innerEnumType, heldKey, _, _):
-			// Where a `@Sendable` function inside the fill leads to the place, the case holds the fill's level alone.
-			innerEnumType == nil ? [heldKey] : [innerKey, heldKey]
-		}
-	}
-
 	/// The levels among `scopeEnums` that are `Sendable`, and each whose cases hold one of those, directly or through others.
 	private static func levelsFilledInSendableFunctions(among scopeEnums: [SeamSignature.ScopeEnum]) -> Set<SeamSignature.ScopeEnum.Key> {
 		var holdersByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
 		for scopeEnum in scopeEnums {
 			for enumCase in scopeEnum.cases {
-				for level in levelsHeld(by: enumCase) {
+				for level in enumCase.levelsHeld {
 					holdersByLevel[level, default: []].append(scopeEnum.key)
 				}
 			}
@@ -1145,11 +1157,14 @@ struct TypeBodies: Sendable {
 						}
 					}
 					use?.isMadeInClosure = level.isReturnedByClosure
+				} else if bodies[index].isRoot, let library = bodies[index].library, let ownLevel = libraries[library]?.ownLevel(heldAtPlacesOf: level), ownLevel.keys[0].isSendable || !item.property.propertyType.isSendable {
+					use = TypeBody.LevelUse(level: self.index(ofLevel: ownLevel, of: library), levelMadeAround: level, spot: made.spot)
 				}
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
 				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.calledBuilders?.enumsByKey[key] else { break }
+				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
 				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
@@ -1868,25 +1883,16 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			let (reader, row): (Int, Int32)
-			switch answer {
-			case let .row(own):
-				(reader, row) = (index, own)
-			case let .handed(handing, handed):
-				(reader, row) = (Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), handed)
-			case let .level(use):
+			if case let .level(use) = answer {
 				let use = bodies[index].levelUses[Int(use)]
 				mark(use.answer, in: index)
 				for field in use.fields {
 					mark(bodies[index].reads[Int(field)].answer, in: index)
 				}
-				return
-			case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
-				return
+			} else if let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isCaptured {
+				bodies[reader].rows[row].isCaptured = true
+				toVisit.append((reader, row))
 			}
-			guard !bodies[reader].rows[Int(row)].isCaptured else { return }
-			bodies[reader].rows[Int(row)].isCaptured = true
-			toVisit.append((reader, Int(row)))
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1908,6 +1914,99 @@ struct TypeBodies: Sendable {
 			for (caller, call) in callers[body] {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
+		}
+	}
+
+	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
+	/// no row.
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+		switch answer {
+		case let .row(row):
+			(index, Int(row))
+		case let .handed(call, row):
+			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+			nil
+		}
+	}
+
+	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, a library's level
+	/// that what the actor takes holds on to, and one whose value a body beneath hands to such an initializer. Then it marks the
+	/// reads that such rows take (`TypeBody.LevelUse.isSentToActor`).
+	///
+	/// It visits each call of the module twice, and each row at most once for each call of its body, and nothing in a module
+	/// that builds no actor.
+	private mutating func markRowsSentToActors() {
+		var toVisit = [(body: Int, row: Int)]()
+		func mark(_ answer: TypeBody.Answer, in index: Int) {
+			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isSentToActor else { return }
+			bodies[reader].rows[row].isSentToActor = true
+			toVisit.append((reader, row))
+		}
+		/// Marks the row that `answer` takes a level from, where what the answer is handed to holds on to that level.
+		/// - Parameter closuresReadMembers: Whether the closure of a builder or a lazy wrapper calls the level's member itself.
+		func markLevel(_ answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) {
+			if case let .level(use) = answer {
+				let use = bodies[index].levelUses[Int(use)]
+				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
+				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
+			}
+			guard let (reader, row) = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[reader].rows[row].value) else { return }
+			mark(.row(Int32(row)), in: reader)
+		}
+		let actors = bodies.indices.filter { bodies[$0].constructsActor }
+		for index in actors {
+			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
+				mark(read.answer, in: index)
+			}
+			for call in bodies[index].calls {
+				for answer in call.answers {
+					markLevel(answer, for: call.spot, closuresReadMembers: false, in: index)
+				}
+			}
+			for item in bodies[index].items {
+				if case let .place(use) = item.kind {
+					// The member of a place held in a builder returns the builder.
+					markLevel(.level(use), for: bodies[index].levelUses[Int(use)].spot, closuresReadMembers: !item.property.propertyType.isAnyInstantiator, in: index)
+				}
+			}
+		}
+		if !toVisit.isEmpty {
+			var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+			for index in bodies.indices {
+				for (call, called) in bodies[index].calls.enumerated() {
+					callers[Int(called.body)].append((index, call))
+				}
+			}
+			var steps = 0
+			while let (body, row) = toVisit.popLast() {
+				steps += 1 + callers[body].count
+				for (caller, call) in callers[body] {
+					let made = bodies[caller].calls[call]
+					mark(made.answers[row], in: caller)
+					markLevel(made.answers[row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			for index in bodies.indices {
+				for call in bodies[index].calls {
+					for (row, answer) in call.answers.enumerated() {
+						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor {
+							bodies[index].levelUses[Int(use)].isSentToActor = true
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// Whether `value` is a level that isn't `Sendable`. One that is can be handed to any initializer, and so can the `@Sendable`
+	/// closure that returns a level.
+	private func isPlainLevel(_ value: Int32) -> Bool {
+		if let level = values[Int(value)].level {
+			!level.isReturnedByClosure && level.keys.last?.isSendable == false
+		} else {
+			false
 		}
 	}
 
