@@ -2141,66 +2141,97 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, a library's level
-	/// that what the actor takes holds on to, and one whose value a body beneath hands to such an initializer. Then it marks the
-	/// reads that such rows take (`TypeBody.LevelUse.isSentToActor`).
+	/// Marks each row whose value goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`): each row of a body that
+	/// constructs one, since the initializer takes the value itself or inside what the body builds of it, such as an instance,
+	/// a builder or what fills a library's open place, and each row above that only hands its value to such a row.
 	///
-	/// It visits each call of the module twice, and each row at most once for each call of its body, and nothing in a module
-	/// that builds no actor.
+	/// Where a body on the way uses the value a second time, nothing may take it away. Such an app compiles only if what holds
+	/// the value is `Sendable`, which SafeDI can't know of a type. So a row that takes its value from there stays unmarked, and
+	/// so does each row beneath it that takes the value on.
+	///
+	/// It visits each call of the module once, and each row at most twice for each call of its body, and nothing in a module
+	/// that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:calledBy:)`).
 	private mutating func markRowsSentToActors() {
-		var toVisit = [(body: Int, row: Int)]()
-		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isSentToActor else { return }
-			bodies[reader].rows[row].isSentToActor = true
-			toVisit.append((reader, row))
+		let actors = bodies.indices.filter { bodies[$0].constructsActor }
+		guard !actors.isEmpty else { return }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
 		}
+		var toVisit = actors.flatMap { index in
+			bodies[index].rows.indices.filter { values[Int(bodies[index].rows[$0].value)].level == nil }.map { RowOfBody(body: index, row: $0) }
+		}
+		var sent = Set(toVisit)
+		var usedTwice = [RowOfBody]()
+		var steps = 0
+		while let taken = toVisit.popLast() {
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				guard let (reader, row) = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
+				let handed = RowOfBody(body: reader, row: row)
+				if bodies[reader].reads(ofRow: row).count + rowsTaking(handed).count > 1 {
+					usedTwice.append(taken)
+				} else if sent.insert(handed).inserted {
+					toVisit.append(handed)
+				}
+			}
+		}
+		while let taken = usedTwice.popLast() {
+			guard sent.remove(taken) != nil else { continue }
+			let beneath = rowsTaking(taken)
+			steps += 1 + beneath.count
+			usedTwice += beneath
+		}
+		for taken in sent {
+			bodies[taken.body].rows[taken.row].isSentToActor = true
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		markLevelsSentToActors(actors, calledBy: callers)
+	}
+
+	/// Marks each row whose level goes to the initializer of an `actor`, because what the initializer takes holds on to the
+	/// level, and then the reads that such rows take (`TypeBody.LevelUse.isSentToActor`). A level read from a member is made for
+	/// the read, so unlike another value it may go to an actor however often its row is read.
+	///
+	/// It visits each call of the module once, and each row at most once for each call of its body.
+	private mutating func markLevelsSentToActors(_ actors: [Int], calledBy callers: [[(body: Int, call: Int)]]) {
+		var toVisit = [RowOfBody]()
 		/// Marks the row that `answer` takes a level from, where what the answer is handed to holds on to that level.
 		/// - Parameter closuresReadMembers: Whether the closure of a builder or a lazy wrapper calls the level's member itself.
-		func markLevel(_ answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) {
+		func mark(_ answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) {
 			if case let .level(use) = answer {
 				let use = bodies[index].levelUses[Int(use)]
 				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
 				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
 			}
-			guard let (reader, row) = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[reader].rows[row].value) else { return }
-			mark(.row(Int32(row)), in: reader)
+			guard let (reader, row) = row(answering: bodies[index].handedOn(answer), in: index), isPlainLevel(bodies[reader].rows[row].value), !bodies[reader].rows[row].isSentToActor else { return }
+			bodies[reader].rows[row].isSentToActor = true
+			toVisit.append(RowOfBody(body: reader, row: row))
 		}
-		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		var steps = 0
 		for index in actors {
-			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
-				mark(read.answer, in: index)
-			}
 			for call in bodies[index].calls {
 				steps += 1 + call.answers.count
 				for answer in call.answers {
-					markLevel(answer, for: call.spot, closuresReadMembers: false, in: index)
-					if case .libraryCall = bodies[index].kind {
-						// The levels that the library's initializer takes hold closures that capture what their fills read.
-						mark(answer, in: index)
-					}
+					mark(answer, for: call.spot, closuresReadMembers: false, in: index)
 				}
 			}
+			steps += bodies[index].items.count
 			for item in bodies[index].items {
 				if case let .place(use) = item.kind {
 					// The member of a place held in a builder returns the builder.
-					markLevel(.level(use), for: bodies[index].levelUses[Int(use)].spot, closuresReadMembers: !item.property.propertyType.isAnyInstantiator, in: index)
+					mark(.level(use), for: bodies[index].levelUses[Int(use)].spot, closuresReadMembers: !item.property.propertyType.isAnyInstantiator, in: index)
 				}
 			}
 		}
 		if !toVisit.isEmpty {
-			var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
-			for index in bodies.indices {
-				for (call, called) in bodies[index].calls.enumerated() {
-					callers[Int(called.body)].append((index, call))
-				}
-			}
-			while let (body, row) = toVisit.popLast() {
-				steps += 1 + callers[body].count
-				for (caller, call) in callers[body] {
+			while let taken = toVisit.popLast() {
+				steps += 1 + callers[taken.body].count
+				for (caller, call) in callers[taken.body] {
 					let made = bodies[caller].calls[call]
-					mark(made.answers[row], in: caller)
-					markLevel(made.answers[row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
+					mark(made.answers[taken.row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
 				}
 			}
 			for index in bodies.indices {
@@ -2225,6 +2256,19 @@ struct TypeBodies: Sendable {
 		} else {
 			false
 		}
+	}
+
+	/// The rows of other bodies that take their value from `taken`, one for each call that hands it on.
+	private func rowsTaking(_ taken: RowOfBody) -> [RowOfBody] {
+		let body = bodies[taken.body]
+		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
+			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
+	}
+
+	/// A row of a body, by the indexes of both.
+	private struct RowOfBody: Hashable {
+		let body: Int
+		let row: Int
 	}
 
 	/// Finds the levels whose functions read nothing from the code around them (`TypeBody.isDeclaredOncePerModule`): those
