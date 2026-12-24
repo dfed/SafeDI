@@ -814,6 +814,7 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 	}
 
