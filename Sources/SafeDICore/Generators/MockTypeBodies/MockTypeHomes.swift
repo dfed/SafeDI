@@ -158,7 +158,7 @@ extension MockTypeBodies {
 	/// The reads of the body of the index `body` as a mock's root or as a home, where code that spells `attributes` holds it.
 	func reads(ofRoot body: Int, attributes: String) -> RootReads {
 		let shared = { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
-		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module, takingPlaces: places.takesPlaces) { shared($0) != nil }
+		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
 		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
 	}
 

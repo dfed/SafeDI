@@ -25,8 +25,11 @@
 /// compile although nobody sets it. 2.4.6 hands the override over only in mocks simple enough for its node records, and
 /// tests rely on it there. The conditions are those of its records:
 ///
-/// - no loop enters places, and a mocked type built again in a `@Sendable` function builds no type that builds another in
-///   a function, as a configured or a wrapped one is;
+/// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
+///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
+///   one call, or it is its initializer alone and reads nothing;
+/// - a mocked type built again in a `@Sendable` function builds no type that builds another in a function, as a configured
+///   or a wrapped one is;
 /// - the mock doesn’t build an actor beside a type whose `Sendable` configuration holds a value for a parameter;
 /// - each type built in a `@Sendable` function of its own is built by one call, and no type it builds is built in another;
 /// - each type further beneath such a function is built by one call, and in a module of one mock declares no value of
@@ -62,7 +65,7 @@ struct MockUnprovidedValues: Sendable {
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
 	/// override of what is received only if available.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
-	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, takingPlaces takesPlaces: [Bool], isShared: (_ body: Int) -> Bool) -> Bool {
+	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
 		guard !module.bodies[root].overridesOfOnlyIfAvailable.isEmpty, !rootsBuildingActorBesideField.contains(root) else { return false }
 		func built(by call: TypeBody.Call, of body: Int) -> Built {
 			Built(record: ObjectIdentifier(module.bodies[Int(call.body)].scope.identity), property: module.bodies[body].items[Int(call.spot)].property)
@@ -76,9 +79,10 @@ struct MockUnprovidedValues: Sendable {
 		var propertiesByRecord = [ObjectIdentifier: [Property]]()
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
+		var buildsLoop = false
 		var pending = [root]
 		while let body = pending.popLast() {
-			guard !takesPlaces[body] else { return false }
+			buildsLoop = buildsLoop || module.bodies[body].isInLoopOfCalls
 			for call in module.bodies[body].calls {
 				let built = built(by: call, of: body)
 				if callersByBuilt[built] == nil {
@@ -94,6 +98,7 @@ struct MockUnprovidedValues: Sendable {
 			}
 		}
 		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfRoot)
+		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
 			propertiesByRecord[record, default: []].count + (record == rootRecord ? 1 : 0)
@@ -117,13 +122,18 @@ struct MockUnprovidedValues: Sendable {
 			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !calls.contains(where: { buildsInFunction($0.body, in: module) }) else { return false }
 			// The mocked type’s own record is on a loop of calls, which its records lay out.
 			guard sendable.record != rootRecord else { continue }
+			if buildsLoop {
+				// The initializer alone, which reads nothing.
+				guard !calls.isEmpty || module.bodies[body].declaresUnprovidedValue else { continue }
+				guard propertyCount(sendable.record) == 1 else { return false }
+			}
 			guard let builder = onlyCaller(of: sendable) else { return false }
 			for call in calls {
 				let child = built(by: call, of: body)
 				guard !isBuiltInAnother(child, by: body) else { return false }
 				let hasOneCall = onlyCaller(of: child) != nil
 				let isBuiltFromMockedType = builder == rootRecord
-				guard !hasOneCall || isBuiltFromMockedType || isWrittenInPlace(call.body, as: child.property, in: module) else { return false }
+				guard hasOneCall || !buildsLoop, !hasOneCall || isBuiltFromMockedType || isWrittenInPlace(call.body, as: child.property, in: module) else { return false }
 				if module.bodies[Int(call.body)].declaresUnprovidedValue, propertyCount(child.record) > 1 {
 					guard hasOneCall, module.roots.count > 1, !isBuiltInConflictingForms(child.record, as: child.property) else { return false }
 				}
