@@ -381,6 +381,56 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` receives a lamp only if available, and `Row` beneath it instantiates one that nothing builds, so `mock()` takes
+	/// that one for `Row`. `Store` stands beside `Screen`: it and its `Box` get what `Screen` gets, not the lamp of `Row`,
+	/// which is the nearest for a `Screen` that `Row` builds again.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadOverride_whenTypeBesideItsReaderRequiresValueItself(reversesProperties: Bool, buildsScreenAgain: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "rowBuilder", "Instantiator<Row>"),
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Row", properties: [
+					("@Instantiated", "lamp", "Lamp"),
+					("@Received", "store", "Store"),
+				] + (buildsScreenAgain ? [("@Instantiated", "screenBuilder", "Instantiator<Screen>")] : [])),
+				FixtureType("Store", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "box", "Box"),
+				]),
+				FixtureType("Box", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(lamp_Lamp: Lamp("row")), Screen.mock(lamp_Lamp: Lamp("row"), safeDIOverrides: .init(lamp: Lamp("override")))] {
+			    let row = screen.rowBuilder.instantiate()
+			    print([screen.lamp, row.store.lamp, row.store.box.lamp, row.lamp].map { $0?.name ?? "nil" })
+			\(buildsScreenAgain ? """
+			    let next = row.screenBuilder.instantiate()
+			    let last = next.rowBuilder.instantiate()
+			    print([next.lamp, last.store.lamp, last.store.box.lamp, last.lamp].map { $0?.name ?? "nil" })
+			""" : "")
+			}
+			""",
+			printed: buildsScreenAgain
+				? #"""
+				["nil", "nil", "nil", "row"]
+				["row", "nil", "nil", "row"]
+				["override", "override", "override", "row"]
+				["row", "override", "override", "row"]
+				"""#
+				: #"""
+				["nil", "nil", "nil", "row"]
+				["override", "override", "override", "row"]
+				"""#,
+		)
+	}
+
 	/// `Alarm` requires `part` as another protocol, which the mock takes as a parameter of its own. `Sign` beside it reads
 	/// `part` only if available, by value or lazily, and gets the override in both forms.
 	@Test(arguments: [false, true], ["(any Glowing)?", "LazilyInstantiated<any Glowing>?"])
