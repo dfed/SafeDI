@@ -578,9 +578,10 @@ enum GraphFuzzerRestoredHomes {
 		}
 
 		func localName(of key: HomeKey, calledWith arguments: String) throws -> String {
-			if let name = nameByHome[key] {
-				return name
-			}
+			try nameByHome[key] ?? declareLocalFunction(of: key, calledWith: arguments)
+		}
+
+		func declareLocalFunction(of key: HomeKey, calledWith arguments: String) throws -> String {
 			guard let declaration = declared[key], let parameters = secondGroup(of: homeHeader, in: declaration[0]), let type = declaration[0].components(separatedBy: " -> ").last else { throw ClaimsDoNotFit.unexpected }
 			let field = firstGroup(of: configurationField, in: arguments.prefix { $0 != "\n" }.description) ?? key.type.components(separatedBy: ".").joined()
 			let name = "__safeDI_" + field
