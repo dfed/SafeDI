@@ -1773,8 +1773,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = B.__safeDI_B_4310AAFCAAE5697A.self
 			            return B(__safeDI_serviceBuilder: up)
 			        }
+			        let __safeDI_serviceBuilder_bBuilder = __safeDI_serviceBuilder.bBuilder()
 			        let bBuilder = Instantiator<B> {
-			            __safeDI_bBuilder(up: __safeDI_serviceBuilder.bBuilder())
+			            __safeDI_bBuilder(up: __safeDI_serviceBuilder_bBuilder)
 			        }
 			        let service: any Service = __safeDI_serviceBuilder.service(bBuilder)
 			        self.init(service: service, bBuilder: bBuilder)
@@ -1802,8 +1803,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = A.__safeDI_A_4310AAFCAAE5697A.self
 			            return A(__safeDI_serviceBuilder: up)
 			        }
+			        let __safeDI_serviceBuilder_aBuilder = __safeDI_serviceBuilder.aBuilder()
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(up: __safeDI_serviceBuilder.aBuilder())
+			            __safeDI_aBuilder(up: __safeDI_serviceBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -1876,8 +1878,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = B.__safeDI_B_1FF857DACA85E0C8.self
 			            return B(__safeDI_serviceSendableBuilder: up)
 			        }
+			        let __safeDI_serviceSendableBuilder_bBuilder_Sendable = __safeDI_serviceSendableBuilder.bBuilder_Sendable()
 			        let bBuilder = Instantiator<B> {
-			            __safeDI_bBuilder(up: __safeDI_serviceSendableBuilder.bBuilder_Sendable())
+			            __safeDI_bBuilder(up: __safeDI_serviceSendableBuilder_bBuilder_Sendable)
 			        }
 			        let service: any Service = __safeDI_serviceBuilder.service(bBuilder)
 			        self.init(service: service, bBuilder: bBuilder)
@@ -1979,8 +1982,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = S.__safeDI_S_004BE8E9F6F4AA37.self
 			            return S(__safeDI_serviceBuilder: up)
 			        }
+			        let __safeDI_serviceBuilder_nextBuilder = __safeDI_serviceBuilder.nextBuilder()
 			        let nextBuilder = Instantiator<S> {
-			            __safeDI_nextBuilder(up: __safeDI_serviceBuilder.nextBuilder())
+			            __safeDI_nextBuilder(up: __safeDI_serviceBuilder_nextBuilder)
 			        }
 			        let service: any Service = __safeDI_serviceBuilder.service(nextBuilder)
 			        self.init(service: service, nextBuilder: nextBuilder)
@@ -2054,8 +2058,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            return S(__safeDI_serviceBuilder: up)
 			        }
 			        @inline(never) func __safeDI_step(up: __safeDI_ServiceCarrier_Step<any Service>) -> Step {
+			            let up_sBuilder = up.sBuilder()
 			            let sBuilder = Instantiator<S> {
-			                __safeDI_sBuilder(up: up.sBuilder())
+			                __safeDI_sBuilder(up: up_sBuilder)
 			            }
 			            return Step(sBuilder: sBuilder)
 			        }
@@ -2124,8 +2129,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		            _ = B.__safeDI_B_60CD4BBEB4782A0F.self
 		            return B(__safeDI_serviceBuilder: up)
 		        }
+		        let __safeDI_serviceBuilder_bBuilder = __safeDI_serviceBuilder.bBuilder()
 		        let bBuilder = Instantiator<B> {
-		            __safeDI_bBuilder(up: __safeDI_serviceBuilder.bBuilder())
+		            __safeDI_bBuilder(up: __safeDI_serviceBuilder_bBuilder)
 		        }
 		        @inline(never) func __safeDI_c(up: C.__safeDI_ServiceCarrier<any Service>) -> C {
 		            _ = C.__safeDI_C_04E4814C5A0B918A.self
@@ -2157,8 +2163,9 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		            _ = A.__safeDI_A_60CD4BBEB4782A0F.self
 		            return A(__safeDI_serviceBuilder: up)
 		        }
+		        let __safeDI_serviceBuilder_aBuilder = __safeDI_serviceBuilder.aBuilder()
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(up: __safeDI_serviceBuilder.aBuilder())
+		            __safeDI_aBuilder(up: __safeDI_serviceBuilder_aBuilder)
 		        }
 		        self.init(aBuilder: aBuilder)
 		    }

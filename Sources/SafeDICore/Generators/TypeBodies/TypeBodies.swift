@@ -1765,6 +1765,10 @@ struct TypeBodies: Sendable {
 			for call in bodies[index].calls {
 				for answer in call.answers {
 					markLevel(answer, for: call.spot, closuresReadMembers: false, in: index)
+					if case .libraryCall = bodies[index].kind {
+						// The levels that the library's initializer takes hold closures that capture what their fills read.
+						mark(answer, in: index)
+					}
 				}
 			}
 			for item in bodies[index].items {
