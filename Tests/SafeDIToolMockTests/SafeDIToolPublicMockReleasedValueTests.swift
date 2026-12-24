@@ -26,8 +26,9 @@ import Testing
 /// What a public mock (`generateMock: .public`) holds, and an ordinary mock beside it, compared with what published SafeDI
 /// 2.4.6 built from the same app, for the mock code of 2.4.7. Each app is compiled in Swift 6 mode with its generated code
 /// and a program that goes through what each mock built, and the print is compared with 2.4.6's, which is written in the
-/// test and is the same in both orders of each type's properties. No test reads the generator's own text. Under
-/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+/// test and is the same in both orders of each type's properties; a test whose print is not 2.4.6's says so and why. No test
+/// reads the generator's own text. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without
+/// judging.
 struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -394,6 +395,52 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			  coach: Coach 2 voice=loud
 			    runnerBuilder(): Runner 3 number=99
 			  runnerBuilder(): Runner 4 number=99
+			"""#,
+		)
+	}
+
+	/// A value a test hands in for what a type declares only if available reaches the type in every round of its own loop, also
+	/// where the module holds a public mock with a place nobody fills.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideInEveryRound_whenTypeBuildsItselfBesidePublicMockWithOpenPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .ownThreadSafeLoopBesidePublicMockWithOpenPlace,
+			order: order,
+			printed: #"""
+			Page.mock: Page 1 tag=nil
+			  pageBuilder(): Page 2 tag=nil
+			    pageBuilder(): Page 3 tag=nil
+			      pageBuilder(): Page 4 tag=nil
+			Page.mock, tag red: Page 1
+			  pageBuilder(): Page 2
+			    pageBuilder(): Page 3
+			      pageBuilder(): Page 4
+			        tag: Ribbon 5 color=red
+			      tag: Ribbon 6 color=red
+			    tag: Ribbon 7 color=red
+			  tag: Ribbon 8 color=red
+			"""#,
+		)
+	}
+
+	/// A value a test hands to a public mock reaches a type beneath a builder the mock makes before it would make the value.
+	/// The print is not 2.4.6's, which passed the type `nil` there: the value is available to it, since nothing nearer
+	/// declares its label.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsParameterToTypeThatReceivesItOnlyIfAvailable_whenTypeStandsBeneathBuilderMadeBefore(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockTakesValueReadBeneathEarlierBuilder,
+			order: order,
+			printed: #"""
+			Monitor.mock, ember passed: Monitor 1
+			  ember: Ember 2 name=passed
+			    feedBuilder(): Feed 3
+			      courier: Courier 4 ember=nil
+			  feedBuilder(): Feed 5
+			    courier: Courier 6
+			      ember: Ember 2 again
 			"""#,
 		)
 	}

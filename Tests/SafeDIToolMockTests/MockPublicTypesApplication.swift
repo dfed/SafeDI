@@ -525,6 +525,92 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// An ordinary mock's type builds itself again through a thread-safe builder and holds a value nothing provides, beside
+	/// an unrelated public mock whose place nobody fills.
+	static let ownThreadSafeLoopBesidePublicMockWithOpenPlace = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Tag: Sendable {}
+
+			public struct Ribbon: Tag {
+			    let color: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Page: Instantiable {
+			    public init(tag: (any Tag)?, pageBuilder: SendableInstantiator<Page>) {
+			        self.tag = tag
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let tag: (any Tag)?
+			    @Received let pageBuilder: SendableInstantiator<Page>
+			}
+
+			public protocol Mark: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Clock: Instantiable {
+			    public init(mark: (any Mark)?) {
+			        self.mark = mark
+			    }
+			    @Instantiated(onlyIfAvailable: true) let mark: (any Mark)?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Page.mock", Page.mock())
+		describe("Page.mock, tag red", Page.mock(safeDIOverrides: .init(tag: Ribbon(color: "red"))))
+		"""# },
+	)
+
+	/// A public mock takes `ember`, which it would build after `feedBuilder`, and a type beneath `feedBuilder` receives
+	/// `ember` only if available.
+	static let publicMockTakesValueReadBeneathEarlierBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			@Instantiable
+			public final class Ember: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, name: String = "ember") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Monitor: Instantiable {
+			    public init(ember: Ember, feedBuilder: Instantiator<Feed>) {
+			        self.ember = ember
+			        self.feedBuilder = feedBuilder
+			    }
+			    @Received let ember: Ember
+			    @Received let feedBuilder: Instantiator<Feed>
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(courier: Courier) {
+			        self.courier = courier
+			    }
+			    @Instantiated let courier: Courier
+			}
+
+			@Instantiable
+			public final class Courier: Instantiable {
+			    public init(ember: Ember?) {
+			        self.ember = ember
+			    }
+			    @Received(onlyIfAvailable: true) let ember: Ember?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let passed = Ember(feedBuilder: Instantiator { Feed(courier: Courier(ember: nil)) }, name: "passed")
+		describe("Monitor.mock, ember passed", Monitor.mock(ember: passed), rounds: 1)
+		"""# },
+	)
+
 	/// A public mock’s type receives a builder of a loop: the mock builds the loop unless the builder is passed, and the
 	/// loop’s other type and a sibling read the builder too.
 	static let publicMockReceivesMemberOfLoop = Self(
