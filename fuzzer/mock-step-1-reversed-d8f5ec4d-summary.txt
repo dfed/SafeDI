@@ -1,9 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:01:32Z.
-Apps judged 150 of 1000.
-2.4.6 refuses or fails: needs no look: 37
-equal: 81
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:03:34Z.
+Apps judged 234 of 1000.
+2.4.6 refuses or fails: needs no look: 60
+equal: 131
+head differs: 2
 head no-compile: 3
-head refused: 29
+head refused: 38
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -37,3 +38,14 @@ head refused: 29
 100394	refused	/reversed/100351/graphs/100394/mocks/Sources/Onboarding/AcornMain.swift:4:1: error: SafeDI cannot yet generate code for `AcornMain`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100351/graphs/100394/mocks/Sources/Onboarding/TypesExtra.swift:4:1: erro
 100427	refused	/reversed/100401/graphs/100427/mocks/Sources/App/Models/HazelGateway.swift:5:1: error: SafeDI cannot yet generate code for `HazelGateway`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100401/graphs/100427/mocks/Sources/App/Views/YarrowVending.swift:7:1
 100436	refused	/reversed/100401/graphs/100436/mocks/Sources/App/DuneCache.swift:101:1: error: SafeDI cannot yet generate code for `FernEngine`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100511	refused	/reversed/100501/graphs/100511/mocks/Sources/Mapping/BasaltTracker.swift:4:1: error: SafeDI cannot yet generate code for `BasaltTracker`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100501/graphs/100511/mocks/Sources/Mapping/EchoPlanner.swift:4:1: 
+100514	refused	/reversed/100501/graphs/100514/mocks/Sources/App/Types.swift:51:1: error: SafeDI cannot yet generate code for `LinenQueue`: mock built after records refused (publicMockCallFills). Please file an issue with this graph. /reversed/100501/graphs/100514/mocks/Sources/App/Views/CobaltLedger.swift:5:1: err
+100550	refused	/reversed/100501/graphs/100550/mocks/Sources/Onboarding/Models/FernToken.swift:34:1: error: SafeDI cannot yet generate code for `GlacierMain`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100501/graphs/100550/mocks/Sources/Onboarding/Models/LanternS
+100556	differs	release: IrisManager#10.argument1() = YarrowPlanner#20 | here: IrisManager#10.argument1() = YarrowPlanner#20 from safeDIOverrides.irisManagerBuilder.yarrowPlannerBuilder.itself
+100562	refused	/reversed/100551/graphs/100562/mocks/Sources/Sharing/Views/SageFeed.swift:4:1: error: SafeDI cannot yet generate code for `SageFeed`: mock built after records refused (sendable). Please file an issue with this graph.
+100589	differs	release: LanternEngine#2.argument1() = OpalApiStandIn#4 from safeDIOverrides.lanternEngineBuilder.zincRippleManagerBuilder | here: LanternEngine#2.argument1() = OpalApiStandIn from zincRippleManagerBuilder@5
+100610	refused	/reversed/100601/graphs/100610/mocks/Sources/App/Views/KelpStore.swift:5:1: error: SafeDI cannot yet generate code for `KelpStore`: mock built after records refused (sendable). Please file an issue with this graph.
+100652	refused	/reversed/100651/graphs/100652/mocks/Sources/Foundry/CobaltPanel.swift:19:1: error: SafeDI cannot yet generate code for `IrisIndex`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100661	refused	/reversed/100651/graphs/100661/mocks/Sources/Profile/Models/WharfEngine.swift:4:1: error: SafeDI cannot yet generate code for `WharfEngine`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+100679	refused	/reversed/100651/graphs/100679/mocks/Sources/App/RippleMain.swift:5:1: error: SafeDI cannot yet generate code for `RippleMain`: mock built after records refused (sendable). Please file an issue with this graph.
+100697	refused	/reversed/100651/graphs/100697/mocks/Sources/Billing/Models/VelvetPresenter.swift:6:1: error: SafeDI cannot yet generate code for `VelvetPresenter`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.
