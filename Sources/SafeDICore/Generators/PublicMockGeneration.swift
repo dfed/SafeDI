@@ -909,13 +909,15 @@ extension ScopeGenerator {
 	/// followed by the tier's `__safeDI_mock`, which `mock()` calls and which only generated code calls otherwise. The
 	/// narrowest tier's `__safeDI_mock` body is `narrowestBody`; each wider tier's calls the next narrower one's, passing
 	/// every parameter it takes and `nil` for each it omits, so the call names a label only the narrower tier has. The
-	/// `public` tier is marked for `unreadTypeComment`, when there is one.
+	/// `public` tier is marked for `unreadTypeComment`, when there is one. `membersByPassedParameter` names, by parameter,
+	/// the members of the overrides that `mock()` leaves out where a test passes the parameter.
 	static func publicMockTiers(
 		of plan: PublicMockPlan,
 		typeName: String,
 		returnType: String,
 		attributesPrefix: String,
 		narrowestBody: [String],
+		membersByPassedParameter: [String: String],
 		unreadTypeComment: UnreadTypeComment?,
 	) -> [String] {
 		let indent = standardIndent
@@ -975,9 +977,16 @@ extension ScopeGenerator {
 					"\(parameter.name.spelledAsArgumentLabel): \(parameter.typeSource)"
 				}
 			}
+			let leftOutOverrides = plan.parameters.compactMap { parameter in
+				membersByPassedParameter[parameter.name].map { member in
+					"\(member): \(parameter.access >= tier ? "\(parameter.name) != nil" : "false")"
+				}
+			}
 			let sendableBuildersSteppingIn = plan.sendableBuildersSteppingIn(among: parameters)
 			let arguments = parameters.map { parameter in
-				let value = if parameter.builder?.takesBuilderStruct == true {
+				let value = if parameter.name == ReservedName.mockOverridesParameterName, !leftOutOverrides.isEmpty {
+					"\(parameter.name).\(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutOverrides.joined(separator: ", ")))"
+				} else if parameter.builder?.takesBuilderStruct == true {
 					if let sendable = parameter.builder.flatMap({ sendableBuildersSteppingIn[$0.enumKey] }) {
 						".init(\(ReservedName.noScopeArgumentLabel): { \(parameter.name)() ?? \(sendable)() })"
 					} else {

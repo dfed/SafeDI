@@ -897,6 +897,59 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A test passes a public mock builders in a loop that it also sets the entries of, one of a type that only the module sees.
+	static let publicMockIsPassedBuildersItHasEntriesOf = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Feed: Instantiable {
+			    init(draftBuilder: Instantiator<Draft>, feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let draftBuilder: Instantiator<Draft>
+			    @Received let feedBuilder: Instantiator<Feed>
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable
+			final class Draft: Instantiable {
+			    init(feedBuilder: Instantiator<Feed>, name: String = "draft") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Sorter: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, name: String = "sorter") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let draft = Instantiator<Draft> { Draft(feedBuilder: Instantiator { fatalError() }, name: "passed") }
+		let sorter = Instantiator<Sorter> { Sorter(feedBuilder: Instantiator { fatalError() }, name: "passed") }
+		func names(_ feed: Feed) -> String {
+		    let next = feed.feedBuilder.instantiate()
+		    return [feed, next].map { "\($0.draftBuilder.instantiate().name) \($0.sorterBuilder.instantiate().name)" }.joined(separator: ", ")
+		}
+		let entries = Feed.SafeDIOverrides(\#(order.arranged(#"draftBuilder: .init(name: "entry")"#, #"sorterBuilder: .init(name: "entry")"#)))
+		print("Feed.mock:", names(.mock()))
+		print("Feed.mock, passed:", names(.mock(draftBuilder: draft, sorterBuilder: sorter)))
+		print("Feed.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Feed.mock, sorter passed, entries:", names(.mock(sorterBuilder: sorter, safeDIOverrides: entries)))
+		print("Feed.mock, passed, entries:", names(.mock(draftBuilder: draft, sorterBuilder: sorter, safeDIOverrides: entries)))
+		"""# },
+	)
+
 	/// `Harbor`, which fills places of another module’s `Screen`, has a hand-written mock with a value of its own.
 	static let fillHasHandWrittenMock = Self(
 		modules: [
@@ -1481,6 +1534,147 @@ extension MockLibraryTypesApplication {
 		describe("Cache.mock", Cache.mock(), rounds: 3)
 		describe("Cache.mock, tag", Cache.mock(tag_LabeledBuilder: { Note(text: "note") }), rounds: 3)
 		describe("Cache.mock, entry", Cache.mock(safeDIOverrides: .init(sorterBuilder: .init(tag: .init(name: "entry")))), rounds: 3)
+		"""# },
+	)
+
+	/// What fills a place of a called public mock builds a type that calls another public mock twice, once lazily. That mock
+	/// has a place of the same kind, so the fill leads back to itself.
+	static let fillHoldsTwoCallsThatItFills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Board: Instantiable {
+			    init(lid: Lid, boardAgainBuilder: Instantiator<Board>) {
+			        self.lid = lid
+			        self.boardAgainBuilder = boardAgainBuilder
+			    }
+			    @Instantiated let lid: Lid
+			    @Instantiated let boardAgainBuilder: Instantiator<Board>
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Rack: Instantiable {
+			    init(hook: Hook) {
+			        self.hook = hook
+			    }
+			    @Instantiated let hook: Hook
+			}
+
+			@Instantiable
+			public final class Hook: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable
+			public final class Case: Instantiable {
+			    public init(lazyRack: LazilyInstantiated<Rack>, secondRack: Rack) {
+			        self.lazyRack = lazyRack
+			        self.secondRack = secondRack
+			    }
+			    @Instantiated let lazyRack: LazilyInstantiated<Rack>
+			    @Instantiated let secondRack: Rack
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled, @unchecked Sendable {
+			    public init(caseBuilder: Instantiator<Case>) {
+			        self.caseBuilder = caseBuilder
+			    }
+			    @Instantiated let caseBuilder: Instantiator<Case>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(boardBuilder: Instantiator<Board>) {
+			        self.boardBuilder = boardBuilder
+			    }
+			    @Instantiated let boardBuilder: Instantiator<Board>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Cache.mock", Cache.mock(), rounds: 3)
+		describe("Cache.mock, label", Cache.mock(labeledBuilder: { Note(text: "note") }), rounds: 3)
+		"""# },
+	)
+
+	/// What fills a place of a called public mock calls that mock again, and the mock builds the place beneath a
+	/// `Sendable` builder and beneath a plain one.
+	static let fillCallsPublicMockThatBuildsPlacePlainlyAndSendably = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    init(listBuilder: SendableInstantiator<List>, gridBuilder: Instantiator<Grid>) {
+			        self.listBuilder = listBuilder
+			        self.gridBuilder = gridBuilder
+			    }
+			    @Instantiated let listBuilder: SendableInstantiator<List>
+			    @Instantiated let gridBuilder: Instantiator<Grid>
+			}
+
+			@Instantiable
+			public final class List: Instantiable, @unchecked Sendable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable
+			public final class Grid: Instantiable, @unchecked Sendable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled, @unchecked Sendable {
+			    public init(homeAgainBuilder: Instantiator<Home>) {
+			        self.homeAgainBuilder = homeAgainBuilder
+			    }
+			    @Instantiated let homeAgainBuilder: Instantiator<Home>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Cache: Instantiable, @unchecked Sendable {
+			    public init(homeBuilder: Instantiator<Home>) {
+			        self.homeBuilder = homeBuilder
+			    }
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Cache.mock", Cache.mock(), rounds: 3)
+		describe("Cache.mock, plain label", Cache.mock(labeledBuilder: { Note(text: "note") }), rounds: 3)
+		describe("Cache.mock, Sendable label", Cache.mock(labeledSendableBuilder: { Note(text: "note") }), rounds: 3)
 		"""# },
 	)
 }
