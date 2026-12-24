@@ -232,9 +232,7 @@ extension MockLibraryTypesApplication {
 	)
 
 	/// A public mock above two loops. One loop holds a place in both of its types, and the other has two ways around it that
-	/// meet in one type. The last call hands the mock a builder per position, as a mock of
-	/// another module does: a list a sailor leads back to builds its sailors with the builder the first list opened, so the
-	/// builder of a sailor's position is opened once per list built outside the loop.
+	/// meet in one type.
 	static let publishedPlaceTwiceInLoopBesideLoop = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
@@ -332,30 +330,34 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in #"""
+		program: { _ in #"""
 		final class Flag: Signaling { init(_ height: Int) { self.height = height }; let height: Int }
 		var height = 0
 		describe("Lobby.mock, a new height each time", Lobby.mock(signalingBuilder: { height += 1; return Flag(height) }))
 		let lobby = Lobby.mock(signalingBuilder: { height += 1; return Flag(height) })
 		let list = lobby.crewBuilder.instantiate().listBuilder.instantiate()
 		describe("the list a sailor of the list leads back to", list.sailorBuilder.instantiate("bow").backBuilder.instantiate())
+		"""# },
+	)
+
+	/// The same types, with a builder per position handed to the mock, as a mock of another module does. Each position's
+	/// builder counts the rounds of the loop above it, and the value it builds holds that count, so a round that takes the
+	/// builder of an earlier one shows.
+	static let publishedPlaceTwiceInLoopWithBuilderPerRound = Self(
+		modules: publishedPlaceTwiceInLoopBesideLoop.modules,
+		program: { order in #"""
+		final class Flag: Signaling { init(_ height: Int) { self.height = height }; let height: Int }
 		typealias Scope = Lobby.SafeDIMockScope_Signaling
-		func openedBuilders() -> String {
-		    var openedLists = 0
-		    var openedSailors = 0
-		    func openSailor() -> Scope.Sailor_Scope.__safeDI_Builder<any Signaling> {
-		        openedSailors += 1
-		        return .init(\#(order.arranged("signaling: { _ in Flag(20) }", "backBuilder: { _ in openList() }")))
-		    }
-		    func openList() -> Scope.SailorList_Scope.__safeDI_Builder<any Signaling> {
-		        openedLists += 1
-		        return .init(\#(order.arranged("signaling: { _ in Flag(10) }", "sailorBuilder: { _ in openSailor() }")))
-		    }
-		    var current = Lobby.__safeDI_mock(signalingBuilder: .init(crewBuilder: { _ in .init(listBuilder: { _ in openList() }) })).crewBuilder.instantiate().listBuilder.instantiate()
-		    for _ in 0 ..< 3 { current = current.sailorBuilder.instantiate("bow").backBuilder.instantiate() }
-		    return "three rounds open \(openedLists) builders of a list and \(openedSailors) of a sailor"
+		func sailor(_ round: Int) -> Scope.Sailor_Scope.__safeDI_Builder<any Signaling> {
+		    .init(\#(order.arranged("signaling: { _ in Flag(100 + round) }", "backBuilder: { _ in list(round + 1) }")))
 		}
-		print(openedBuilders())
+		func list(_ round: Int) -> Scope.SailorList_Scope.__safeDI_Builder<any Signaling> {
+		    .init(\#(order.arranged("signaling: { _ in Flag(round) }", "sailorBuilder: { _ in sailor(round) }")))
+		}
+		let first = Lobby.__safeDI_mock(signalingBuilder: .init(crewBuilder: { _ in .init(listBuilder: { _ in list(1) }) })).crewBuilder.instantiate().listBuilder.instantiate()
+		let third = first.sailorBuilder.instantiate("bow").backBuilder.instantiate().sailorBuilder.instantiate("bow").backBuilder.instantiate()
+		describe("the list of the first round", first)
+		describe("the list of the third round", third)
 		"""# },
 	)
 
