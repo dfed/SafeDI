@@ -100,18 +100,15 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_livePanel_PanelBuilder_Toolbar_panelBuilder(theme: Theme) -> ErasedInstantiator<String, any Panel>.Builder {
-		            func __safeDI_panelBuilder(title: String) -> LivePanel {
-		                LivePanel(title: title, theme: theme)
-		            }
-		            return { forwarded in __safeDI_panelBuilder(title: forwarded) }
+		        func __safeDI_livePanel_PanelBuilder() -> Toolbar.__safeDI_LivePanel_PanelCarrier<any Panel> {
+		            .init(panelBuilder: { values_theme in { __safeDI_panelBuilder(title: $0, theme: values_theme) } })
 		        }
-		        func __safeDI_livePanel_PanelBuilder_Toolbar() -> Toolbar.__safeDI_LivePanel_PanelCarrier<any Panel> {
-		            .init(panelBuilder: { values_theme in __safeDI_livePanel_PanelBuilder_Toolbar_panelBuilder(theme: values_theme) })
+		        func __safeDI_panelBuilder(title: String, theme: Theme) -> LivePanel {
+		            LivePanel(title: title, theme: theme)
 		        }
 		        func __safeDI_toolbar() -> Toolbar {
 		            _ = Toolbar.__safeDI_Toolbar_7E934FE75F52C44F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Toolbar(__safeDI_livePanel_PanelBuilder: __safeDI_livePanel_PanelBuilder_Toolbar())
+		            return Toolbar(__safeDI_livePanel_PanelBuilder: __safeDI_livePanel_PanelBuilder())
 		        }
 		        let toolbar: Toolbar = __safeDI_toolbar()
 		        self.init(toolbar: toolbar)
@@ -177,18 +174,15 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_livePanel_PanelSendableBuilder_Toolbar_panelBuilder() -> SendableErasedInstantiator<String, any Panel>.Builder {
-		            @Sendable nonisolated func __safeDI_panelBuilder(title: String) -> LivePanel {
-		                LivePanel(title: title)
-		            }
-		            return { forwarded in __safeDI_panelBuilder(title: forwarded) }
+		        @Sendable nonisolated func __safeDI_livePanel_PanelSendableBuilder() -> Toolbar.__safeDI_LivePanel_PanelSendableCarrier<any Panel> {
+		            .init(panelBuilder: { { __safeDI_panelBuilder(title: $0) } })
 		        }
-		        @Sendable nonisolated func __safeDI_livePanel_PanelSendableBuilder_Toolbar() -> Toolbar.__safeDI_LivePanel_PanelSendableCarrier<any Panel> {
-		            .init(panelBuilder: { __safeDI_livePanel_PanelSendableBuilder_Toolbar_panelBuilder() })
+		        @Sendable nonisolated func __safeDI_panelBuilder(title: String) -> LivePanel {
+		            LivePanel(title: title)
 		        }
 		        func __safeDI_toolbar() -> Toolbar {
 		            _ = Toolbar.__safeDI_Toolbar_F39B6A30B2E5FD88.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Toolbar(__safeDI_livePanel_PanelSendableBuilder: __safeDI_livePanel_PanelSendableBuilder_Toolbar())
+		            return Toolbar(__safeDI_livePanel_PanelSendableBuilder: __safeDI_livePanel_PanelSendableBuilder())
 		        }
 		        let toolbar: Toolbar = __safeDI_toolbar()
 		        self.init(toolbar: toolbar)
@@ -768,18 +762,15 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder__Host() -> Host.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { scope_apiBuilder in
-		                let api: any Api = Live()
-		                return api
-		            })
+		        func __safeDI_host(apiBuilder: Int) -> Host {
+		            _ = Host.__safeDI_Host_BF70F492F1E5D486.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Host(__safeDI_apiBuilder: apiBuilder, __safeDI_apiBuilder_: __safeDI_apiBuilder_())
+		        }
+		        func __safeDI_apiBuilder_() -> Host.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_apiBuilder in Live() })
 		        }
 		        func __safeDI_holderBuilder(apiBuilder: Int) -> Holder {
-		            func __safeDI_host() -> Host {
-		                _ = Host.__safeDI_Host_BF70F492F1E5D486.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Host(__safeDI_apiBuilder: apiBuilder, __safeDI_apiBuilder_: __safeDI_apiBuilder__Host())
-		            }
-		            let host: Host = __safeDI_host()
+		            let host: Host = __safeDI_host(apiBuilder: apiBuilder)
 		            return Holder(apiBuilder: apiBuilder, host: host)
 		        }
 		        let holderBuilder = Instantiator<Holder> {
@@ -983,21 +974,15 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_impl_Api_ImplBuilder_Host() -> Host.__safeDI_Impl_Api_ImplCarrier<any Api> {
-		            .init(api: {
-		                let api: any Api = Impl()
-		                return api
-		            })
+		        func __safeDI_impl_Api_ImplBuilder() -> Host.__safeDI_Impl_Api_ImplCarrier<any Api> {
+		            .init(api: { Impl() })
 		        }
-		        func __safeDI_impl_Api_Impl_ApiBuilder_Host() -> Host.__safeDI_Impl_Api_Impl_ApiCarrier<any Impl_Api> {
-		            .init(implApi: { scope_api in
-		                let implApi: any Impl_Api = LiveImplApi()
-		                return implApi
-		            })
+		        func __safeDI_impl_Api_Impl_ApiBuilder() -> Host.__safeDI_Impl_Api_Impl_ApiCarrier<any Impl_Api> {
+		            .init(implApi: { values_api in LiveImplApi() })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_062D71729FD4D920.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Host(__safeDI_impl_Api_ImplBuilder: __safeDI_impl_Api_ImplBuilder_Host(), __safeDI_impl_Api_Impl_ApiBuilder: __safeDI_impl_Api_Impl_ApiBuilder_Host())
+		            return Host(__safeDI_impl_Api_ImplBuilder: __safeDI_impl_Api_ImplBuilder(), __safeDI_impl_Api_Impl_ApiBuilder: __safeDI_impl_Api_Impl_ApiBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
