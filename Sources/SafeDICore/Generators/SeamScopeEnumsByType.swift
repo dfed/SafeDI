@@ -280,9 +280,9 @@ extension DependencyTreeGenerator {
 					if child.holeSite != nil {
 						plainCases.append(DraftCase(property: property, kind: .place, fields: fields, labelsBoundLater: labelsBoundLater))
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
-						// A call's case holds the inner enum alone, as in the `@Sendable` family: no generated fill reads what the type
-						// binds before the call (`boundByPassingUpSeam`), and the builder the called type holds would capture it.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
+						// A call of another library type hands what the type binds before it as any property does: a fill of a place
+						// the call passes up reads it. A public mock's case holds the inner enum alone.
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: bindsReceivesAgain ? nil : fields, labelsBoundLater: bindsReceivesAgain ? [] : labelsBoundLater))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
