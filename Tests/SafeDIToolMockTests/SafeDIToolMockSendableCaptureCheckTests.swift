@@ -120,14 +120,14 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: (@Sendable (LazilyInstantiated<Item>?) -> Worker)?) -> Worker {
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((LazilyInstantiated<Item>?) -> Worker)?) -> Worker {
 		            if let safeDIBuilder { safeDIBuilder(nil) } else { Worker(items: nil) }
 		        }
 		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		        let workerBuilder = SendableInstantiator<Worker> {
 		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_items(safeDIBuilder: (@Sendable () -> Item)?) -> Item {
+		        @Sendable nonisolated func __safeDI_items(safeDIBuilder: (() -> Item)?) -> Item {
 		            if let safeDIBuilder { safeDIBuilder() } else { Item() }
 		        }
 		        let __safeDI_items__overrides = safeDIOverrides.items
@@ -606,7 +606,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, sheet) } else { Panel(reader: reader, sheet: sheet) }
 		        }
-		        @Sendable nonisolated func __safeDI_tagBuilder_(safeDIBuilder: (@Sendable () -> Tag)?) -> Tag {
+		        @Sendable nonisolated func __safeDI_tagBuilder_(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }
 		        }
 		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_SendableEntered<Panel.SafeDIMockConfiguration>) -> Panel {
