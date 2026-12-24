@@ -31,35 +31,44 @@ struct FillsEnclosingOnEveryWay {
 	/// Walks what `starts` reach in `world`, each declaration and each fill's key once.
 	init(from starts: [DeclarationID], in world: some FillJudgeWorld, work: inout Int) {
 		// The nodes are numbered as a depth-first walk first meets them, the entry above every start being node 0.
-		var numberByNode = [Node: Int]()
+		var numberByDeclaration = [Int?](repeating: nil, count: world.declarationCount)
+		var numberByFillTargetByKey = [String: [DeclarationID: Int]]()
 		var parents = [0]
 		var predecessors = [[Int]()]
 		var declarations = [DeclarationID]()
 		var pending = starts.reversed().map { (node: Node.declaration($0), metFrom: 0) }
 		while let (node, metFrom) = pending.popLast() {
 			work += 1
-			if let number = numberByNode[node] {
-				predecessors[number].append(metFrom)
+			let numberMetBefore = switch node {
+			case let .declaration(declaration):
+				numberByDeclaration[Int(declaration)]
+			case let .fill(key, target):
+				numberByFillTargetByKey[key]?[target]
+			}
+			if let numberMetBefore {
+				predecessors[numberMetBefore].append(metFrom)
 				continue
 			}
 			let number = parents.count
-			numberByNode[node] = number
 			parents.append(metFrom)
 			predecessors.append([metFrom])
 			let targets: [Node]
 			switch node {
 			case let .declaration(declaration):
+				numberByDeclaration[Int(declaration)] = number
 				declarations.append(declaration)
 				let fillEdges = world.reentryFillEdges(of: declaration)
 				targets = world.edges(from: declaration).dropLast(fillEdges.count).filter { !world.isLeaf($0) }.map(Node.declaration)
 					+ fillEdges.map { Node.fill(key: $0.key, target: $0.target) }
-			case let .fill(_, target):
+			case let .fill(key, target):
+				numberByFillTargetByKey[key, default: [:]][target] = number
 				targets = [.declaration(target)]
 			}
 			pending += targets.reversed().map { ($0, number) }
 		}
 		self.declarations = declarations
-		self.numberByNode = numberByNode
+		self.numberByDeclaration = numberByDeclaration
+		self.numberByFillTargetByKey = numberByFillTargetByKey
 		let immediateDominators = Self.immediateDominators(parents: parents, predecessors: predecessors, work: &work)
 		// A node's dominator is numbered before it, so the nodes beneath each are counted from the last, and each node's run of
 		// places in the tree of dominators is dealt out from the first.
@@ -83,16 +92,19 @@ struct FillsEnclosingOnEveryWay {
 
 	/// Whether the fill of `key` whose type is `target` encloses `declaration` on every way to it.
 	func fill(ofKey key: String, target: DeclarationID, encloses declaration: DeclarationID) -> Bool {
-		guard let fill = numberByNode[.fill(key: key, target: target)], let number = numberByNode[.declaration(declaration)] else { return false }
+		guard let fill = numberByFillTargetByKey[key]?[target], let number = numberByDeclaration[Int(declaration)] else { return false }
 		return placesBeneath[fill].contains(placesBeneath[number].lowerBound)
 	}
 
-	private enum Node: Hashable {
+	private enum Node {
 		case declaration(DeclarationID)
 		case fill(key: String, target: DeclarationID)
 	}
 
-	private let numberByNode: [Node: Int]
+	/// The number of each declaration of the world, `nil` for one the starts do not reach.
+	private let numberByDeclaration: [Int?]
+	/// The number of each fill the walk met, by its key and the declaration it builds.
+	private let numberByFillTargetByKey: [String: [DeclarationID: Int]]
 	/// The places of the nodes each node dominates in a walk of the tree of dominators, its own first, by its number.
 	private let placesBeneath: [Range<Int>]
 
