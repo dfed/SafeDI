@@ -964,7 +964,11 @@ struct TypeBodies: Sendable {
 		var steps = 0
 		// What a level's function hands its closure is ordered already (`orderRowsOfPlaceBuilders()`).
 		let isOrderedAlready = members.contains { member in
-			if case .placeBuilder = bodies[member].kind { true } else { false }
+			if case .placeBuilder = bodies[member].kind {
+				true
+			} else {
+				false
+			}
 		}
 		guard !isOrderedAlready else { return steps }
 		var memberByBody = [Int: Int]()
