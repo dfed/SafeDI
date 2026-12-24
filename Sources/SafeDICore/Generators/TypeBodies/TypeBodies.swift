@@ -315,7 +315,7 @@ struct TypeBodies: Sendable {
 	private let labelsReadAsLazyWrappers: Set<String>
 
 	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
-	private var positionsByLabelAndType = [TypeDescription: [String: Int]]()
+	private var positionsByLabelAndType = [SeamSignature.Hole.PathType: [String: Int]]()
 
 	/// The position of each of the module's declarations as a walk from its roots first reaches it
 	/// (`positionsAsFirstReached(in:)`), by the declaration.
@@ -908,8 +908,12 @@ struct TypeBodies: Sendable {
 								labelsTakingWrappers.insert(field.property.label)
 							}
 						}
-						if let parameter = field.loopParameter, labelsReadAsLazyWrappers.contains(parameter.property.label), !loopParameters.contains(parameter) {
-							loopParameters.append(parameter)
+						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
+							steps += place.typesToOwner.count
+							let parameter = TypeBody.LoopParameter(property: field.property, takingType: declaration(of: takingType, onTheWayTo: place)?.concreteInstantiable ?? takingType)
+							if !loopParameters.contains(parameter) {
+								loopParameters.append(parameter)
+							}
 						}
 					}
 				}
@@ -1187,20 +1191,33 @@ struct TypeBodies: Sendable {
 
 	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
 	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
-		(hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+		// Two libraries may each keep a type of one name on the way, so the types are matched in their order.
+		var typesAhead = hole.typesToOwner[...]
+		return (hole.passedUpRoute + hole.declaredSitePath).map { declared -> Int in
+			guard let declaringType = declared.declaringType else { return 0 }
+			guard let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
+				return positionAsDeclared(declared.property, by: SeamSignature.Hole.PathType(type: declaringType, moduleName: nil))
+			}
+			typesAhead = typesAhead[index...]
+			return positionAsDeclared(declared.property, by: typesAhead[index])
+		}
 	}
 
-	/// Where the type that declares `declared` declares it among its dependencies: a location says so only in the type's
-	/// own module.
-	private mutating func positionAsDeclared(_ declared: SeamSignature.Hole.DeclaredProperty) -> Int {
-		guard let type = declared.declaringType else { return 0 }
+	/// Where `type` declares `property` among its dependencies: a location says so only in the type's own module.
+	private mutating func positionAsDeclared(_ property: Property, by type: SeamSignature.Hole.PathType) -> Int {
 		if let positions = positionsByLabelAndType[type] {
-			return positions[declared.property.label] ?? positions.count
+			return positions[property.label] ?? positions.count
 		} else {
-			let positions = Dictionary((instantiables[type]?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+			let positions = Dictionary((declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 			positionsByLabelAndType[type] = positions
-			return positions[declared.property.label] ?? positions.count
+			return positions[property.label] ?? positions.count
 		}
+	}
+
+	/// The declaration of `type`, which a library's file names on the way to `hole`. The called type itself isn't on the way,
+	/// and has one name in every module.
+	private func declaration(of type: TypeDescription, onTheWayTo hole: SeamSignature.Hole) -> Instantiable? {
+		declaration(of: hole.typesToOwner.first { $0.type == type } ?? SeamSignature.Hole.PathType(type: type, moduleName: nil))
 	}
 
 	/// The levels `enumCase` of `level` leads to, the outermost first, each as its function is called: the places of a level of
@@ -2707,12 +2724,5 @@ extension TypeBody {
 
 	func isMadeInSendableFunction(_ item: Int) -> Bool {
 		isMadeInSendableFunction.indices.contains(item) && isMadeInSendableFunction[item]
-	}
-}
-
-extension SeamSignature.Hole.Field {
-	/// The field as the parameter of a function that a loop of the library's tree closes on, or `nil` where it is none.
-	fileprivate var loopParameter: TypeBody.LoopParameter? {
-		parameterTakingType.map { TypeBody.LoopParameter(property: property, takingType: $0) }
 	}
 }

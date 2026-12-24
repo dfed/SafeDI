@@ -120,6 +120,35 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
+	/// run spells the library's type of that name with its module's.
+	@Test(arguments: ["A", "B", "Reader"])
+	mutating func generate_throwsUnpassableCycleLabel_whenAppDeclaresTypeOfTheNameOfOneTheLibrarysLoopKeeps(name: String) async {
+		func kept(_ name: String, _ declarations: [String]) -> String {
+			Self.type(name, declarations).replacingOccurrences(of: "public ", with: "")
+		}
+		let modules = [
+			Self.module("Feature", [
+				"public protocol Api: AnyObject, Sendable {}",
+				Self.type("Tag"),
+				kept("Reader", ["@Received let tag: Tag"]),
+				kept("A", ["@Instantiated let api: any Api", "@Instantiated let reader: Reader", "@Instantiated let bBuilder: SendableInstantiator<B>"]),
+				kept("B", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let aBuilder: SendableInstantiator<A>"]),
+				Self.type("Hub", isSeam: true, ["@Instantiated let aBuilder: SendableInstantiator<A>"]).replacingOccurrences(of: "public init(", with: "init("),
+			]),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let own: \(name)", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration], types: [Self.type(name)]),
+		]
+		let (a, b) = (name == "A" ? "Feature.A" : "A", name == "B" ? "Feature.B" : "B")
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(a) -> LiveApi. A dependency cycle builds `\(a)` again beneath `\(b)`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(a)` one value of `tag`. `\(a)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtNoTypeOutsideTheLoop_whenLibraryHoldsTypesTheLoopDoesNotBuild() async {
