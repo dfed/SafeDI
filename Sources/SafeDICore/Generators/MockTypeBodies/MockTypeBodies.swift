@@ -50,7 +50,7 @@ struct MockTypeBodies: Sendable {
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		let holeTypesOfBuilders = Set(roots.filter { $0.instantiable.generateMock != .public }.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
+		let holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)

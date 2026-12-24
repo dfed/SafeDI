@@ -182,8 +182,7 @@ extension MockTypeCodeForm {
 		let body = bodies[index]
 		let item = body.items[spot]
 		let reach = types.inlinePlaces.reach(ofBody: index)
-		// A public mock's calls alone read its builders: its own tree has none of another's places.
-		guard publicMock == nil, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
+		guard reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
 		let isInLoopWithSendableWay: Bool
 		let isNotOverridden: String?
 		switch item.kind {
