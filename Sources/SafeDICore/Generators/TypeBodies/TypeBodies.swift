@@ -447,7 +447,7 @@ struct TypeBodies: Sendable {
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, library: self.library(body.library, handing: child.declaration), pending: &pending)
 				var item = TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop)
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
-				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil && property.propertyType.isConstant
+				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil
 				body.items.append(item)
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
