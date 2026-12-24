@@ -34,6 +34,7 @@ struct MockParameterPins {
 			node.key.leaf == .none ? DependencyTreeGenerator.mockRootPinReads(of: node.scope) : (required: [], onlyIfAvailable: [], declaredLabels: [])
 		}
 		declaredLabels = reads.map(\.declaredLabels)
+		ownReceivesByRoot = roots.reduce(into: [:]) { $0[$1] = Set(reads[$1].onlyIfAvailable.map(\.property.asUnwrappedProperty)) }
 
 		// The required read sets and the receives only if available of each label, each once.
 		var required = TypeFactsInterner<RequiredReceive>()
@@ -84,7 +85,7 @@ struct MockParameterPins {
 				}
 			},
 			followsEdge: { followsEdge[$0] },
-		).rows
+		).rowsCountedForMockParameters
 		// What no required receive on the receiving type or beneath it pins, back to the root.
 		unpinnedRows = ReadsFromAbove(
 			graph: graph,
@@ -109,13 +110,16 @@ struct MockParameterPins {
 				}
 			},
 			followsEdge: { followsEdge[$0] },
-		).rows
+		).rowsCountedForMockParameters
 	}
 
 	/// The properties, unwrapped, of those `received` only if available by the tree of the root at `root` that every
 	/// receiver is passed `nil` for.
 	func receivedAsNil(byRootAt root: Int, among received: some Sequence<Property>) -> Set<Property> {
-		let pinnable = received.filter { pinnableLabels.contains($0.label) && !declaredLabels[root].contains($0.label) }
+		// Beneath a root that declares a label, only a receive of the root's own, a rename's, reads that label from above it.
+		let pinnable = received.filter { property in
+			pinnableLabels.contains(property.label) && (!declaredLabels[root].contains(property.label) || ownReceivesByRoot[root]?.contains(property.asUnwrappedProperty) == true)
+		}
 		guard !pinnable.isEmpty else { return [] }
 		var unpinned = Set<Property>()
 		for node in [root] + (promotedChildren[root] ?? []) {
@@ -141,6 +145,8 @@ struct MockParameterPins {
 	private let receives: [Receive]
 	private let pinnableLabels: Set<String>
 	private let declaredLabels: [Set<String>]
+	/// What each root receives itself only if available, unwrapped.
+	private let ownReceivesByRoot: [Int: Set<Property>]
 	private let promotedChildren: [Int: [Int]]
 	/// The receives only if available beneath each declaration that nothing in its tree pins.
 	private let unpinnedRows: BitRows

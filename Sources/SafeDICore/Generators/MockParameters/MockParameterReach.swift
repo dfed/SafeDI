@@ -196,7 +196,8 @@ struct MockParameterReach {
 	/// Whether a name `mock()` gives can equal `label`: a name apart joins a label and a type's name with an underscore,
 	/// and a builder's label ends as a builder does.
 	static func canBeGenerated(_ label: String) -> Bool {
-		label.contains("_") || label.contains("Builder")
+		// safedi-source-rule: allow stringScan — once per label a declaration of the module’s facts declares, over that label.
+		label.utf8.contains(UInt8(ascii: "_")) || label.contains("Builder")
 	}
 
 	/// The states of `root`'s children, in the order it builds them.

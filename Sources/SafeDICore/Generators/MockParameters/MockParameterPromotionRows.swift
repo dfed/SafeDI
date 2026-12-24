@@ -193,7 +193,7 @@ struct MockParameterReceives: Sendable {
 				}
 			},
 			hidden: BitRows(rowCount: targets.count, columnCount: columnCount) { node, insert in hiding[Int(graph.nodes[node])].forEach(insert) },
-		).rows
+		).rowsCountedForMockParameters
 		var rowByIndex = [Int32](repeating: 0, count: records.count)
 		for (row, index) in graph.nodes.enumerated() where Int(index) < records.count {
 			rowByIndex[Int(index)] = Int32(row)

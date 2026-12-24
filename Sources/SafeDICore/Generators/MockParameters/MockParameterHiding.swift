@@ -143,6 +143,7 @@ struct MockParameterHiding {
 		/// The columns of the values a tree that enters the loop by `entry` instantiates beneath a declaration of their label.
 		func hidden(enteredBy entry: Int32) -> [Int32] {
 			guard let start = indexOfMember[entry] else { return [] }
+			GenerationWork.record(members.count, by: .workingOutMockParameters)
 			let graph = OrderedGraph<Int32>(roots: [start]) { targets[Int($0)] }
 			let routes = Routes(graph: graph, dominators: TypeFactsGraph.immediateDominators(of: graph, followsEdge: { _ in true }))
 			var hidden = [Int32]()

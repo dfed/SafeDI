@@ -27,6 +27,8 @@ struct MockParameterFills {
 		case place(node: Int32, index: Int32, isInsideSendableFunction: Bool)
 		/// A call that fills builders.
 		case filledCall(node: Int32, isInsideSendableFunction: Bool)
+		/// A call that passes builders up, whose caller takes them.
+		case callPassingUpBuilders(node: Int32, isInsideSendableFunction: Bool)
 	}
 
 	init(walk: TypeFactsWalk) {
@@ -73,6 +75,7 @@ struct MockParameterFills {
 			// A call is a leaf of the names, whose fills' trees are read on.
 			let isCall = !declaration.key.isFill && declaration.key.leaf == .none && (declaration.scope.seamCall != nil || declaration.scope.publicMockCall != nil)
 			let fillsBuilders = declaration.key.leaf == .none && declaration.scope.publicMockCall != nil && edges.contains { edgeIsFill[$0] }
+			let passesUpBuilders = declaration.key.leaf == .none && declaration.scope.publicMockCall?.passedUpBuilders.isEmpty == false
 			var ownNames = [declaration.property?.label].compactMap(\.self)
 			if !isCall, declaration.key.leaf != .alias {
 				let builtLabels = Set(edges.compactMap { graph.nodes[Int(graph.edgeTargets[$0])].property?.label })
@@ -89,6 +92,9 @@ struct MockParameterFills {
 				ownLabels[state] = ownLabelIDs
 				if fillsBuilders {
 					ownItems[state].append(items.id(of: .filledCall(node: Int32(node), isInsideSendableFunction: isInside)))
+				}
+				if passesUpBuilders {
+					ownItems[state].append(items.id(of: .callPassingUpBuilders(node: Int32(node), isInsideSendableFunction: isInside)))
 				}
 				for index in places[node].indices {
 					ownItems[state].append(items.id(of: .place(node: Int32(node), index: Int32(index), isInsideSendableFunction: isInside)))
@@ -108,10 +114,19 @@ struct MockParameterFills {
 		self.labels = labels.values
 		labelRows = states.folded(columnCount: labels.values.count, ownLabels)
 		lists = MockParameterLists(states: states, items: items.values, ownItems: ownItems, rows: states.folded(columnCount: items.values.count, ownItems), children: targets)
-		fillStatesByCall = Dictionary(uniqueKeysWithValues: graph.nodes.indices.compactMap { node in
+		var fillStatesByCall = [Int: [Int32]]()
+		for node in graph.nodes.indices {
 			let fills = graph.edgeIndices(from: node).filter { edgeIsFill[$0] }
-			return fills.isEmpty ? nil : (node, fills.map { stateOfFill(atEdge: $0, isInside: false) })
-		})
+			if !fills.isEmpty {
+				fillStatesByCall[node] = fills.map { stateOfFill(atEdge: $0, isInside: false) }
+			}
+		}
+		self.fillStatesByCall = fillStatesByCall
+	}
+
+	/// The declarations the fills of the call at `node` build.
+	func fillTargets(ofCallAt node: Int) -> [Int32] {
+		(fillStatesByCall[node] ?? []).map { $0 / 2 }
 	}
 
 	/// The names the fills of the call at `node` bind that a name `mock()` gives can equal.
@@ -124,27 +139,38 @@ struct MockParameterFills {
 		fillStatesByCall[node] != nil
 	}
 
-	/// The places inside the fills of the call at `node`, numbered on from `first`, and the calls inside them that fill
-	/// builders, each in the order the fills' trees are built, where the call is made inside a `@Sendable` function or not.
-	func contents(ofCallAt node: Int, isInsideSendableFunction: Bool, numberedFrom first: Int) -> (places: [ScopeGenerator.FillPlace], filledCalls: [FilledCall]) {
-		var fillPlaces = [ScopeGenerator.FillPlace]()
+	/// What the fills of one call hold that `mock()` reads, each in the order the fills' trees are built.
+	struct Contents {
+		/// The places inside the fills.
+		var places = [ScopeGenerator.FillPlace]()
+		/// The calls inside them that fill builders.
 		var filledCalls = [FilledCall]()
+		/// The declarations inside them that call a public mock that passes builders up.
+		var callsPassingUpBuilders = [(node: Int, isInsideSendableFunction: Bool)]()
+	}
+
+	/// What the fills of the call at `node` hold, their places numbered on from `first`, where the call is made inside a
+	/// `@Sendable` function or not.
+	func contents(ofCallAt node: Int, isInsideSendableFunction: Bool, numberedFrom first: Int) -> Contents {
+		var contents = Contents()
 		for item in lists.items(from: fillStatesByCall[node] ?? []) {
 			switch item {
 			case let .place(node, index, isInside):
-				fillPlaces.append(ScopeGenerator.FillPlace(
+				contents.places.append(ScopeGenerator.FillPlace(
 					generator: ObjectIdentifier(graph.nodes[Int(node)].scope.identity),
 					dependency: places[Int(node)][Int(index)],
 					isInsideSendableFunction: isInsideSendableFunction || isInside,
-					order: first + fillPlaces.count,
+					order: first + contents.places.count,
 				))
 			case let .filledCall(node, isInside):
 				if let filledCall = filledCall(at: Int(node), isInsideSendableFunction: isInsideSendableFunction || isInside) {
-					filledCalls.append(filledCall)
+					contents.filledCalls.append(filledCall)
 				}
+			case let .callPassingUpBuilders(node, isInside):
+				contents.callsPassingUpBuilders.append((Int(node), isInsideSendableFunction || isInside))
 			}
 		}
-		return (fillPlaces, filledCalls)
+		return contents
 	}
 
 	typealias FilledCall = (call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)

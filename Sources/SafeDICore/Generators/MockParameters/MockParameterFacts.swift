@@ -115,7 +115,7 @@ struct MockParameterFacts {
 				graph: graph,
 				own: BitRows(rowCount: graph.nodes.count, columnCount: omittedLabels.values.count) { node, insert in own(node).forEach(insert) },
 				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedLabels.values.count) { _, _ in },
-			).rows
+			).rowsCountedForMockParameters
 		}
 		self.omittedLabels = omittedLabels.values
 		omittedLabelRows = foldedOverEveryEdge { omittedByCall[$0] }
@@ -134,7 +134,7 @@ struct MockParameterFacts {
 			own: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { node, insert in ownTypesDeclaredEscaping[node].forEach(insert) },
 			hidden: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { _, _ in },
 			followsEdge: { !edgeIsFill[$0] },
-		).rows
+		).rowsCountedForMockParameters
 	}
 
 	/// The children of one declaration, in the order it builds them, as `mock()`'s names read them.

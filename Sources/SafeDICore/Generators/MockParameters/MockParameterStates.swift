@@ -31,6 +31,7 @@ struct MockParameterStates {
 		}
 		self.graph = graph
 		self.nodeByState = nodeByState
+		GenerationWork.record(targets.reduce(targets.count) { $0 + $1.count }, by: .workingOutMockParameters)
 	}
 
 	let targets: [[Int32]]
@@ -45,7 +46,7 @@ struct MockParameterStates {
 				graph: graph,
 				own: BitRows(rowCount: targets.count, columnCount: columnCount) { node, insert in own[Int(graph.nodes[node])].forEach(insert) },
 				hidden: BitRows(rowCount: targets.count, columnCount: columnCount) { _, _ in },
-			).rows,
+			).rowsCountedForMockParameters,
 			nodeByState: nodeByState,
 		)
 	}
@@ -84,31 +85,56 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 		self.ownItems = ownItems
 		self.rows = rows
 		self.children = children
-		var next = Array(0..<Int32(children.count))
+		// Where a walk that enters a state that lists nothing itself goes straight on to.
 		let graph = states.graph
-		// A component's number is lower than that of every component that reaches it.
-		for node in graph.nodes.indices.sorted(by: { graph.componentByNode[$0] < graph.componentByNode[$1] }) {
-			let state = Int(graph.nodes[node])
-			guard ownItems[state].isEmpty, !graph.isOnCycle(node) else { continue }
-			let itemCount = rows.columns(of: Int32(state)).count
-			guard itemCount > 0, let first = children[state].first(where: { !rows.columns(of: $0).isEmpty }), rows.columns(of: first).count == itemCount else { continue }
-			next[state] = next[Int(first)]
+		var onward = [Int32?](repeating: nil, count: children.count)
+		for (node, state) in graph.nodes.enumerated() where ownItems[Int(state)].isEmpty {
+			let itemCount = rows.columns(of: state).count
+			let listing = children[Int(state)].filter { !rows.columns(of: $0).isEmpty }
+			guard let first = listing.first else { continue }
+			// Every row round a cycle holds what the cycle leads to, so only a lone way on says where that is listed first.
+			if graph.isOnCycle(node) ? Set(listing).count == 1 : rows.columns(of: first).count == itemCount {
+				onward[Int(state)] = first
+			}
+		}
+		// Each way on ends at a state that lists something itself or has ways to choose from, since its row lists something.
+		var next = Array(0..<Int32(children.count))
+		var isSettled = onward.map { $0 == nil }
+		for state in children.indices where !isSettled[state] {
+			var passed = [state]
+			var end = state
+			while !isSettled[end], let target = onward[end], passed.count <= children.count {
+				end = Int(target)
+				passed.append(end)
+			}
+			for passedState in passed {
+				next[passedState] = next[end]
+				isSettled[passedState] = true
+			}
 		}
 		self.next = next
 	}
 
 	/// What the trees of `states` list, in the order a walk of them first meets it.
 	func items(from states: [Int32]) -> [Item] {
+		itemsWithStates(from: states).map(\.item)
+	}
+
+	/// The same, each with the state that first lists it.
+	func itemsWithStates(from states: [Int32]) -> [(item: Item, state: Int32)] {
 		var listed = Set<Int32>()
-		var listedInOrder = [Item]()
+		var listedInOrder = [(item: Item, state: Int32)]()
 		var visited = Set<Int32>()
 		var pending = Array(states.reversed())
+		var enteredCount = 0
+		defer { GenerationWork.record(enteredCount, by: .workingOutMockParameters) }
 		while let entered = pending.popLast() {
+			enteredCount += 1
 			let state = next[Int(entered)]
 			guard !visited.contains(state), rows.columns(of: state).contains(where: { !listed.contains($0) }) else { continue }
 			visited.insert(state)
 			for item in ownItems[Int(state)] where listed.insert(item).inserted {
-				listedInOrder.append(items[Int(item)])
+				listedInOrder.append((items[Int(item)], state))
 			}
 			pending.append(contentsOf: children[Int(state)].reversed())
 		}
@@ -121,4 +147,12 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 	private let children: [[Int32]]
 	/// The state a walk that enters each state starts at.
 	private let next: [Int32]
+}
+
+extension ReadsFromAbove {
+	/// The rows, with what the fold read counted as part of working out the parameters of `mock()`.
+	var rowsCountedForMockParameters: BitRows {
+		GenerationWork.record(work, by: .workingOutMockParameters)
+		return rows
+	}
 }

@@ -53,6 +53,12 @@ extension MockParameterFacts {
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		var namesDeclaredInFills = Set<String>()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
+		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool) {
+			let scope = graph.nodes[node].scope
+			if let call = scope.publicMockCall {
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: scope.instantiable.dependencies, capturesSendably: isInside, to: &passedUpBuilderFamilies)
+			}
+		}
 		for item in reach.items(from: states) {
 			switch item {
 			case let .creation(creation):
@@ -73,11 +79,11 @@ extension MockParameterFacts {
 					filledCalls += contents.filledCalls
 					fillPlaces += contents.places
 					namesDeclaredInFills.formUnion(fills.names(ofCallAt: node))
+					for call in contents.callsPassingUpBuilders {
+						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction)
+					}
 				}
-				let scope = graph.nodes[node].scope
-				if let call = scope.publicMockCall {
-					MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: scope.instantiable.dependencies, capturesSendably: isInside, to: &passedUpBuilderFamilies)
-				}
+				addBuildersPassedUp(byCallAt: node, isInside: isInside)
 			}
 		}
 		var creatingTypes = [Property: [TypeDescription]]()
@@ -161,14 +167,17 @@ extension MockParameterFacts {
 		}
 		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: node, receivedOnlyByCalls: receivedOnlyByCalls) ?? []
-		let passedInside = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
+		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
+		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
 			requiredReceivedProperties: required.union(readOnlyByFills.required),
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
 				.subtracting(receivedAsNil)
 				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
-				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty)),
+				// What anything requires is required, though a fill reads it only if available.
+				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
+				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls.union(omittedByEveryPublicMockCall),
