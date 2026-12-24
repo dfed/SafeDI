@@ -165,6 +165,12 @@ final class ConstructionInterner: Sendable {
 		self.propertyIsLazilyInstantiated = propertyIsLazilyInstantiated
 	}
 
+	/// How many types, labels and properties the snapshot holds: of two snapshots of one builder, the one with more was taken
+	/// later and answers every ID of the other (`Builder.internedCount`).
+	var internedCount: Int {
+		typeClass.count + labelClass.count + propertyClass.count
+	}
+
 	/// The class of `type`.
 	func classID(of type: TypeID) -> TypeClassID {
 		typeClass[Int(type.raw)]
