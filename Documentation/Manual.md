@@ -1681,7 +1681,7 @@ The script writes the generated code to `SafeDIGenerated.swift`, whose path neve
 
 - **After changing your SafeDI declarations**, build. No `tuist generate` is needed.
 - **After adding a Swift file**, run `tuist generate`, which adds the file to the target’s sources and the script’s inputs. Until then, a target whose `sources` are globs does not compile the file, though the script reads it, so the types it declares fail with `cannot find type` errors, in `SafeDIGenerated.swift` too. A target with buildable folders compiles the file, but the script reads it only when it next runs for another change.
-- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`. The next build generates every target’s code again.
+- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`. The next build generates every target’s code again, except for a target whose script warns that its inputs do not include the `SafeDITool` it runs: clean the build folder for that one.
 
 You can see this integration in practice in the [ExampleTuistIntegration](../Examples/ExampleTuistIntegration) project.
 
