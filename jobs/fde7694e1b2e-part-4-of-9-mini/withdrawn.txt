@@ -1,1 +1,1 @@
-2026-12-24T09:02:11Z	no Mac slot 25 minutes after the ask
+2026-12-24T09:45:31Z	cut: no result 27 minutes after its tests started, or no test start 40 minutes after the Mac gave it a slot
