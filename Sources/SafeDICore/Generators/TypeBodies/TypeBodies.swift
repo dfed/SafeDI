@@ -1164,14 +1164,17 @@ struct TypeBodies: Sendable {
 			let body = bodies[index]
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
+			// The labels of values that a mocked type receives through renames.
+			let labelsRenamed = body.isRoot ? Set(dependencies.compactMap(\.labelRenamedFromConstant)) : []
 			steps += dependencies.count
 			for (call, called) in body.calls.enumerated() {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
 				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
-					let isCaptured = isCapturedNonSendableWrapper(values[Int(bodies[Int(called.body)].rows[row].value)], readBy: bodies[Int(called.body)])
-					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
+					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
+					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
+					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), !(labelsRenamed.contains(read.property.label) && isMadeByRoot(called.answers[row], in: body)), Self.isHidden(read, by: neededByType) {
 						true
 					} else if isHiddenByCalledBody {
 						switch called.answers[row] {
@@ -1253,6 +1256,16 @@ struct TypeBodies: Sendable {
 		if case let .row(above) = answer {
 			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
 		} else {
+			false
+		}
+	}
+
+	/// Whether `answer` is what the mock root of `body` makes for the types beneath the mocked type.
+	private func isMadeByRoot(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
+		switch answer {
+		case .item, .made:
+			body.isRoot && !isDeclaredByType(answer, in: body)
+		case .forwarded, .row, .field, .handed, .nothing, .notBoundYet:
 			false
 		}
 	}
@@ -1866,5 +1879,17 @@ struct TypeBodies: Sendable {
 extension TypeBody {
 	func isMadeInSendableFunction(_ item: Int) -> Bool {
 		isMadeInSendableFunction.indices.contains(item) && isMadeInSendableFunction[item]
+	}
+}
+
+extension Dependency {
+	/// The label of the value that a rename reads, unless it reads a builder or a lazy wrapper, or reads only if available.
+	fileprivate var labelRenamedFromConstant: String? {
+		switch source {
+		case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+			fulfillingProperty.propertyType.isConstant ? fulfillingProperty.label : nil
+		case .aliased(_, _, onlyIfAvailable: true), .forwarded, .instantiated, .received:
+			nil
+		}
 	}
 }
