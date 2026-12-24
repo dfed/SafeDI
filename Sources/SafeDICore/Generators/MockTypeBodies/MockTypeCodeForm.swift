@@ -46,21 +46,32 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else if body.mockConstruction.hasConfiguration {
 			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: NodeRecords.mockConfigurationType(of: instantiable))]
 		} else {
-			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
-				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
-			// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells
-			// `@Sendable` and a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(closure))?"))]
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: overrideType(ofBody: index)))]
 		}
+	}
+
+	/// The type of the closure that the function of the body of the index `index` takes in place of a configuration.
+	///
+	/// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+	/// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells `@Sendable` and
+	/// a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+	private func overrideType(ofBody index: Int) -> String {
+		let body = bodies[index]
+		let closure = MockLowering.BuilderParameters(of: body.scope.instantiable, usesMockInitializer: body.usesHandWrittenMock)
+			.closureType(returning: (body.mockConstruction.builtAs ?? body.scope.instantiable.concreteInstantiable).asSource)
+		return "(\(closure))?"
 	}
 
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
 		let called = Int(bodies[call.caller].calls[Int(call.call)].body)
-		let override = override(at: call)
 		guard types.places.takesPlaces[called] else {
+			let isHandedSendableClosure = !bodies[called].mockConstruction.hasConfiguration && storesFieldsAsClosures(call.caller)
+			// Swift 6.2 reports “type of expression is ambiguous without a type annotation” for `… ? nil : …` around a
+			// `@Sendable` closure that a parameter without `@Sendable` takes, unless the `nil` has the parameter’s type.
+			let override = override(at: call, spellingNil: isHandedSendableClosure ? "(nil as \(overrideType(ofBody: called)))" : nil)
 			return [TypeConstruction.Argument(label: bodies[called].mockConstruction.hasConfiguration ? ReservedName.mockOverridesParameterName : ReservedName.configurationBuilderPropertyName, value: override)]
 		}
+		let override = override(at: call)
 		let entered = types.places.calls[call.caller][Int(call.call)]
 		let held = types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
@@ -129,17 +140,23 @@ struct MockTypeCodeForm: TypeCodeForm {
 		types.places.takesPlaces[index] ? "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredConfigurationMemberName)" : ReservedName.mockOverridesParameterName
 	}
 
-	/// The member of the caller's configuration for what `call` builds.
-	private func member(at call: TypeCodeCall) -> String {
-		"\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
+	/// The member of the caller's configuration for what `call` builds. Where the caller is left out, reading its configuration
+	/// would make one, and evaluate its defaults, that no construction reads: a call that reads the member itself, rather than
+	/// hand a place that makes it when read, then reads no override instead.
+	///
+	/// `typedNil` spells an override that is none where the call needs it to name its type.
+	private func member(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
+		let member = "\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
+		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) else { return member }
+		return "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
-	private func override(at call: TypeCodeCall) -> String {
+	private func override(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
 		if types.places.calls[call.caller][Int(call.call)].isCut {
 			noOverrides(at: call)
 		} else {
-			readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call)
+			readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call, spellingNil: typedNil)
 		}
 	}
 

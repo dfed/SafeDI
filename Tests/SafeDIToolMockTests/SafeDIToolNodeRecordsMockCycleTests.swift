@@ -3519,7 +3519,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        @Sendable nonisolated func __safeDI_screenBuilder(__safeDI_entered: __safeDI_SendableEntered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let rowBuilder = Instantiator<Row> {
-		                __safeDI_rowBuilder(detail: $0, safeDIBuilder: __safeDI_entered.configuration.rowBuilder)
+		                __safeDI_rowBuilder(detail: $0, safeDIBuilder: __safeDI_entered.isLeftOut ? (nil as ((Detail?, Service) -> Row)?) : __safeDI_entered.configuration.rowBuilder)
 		            }
 		            let screenBuilder = SendableInstantiator<Screen> {
 		                __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration()))
@@ -3994,7 +3994,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    ) -> Library {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        func __safeDI_bookBuilder(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
-		            let __safeDI_chapterBuilder__overrides = __safeDI_entered.configuration.chapterBuilder
+		            let __safeDI_chapterBuilder__overrides = __safeDI_entered.isLeftOut ? Chapter.SafeDIMockConfiguration() : __safeDI_entered.configuration.chapterBuilder
 		            let chapterBuilder = SendableInstantiator<Chapter> {
 		                __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_chapterBuilder__overrides))
 		            }
@@ -4028,7 +4028,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            return if __safeDI_entered.isLeftOut { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
-		            let __safeDI_chapterBuilder__overrides = __safeDI_entered.configuration.chapterBuilder
+		            let __safeDI_chapterBuilder__overrides = __safeDI_entered.isLeftOut ? Chapter.SafeDIMockConfiguration() : __safeDI_entered.configuration.chapterBuilder
 		            let chapterBuilder = SendableInstantiator<Chapter> {
 		                __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_chapterBuilder__overrides))
 		            }
