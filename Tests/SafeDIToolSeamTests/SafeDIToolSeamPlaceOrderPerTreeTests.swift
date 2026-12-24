@@ -387,9 +387,9 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    }
 
 			    \(properties(
-			        "@Instantiated(fulfilledByType: \"PlaceType\") let placeBuilder: ErasedInstantiator<(), any PlaceProviding>",
-			        "@Instantiated(fulfilledByType: \"Badge\") let vendingBuilder: ErasedInstantiator<(), any Vending>",
-			    ))
+			    	"@Instantiated(fulfilledByType: \"PlaceType\") let placeBuilder: ErasedInstantiator<(), any PlaceProviding>",
+			    	"@Instantiated(fulfilledByType: \"Badge\") let vendingBuilder: ErasedInstantiator<(), any Vending>",
+    			))
 			}
 			""",
 			"""
@@ -411,9 +411,9 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    }
 
 			    \(properties(
-			        "@Instantiated(fulfilledByType: \"Badge\") let vendingBuilder: ErasedInstantiator<(), any Vending>",
-			        "@Instantiated let acrossBuilder: Instantiator<\(otherType)>",
-			    ))
+			    	"@Instantiated(fulfilledByType: \"Badge\") let vendingBuilder: ErasedInstantiator<(), any Vending>",
+			    	"@Instantiated let acrossBuilder: Instantiator<\(otherType)>",
+    			))
 			}
 			""",
 			"""
@@ -425,9 +425,9 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    }
 
 			    \(properties(
-			        "@Instantiated let outerWriterBuilder: Instantiator<Writer>",
-			        "@Instantiated let backBuilder: Instantiator<Inside>",
-			    ))
+			    	"@Instantiated let outerWriterBuilder: Instantiator<Writer>",
+			    	"@Instantiated let backBuilder: Instantiator<Inside>",
+    			))
 			}
 			""",
 		]
