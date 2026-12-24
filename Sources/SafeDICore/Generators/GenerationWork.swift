@@ -272,6 +272,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
 		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
+		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
+		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the
+		/// library's world.
+		case findingPropertiesFillsBind
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
