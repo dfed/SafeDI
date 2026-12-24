@@ -1557,7 +1557,6 @@ extension DependencyTreeGenerator {
 						callerPackageName: callerModule.packageName,
 						places: signature.places,
 						caseIndexByHole: handed.caseIndexByHole,
-						everyPlace: handed.everyPlace,
 					),
 				)
 			} else {
@@ -1593,7 +1592,7 @@ extension DependencyTreeGenerator {
 		// the fill's tree does.
 		var receivedPropertiesCache = ReceivedPropertiesCache(walksSeamCallFills: true)
 		for scope in scopes {
-			for case let .fill(hole, fulfillingScope) in scope.holeArguments where hole.fields.contains(where: { $0.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding != nil }) {
+			for case let .fill(hole, fulfillingScope) in scope.holeArguments where hole.fieldsOfEveryWay.contains(where: { $0.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding != nil }) {
 				let received = Self.collectReceivedProperties(from: fulfillingScope, cache: &receivedPropertiesCache)
 				let requiredLabels = Set(received.received.subtracting(received.onlyIfAvailable).map(\.label))
 				scope.fillLabelsReadOnlyIfAvailable[hole.site] = Set(received.received.map(\.label)).subtracting(requiredLabels)
@@ -2027,7 +2026,8 @@ extension DependencyTreeGenerator {
 		// The walk of a seam read from its facts, made once for its own sites' holes and its builders.
 		var siteWalk: SeamSiteWalk?
 		if let factsView, let assembledPlaces {
-			let walk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine)
+			var walk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine)
+			walk.entersScopesAgainOnlyWhereALabelDiffers(in: assembledPlaces)
 			siteWalk = walk
 			holesAndPlaces = try Self.ownHolesFromFacts(
 				of: seam,

@@ -50,7 +50,8 @@ extension TypeFactsGraph {
 			madeDispatchers: callDispatchers(ofCall: call),
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
-		for (fill, _, _) in callFills.fills {
+		// A place's first fill stands for every way to it.
+		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			var seenLabels = Set<String>()
@@ -611,12 +612,12 @@ extension TypeFactsGraph {
 				for fillEdge in reenteringEdges(of: state) {
 					reachesReenteringCall = true
 					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-					for uncarried in fillEdge.hole.uncarriedDeclarations {
+					for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 						hidden.calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
 					}
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
-						for field in pathHole.fields where !field.isSeamParameter {
+						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: property, calledSeam: calledType))
 						}
 					}

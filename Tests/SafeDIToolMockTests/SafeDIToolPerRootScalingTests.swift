@@ -319,6 +319,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
+		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.readingMockTreeNamesReach: Unit(of: .world, asserting: .noInteraction),

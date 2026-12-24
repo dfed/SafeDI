@@ -36,9 +36,10 @@ extension FillFindingsFromFacts {
 	) -> [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding] {
 		// A call of a public mock judges no case nested by type, as the tree's check judges a seam call's alone.
 		guard scope.seamCall != nil else { return [] }
-		var entryByKey = [String: DependencyTreeGenerator.CaseJudgementEntry]()
-		for entry in entries where entryByKey[ScopeGenerator.fillKey(of: entry.hole)] == nil {
-			entryByKey[ScopeGenerator.fillKey(of: entry.hole)] = entry
+		// One entry for each way to the place, the first way's first.
+		var entriesByKey = [String: [DependencyTreeGenerator.CaseJudgementEntry]]()
+		for entry in entries {
+			entriesByKey[ScopeGenerator.fillKey(of: entry.hole), default: []].append(entry)
 		}
 		var caseKeys = [String]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
@@ -46,12 +47,12 @@ extension FillFindingsFromFacts {
 		for case let .fill(argumentHole, _, _) in holeArguments where argumentHole.enumPlace != nil {
 			// The world makes every fill the call passes (`judgedFills`), so each place has its fill's entry, whose place is the
 			// hole the fill binds; it declines a call that passes an enclosing fill on, the one fill it would not make.
-			guard let entry = entryByKey[ScopeGenerator.fillKey(of: argumentHole)] else { continue }
+			guard let entriesOfPlace = entriesByKey[ScopeGenerator.fillKey(of: argumentHole)], let entry = entriesOfPlace.first else { continue }
 			let caseKey = ScopeGenerator.fillCaseKey(of: argumentHole)
 			if placesByCaseKey[caseKey] == nil {
 				caseKeys.append(caseKey)
 			}
-			placesByCaseKey[caseKey, default: []].append(entry.hole)
+			placesByCaseKey[caseKey, default: []] += entriesOfPlace.map(\.hole)
 			if entry.fill.emitsCode {
 				let labels = labelsReceivedBySite[entry.hole.site] ?? []
 				let fillKey = ScopeGenerator.fillKey(of: argumentHole)

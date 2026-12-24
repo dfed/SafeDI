@@ -324,7 +324,7 @@ enum FillFindingsFromFacts {
 		for declaration in pending where read.insert(declaration).inserted {
 			let keys = keysByDeclaration[declaration] ?? []
 			for fillEdge in world.reentryFillEdges(of: declaration) where keys.contains(fillEdge.key) {
-				for uncarried in fillEdge.hole.uncarriedDeclarations {
+				for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 					work += 1
 					copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
 				}
@@ -511,9 +511,10 @@ enum FillFindingsFromFacts {
 		// (`sendableWrapperReadBesidePlainMemo`), and a read of the plain memo's own wrapper finds no memo, as the tree finds
 		// none (`declarationHiddenByField`). Only a fill whose tree reads a `SendableLazilyInstantiated` of the caller's, or the
 		// `LazilyInstantiated` of a plain memo it binds, can be judged otherwise for it, so no other fill is walked, or declined.
-		var deferredLabelsBoundByValueByKey = [String: Set<String>]()
+		// By the fill's index in `judged`: each way to a place can hand the fill other memos.
+		var deferredLabelsBoundByValueByIndex = [Int: Set<String>]()
 		var labelsReadInsideSendableFunctionByNode = [DeclarationID: [Set<String>: Set<String>]]()
-		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil && judgedFill.reads.receivedProperties.contains(where: \.isLazilyInstantiatedWrapper) {
+		for (index, judgedFill) in judged.enumerated() where judgedFill.reads.receivedProperties.contains(where: \.isLazilyInstantiatedWrapper) {
 			let (_, boundFields) = ScopeGeneratorUnderConstruction.boundFill(judgedFill.fill, readsDeferredFieldsFromStruct: judgedFill.fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			guard !nonSendableMemoLabels.isEmpty,
@@ -523,16 +524,17 @@ enum FillFindingsFromFacts {
 			// Places that hand the fill a plain memo of the same labels share the walk.
 			guard let labelsRead = labelsReadInsideSendableFunctionByNode[node]?[nonSendableMemoLabels] ?? labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, declaredByFills: &declaredByFills, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
 			labelsReadInsideSendableFunctionByNode[node, default: [:]][nonSendableMemoLabels] = labelsRead
-			deferredLabelsBoundByValueByKey[judgedFill.fill.key] = labelsRead
+			deferredLabelsBoundByValueByIndex[index] = labelsRead
 		}
 		var placeFieldLabelsBoundByFillKey = [String: [String]]()
 		let judgements = droppedSets.map { dropped in
-			zip(judged, dropped).map { judgedFill, droppedIndices in
+			zip(judged, dropped).enumerated().map { judgedIndex, judgedFillAndDroppedIndices in
+				let (judgedFill, droppedIndices) = judgedFillAndDroppedIndices
 				var fill = judgedFill.fill
 				for index in droppedIndices.reversed() {
 					fill.hole.uncarriedDeclarations.remove(at: index)
 				}
-				let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: deferredLabelsBoundByValueByKey[fill.key] ?? [])
+				let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: deferredLabelsBoundByValueByIndex[judgedIndex] ?? [])
 				let reads = judgedFill.reads
 				if placeFieldLabelsBoundByFillKey[fill.key] == nil {
 					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter { label in boundFill.hole.fields.contains { $0.property.label == label } }
@@ -660,6 +662,8 @@ enum FillFindingsFromFacts {
 		var declaredByNode = [DeclarationID: Set<Property>]()
 		for (fill, _, _) in callFills.fills {
 			guard let node = fillNodeByKey[fill.key] else { return nil }
+			// The fill that generates the case's code declares what every way hands it.
+			guard declaredByNode[node] == nil else { continue }
 			let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			declaredByNode[node] = ScopeGenerator.fieldForms(of: boundFill.fields, boundLabels: boundFill.boundLabels).union(ScopeGenerator.propertiesBeingBuilt(byFillOf: boundFill.hole))
 		}

@@ -34,7 +34,7 @@ enum FillFindingFacts {
 		var fieldFormsByCaseAndLabel = [String: Set<TypeDescription>]()
 		for fill in facts {
 			let hole = fill.hole
-			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
+			guard hole.ways.allSatisfy({ $0.reenteringCallDeclarations.isEmpty && $0.reenteringPlaceFields.isEmpty }) else { return true }
 			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), in: world)
 			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
 			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a
@@ -53,7 +53,7 @@ enum FillFindingFacts {
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
-			for field in hole.fields where readLabels.contains(field.property.label) {
+			for field in hole.fieldsOfEveryWay where readLabels.contains(field.property.label) {
 				let label = field.property.label
 				fieldFormsByCaseAndLabel["\(caseKey)\u{0}\(label)", default: []].insert(field.property.typeDescription.unwrapped)
 				// A field is as visible as its type's proof (`TypeAccessProof`), and no field's type is `fileprivate` or `private`:

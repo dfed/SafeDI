@@ -172,6 +172,7 @@ enum BinaryFile {
 			SeamSignature.Hole.FieldOfReenteringPlace.self,
 			SeamSignature.Hole.ReenteringPlaceField.self,
 			SeamSignature.Hole.DeclarationHiddenByField.self,
+			SeamSignature.Hole.FactsOfOtherWay.self,
 			SeamSignature.Hole.PathType.self,
 			SeamSignature.Hole.EnumPlace.self,
 			SeamSignature.Hole.RouteStep.self,

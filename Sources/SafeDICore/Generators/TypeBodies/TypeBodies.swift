@@ -144,9 +144,6 @@ struct TypeBodies: Sendable {
 		let filledHoleTypes: Set<SeamSignature.HoleType>
 		/// The hole types some fill of which leads to an open place of the library whose own tree makes the call.
 		let holeTypesLeadingToOpenPlaces: Set<SeamSignature.HoleType>
-		/// Every place of each case, one for each path of the library's tree to it, in the library's order
-		/// (`SeamCall.EveryPlace`): read only for where a case's fields are declared.
-		let everyPlaceByCase: [String: [SeamSignature.Hole]]
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
@@ -564,13 +561,13 @@ struct TypeBodies: Sendable {
 				// What the places hold is the caller's.
 				called.append(Int(body.placeBuilder))
 			}
-			// Each place of the case is read once, whatever the number of fields.
+			// Each way to the place is read once, whatever the number of fields.
 			var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 			var seen = Set<TypeBody.FieldDeclaration>()
 			var loopParameters = [TypeBody.LoopParameter]()
 			var labelsPassingWrappers = Set<String>()
 			var labelsTakingWrappers = Set<String>()
-			for other in places.everyPlaceByCase[Self.caseKey(of: enumCase, in: scopeEnum)] ?? [place].compactMap(\.self) {
+			for other in place?.ways ?? [] {
 				for field in other.fields {
 					if Self.passesWrappers(field, ofPlaceIn: level, inCallOf: calledType) {
 						labelsPassingWrappers.insert(field.property.label)
@@ -625,10 +622,6 @@ struct TypeBodies: Sendable {
 				fillsByCase[hole.fillCaseKey] = (child.declaration, hole)
 			}
 		}
-		var everyPlaceByCase = [String: [SeamSignature.Hole]]()
-		for hole in call.calledBuilders.everyPlace?.holes ?? [] {
-			everyPlaceByCase[hole.fillCaseKey, default: []].append(hole)
-		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 		for builder in call.calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
@@ -648,7 +641,6 @@ struct TypeBodies: Sendable {
 			fillsByCase: fillsByCase,
 			filledHoleTypes: Set(fillsByCase.values.filter { !declarations.graph.nodes[$0.declaration].scope.isUnavailableDependency }.map(\.hole.holeType)),
 			holeTypesLeadingToOpenPlaces: Set(fillsByCase.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
-			everyPlaceByCase: everyPlaceByCase,
 			builtTypeByHoleType: builtTypeByHoleType,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),

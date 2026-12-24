@@ -792,6 +792,45 @@ extension SeamSignature.Hole.DeclarationHiddenByField: BinarySchemaMember {
 	}
 }
 
+extension SeamSignature.Hole.FactsOfOtherWay: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("label", \.label),
+				BinaryLayoutField("fields", \.fields),
+				BinaryLayoutField("uncarriedDeclarations", \.uncarriedDeclarations),
+				BinaryLayoutField("cycleReentryDeclarations", \.cycleReentryDeclarations),
+				BinaryLayoutField("reenteringCallDeclarations", \.reenteringCallDeclarations),
+				BinaryLayoutField("reenteringPlaceFields", \.reenteringPlaceFields),
+				BinaryLayoutField("declarationsHiddenByFields", \.declarationsHiddenByFields),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			label: reader.read(),
+			fields: reader.read(),
+			uncarriedDeclarations: reader.read(),
+			cycleReentryDeclarations: reader.read(),
+			reenteringCallDeclarations: reader.read(),
+			reenteringPlaceFields: reader.read(),
+			declarationsHiddenByFields: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(label)
+		writer.write(fields)
+		writer.write(uncarriedDeclarations)
+		writer.write(cycleReentryDeclarations)
+		writer.write(reenteringCallDeclarations)
+		writer.write(reenteringPlaceFields)
+		writer.write(declarationsHiddenByFields)
+	}
+}
+
 extension SeamSignature.Hole.PathType: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
@@ -847,6 +886,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 				BinaryLayoutField("reenteringCallDeclarations", \.reenteringCallDeclarations),
 				BinaryLayoutField("reenteringPlaceFields", \.reenteringPlaceFields),
 				BinaryLayoutField("declarationsHiddenByFields", \.declarationsHiddenByFields),
+				BinaryLayoutField("factsOfOtherWays", \.factsOfOtherWays),
 				BinaryLayoutField("innerSeamType", \.innerSeamType),
 				BinaryLayoutField("passedUpRoute", \.passedUpRoute),
 				BinaryLayoutField("isSendable", \.isSendable),
@@ -884,6 +924,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 			reenteringCallDeclarations: reader.read(),
 			reenteringPlaceFields: reader.read(),
 			declarationsHiddenByFields: reader.read(),
+			factsOfOtherWays: reader.read(),
 			innerSeamType: reader.read() as TypeDescription?,
 			passedUpRoute: reader.read(),
 			isSendable: reader.read(),
@@ -918,6 +959,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 		writer.write(reenteringCallDeclarations)
 		writer.write(reenteringPlaceFields)
 		writer.write(declarationsHiddenByFields)
+		writer.write(factsOfOtherWays)
 		writer.write(innerSeamType)
 		writer.write(passedUpRoute)
 		writer.write(isSendable)
