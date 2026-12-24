@@ -4,6 +4,11 @@
 
 import Foundation
 
+/// TRIAL: the app of a batch that runs now.
+public enum VerdictTrialTag {
+	public nonisolated(unsafe) static var current: String?
+}
+
 struct VerdictTrial {
 	/// SAFEDI_VERDICT_LOG=FILE logs one JSON line per module without library types; SAFEDI_VERDICT_ALONE=1 leaves today's
 	/// checks out.
@@ -12,7 +17,7 @@ struct VerdictTrial {
 	static var isOn: Bool { logPath != nil || isAlone }
 
 	init(roots: [Scope], frozenScopeMap: FrozenScopeMap, declaredTypeNames: DeclaredTypeNames, module: String?) throws {
-		self.module = module ?? ""
+		self.module = VerdictTrialTag.current ?? module ?? ""
 		let start = ContinuousClock.now
 		let (table, records) = frozenScopeMap.freezing(seamRoots: roots)
 		var facts = TypeFactsModuleSet()
@@ -72,7 +77,7 @@ struct VerdictTrial {
 			old: error.map { Mirror(reflecting: $0).children.first?.label ?? "?" } ?? "accepted",
 			oldTexts: error.map(Self.text(of:)) ?? [],
 			new: verdict.described(),
-			newTexts: [],
+			newTexts: verdict.texts(),
 			types: bodies.bodies.count,
 			work: verdict.work,
 			bodies: milliseconds(bodiesTime),

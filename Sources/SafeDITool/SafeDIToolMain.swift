@@ -20,14 +20,48 @@
 
 #if os(macOS) || os(Linux) || os(Windows)
 	import ArgumentParser
+	import Foundation
+	import SafeDICore
 	import SafeDIToolLibrary
 
 	@main
 	@available(macOS 13.0, *)
 	enum SafeDIToolMain {
 		static func main() async {
+			// TRIAL: many small apps in one process.
+			if let batch = ProcessInfo.processInfo.environment["SAFEDI_VERDICT_BATCH"] {
+				await runBatch(batch)
+				return
+			}
 			await SafeDITool.runningAsExecutable {
 				await SafeDIToolCommandLine.rootCommand.main()
+			}
+		}
+
+		static func runBatch(_ batch: String) async {
+			guard let text = try? String(contentsOfFile: batch, encoding: .utf8) else { return }
+			let source = batch + ".swift", list = batch + ".csv"
+			try? source.write(toFile: list, atomically: false, encoding: .utf8)
+			for app in text.split(separator: "\0") {
+				let parts = app.split(separator: "\n", maxSplits: 1)
+				try? parts[1].write(toFile: source, atomically: false, encoding: .utf8)
+				VerdictTrialTag.current = String(parts[0])
+				var outcome = "accepted"
+				do {
+					var command = try SafeDIToolCommandLine.rootCommand.parseAsRoot(["generate", list, "--combined-output", batch + ".o.swift", "--module-info-output", batch + ".safedi", "--module-name", "App"])
+					if var asynchronous = command as? any AsyncParsableCommand {
+						try await asynchronous.run()
+					} else {
+						try command.run()
+					}
+				} catch {
+					outcome = "refused"
+				}
+				if let handle = FileHandle(forWritingAtPath: batch + ".done") {
+					handle.seekToEndOfFile()
+					handle.write(Data("\(parts[0])\t\(outcome)\n".utf8))
+					handle.closeFile()
+				}
 			}
 		}
 	}

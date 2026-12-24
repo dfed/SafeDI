@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// TRIAL, never to be merged: which reads of a module's production trees cannot be answered, taken from what the bodies'
 /// lookups found (`TypeBodies`), once for the module.
 ///
@@ -323,5 +325,156 @@ extension VerdictFromLookups {
 			}
 			return line
 		}
+	}
+}
+
+extension VerdictFromLookups {
+	/// Only after a failure: for each finding where its error would point, and the first chain of types that shows it, in
+	/// declaration order. Each state of the search (a body, one of its rows, and what the chain has met) is entered once.
+	func texts() -> [String] {
+		// A type's plain and `@Sendable` bodies fail alike: one error per place, with the shorter chain.
+		var positions = [String: Int]()
+		return findings.map { finding -> String in
+			let body = module.bodies[finding.body]
+			let reading = body.scope.instantiable
+			switch finding.kind {
+			case .ring:
+				return ringText(enteredThrough: finding.body)
+			case .beingBuilt:
+				let dependency = reading.dependencies[Int(body.reads[finding.read].dependency)]
+				return "\(dependency.declarationLocation.map(\.short) ?? "-") cycle received"
+			case .unfulfilled, .hidden:
+				let dependency = reading.dependencies[Int(body.reads[finding.read].dependency)]
+				let chain = firstChain(showing: finding)?.map(\.asSource).joined(separator: " -> ") ?? "NO CHAIN"
+				return "\(dependency.declarationLocation.map(\.short) ?? "-") \(finding.kind.rawValue) \(chain)"
+			}
+		}.reduce(into: [String]()) { texts, text in
+			let parts = text.split(separator: " ", maxSplits: 2)
+			let isRing = parts[1] == "cycle" && parts[2] != "received"
+			let key = isRing ? Set(String(parts[2]).components(separatedBy: " -> ")).sorted().joined() : "\(parts[0]) \(parts[1])"
+			if let position = positions[key] {
+				if !isRing, text.components(separatedBy: " -> ").count < texts[position].components(separatedBy: " -> ").count {
+					texts[position] = text
+				}
+			} else {
+				positions[key] = texts.count
+				texts.append(text)
+			}
+		}
+	}
+
+	private struct ChainState: Hashable {
+		let body: Int
+		let row: Int32
+		/// 0 where nothing above gives the value, 1 where it is given, 2 beneath the declaration that hides it.
+		let phase: Int
+	}
+
+	private func callsInDeclarationOrder(of body: TypeBody) -> [Int] {
+		body.calls.indices.sorted { (body.items[Int(body.calls[$0].spot)].dependency, $0) < (body.items[Int(body.calls[$1].spot)].dependency, $1) }
+	}
+
+	private func firstChain(showing finding: Finding) -> [TypeDescription]? {
+		let read = module.bodies[finding.body].reads[finding.read]
+		let isInexact: Bool
+		if finding.kind == .unfulfilled, case let .row(row) = read.answer {
+			isInexact = !isUngiven[firstRows[finding.body] + Int(row)]
+		} else {
+			isInexact = false
+		}
+		let wanted = module.values[Int(read.value)].property
+		var visited = Set<ChainState>()
+		var entered = [(state: ChainState, parent: Int, type: TypeDescription)]()
+		var pending = [(state: ChainState, parent: Int, type: TypeDescription)]()
+		for root in module.roots.reversed() {
+			pending.append((ChainState(body: root, row: -1, phase: 0), -1, module.bodies[root].scope.instantiable.concreteInstantiable))
+		}
+		while let next = pending.popLast() {
+			guard visited.insert(next.state).inserted else { continue }
+			entered.append(next)
+			let position = entered.count - 1
+			let index = next.state.body
+			let body = module.bodies[index]
+			let target = finding.kind == .hidden ? 2 : isInexact ? 1 : 0
+			if index == finding.body, next.state.phase == target, target == 0 || read.answer == .row(next.state.row) {
+				var types = [module.bodies[index].scope.instantiable.concreteInstantiable]
+				var parent = next.parent
+				while parent >= 0 {
+					types.append(entered[parent].type)
+					parent = entered[parent].parent
+				}
+				return types.reversed()
+			}
+			for call in callsInDeclarationOrder(of: body).reversed() {
+				let called = body.calls[call]
+				let type = body.items[Int(called.spot)].property.asValidatedForDependencyCycles.typeDescription
+				var isGivenHere = false
+				for (row, answer) in called.answers.enumerated() where module.values[Int(module.bodies[Int(called.body)].rows[row].value)].property == wanted {
+					switch answer {
+					case .item, .made, .forwarded:
+						isGivenHere = true
+						if target > 0 {
+							pending.append((ChainState(body: Int(called.body), row: Int32(row), phase: 1), position, type))
+						}
+					case let .row(above):
+						if next.state.phase > 0, above == next.state.row {
+							let isHere = index == finding.declaringBody && call == finding.call
+							pending.append((ChainState(body: Int(called.body), row: Int32(row), phase: isHere ? 2 : next.state.phase), position, type))
+						}
+					case .nothing:
+						continue
+					}
+				}
+				if next.state.phase == 0, !isGivenHere || target > 0 {
+					pending.append((ChainState(body: Int(called.body), row: -1, phase: 0), position, type))
+				}
+			}
+		}
+		return nil
+	}
+
+	/// The first ring met from the first body of the ring's component a chain in declaration order enters.
+	private func ringText(enteredThrough member: Int) -> String {
+		let valueCalls = module.bodies.map { body in
+			callsInDeclarationOrder(of: body).filter { !ScopeGenerator.isBuilder(body.items[Int(body.calls[$0].spot)].property) }
+		}
+		let components = ScopeGenerator.stronglyConnectedComponents(of: module.bodies.indices.map { index in Set(valueCalls[index].map { Int(module.bodies[index].calls[$0].body) }) })
+		var visited = Set<Int>()
+		var pending = Array(module.roots.reversed())
+		var start = member
+		while let index = pending.popLast() {
+			guard visited.insert(index).inserted else { continue }
+			if components[index] == components[member] {
+				start = index
+				break
+			}
+			let body = module.bodies[index]
+			pending += callsInDeclarationOrder(of: body).reversed().map { Int(body.calls[$0].body) }
+		}
+		var path = [(body: Int, next: Int)]()
+		path.append((start, 0))
+		var done = Set<Int>()
+		while let last = path.last {
+			guard last.next < valueCalls[last.body].count else {
+				done.insert(last.body)
+				path.removeLast()
+				continue
+			}
+			path[path.count - 1].next += 1
+			let body = module.bodies[last.body]
+			let call = body.calls[valueCalls[last.body][last.next]]
+			let called = Int(call.body)
+			guard components[called] == components[member], !done.contains(called) else { continue }
+			if let first = path.firstIndex(where: { $0.body == called }) {
+				let closing = body.scope.instantiable.dependencies[Int(body.items[Int(call.spot)].dependency)]
+				let members = [body.items[Int(call.spot)].property.asValidatedForDependencyCycles.typeDescription.asSource] + path[first...].dropLast().map { entry in
+					let member = module.bodies[entry.body]
+					return member.items[Int(member.calls[valueCalls[entry.body][entry.next - 1]].spot)].property.asValidatedForDependencyCycles.typeDescription.asSource
+				}
+				return "\(closing.declarationLocation.map(\.short) ?? "-") cycle " + (members + [members[0]]).joined(separator: " -> ")
+			}
+			path.append((called, 0))
+		}
+		return "- cycle NO RING"
 	}
 }
