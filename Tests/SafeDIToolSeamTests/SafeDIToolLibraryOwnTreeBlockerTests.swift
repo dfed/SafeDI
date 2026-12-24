@@ -308,12 +308,16 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	/// `Shelf` builds both types of a loop, and only `Album` leads to the place: `Page`, which builds `Album` again, is handed a
 	/// level of its own by one way in and not by the other.
+	/// The last two enter the loop at a type first met where it closes the loop: the levels the library publishes hold that
+	/// type’s as well.
 	private static let loopsEnteredAtTwoTypes = [
 		app("loop-entered-at-two-types"),
 		app("loop-entered-at-two-types-with-values-before-the-builder"),
 		app("loop-entered-behind-a-sendable-builder-two-types-away"),
 		app("loop-entered-at-one-type-behind-a-sendable-builder"),
 		app("library-loops-through-fills-behind-a-sendable-builder"),
+		app("loop-entered-at-both-types-with-a-lazy-value"),
+		app("loop-entered-through-a-fill-and-at-another-type"),
 	]
 
 	/// - Parameters:
