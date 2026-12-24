@@ -455,7 +455,7 @@ extension DependencyTreeGenerator {
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
 		// Every call holds one place per case of each library level, which the module's bodies are made from
 		// (`moduleBodies(of:libraries:in:typeFacts:)`).
-		let seamScopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, handsOnePlacePerCase: true)
+		let seamScopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots)
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
 			roots: rootInstantiables.sorted().compactMap { seamScopeMap[$0] },
@@ -513,21 +513,16 @@ extension DependencyTreeGenerator {
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
-		// For now the tier omissions are judged from each root's world, which holds every place of a call, only where a call of
-		// a library omits a parameter. A drawing shows every place too.
-		let everyPlaceRootScopes = drawsTrees || moduleBodies.rootScopes.first?.table.holdsSeamCallOmittingParameter == true
-			? rootScopesWithEveryPlace(ofRoots: rootScopesToGenerate.rootScopes.map(\.typeDescription), libraries: generatedSeams.map(\.seam), reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots)
-			: nil
+		let placeWays = drawsTrees ? SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName) : nil
 		let rootScopeGenerators = try rootTrees(
 			of: roots,
 			bodies: moduleBodies.bodies,
 			leavingOut: refused,
 			dotGraph: { index in
-				guard drawsTrees else { return nil }
-				return everyPlaceRootScopes?[roots[index].typeDescription].map { TypeFactsDOT(graph: TypeFactsGraph(root: $0, forMockGeneration: false)).unfolded }
+				placeWays.map { TypeFactsDOT(graph: TypeFactsGraph(root: roots[index].scope, forMockGeneration: false), placeWays: $0).unfolded }
 			},
 			seamTierOmissions: { root in
-				seamTierOmissionsFromWorld(of: root.scope.instantiable, rootScope: everyPlaceRootScopes?[root.typeDescription] ?? root.scope, seamSignature: root.ownSeamRoot?.signature, typeFacts: &typeFacts)
+				seamTierOmissionsFromWorld(of: root.scope.instantiable, rootScope: root.scope, seamSignature: root.ownSeamRoot?.signature, typeFacts: &typeFacts)
 			},
 		)
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
@@ -1433,18 +1428,6 @@ extension DependencyTreeGenerator {
 		let rootScopes: [ConstructionScope]
 	}
 
-	/// The frozen scope of each of `roots` and of the own root of each of `libraries`, made from calls that hold every place
-	/// each seam publishes.
-	private func rootScopesWithEveryPlace(ofRoots roots: [TypeDescription], libraries: [Instantiable], reachableTypeDescriptions: Set<TypeDescription>, seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: ConstructionScope] {
-		let scopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, handsOnePlacePerCase: false)
-		let instantiables = scopeMap.mapValues(\.instantiable)
-		var rootScopes = roots.compactMap { scopeMap[$0] }
-		for library in libraries {
-			rootScopes.append(Self.seamRootScope(of: library, in: scopeMap, instantiables: instantiables, callerModule: seams.currentModule))
-		}
-		return frozen(rootScopes, in: scopeMap).reduce(into: [:]) { $0[$1.instantiable.concreteInstantiable] = $1 }
-	}
-
 	/// `roots`, frozen together from `scopeMap`, so that a type several of them build has one record.
 	private func frozen(_ roots: [Scope], in scopeMap: [TypeDescription: Scope]) -> [ConstructionScope] {
 		let frozenScopeMap = FrozenScopeMap(freezing: scopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(scopeMap.values)))
@@ -1456,7 +1439,6 @@ extension DependencyTreeGenerator {
 	private func makeSeamScopeMap(
 		reachableTypeDescriptions: Set<TypeDescription>,
 		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
-		handsOnePlacePerCase: Bool,
 	) -> [TypeDescription: Scope] {
 		Self.createSeamScopeMapping(
 			in: typeDescriptionToFulfillingInstantiableMap,
@@ -1467,7 +1449,7 @@ extension DependencyTreeGenerator {
 			seams: seams,
 			checkingModule: emittingModuleToCheck,
 			builtInlineSeamComment: { self.builtInlineSeamComment(for: $0) },
-			handsOnePlacePerCase: handsOnePlacePerCase,
+			handsOnePlacePerCase: true,
 		)
 	}
 

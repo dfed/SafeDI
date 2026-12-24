@@ -866,6 +866,8 @@ extension DependencyTreeGenerator {
 		isOwnFile: (@Sendable (String) -> Bool)?,
 	) throws {
 		var unfilledHoles = [DependencyTreeGeneratorError.UnfilledHole]()
+		// Made for the first place no fill fulfills.
+		var placeWays: SeamPlaceWays?
 		for root in roots {
 			let judgesCallsOfFills = isOwnFile.map { isOwnFile in root.instantiable.sourceFilePath.map(isOwnFile) == true } ?? true
 			var reportedDeclarations = Set<HoleDeclaration>()
@@ -899,6 +901,10 @@ extension DependencyTreeGenerator {
 								.filter { instantiables[$0.type]?.moduleName != $0.moduleName }
 								.compactMap(\.moduleName)
 								.uniqued()
+							let ways = placeWays ?? SeamPlaceWays(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName)
+							placeWays = ways
+							// The library's file names the place by one way, so the shortest is read from the types.
+							let shortestWay = ways.shortestWay(from: call.instantiable.concreteInstantiable, to: hole)
 							unfilledHoles.append(DependencyTreeGeneratorError.UnfilledHole(
 								hole: hole,
 								// The seam that declares the place takes it under its own root enum's builder for the place's hole type and
@@ -906,7 +912,8 @@ extension DependencyTreeGenerator {
 								// named apart from its other places, which no other initializer takes.
 								builderLabel: call.calledBuilders?.enumsByKey[SeamSignature.ScopeEnum.rootKey(of: hole)]?.builderLabel ?? hole.builderLabel,
 								rootType: root.instantiable.concreteInstantiable,
-								chain: holeChain,
+								chain: shortestWay.map { callChain + $0.types } ?? holeChain,
+								isOnlyWay: shortestWay?.isOnlyWay ?? true,
 								location: callRootDependency?.declarationLocation,
 								noteLocation: hole.declarationLocation.flatMap { location in isReadableFile.map { $0(location.filePath) } ?? true ? location : nil },
 								callerModuleName: callerModuleName,
@@ -969,8 +976,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// The label the generated initializer of the seam that declares the place takes its builder under.
 		let builderLabel: String
 		let rootType: TypeDescription
-		/// The types from the root to the hole's owner.
+		/// The types from the root to the hole's owner, by the shortest way through the library.
 		let chain: [TypeDescription]
+		/// Whether no other way through the library leads to the hole's owner.
+		let isOnlyWay: Bool
 		/// The root's dependency through which its tree reaches the seam.
 		let location: Dependency.DeclarationLocation?
 		/// The hole's declaration, where its file can be read.
@@ -990,7 +999,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let typeName = "`\(hole.instantiatedType.asSource)`"
 			let seamName = "`\(hole.scopeSeamType.asSource)`"
 			let callerModule = callerModuleName.map { "module `\($0)`" } ?? "this module"
-			let reference = "\(typeName), which @\(Dependency.Source.instantiatedRawValue) property `\(hole.property.asSource)` instantiates in chain: \(chain.map(\.asSource).joined(separator: " -> "))"
+			let reference = "\(typeName), which @\(Dependency.Source.instantiatedRawValue) property `\(hole.property.asSource)` instantiates in chain: \(chain.map(\.asSource).joined(separator: " -> "))\(isOnlyWay ? "" : ", and other ways to the same place")"
 			let seamModule = if let seamModuleName = hole.scopeSeamModule.moduleName, seamModuleName != callerModuleName {
 				"in module `\(seamModuleName)`, which cannot see one either"
 			} else {
