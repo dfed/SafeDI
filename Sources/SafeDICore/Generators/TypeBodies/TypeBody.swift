@@ -225,7 +225,7 @@ struct TypeBody: Sendable {
 	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
 	/// any other body.
 	var namingType: TypeDescription
-	let kind: Kind
+	var kind: Kind
 	/// The members of a level's body, by item; empty for any other body.
 	var members = [Member]()
 	/// The carrier a level's function returns, spelled over what its places build as the call's builder spells it; `nil` for

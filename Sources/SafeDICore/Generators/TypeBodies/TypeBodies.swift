@@ -340,7 +340,6 @@ struct TypeBodies: Sendable {
 	private mutating func bindLevel(_ index: Int, _ level: LibraryLevel, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level.key], groups.indices.contains(body.levelGroup), let facts = groups[body.levelGroup].facts.factsByLevel[level] else { return }
-		body.carrierType = ReservedName.levelType(ofEnum: facts.enumType, built: facts.builtType ?? .simple(name: ReservedName.levelBuiltTypeName, generics: []))
 		var steps = 1
 		for (enumCase, caseFacts) in zip(scopeEnum.cases, facts.cases) {
 			let spot = Int32(body.items.count)
@@ -560,8 +559,9 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
-	/// bound from: the order of the levels around it, the names spelled `@escaping`, and where what it hands is declared. One
-	/// step for each value handed at each case of a level, and for each value in reach of each of the case's places.
+	/// bound from: the order of the levels around it, the names spelled `@escaping`, how its result is spelled, and where what
+	/// it hands is declared. What names its function is read through the call that reaches the fewest. One step for each value
+	/// handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
@@ -579,6 +579,13 @@ struct TypeBodies: Sendable {
 				bodies[Int(bodies[index].placeBuilder)].scope = bodies[index].scope
 			}
 			bodies[index].namingType = calls.narrowest.calledType
+			// Two calls can spell one type with and without `any`, which the facts read as equal. So the function's name and its
+			// result follow these calls' spellings, not that of the call the body was bound from, which the roots' names decide.
+			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
+			let builtType = bodies[index].placeBuilder >= 0
+				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
+				: places.builtTypeByHoleType[scopeEnum.key.holeType] ?? scopeEnum.key.holeType.builtType
+			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: builtType)
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
