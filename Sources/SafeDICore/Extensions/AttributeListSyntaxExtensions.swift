@@ -21,6 +21,19 @@
 import SwiftSyntax
 
 extension AttributeListSyntax {
+	/// Whether one of the attributes is `@MainActor`, spelled alone or with its module’s name. An attribute inside an `#if`
+	/// clause is not read.
+	var namesMainActor: Bool {
+		contains {
+			switch $0 {
+			case let .attribute(attribute):
+				["MainActor", "Swift.MainActor", "_Concurrency.MainActor"].contains(attribute.attributeName.trimmedDescription)
+			case .ifConfigDecl:
+				false
+			}
+		}
+	}
+
 	public var instantiableMacro: AttributeSyntax? {
 		guard let attribute = first(where: { element in
 			element.instantiableMacro != nil

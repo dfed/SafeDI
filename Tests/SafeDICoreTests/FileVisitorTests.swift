@@ -2912,4 +2912,46 @@ struct FileVisitorTests {
 		fileVisitor.walk(syntaxTree)
 		#expect(fileVisitor.instantiables.filter(\.isDeclaredSendable).map(\.concreteInstantiable.asSource) == ["Checked", "Unchecked", "UncheckedWithModule", "Actor"])
 	}
+
+	@Test
+	func walk_findsTypeOnMainActor_onlyWhereItsOwnDeclarationNamesIt() {
+		let syntaxTree = Parser.parse(source: """
+		@MainActor
+		@Instantiable
+		public final class Plain: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		@Swift.MainActor
+		public final class WithModule: Instantiable {
+		    public init() {}
+		}
+		@_Concurrency.MainActor
+		@Instantiable
+		public struct WithOtherModule: Instantiable {
+		    public init() {}
+		}
+		@ImageActor
+		@Instantiable
+		public final class OnOtherGlobalActor: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		@Instantiable
+		public final class Inherited: ViewController, Instantiable {
+		    @MainActor
+		    public init() {}
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnOtherGlobalActor", "InClause", "Inherited"])
+		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
+	}
 }

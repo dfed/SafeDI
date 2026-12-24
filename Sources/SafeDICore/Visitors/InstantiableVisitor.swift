@@ -682,6 +682,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					declarationLocation: instantiableDeclarationLocation,
 					conformanceListNamesSendable: conformanceListNamesSendable,
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
+					attributesNameMainActor: attributesNameMainActor,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)]
 			} else {
@@ -762,6 +763,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var conformanceListNamesSendable = false
 	/// See `Instantiable.conformanceListNamesUncheckedSendable`.
 	private var conformanceListNamesUncheckedSendable = false
+	/// See `Instantiable.attributesNameMainActor`.
+	private var attributesNameMainActor = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -955,6 +958,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processAttributes(node.attributes, on: macro)
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
+		attributesNameMainActor = node.attributes.namesMainActor
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {

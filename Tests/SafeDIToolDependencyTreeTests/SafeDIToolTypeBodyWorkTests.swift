@@ -152,18 +152,34 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoop_whenBuildersAnActorTakesOneOfHoldABuilderFromOutsideIt() async throws {
-		// The last type of the loop holds a builder from outside it, so each builder that makes one, through however many
-		// others, shares that builder, the one the actor takes included.
+		// The last type of the loop holds a builder from outside it and one in the middle an instance, so each builder that makes
+		// one, through however many others, shares both, the one the actor takes included.
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
 			[
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let settingsBuilder: Instantiator<Settings>"] + (0...size).map { "@Instantiated let link\($0)Builder: Instantiator<Link\($0)>" }),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let settingsBuilder: Instantiator<Settings>", "@Instantiated let settings: Settings"] + (0...size).map { "@Instantiated let link\($0)Builder: Instantiator<Link\($0)>" }),
 				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Received let settingsBuilder: Instantiator<Settings>", "@Received let link0Builder: Instantiator<Link0>"]),
 				seamFixtureType(named: "Link0", isFinalClass: true, declarations: ["@Instantiated let holder: Holder"]).replacingOccurrences(of: "public final class", with: "public actor"),
 				seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Received let link1Builder: Instantiator<Link1>"]),
 				"extension Holder: @unchecked Sendable {}",
 			] + (1..<size).map { link in
-				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let link\(link + 1)Builder: Instantiator<Link\(link + 1)>"])
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Received let link\(link + 1)Builder: Instantiator<Link\(link + 1)>"] + (link == size / 2 ? ["@Received let settings: Settings"] : []))
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenActorSharesValuesWithTwiceAsManyTypesThatTakeABuilder() async throws {
+		// Each type takes the loop’s builder and a value of the actor’s own, and shares that value with the next type.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: (0...size).map { "@Instantiated let settings\($0): Settings" } + (0..<size).map { "@Instantiated let holder\($0): Holder\($0)" }).replacingOccurrences(of: "public final class", with: "public actor"),
+			] + (0..<size).map { holder in
+				seamFixtureType(named: "Holder\(holder)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>", "@Received let settings\(holder): Settings", "@Received let settings\(holder + 1): Settings"], conformances: ", @unchecked Sendable")
 			}
 		}
 	}

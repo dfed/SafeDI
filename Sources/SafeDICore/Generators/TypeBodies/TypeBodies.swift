@@ -1490,11 +1490,10 @@ struct TypeBodies: Sendable {
 	/// constructs one, and each row above that hands its value to such a row.
 	///
 	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
-	/// fills a library's open place. An instance that is `Sendable` shares the value, and nothing takes it away. SafeDI knows
-	/// that only of a type that declares it (`Instantiable.isDeclaredSendable`): a row that reaches the initializer only
-	/// inside plain instances of such types stays unmarked. Of any other value SafeDI can't know it, so a row that is only
-	/// taken inside one stays unmarked where a body on the way uses the value a second time, and so does each row beneath it
-	/// that takes the value on.
+	/// fills a library's open place. Swift takes the value away with it, unless what holds the value is `Sendable`. Where each
+	/// holder’s declaration says so, the row is marked for that too (`TypeBody.Row.isSentOnlyInsideSendable`). Of any other
+	/// holder SafeDI can’t know it. So a row that is only taken inside another value stays unmarked where a body on the way uses
+	/// the value a second time, and so does each row beneath it that takes the value on.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
 	/// module that builds no actor.
@@ -1526,11 +1525,13 @@ struct TypeBodies: Sendable {
 		}
 
 		var takenInside = Set<RowOfBody>()
+		var takenInsideSendable = Set<RowOfBody>()
 		for index in actors {
-			for row in bodies[index].rows.indices where !takenItself.contains(RowOfBody(body: index, row: row)) {
-				steps += 1 + bodies[index].uses(ofRow: row).count
-				if !isTakenOnlyByDeclaredSendableInstances(row, of: index) {
-					toVisit.append(RowOfBody(body: index, row: row))
+			let taken = rowsTaken(byInitializerOfActor: index, countingStepsIn: &steps)
+			for row in bodies[index].rows.indices.map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) {
+				toVisit.append(row)
+				if !taken.contains(row.row) {
+					takenInsideSendable.insert(row)
 				}
 			}
 		}
@@ -1544,6 +1545,9 @@ struct TypeBodies: Sendable {
 					usedTwice.append(taken)
 				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
 					toVisit.append(handed)
+					if takenInsideSendable.contains(taken) {
+						takenInsideSendable.insert(handed)
+					}
 				}
 			}
 		}
@@ -1555,21 +1559,75 @@ struct TypeBodies: Sendable {
 
 		for taken in takenItself.union(takenInside) {
 			bodies[taken.body].rows[taken.row].isSentToActor = true
+			bodies[taken.body].rows[taken.row].isSentOnlyInsideSendable = takenInsideSendable.contains(taken)
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether the body of index `index` uses its row `row` only to build plain instances of types that declare themselves
-	/// `Sendable` (`Instantiable.isDeclaredSendable`).
-	private func isTakenOnlyByDeclaredSendableInstances(_ row: Int, of index: Int) -> Bool {
+	/// The rows of the body of index `index`, which constructs an `actor`, whose values its initializer takes, themselves or
+	/// inside other values.
+	///
+	/// Swift takes all of a group of values that may refer to one another. What one call is handed is such a group, and what it
+	/// builds joins the group unless its type is `Sendable`, which SafeDI knows of a type that declares it
+	/// (`Instantiable.isDeclaredSendable`) or is on the main actor (`Instantiable.attributesNameMainActor`). A `Sendable` value
+	/// is in no group.
+	///
+	/// It visits each answer of the body’s calls and each of its reads once, which `steps` counts.
+	private func rowsTaken(byInitializerOfActor index: Int, countingStepsIn steps: inout Int) -> Set<Int> {
 		let body = bodies[index]
-		return body.reads(ofRow: row).isEmpty && body.uses(ofRow: row).allSatisfy { use in
-			let call = body.calls[Int(use.call)]
+		// The items built by a type that is `Sendable` by what its declaration says, whatever type the item is declared as.
+		var builtBySendableType = Set<Int32>()
+		// Those of a type that declares itself `Sendable`, and that are declared as that type, not as a protocol it fulfills or
+		// a type that erases it.
+		var declaredSendable = Set<Int32>()
+		for call in body.calls {
 			let called = bodies[Int(call.body)]
-			return !called.formsLevel
-				&& body.items[Int(call.spot)].property.propertyType.isConstant
-				&& called.scope.instantiable.isDeclaredSendable
+			let property = body.items[Int(call.spot)].property
+			let instantiable = called.scope.instantiable
+			guard !called.formsLevel, property.propertyType.isConstant, instantiable.isDeclaredSendable || instantiable.attributesNameMainActor else { continue }
+			builtBySendableType.insert(call.spot)
+			if instantiable.isDeclaredSendable, property.typeDescription.unwrapped == instantiable.concreteInstantiable {
+				declaredSendable.insert(call.spot)
+			}
 		}
+		// The body’s items, and then its rows.
+		var groups = DisjointGroups(elementCount: body.items.count + body.rows.count)
+		func element(readBy answer: TypeBody.Answer) -> Int? {
+			switch answer {
+			case let .item(item), let .made(item):
+				declaredSendable.contains(item) || body.items[Int(item)].property.propertyType.isSendable ? nil : Int(item)
+			case let .row(row):
+				body.items.count + Int(row)
+			case .forwarded, .field, .handed, .nothing, .notBoundYet:
+				nil
+			}
+		}
+		/// Whether `element` is an instance from above. An actor takes none unless its type is `Sendable`, so it joins no others.
+		func isInstanceFromAbove(_ element: Int) -> Bool {
+			element >= body.items.count && values[Int(body.rows[element - body.items.count].value)].property.propertyType.isConstant
+		}
+		for call in body.calls {
+			steps += 1 + call.answers.count
+			let handed = call.answers.compactMap(element(readBy:))
+			if builtBySendableType.contains(call.spot) {
+				groups.join(handed.filter { !isInstanceFromAbove($0) })
+			} else {
+				groups.join([Int(call.spot)] + handed)
+			}
+		}
+		// The initializer takes each item, and what it reads itself.
+		var takenValues = body.items.indices.compactMap { element(readBy: .item(Int32($0))) }
+		for read in body.reads {
+			steps += 1
+			guard let element = element(readBy: read.answer) else { continue }
+			if Int(read.spot) == body.items.count {
+				takenValues.append(element)
+			} else {
+				groups.join([Int(read.spot), element])
+			}
+		}
+		let takenGroups = Set(takenValues.map { groups.group(of: $0) })
+		return Set(body.rows.indices.filter { takenGroups.contains(groups.group(of: body.items.count + $0)) })
 	}
 
 	/// How many calls hand on the value of `taken`.
@@ -1583,6 +1641,33 @@ struct TypeBodies: Sendable {
 		let body = bodies[taken.body]
 		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
 			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
+	}
+
+	/// Elements, by index, in groups that each start with one element and join.
+	private struct DisjointGroups {
+		private var parents: [Int]
+
+		init(elementCount: Int) {
+			parents = Array(0..<elementCount)
+		}
+
+		/// The element that stands for the group `element` is in. It shortens the way there by half each time, so that joining and
+		/// asking stay logarithmic at most.
+		mutating func group(of element: Int) -> Int {
+			var element = element
+			while parents[element] != element {
+				parents[element] = parents[parents[element]]
+				element = parents[element]
+			}
+			return element
+		}
+
+		mutating func join(_ elements: [Int]) {
+			guard let first = elements.first else { return }
+			for element in elements.dropFirst() {
+				parents[group(of: element)] = group(of: first)
+			}
+		}
 	}
 
 	/// A row of a body, by the indexes of both.
