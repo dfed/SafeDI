@@ -311,8 +311,9 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		            _ = Node.__safeDI_Node_E5AA19DA80BC605E.self
 		            return Node(__safeDI_id: id, __safeDI_apiBuilder: up)
 		        }
+		        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder()
 		        let nextBuilder = Instantiator<Node> {
-		            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder.nextBuilder())
+		            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder_nextBuilder)
 		        }
 		        let api: any Api = __safeDI_apiBuilder.api(id, nextBuilder)
 		        self.init(id: id, api: api, nextBuilder: nextBuilder)

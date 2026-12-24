@@ -55,6 +55,8 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
+		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
+		var isCapturedByActor = false
 		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
 		var isSentToActor = false
 		/// The value of the root's that every call hands, or one of the three below: the root's items, then what it forwards.
@@ -70,10 +72,12 @@ struct RootReads {
 			form.contains(.exists)
 		}
 
-		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it. Where some call has the
-		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
+		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
+		/// `actor`’s initializer takes: with the plain one, Swift 6.2 reports "sending value of non-Sendable type '() -> Value'
+		/// risks causing data races" in the Swift 6 language mode. Where some call has the plain wrapper as a declaration, it
+		/// takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
-			isCaptured && !form.contains(.isDeclaredLazy)
+			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
 		}
 
 		/// Whether the function takes the value as `sending`. A parameter without it can't be handed to an actor’s initializer:
@@ -148,6 +152,7 @@ struct RootReads {
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
+				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 			}
 		}

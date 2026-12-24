@@ -204,7 +204,7 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_list(onFailure: @escaping (Error) -> Void) -> List {
+			        func __safeDI_list(onFailure: @escaping (any Error) -> Void) -> List {
 			            _ = List.__safeDI_List_0F010A9CF4F81629.self
 			            return List(__safeDI_onFailure: onFailure)
 			        }
