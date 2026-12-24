@@ -1,0 +1,530 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+@testable import SafeDIToolTestSupport
+
+/// Apps whose mocks call another module’s public mock (`generateMock: .public`), because the module can’t reach the
+/// initializer of the type. The tests of `SafeDIToolMockCallsPublicMockReleasedValueTests` compare them with published
+/// SafeDI 2.4.6.
+extension MockLibraryTypesApplication {
+	/// `Garden`, a type of a loop of builders, builds `Tag` for itself and hands another `Tag` to the public mock of
+	/// another module’s `Shelf`, which holds one. Random app 200110 has this shape.
+	static let mockBuildsTypeItAlsoFillsPlaceWith = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, width: Int = 1) {
+			        self.label = label
+			        self.width = width
+			    }
+			    @Instantiated let label: any Labeled
+			    let width: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(gardenBuilder: Instantiator<Garden>, name: String = "home") {
+			        self.gardenBuilder = gardenBuilder
+			        self.name = name
+			    }
+			    @Instantiated let gardenBuilder: Instantiator<Garden>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Garden: Instantiable {
+			    public init(tag: Tag, shelf: Shelf, name: String = "garden") {
+			        self.tag = tag
+			        self.shelf = shelf
+			        self.name = name
+			    }
+			    @Instantiated let tag: Tag
+			    @Instantiated let shelf: Shelf
+			    let name: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(gardenBuilder: Instantiator<Garden>, ink: Ink, text: String = "tag") {
+			        self.gardenBuilder = gardenBuilder
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Instantiated let gardenBuilder: Instantiator<Garden>
+			    @Instantiated let ink: Ink
+			    let text: String
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init(color: String = "black") {
+			        self.color = color
+			    }
+			    let color: String
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Home.mock", Home.mock(), rounds: 2)
+		describe("Home.mock, garden G, tag T, its ink red, shelf 5", Home.mock(safeDIOverrides: .init(gardenBuilder: .init(\#(order.arranged(#"tag: .init(ink: .init(color: "red"), text: "T")"#, "shelf: { label in Shelf(label: label(), width: 5) }")), name: "G"))), rounds: 2)
+		describe("Home.mock, custom tag", Home.mock(safeDIOverrides: .init(gardenBuilder: .init(tag: .init({ gardenBuilder, ink, text in Tag(gardenBuilder: gardenBuilder, ink: ink, text: text + " custom") })))), rounds: 2)
+		"""# },
+	)
+
+	/// Only the public mock of another module’s `Ledger` reads the `engine` that nothing above it provides, from a loop and
+	/// from a type that builds an engine of its own. Random app 200619 has this shape.
+	static let onlyCalledPublicMockReadsValueNobodyProvides = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable
+			public final class Engine: Instantiable, Sendable {
+			    public init(power: Int = 1) {
+			        self.power = power
+			    }
+			    public let power: Int
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Ledger: Instantiable {
+			    init(engine: SendableLazilyInstantiated<Engine>?, page: Page, title: String = "ledger") {
+			        self.engine = engine
+			        self.page = page
+			        self.title = title
+			    }
+			    @Received(onlyIfAvailable: true) let engine: SendableLazilyInstantiated<Engine>?
+			    @Instantiated let page: Page
+			    let title: String
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+			    let number: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Office: Instantiable {
+			    public init(plannerBuilder: Instantiator<Planner>, panel: Panel) {
+			        self.plannerBuilder = plannerBuilder
+			        self.panel = panel
+			    }
+			    @Instantiated let plannerBuilder: Instantiator<Planner>
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable
+			public final class Planner: Instantiable {
+			    public init(plannerBuilder: Instantiator<Planner>, ledger: Ledger, readerBuilder: Instantiator<Reader>) {
+			        self.plannerBuilder = plannerBuilder
+			        self.ledger = ledger
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Instantiated let plannerBuilder: Instantiator<Planner>
+			    @Instantiated let ledger: Ledger
+			    @Instantiated let readerBuilder: Instantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(engine: SendableLazilyInstantiated<Engine>, readerBuilder: SendableInstantiator<Reader>) {
+			        self.engine = engine
+			        self.readerBuilder = readerBuilder
+			    }
+			    @Instantiated let engine: SendableLazilyInstantiated<Engine>
+			    @Instantiated let readerBuilder: SendableInstantiator<Reader>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(ledgerBuilder: Instantiator<Ledger>, name: String = "reader") {
+			        self.ledgerBuilder = ledgerBuilder
+			        self.name = name
+			    }
+			    @Instantiated let ledgerBuilder: Instantiator<Ledger>
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		extension SendableLazilyInstantiated: Opened { func opened() -> Any { instance } }
+		describe("Office.mock", Office.mock())
+		describe("Office.mock, engine 8", Office.mock(safeDIOverrides: .init(engine: Engine(power: 8))))
+		describe("Office.mock, planner’s page 7", Office.mock(safeDIOverrides: .init(plannerBuilder: .init(ledger: .init(page: .init(number: 7))))))
+		describe("Office.mock, panel’s engine 9, reader R, its page 6", Office.mock(safeDIOverrides: .init(panel: .init(engine: .init(power: 9), readerBuilder: .init(ledgerBuilder: { .init(page: .init(number: 6)) }, name: "R")))))
+		"""# },
+	)
+
+	/// The public mock of `Lobby` hands `Quill`, a type that builds itself anew through a thread-safe builder, to the public
+	/// mock of another module’s `Screen`, and takes a builder to use in its place. Random app 100283 has this shape.
+	static let publicMockTakesBuilderInPlaceOfFill = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Writing {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(writerBuilder: ErasedInstantiator<(), any Writing>, lamp: Lamp, frame: Frame) {
+			        self.writerBuilder = writerBuilder
+			        self.lamp = lamp
+			        self.frame = frame
+			    }
+			    @Instantiated(fulfilledByType: "Quill") let writerBuilder: ErasedInstantiator<(), any Writing>
+			    @Received let lamp: Lamp
+			    @Instantiated let frame: Frame
+			}
+
+			@Instantiable
+			public final class Frame: Instantiable {
+			    public init(size: Int = 1) {
+			        self.size = size
+			    }
+			    public let size: Int
+			}
+
+			@Instantiable
+			public final class Lamp: Instantiable {
+			    public init(watts: Int = 40) {
+			        self.watts = watts
+			    }
+			    public let watts: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class Lobby: Instantiable {
+			    public init(lamp: Lamp, screen: Screen) {
+			        self.lamp = lamp
+			        self.screen = screen
+			    }
+			    @Instantiated let lamp: Lamp
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Writing.self])
+			public final class Quill: Instantiable, Writing, Sendable {
+			    public init(quillBuilder: SendableInstantiator<Quill>, tip: String = "fine") {
+			        self.quillBuilder = quillBuilder
+			        self.tip = tip
+			    }
+			    @Instantiated let quillBuilder: SendableInstantiator<Quill>
+			    let tip: String
+			}
+
+			public final class Pencil: Writing {
+			    public init() {}
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Lobby.mock", Lobby.mock())
+		describe("Lobby.mock, pencil passed", Lobby.mock(quill_WritingBuilder: { Pencil() }))
+		describe("Lobby.mock, pencil passed, frame 7, lamp 60", Lobby.mock(quill_WritingBuilder: { Pencil() }, safeDIOverrides: .init(lamp: .init(watts: 60), screen: .init(frame: .init(size: 7)))))
+		"""# },
+	)
+
+	/// The public mock of `Station` can’t build the `Signal` that another module’s `Mixer` holds, so it takes a builder of it
+	/// and hands it on through `Track` to the public mock of `Mixer`, which stands in a loop. Random app 200876 has this shape.
+	static let publicMockHandsOnPlaceOfCalledPublicMock = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Signal: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Mixer: Instantiable {
+			    init(signal: (any Signal)?, volume: Int, mixerBuilder: SendableInstantiator<Mixer>, channel: String) {
+			        self.signal = signal
+			        self.volume = volume
+			        self.mixerBuilder = mixerBuilder
+			        self.channel = channel
+			    }
+			    @Instantiated(onlyIfAvailable: true) let signal: (any Signal)?
+			    @Received let volume: Int
+			    @Received let mixerBuilder: SendableInstantiator<Mixer>
+			    @Forwarded let channel: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class Station: Instantiable {
+			    public init(track: LazilyInstantiated<Track>, name: String = "station") {
+			        self.track = track
+			        self.name = name
+			    }
+			    @Instantiated let track: LazilyInstantiated<Track>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Track: Instantiable {
+			    public init(takeBuilder: Instantiator<Take>, title: String = "track") {
+			        self.takeBuilder = takeBuilder
+			        self.title = title
+			    }
+			    @Instantiated let takeBuilder: Instantiator<Take>
+			    let title: String
+			}
+
+			@Instantiable
+			public final class Take: Instantiable {
+			    public init(volume: Int, mixerBuilder: SendableInstantiator<Mixer>, note: String = "take") {
+			        self.volume = volume
+			        self.mixerBuilder = mixerBuilder
+			        self.note = note
+			    }
+			    @Forwarded let volume: Int
+			    @Instantiated let mixerBuilder: SendableInstantiator<Mixer>
+			    let note: String
+			}
+
+			public final class Tone: Signal {
+			    public init() {}
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func mixers(_ title: String, _ station: Station) {
+		    let first = station.track.instance.takeBuilder.instantiate(5).mixerBuilder.instantiate("left")
+		    let second = first.mixerBuilder.instantiate("right")
+		    print("\(title): \(station.name) \(station.track.instance.title) \(station.track.instance.takeBuilder.instantiate(5).note)", [first, second].map { "\($0.channel) \($0.volume) \($0.signal.map { "\(type(of: $0))" } ?? "nil")" })
+		}
+		mixers("Station.mock", Station.mock())
+		mixers("Station.mock, tone passed", Station.mock(signalOptionalSendableBuilder: { Tone() }))
+		mixers("Station.mock, tone passed, track T, note N", Station.mock(name: "S", signalOptionalSendableBuilder: { Tone() }, safeDIOverrides: .init(track: .init(takeBuilder: .init(note: "N"), title: "T"))))
+		"""# },
+	)
+
+	/// A loop runs through two public mocks of another module and their fills, and `Home` also builds the public mock beside it.
+	/// The generator’s own random app `reentry-rnd-20112` has this shape: the override of `noteBuilder` was lost.
+	static let mockBuildsPublicMockThatStandsInLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Printing {}
+			public protocol Binding {}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    init(printer: any Printing, number: Int = 1) {
+			        self.printer = printer
+			        self.number = number
+			    }
+			    @Instantiated let printer: any Printing
+			    let number: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Note: Instantiable {
+			    init(binder: any Binding, text: String = "note") {
+			        self.binder = binder
+			        self.text = text
+			    }
+			    @Instantiated let binder: any Binding
+			    let text: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Printing.self])
+			public final class Press: Instantiable, Printing {
+			    public init(noteBuilder: Instantiator<Note>, speed: Int = 1) {
+			        self.noteBuilder = noteBuilder
+			        self.speed = speed
+			    }
+			    @Instantiated let noteBuilder: Instantiator<Note>
+			    let speed: Int
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Binding.self])
+			public final class Ring: Instantiable, Binding {
+			    public init(clipBuilder: Instantiator<Clip>) {
+			        self.clipBuilder = clipBuilder
+			    }
+			    @Instantiated let clipBuilder: Instantiator<Clip>
+			}
+
+			@Instantiable
+			public final class Clip: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, size: Int = 1) {
+			        self.pageBuilder = pageBuilder
+			        self.size = size
+			    }
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    let size: Int
+			}
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init(color: String = "blue") {
+			        self.color = color
+			    }
+			    let color: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Desk: Instantiable {
+			    public init(mark: Mark, noteBuilder: Instantiator<Note>) {
+			        self.mark = mark
+			        self.noteBuilder = noteBuilder
+			    }
+			    @Instantiated let mark: Mark
+			    @Instantiated let noteBuilder: Instantiator<Note>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Desk.mock", Desk.mock(), rounds: 5)
+		describe("Desk.mock, mark red, note N", Desk.mock(safeDIOverrides: .init(\#(order.arranged(#"mark: .init(color: "red")"#, #"noteBuilder: { binder in Note(binder: binder(), text: "N") }"#)))), rounds: 5)
+		"""# },
+	)
+
+	/// Only the fill of a public mock’s place reads a closure that nothing above it provides, under the closure’s own name.
+	/// The generator’s own random app `roots-111` has this shape.
+	static let fillReadsClosure = Self(
+		modules: [
+			fillReadsClosureKit,
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class LocalService: Instantiable, Service {
+			    public init(onRefresh: @escaping Refresh) {
+			        self.onRefresh = onRefresh
+			    }
+			    @Received let onRefresh: Refresh
+			}
+
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(cellBuilder: Instantiator<Cell>) {
+			        self.cellBuilder = cellBuilder
+			    }
+			    @Instantiated let cellBuilder: Instantiator<Cell>
+			}
+
+			@Instantiable
+			public final class Cell: Instantiable {
+			    public init(window: Window) {
+			        self.window = window
+			    }
+			    @Instantiated let window: Window
+			}
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(row: LazilyInstantiated<Row>) {
+			        self.row = row
+			    }
+			    @Instantiated let row: LazilyInstantiated<Row>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		var refreshes = 0
+		let house = House.mock(onRefresh: { refreshes += 1 })
+		(house.row.instance.cellBuilder.instantiate().window.service as! LocalService).onRefresh()
+		print("House.mock, refreshes:", refreshes)
+		"""# },
+	)
+
+	/// The same in a loop, where the fill reads the closure under another name. The generator’s own random app `roots-946`
+	/// has this shape.
+	static let fillReadsRenamedClosureInLoop = Self(
+		modules: [
+			fillReadsClosureKit,
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class LocalService: Instantiable, Service {
+			    public init(onTap: @escaping Refresh, name: String = "local") {
+			        self.onTap = onTap
+			        self.name = name
+			    }
+			    @Received(fulfilledByDependencyNamed: "onRefresh", ofType: Refresh.self) let onTap: Refresh
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Row: Instantiable {
+			    public init(cellBuilder: Instantiator<Cell>) {
+			        self.cellBuilder = cellBuilder
+			    }
+			    @Instantiated let cellBuilder: Instantiator<Cell>
+			}
+
+			@Instantiable
+			public final class Cell: Instantiable {
+			    public init(window: Window, rowBuilder: Instantiator<Row>) {
+			        self.window = window
+			        self.rowBuilder = rowBuilder
+			    }
+			    @Instantiated let window: Window
+			    @Instantiated let rowBuilder: Instantiator<Row>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(cellBuilder: Instantiator<Cell>, row: LazilyInstantiated<Row>) {
+			        self.cellBuilder = cellBuilder
+			        self.row = row
+			    }
+			    @Instantiated let cellBuilder: Instantiator<Cell>
+			    @Instantiated let row: LazilyInstantiated<Row>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		var taps = 0
+		let house = House.mock(onRefresh: { taps += 1 })
+		(house.cellBuilder.instantiate().window.service as! LocalService).onTap()
+		(house.row.instance.cellBuilder.instantiate().rowBuilder.instantiate().cellBuilder.instantiate().window.service as! LocalService).onTap()
+		print("House.mock, taps:", taps)
+		"""# },
+	)
+
+	/// A module with a public mock whose type holds an existential that only the module above builds.
+	private static let fillReadsClosureKit = Module(name: "Kit", dependencies: [], types: #"""
+	public protocol Service {}
+	public typealias Refresh = () -> Void
+
+	@Instantiable(generateDependencyTree: true, generateMock: .public)
+	public final class Window: Instantiable {
+	    init(service: any Service) {
+	        self.service = service
+	    }
+	    @Instantiated let service: any Service
+	}
+	"""#)
+}
