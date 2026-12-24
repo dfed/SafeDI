@@ -134,7 +134,8 @@ extension DependencyTreeGenerator {
 		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treeForcers: [])
 		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
 		report.placesDraftDifferences = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
+			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
+			let drafts = SeamPlacesDrafts(world: world, tree: world.tree(ofRoot: 0))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			return [drafts.namingReport()] + assembly.caseReport(of: drafts)
 		}

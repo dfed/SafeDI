@@ -44,29 +44,36 @@ struct TypeFactsOutcomes: Sendable {
 		// Which variants’ bodies are the root’s: the root’s, and the body of a variant every call of which builds it in the
 		// body of a caller whose body is the root’s. A graph with no root, the mock worlds’ shared graph, has none: its
 		// bodies are called from outside it.
-		var bodyIsRoot = [Bool](repeating: input.hasRoot, count: variantCount)
+		var bodyIsRoot = [Bool](repeating: !input.rootVariants.isEmpty, count: variantCount)
+		var isRootVariant = [Bool](repeating: false, count: variantCount)
+		for root in input.rootVariants {
+			isRootVariant[Int(root)] = true
+		}
 		var outsideRoot = [Int32]()
-		for call in callees.indices where !input.buildsInCallersBody[call] && callees[call] != 0 && bodyIsRoot[Int(callees[call])] {
+		for call in callees.indices where !input.buildsInCallersBody[call] && !isRootVariant[Int(callees[call])] && bodyIsRoot[Int(callees[call])] {
 			bodyIsRoot[Int(callees[call])] = false
 			outsideRoot.append(callees[call])
 		}
 		while let caller = outsideRoot.popLast() {
 			for callee in callees[Int(callOffsets[Int(caller)])..<Int(callOffsets[Int(caller) + 1])]
-				where callee != 0 && bodyIsRoot[Int(callee)]
+				where !isRootVariant[Int(callee)] && bodyIsRoot[Int(callee)]
 			{
 				bodyIsRoot[Int(callee)] = false
 				outsideRoot.append(callee)
 			}
 		}
 
-		/// Each call with its caller, callee, edge and the run of its sources: first the root’s call of itself with the
-		/// world’s sources, which are never still being built, at no edge.
+		/// Each call with its caller, callee, edge and the run of its sources: first each root’s call of itself with its
+		/// own sources, which are never still being built, at no edge.
 		let rootSourcesAreBeingBuilt = [Bool](repeating: false, count: input.rootSources.count)
 		/// Each call with its caller, callee, edge, the run of its sources and where that run begins among every call's
 		/// sources, -1 for the root's call of itself, whose sources no pin reaches.
 		func forEachCall(_ body: (_ caller: Int, _ callee: Int, _ edge: Int32, _ sources: ArraySlice<AnswerSource>, _ isBeingBuilt: ArraySlice<Bool>, _ firstSource: Int) -> Void) {
-			if input.hasRoot {
-				body(0, 0, -1, input.rootSources[...], rootSourcesAreBeingBuilt[...], -1)
+			var firstSource = 0
+			for root in input.rootVariants.map(Int.init) {
+				let run = firstSource..<firstSource + Int(readOffsets[root + 1] - readOffsets[root])
+				body(root, root, -1, input.rootSources[run], rootSourcesAreBeingBuilt[run], -1)
+				firstSource = run.upperBound
 			}
 			for caller in 0..<variantCount {
 				for call in Int(callOffsets[caller])..<Int(callOffsets[caller + 1]) {
@@ -144,8 +151,8 @@ struct TypeFactsOutcomes: Sendable {
 					changed.append(Int32(cell))
 				}
 			}
-			if input.hasRoot {
-				for cell in Int(readOffsets[0])..<Int(readOffsets[1]) where input.cellReadsOnlyIfAvailable[cell] {
+			for root in input.rootVariants.map(Int.init) {
+				for cell in Int(readOffsets[root])..<Int(readOffsets[root + 1]) where input.cellReadsOnlyIfAvailable[cell] {
 					offer(input.rootTakesMockValues ? .mockRootValue : .nilValue, to: cell)
 				}
 			}
@@ -158,7 +165,7 @@ struct TypeFactsOutcomes: Sendable {
 					if calleeIsFill, source.kind != .none || source.answer == -1 {
 						offer(.fillSite, to: cell)
 					}
-					let callerIsRoot = input.hasRoot && input.rootTakesMockValues && caller == 0
+					let callerIsRoot = input.rootTakesMockValues && isRootVariant[caller]
 					switch Self.callAnswer(of: source, callerIsRoot: callerIsRoot, pin: firstSource >= 0 ? pin(firstSource + read) : .unpinnable) {
 					case .nilValue:
 						offer(.nilValue, to: cell)
@@ -185,7 +192,7 @@ struct TypeFactsOutcomes: Sendable {
 		boundBefore = cells.outcomes.map(\.boundBefore)
 		self.callAnswers = callAnswers
 		cellReadsOnlyIfAvailable = input.cellReadsOnlyIfAvailable
-		hasRoot = input.hasRoot
+		hasRoot = !input.rootVariants.isEmpty
 		rootTakesMockValues = input.rootTakesMockValues
 		let keepsSourcePins = input.sourcePins.contains { $0 != .unpinnable }
 		sourcePins = keepsSourcePins ? input.sourcePins : []
@@ -214,7 +221,7 @@ struct TypeFactsOutcomes: Sendable {
 			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
 			isFill: ((_ variant: Int) -> Bool)? = nil,
 		) {
-			self.hasRoot = hasRoot
+			rootVariants = hasRoot ? variants.seedVariants : []
 			self.rootTakesMockValues = rootTakesMockValues
 			cellReadsOnlyIfAvailable = []
 			variantIsFill = []
@@ -273,7 +280,7 @@ struct TypeFactsOutcomes: Sendable {
 			sourceIsBeingBuilt: [Bool],
 			rootSources: [AnswerSource],
 		) {
-			hasRoot = true
+			rootVariants = [0]
 			self.readOffsets = readOffsets
 			self.cellRules = cellRules
 			self.families = families
@@ -312,7 +319,7 @@ struct TypeFactsOutcomes: Sendable {
 			}
 		}
 
-		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end. Variant 0 is the root.
+		/// Per variant, where its reads begin in `cellRules`, with one more entry for the end.
 		var readOffsets: [Int32]
 		/// Per (variant, read), how its outcome is decided.
 		var cellRules: [CellRule]
@@ -357,10 +364,11 @@ struct TypeFactsOutcomes: Sendable {
 			case pinned
 		}
 
-		/// Per read of the root, what the world binds for it: a seam root’s parameter, or none.
+		/// Per read of each root, the first root's first, what the world binds for it: a seam root’s parameter, or none.
 		var rootSources: [AnswerSource]
-		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
-		var hasRoot: Bool
+		/// The roots' variants, in order: none for the mock worlds' shared graph, whose variants start from seeds. Only a
+		/// graph of one root takes mock values (`rootTakesMockValues`).
+		var rootVariants: [Int32]
 		/// Whether the root's body takes values `mock()` is passed: a mock root's, whose call hands a read none of its
 		/// declarations answers the mock root's value (`TypeFactsCallAnswers.mockRootValue`). A production root takes none,
 		/// so its call hands such a read `nil`.

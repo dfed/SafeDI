@@ -27,7 +27,7 @@ struct SeamPlacesDeclarationDrafter {
 		self.access = access
 		self.cycleParameters = cycleParameters
 		let world = drafts.world
-		rootVariant = world.rootVariant(0)
+		rootVariant = drafts.tree.rootVariant
 		let rootForwardedLabels = world.worldBindings(of: Int(world.declaration(of: rootVariant))).filter(\.isForwarded).map { world.propertyTable[Int($0.property)].label }
 		// The labels the seam's caller holds: its parameters but the ones the seam forwards.
 		receivedLabels = Set(parameters.map(\.property.label)).subtracting(rootForwardedLabels)

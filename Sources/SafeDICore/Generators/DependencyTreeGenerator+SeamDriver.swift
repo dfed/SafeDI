@@ -1250,24 +1250,36 @@ extension DependencyTreeGenerator {
 			guard let overlay = reading.overlay else { return }
 			reading.reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
 		}
-		// A world of the root, built with no root declarations, is built only where the signature reads places from it.
 		step { reading in
 			guard let walk = reading.walk else { return }
-			func rootWorld(fillSendability: TypeFactsFillSendability.Columns?) -> TypeFactsGraph {
-				TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, fillSendability: fillSendability)
-			}
-			if reading.readsPlaces {
-				reading.world = SeamFactsView(ofSeamWorld: rootWorld(fillSendability: reading.overlay?.fillSendability))
-			}
 			// A world only a test observes counts no work of the run's, and folds its own sendability.
 			if let observer = SeamDrawnFillsObservation.observer {
 				observer(reading.seam.concreteInstantiable.asSource, GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-					SeamDrawnFillsObservation.drawnFillKeys(of: reading.world?.world ?? rootWorld(fillSendability: nil))
+					SeamDrawnFillsObservation.drawnFillKeys(of: TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts))
 				})
 			}
 			reading.walk = nil
 			reading.overlay = nil
 		}
+		// One world holds the trees of the seams whose signatures read places, side by side, so its tables are set up once
+		// for the pass: each tree has its own declarations, which no other seam's roots reach.
+		let readingPlaces = readings.indices.filter { readings[$0].found == nil && readings[$0].readsPlaces }
+		if !readingPlaces.isEmpty {
+			let world = TypeFactsGraph(
+				roots: readingPlaces.enumerated().map { tree, index in
+					TypeFactsDeclaration(scope: readings[index].constructionScope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false).inTree(Int32(tree))
+				},
+				forMockGeneration: false,
+				mockRootNames: MockRootNames(),
+				seeds: nil,
+				recordFacts: &recordFacts,
+			)
+			for (tree, index) in readingPlaces.enumerated() {
+				readings[index].world = SeamFactsView(world: world, tree: world.tree(ofRoot: tree))
+			}
+		}
+		// Solved once for the world's trees.
+		let cycleParameters = readingPlaces.first.flatMap { readings[$0].world }.map { SeamPlacesCycleParameters(world: $0.world, solvesCycleFunctionParameters: true) }
 		step { reading in
 			guard let reads = reading.reads else { return }
 			reading.parameters = try Self.seamParameters(of: reading.seam, reads: reads, proof: proof, instantiables: instantiables)
@@ -1280,7 +1292,7 @@ extension DependencyTreeGenerator {
 		step { reading in
 			guard let world = reading.world, let parameters = reading.parameters else { return }
 			reading.assembledPlaces = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-				SeamPlacesDrafts(world: world.world).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables))
+				SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
 			}
 		}
 		// Made once for the holes of the seam's own sites and its builders.
@@ -1314,7 +1326,7 @@ extension DependencyTreeGenerator {
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			reading.shapedBuilders = Self.shapedBuilders(
 				of: reading.seam,
-				generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: reading.assembledPlaces.map { SeamPlacesCycleParameters(solved: $0.variantCycleParameters) }),
+				generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters),
 				holesAndPlaces: reading.holesAndPlaces,
 				parameters: parameters.parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),

@@ -84,14 +84,14 @@ extension DependencyTreeGenerator {
 			builtInstantiables: MockTreeNamesFromWorld.builtInstantiables(ofWorld: world),
 			context: publicMockContext,
 		)
-		let factsView = SeamFactsView(ofSeamWorld: world)
+		let factsView = SeamFactsView(world: world, tree: world.tree(ofRoot: 0))
 		// Made once, for the root's node and its own sites' holes: a copy shares its tables.
 		let siteWalk = SeamSiteWalk(view: factsView)
 		// Solved once, for the root's node and the places its sites are read in.
 		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
 		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
-		let assembledPlaces = SeamPlacesDrafts(world: factsView.world).assembledPlaces(
+		let assembledPlaces = SeamPlacesDrafts(world: factsView.world, tree: factsView.tree).assembledPlaces(
 			parameters: rootLevel.parameters,
 			access: SeamPlacesFieldAccess(
 				proof: publicMockContext.proof,

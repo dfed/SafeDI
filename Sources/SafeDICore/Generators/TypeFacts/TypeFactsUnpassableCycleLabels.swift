@@ -332,16 +332,18 @@ extension TypeFactsGraph {
 			visitFrames.append((declaration, edges(from: declaration)))
 			visitPath.append(declaration)
 		}
-		enterVisit(0)
-		while let frame = visitFrames.last {
-			guard let child = frame.children.first else {
-				visitFrames.removeLast()
-				visitPath.removeLast()
-				continue
-			}
-			visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
-			if !visitPath.contains(where: { closes(child, on: $0) }) {
-				enterVisit(child)
+		for root in graph.rootNodes {
+			enterVisit(Int32(root))
+			while let frame = visitFrames.last {
+				guard let child = frame.children.first else {
+					visitFrames.removeLast()
+					visitPath.removeLast()
+					continue
+				}
+				visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
+				if !visitPath.contains(where: { closes(child, on: $0) }) {
+					enterVisit(child)
+				}
 			}
 		}
 		GenerationWork.record(visitedPlaces.count, by: .walkingCycleFunctionBodies)
