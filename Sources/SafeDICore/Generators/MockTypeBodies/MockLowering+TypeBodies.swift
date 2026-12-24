@@ -83,10 +83,11 @@ extension RootReads {
 	///   reads them. A value that a function further in needs and no caller has is one the mock's own body reads from above.
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
 		let needed = module.bodies[functions[0].body].rows
-		guard let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) else { return }
-		throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
-			.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
-			root: root,
-		)
+		if let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) {
+			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
+				.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
+				root: root,
+			)
+		}
 	}
 }
