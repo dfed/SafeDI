@@ -480,16 +480,8 @@ struct TypeBodies: Sendable {
 		guard !enumCase.placeSites.isEmpty, places.fill(of: enumCase) == nil else { return false }
 		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
 		return holes.isEmpty || holes.contains { hole in
-			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { declaration(of: $0) != nil }
+			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
 		}
-	}
-
-	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
-	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
-	private func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
-		let named = instantiables[type.type]
-		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
-		return type.type.qualified(byModuleNamed: moduleName).flatMap { instantiables[$0] }
 	}
 
 	/// The facts of `level` as `call` reaches it. A level it holds that has no group yet leads back to it.
@@ -531,9 +523,11 @@ struct TypeBodies: Sendable {
 						}
 						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
 							steps += place.typesToOwner.count
-							let parameter = TypeBody.LoopParameter(property: field.property, takingType: declaration(of: takingType, onTheWayTo: place)?.concreteInstantiable ?? takingType)
-							if !loopParameters.contains(parameter) {
-								loopParameters.append(parameter)
+							for takingType in typesNamed(takingType, onTheWayTo: place, inCallOf: calledType) {
+								let parameter = TypeBody.LoopParameter(property: field.property, takingType: takingType)
+								if !loopParameters.contains(parameter) {
+									loopParameters.append(parameter)
+								}
 							}
 						}
 					}
@@ -747,11 +741,13 @@ struct TypeBodies: Sendable {
 
 	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
 	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
-		// Two libraries may each keep a type of one name on the way, so the types are matched in their order.
+		// Two libraries may each keep a type of one name on the way, and one deeper down a type of the called type's name, so
+		// the types are matched in their order, the called type, which declares the first step and has one name in every
+		// module, before them.
 		var typesAhead = hole.typesToOwner[...]
-		return (hole.passedUpRoute + hole.declaredSitePath).map { declared -> Int in
+		return (hole.passedUpRoute + hole.declaredSitePath).enumerated().map { offset, declared -> Int in
 			guard let declaringType = declared.declaringType else { return 0 }
-			guard let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
+			guard offset > 0, let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
 				return positionAsDeclared(declared.property, by: SeamSignature.Hole.PathType(type: declaringType, moduleName: nil))
 			}
 			typesAhead = typesAhead[index...]
@@ -764,16 +760,17 @@ struct TypeBodies: Sendable {
 		if let positions = positionsByLabelAndType[type] {
 			return positions[property.label] ?? positions.count
 		} else {
-			let positions = Dictionary((declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+			let positions = Dictionary((instantiables.declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 			positionsByLabelAndType[type] = positions
 			return positions[property.label] ?? positions.count
 		}
 	}
 
-	/// The declaration of `type`, which a library's file names on the way to `hole`. The called type itself isn't on the way,
-	/// and has one name in every module.
-	private func declaration(of type: TypeDescription, onTheWayTo hole: SeamSignature.Hole) -> Instantiable? {
-		declaration(of: hole.typesToOwner.first { $0.type == type } ?? SeamSignature.Hole.PathType(type: type, moduleName: nil))
+	/// The types that `type`, which a library's file names without its module as one whose function encloses `hole`, may be: the
+	/// called type and each type on the way of that name. Two libraries may each keep one, and the file doesn't say which it
+	/// means, so a label it takes counts as one that each takes: a type in no loop takes none.
+	private func typesNamed(_ type: TypeDescription, onTheWayTo hole: SeamSignature.Hole, inCallOf calledType: TypeDescription) -> [TypeDescription] {
+		(calledType == type ? [calledType] : []) + hole.typesToOwner.filter { $0.type == type }.compactMap { instantiables.declaration(of: $0)?.concreteInstantiable }
 	}
 
 	/// The levels `enumCase` leads to, the outermost first: none for a place.
