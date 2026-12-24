@@ -86,6 +86,7 @@ extension MockLowering.RootSignature {
 		for index in onlyIfAvailableOverrides.indices where !onlyIfAvailableOverrides[index].receivedProperty.typeDescription.isOptional {
 			signature.onlyIfAvailableOverrides[index].forwardedParameterName = forwardedNames[onlyIfAvailableOverrides[index].receivedProperty.asOptionalProperty]
 		}
+		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count, by: .readingForwardedValuesOfOverrides)
 		return signature
 	}
 }
