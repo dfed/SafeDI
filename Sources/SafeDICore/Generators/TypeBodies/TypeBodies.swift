@@ -185,8 +185,11 @@ struct TypeBodies: Sendable {
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
-		/// Each level's place among those of the call, as a walk from the library's builders, in place order, through each
-		/// level's cases, in theirs, first meets it.
+		/// The order in which each level with several cases of filled calls calls what its cases hold, by their positions among
+		/// the enum's (`TypeBodies.casesInPlaceOrder(of:)`); a level it doesn’t list calls them in the enum's order.
+		let casesInPlaceOrder: [SeamSignature.ScopeEnum.Key: [Int]]
+		/// Each level's place among those of the call, as a walk from the library's builders through each level's cases, both
+		/// in place order, first meets it.
 		let positionByLevel: [SeamSignature.ScopeEnum.Key: Int32]
 		/// The levels whose places a `@Sendable` function fills, of the level's enum or of one its cases lead to.
 		let levelsFilledInSendableFunctions: Set<SeamSignature.ScopeEnum.Key>
@@ -595,7 +598,8 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Binds a level of a library a call reaches: for each case of its enum, in order, the fill of the case's place, the
-	/// level the case holds, or nothing, beside what the library hands at the case. What it reads of the call beside the
+	/// level the case holds, or nothing, beside what the library hands at the case. The functions are called in place order
+	/// (`casesInPlaceOrder(of:)`). What it reads of the call beside the
 	/// level's facts (`LibraryLevelFacts`) is the declaration of each fill and the place it fills, which the facts name.
 	private mutating func bindLevel(_ index: Int, _ level: LibraryLevel, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
@@ -605,8 +609,11 @@ struct TypeBodies: Sendable {
 			places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 		})
 		var steps = 1 + level.levelsHeldAtPlaces.count
-		for (enumCase, caseFacts) in zip(scopeEnum.cases, facts.cases) {
-			let spot = Int32(body.items.count)
+		var items = [TypeBody.Item?](repeating: nil, count: scopeEnum.cases.count)
+		var members = [TypeBody.Member?](repeating: nil, count: scopeEnum.cases.count)
+		for (rank, position) in (places.casesInPlaceOrder[level.key] ?? Array(scopeEnum.cases.indices)).enumerated() {
+			let (enumCase, caseFacts) = (scopeEnum.cases[position], facts.cases[position])
+			let spot = Int32(position)
 			var place: SeamSignature.Hole?
 			// What the member calls, each in the closure the one before it takes (`TypeBody.Call`).
 			var called = [Int]()
@@ -626,7 +633,7 @@ struct TypeBodies: Sendable {
 				called.append(Int(body.placeBuilder))
 			}
 			steps += 1 + called.count + caseFacts.fields.count + caseFacts.labelsPassingWrappers.count + caseFacts.loopParameters.count
-			body.members.append(TypeBody.Member(
+			members[position] = TypeBody.Member(
 				fields: caseFacts.fields.map { field in
 					field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 				},
@@ -634,25 +641,27 @@ struct TypeBodies: Sendable {
 				labelsPassingWrappers: caseFacts.labelsPassingWrappers,
 				loopParameters: caseFacts.loopParameters,
 				place: place,
-			))
+			)
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level.key)
 			if let first = called.first {
 				let firstCall = Int32(body.calls.count)
 				// A fill of an erased place is wrapped in the place's type.
-				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(first), call: firstCall, isErased: place?.erasedToConcreteExistential ?? false), dependency: spot, loop: -1))
-				for (position, index) in called.enumerated() {
+				items[position] = TypeBody.Item(property: property, kind: .built(body: Int32(first), call: firstCall, isErased: place?.erasedToConcreteExistential ?? false), dependency: Int32(rank), loop: -1)
+				for (depth, index) in called.enumerated() {
 					let placeBuilder = Int(bodies[index].placeBuilder)
 					body.calls.append(TypeBody.Call(
 						spot: spot,
 						body: Int32(index),
-						within: (0..<Int32(position)).map { firstCall + $0 },
-						handsSendableClosure: position < called.count - 1 && placeBuilder >= 0 && bodies[placeBuilder].isSendable,
+						within: (0..<Int32(depth)).map { firstCall + $0 },
+						handsSendableClosure: depth < called.count - 1 && placeBuilder >= 0 && bodies[placeBuilder].isSendable,
 					))
 				}
 			} else {
-				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: spot, loop: -1))
+				items[position] = TypeBody.Item(property: property, kind: .unavailable, dependency: Int32(rank), loop: -1)
 			}
 		}
+		body.items = items.compactMap(\.self)
+		body.members = members.compactMap(\.self)
 		GenerationWork.record(steps, by: .bindingTypeBodies)
 		bodies[index] = body
 	}
@@ -886,11 +895,13 @@ struct TypeBodies: Sendable {
 		}
 		var positionByLevel = [SeamSignature.ScopeEnum.Key: Int32]()
 		let builders = buildersInPlaceOrder(of: call.calledBuilders)
+		let casesInPlaceOrder = casesInPlaceOrder(of: call.calledBuilders)
 		var toVisit = Array(builders.map(\.enumKey).reversed())
 		while let level = toVisit.popLast() {
 			if positionByLevel[level] == nil {
 				positionByLevel[level] = Int32(positionByLevel.count)
-				toVisit += (call.calledBuilders.enumsByKey[level]?.cases ?? []).flatMap(\.levelsHeld).reversed()
+				let cases = call.calledBuilders.enumsByKey[level]?.cases ?? []
+				toVisit += (casesInPlaceOrder[level] ?? Array(cases.indices)).flatMap { cases[$0].levelsHeld }.reversed()
 			}
 		}
 		return CallPlaces(
@@ -901,6 +912,7 @@ struct TypeBodies: Sendable {
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			everyPlaceByCase: everyPlaceByCase,
 			builtTypeByHoleType: builtTypeByHoleType,
+			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),
 			reach: LibraryCallReach(levelCount: positionByLevel.count, calledType: declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable, declaration: declaration),
@@ -929,6 +941,61 @@ struct TypeBodies: Sendable {
 				first.path == second.path ? first.position < second.position : first.path.lexicographicallyPrecedes(second.path)
 			}
 			.map(\.builder)
+	}
+
+	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
+	/// enum lists its cases as the type it describes declares their properties, but those of one property, one for each
+	/// builder of the call that is filled, by the builder's label, which spells the hole type. What follows the order a level
+	/// calls its functions in (which place names a function that several reach, and which of two functions takes the plain
+	/// name) would change with how the library's types are named. So each run of such cases is ordered by the path to the
+	/// first place each leads to, as the builders are (`buildersInPlaceOrder(of:)`). The work grows with the routes to the
+	/// call's places, which the library's file lists, and only where some enum has such cases.
+	private mutating func casesInPlaceOrder(of calledBuilders: CalledBuilders) -> [SeamSignature.ScopeEnum.Key: [Int]] {
+		var fillCases = [SeamSignature.ScopeEnum.Key: [Int]]()
+		for scopeEnum in calledBuilders.scopeEnums {
+			let positions = scopeEnum.cases.indices.filter { scopeEnum.cases[$0].isFillOfCall }
+			if positions.count > 1 {
+				fillCases[scopeEnum.key] = positions
+			}
+		}
+		guard !fillCases.isEmpty else { return [:] }
+		var steps = 0
+		var positionByName = [SeamSignature.ScopeEnum.Key: [String: Int]]()
+		var firstPaths = fillCases.mapValues { _ in [Int: [Int]]() }
+		for hole in calledBuilders.everyPlace?.holes ?? calledBuilders.holes {
+			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+			steps += path.count
+			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
+			for step in hole.enumPlace?.route ?? [] {
+				steps += 1
+				guard let level = key, let cases = calledBuilders.enumsByKey[level]?.cases else { break }
+				if positionByName[level] == nil {
+					steps += cases.count
+					positionByName[level] = Dictionary(cases.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
+				}
+				guard let position = positionByName[level]?[step.caseName] else { break }
+				if fillCases[level] != nil {
+					let first = firstPaths[level]?[position]
+					if first.map({ path.lexicographicallyPrecedes($0) }) ?? true {
+						firstPaths[level]?[position] = path
+					}
+				}
+				key = SeamSignature.ScopeEnum.heldKey(of: cases[position])
+			}
+		}
+		GenerationWork.record(steps, by: .bindingTypeBodies)
+		return fillCases.reduce(into: [:]) { order, entry in
+			let paths = firstPaths[entry.key] ?? [:]
+			let sorted = entry.value.sorted { first, second in
+				let (firstPath, secondPath) = (paths[first] ?? [], paths[second] ?? [])
+				return firstPath == secondPath ? first < second : firstPath.lexicographicallyPrecedes(secondPath)
+			}
+			var positions = Array(calledBuilders.enumsByKey[entry.key]?.cases.indices ?? 0..<0)
+			for (position, sorted) in zip(entry.value, sorted) {
+				positions[position] = sorted
+			}
+			order[entry.key] = positions
+		}
 	}
 
 	/// Where the type that declares `declared` declares it among its dependencies: a location says so only in the type's
