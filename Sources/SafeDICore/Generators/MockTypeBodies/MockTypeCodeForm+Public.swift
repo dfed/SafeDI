@@ -44,7 +44,7 @@ extension MockTypeCodeForm {
 		let configuration = configuration(readBy: index)
 		/// `member` of the configuration, or `defaultValue` where nothing overrides the type.
 		func read(_ member: String, default defaultValue: String) -> String {
-			if types.places.readsNoConfiguration[index] {
+			if types.places.readsNoConfiguration[index] || body.isBuiltInFill {
 				defaultValue
 			} else if types.places.mayBeLeftOut[index] {
 				"\(isLeftOut) ? \(defaultValue) : \(configuration).\(member)"

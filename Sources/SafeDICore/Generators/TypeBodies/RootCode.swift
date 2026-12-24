@@ -573,14 +573,16 @@ struct RootCode {
 				TypeConstruction.Argument(label: label, value: value)
 			}
 		}
-		// Each builder is an item of the call's body (`TypeBodies.bindLibraryCall`), whose order is not the initializer's.
-		let spotByLabel = Dictionary(body.items.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-		for builder in body.scope.calledBuilders?.builders ?? [] {
-			guard let spot = spotByLabel[builder.label] else { continue }
-			arguments.append(TypeConstruction.Argument(label: builder.generatedOnlyArgumentLabel, value: levelCall(at: spot, in: index)))
+		for builder in body.builderArguments {
+			arguments.insert(TypeConstruction.Argument(label: builder.label, value: levelCall(at: Int(builder.spot), in: index)), at: builder.position)
 		}
-		let construction = form.spelled(TypeConstruction(target: .initializer(instantiable.concreteInstantiable), arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
-		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? []
+		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
+			.publicMockCall(instantiable.concreteInstantiable, guard: CallGuard(calledType: instantiable.concreteInstantiable, guardTypeName: call.guardTypeName, comment: call.comment))
+		} else {
+			.initializer(instantiable.concreteInstantiable)
+		}
+		let construction = form.spelled(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
+		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
 	}
 

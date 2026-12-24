@@ -41,21 +41,39 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let instantiable = body.scope.instantiable
 		if types.places.takesPlaces[index] {
 			return [Property(label: ReservedName.mockEnteredPlacesParameterName, typeDescription: .simple(name: types.places.form(ofBody: index).enteredTypeName, generics: [configurationType(of: instantiable)]))]
-		} else if body.mockConstruction.hasConfiguration {
+		}
+		let isSendable = body.isSendable ? "@Sendable " : ""
+		switch body.mockConstruction.override {
+		case .none:
+			return []
+		case .configuration:
 			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: configurationType(of: instantiable))]
-		} else {
+		case .overridesOfCalledMock:
+			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: body.typeOfCalledMockOverrides)]
+		case .closureInPlaceOfCall:
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(isSendable)\(body.closureInPlaceOfCall))?"))]
+		case .closure:
 			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
 				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(body.isSendable ? "@Sendable " : "")\(closure))?"))]
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(isSendable)\(closure))?"))]
 		}
 	}
 
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
 		let called = Int(bodies[call.caller].calls[Int(call.call)].body)
-		let override = override(at: call)
 		guard types.places.takesPlaces[called] else {
-			return [TypeConstruction.Argument(label: bodies[called].mockConstruction.hasConfiguration ? ReservedName.mockOverridesParameterName : ReservedName.configurationBuilderPropertyName, value: override)]
+			let label: String
+			switch bodies[called].mockConstruction.override {
+			case .none:
+				return []
+			case .configuration, .overridesOfCalledMock:
+				label = ReservedName.mockOverridesParameterName
+			case .closure, .closureInPlaceOfCall:
+				label = ReservedName.configurationBuilderPropertyName
+			}
+			return [TypeConstruction.Argument(label: label, value: override(at: call))]
 		}
+		let override = override(at: call)
 		let entered = types.places.calls[call.caller][Int(call.call)]
 		let held = if startsSendablePlaces(at: call) {
 			mayBeLeftOut(at: call) ? localNameOfPlaces(at: call) : types.places.form(ofBody: called).noneEnteredName
@@ -98,7 +116,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		if readsOverrideFromLocal(at: call) {
 			// Plain places make a configuration where it is first read, and never where the type is left out.
 			let isMadeWhereRead = types.places.mayBeLeftOut[call.caller] && !types.places.takesSendablePlaces[call.caller]
-			lines.append("let \(localName(of: call)) = \(isMadeWhereRead ? "\(isLeftOut) ? \(noOverrides(at: call)) : " : "")\(member(at: call))")
+			lines.append("let \(localName(of: call)) = \(isMadeWhereRead ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
 		}
 		return lines
 	}
@@ -130,7 +148,14 @@ struct MockTypeCodeForm: TypeCodeForm {
 	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall?) -> String {
 		let mockConstruction = bodies[index].mockConstruction
 		let override = ReservedName.configurationBuilderPropertyName
-		guard mockConstruction.hasConfiguration else {
+		switch mockConstruction.override {
+		case .configuration:
+			break
+		case .none:
+			return spelledInFill(construction, ofBody: index)
+		case .overridesOfCalledMock:
+			return construction.adding(TypeConstruction.Argument(label: ReservedName.mockOverridesParameterName, value: ReservedName.mockOverridesParameterName)).expression.spelled
+		case .closure, .closureInPlaceOfCall:
 			// The closure is a parameter, or, where the type is constructed in place, read there.
 			guard let call else { return Self.spelled(construction, replacedBy: "let \(override)") }
 			guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
@@ -170,13 +195,36 @@ struct MockTypeCodeForm: TypeCodeForm {
 		if types.places.calls[call.caller][Int(call.call)].isCut {
 			noOverrides(at: call)
 		} else {
-			readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call)
+			heldOverride(by: readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call), at: call)
+		}
+	}
+
+	/// What `member`, the caller's for what `call` builds, holds of it.
+	private func heldOverride(by member: String, at call: TypeCodeCall) -> String {
+		switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
+		case .overridesOfCalledMock:
+			overridesOfCalledMock(heldBy: member, at: call)
+		case .none, .closure, .configuration, .closureInPlaceOfCall:
+			member
 		}
 	}
 
 	private func noOverrides(at call: TypeCodeCall) -> String {
 		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
-		return called.mockConstruction.hasConfiguration ? "\(configurationType(of: called.scope.instantiable).asSource)()" : "nil"
+		return switch called.mockConstruction.override {
+		case .configuration:
+			"\(configurationType(of: called.scope.instantiable).asSource)()"
+		case .overridesOfCalledMock:
+			"\(called.typeOfCalledMockOverrides.asSource)()"
+		case .none, .closure, .closureInPlaceOfCall:
+			"nil"
+		}
+	}
+
+	/// The caller's member for what `call` builds, where it holds no overrides.
+	private func memberOfNoOverrides(at call: TypeCodeCall) -> String {
+		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
+		return called.mockConstruction.override == .overridesOfCalledMock && holdsOverridesAsClosure(at: call) ? "nil" : noOverrides(at: call)
 	}
 
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor. Neither can capture `mock()`'s
@@ -185,7 +233,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let caller = bodies[call.caller]
 		let called = caller.calls[Int(call.call)]
 		let isSentToActor = caller.sendsArgumentsToActor && !caller.items[Int(called.spot)].property.propertyType.isConstant
-		guard called.isInSendableFunction || isSentToActor, !types.places.calls[call.caller][Int(call.call)].isCut else { return false }
+		guard called.isInSendableFunction || isSentToActor, bodies[Int(called.body)].mockConstruction.override != .none, !types.places.calls[call.caller][Int(call.call)].isCut else { return false }
 		return caller.isRoot || types.places.takesPlaces[call.caller] || !storesFieldsAsClosures(call.caller)
 	}
 
@@ -210,7 +258,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	/// The value of the field `argument` of `configuration`, which the construction of the body of the index `index` takes.
-	private func field(_ argument: Initializer.Argument, of configuration: String, readBy index: Int) -> String {
+	func field(_ argument: Initializer.Argument, of configuration: String, readBy index: Int) -> String {
 		"\(configuration).\(argument.label.spelledAsMemberReference)\(NodeRecords.mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures(index)) ? "()" : "")"
 	}
 

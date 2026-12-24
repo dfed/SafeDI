@@ -342,8 +342,13 @@ struct TypeBody: Sendable {
 	struct MockConstruction: Sendable {
 		/// Whether the type is built with its hand-written mock method in place of its initializer.
 		var usesHandWrittenMock = false
+		/// What overrides how the type is built, which its function takes.
+		var override = Override.none
 		/// Whether the type's configuration overrides how it is built, rather than a closure alone.
-		var hasConfiguration = false
+		var hasConfiguration: Bool {
+			override == .configuration
+		}
+
 		/// The arguments of the construction that are fields of the configuration, each with its position among the arguments.
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		/// The type the property asks for, where the type has no configuration and is built as another type: the closure that
@@ -351,6 +356,37 @@ struct TypeBody: Sendable {
 		var builtAs: TypeDescription?
 		/// Whether the type is wrapped in the eraser of `builtAs` where it is constructed.
 		var isErasedToBuiltAs = false
+
+		/// Has the function of `node`'s type return the type its property asks for, as the closure that overrides it does.
+		mutating func returnPropertyType(of node: TypeFactsDeclaration) {
+			guard let type = node.property?.typeDescription.asInstantiatedTypeSpelledAsDeclared, type != node.scope.instantiable.concreteInstantiable else { return }
+			builtAs = type
+			isErasedToBuiltAs = node.key.erasedToConcreteExistential
+		}
+	}
+
+	/// A builder that a call hands a library's initializer, or another module's public mock.
+	struct BuilderArgument: Sendable {
+		/// Where it stands among all the call's arguments.
+		let position: Int
+		let label: String
+		/// The item that forms the builder's level.
+		let spot: Int32
+	}
+
+	/// What a mock's overrides hold for a type it builds.
+	enum Override: Hashable, Sendable {
+		/// Nothing: the type is built in a fill of a call, whose places no overrides describe, or nothing can be handed what
+		/// its call passes.
+		case none
+		/// The one closure that builds the type.
+		case closure
+		/// The type's configuration.
+		case configuration
+		/// The overrides the called public mock takes itself.
+		case overridesOfCalledMock
+		/// The closure that takes the place of the call of a public mock that takes no overrides.
+		case closureInPlaceOfCall
 	}
 
 	/// A read of what a level's function hands its closure, by a call made in the closure: the body that makes the call, the
@@ -419,10 +455,11 @@ struct TypeBody: Sendable {
 		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings(), leadsToPlaceOf library: TypeDescription? = nil) {
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, isBuiltInFill: Bool = false, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings(), leadsToPlaceOf library: TypeDescription? = nil) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
+		self.isBuiltInFill = isBuiltInFill
 		self.kind = kind
 		self.mockConstruction = mockConstruction
 		self.library = library
@@ -473,6 +510,8 @@ struct TypeBody: Sendable {
 	var isDeclaredOncePerModule = false
 	let isSendable: Bool
 	let isRoot: Bool
+	/// Whether a mock builds the type in a fill of a call, where no overrides reach it; `false` for a production root's types.
+	let isBuiltInFill: Bool
 	/// What a mock adds to how the type is built; nothing for a production root's types.
 	let mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
@@ -493,6 +532,8 @@ struct TypeBody: Sendable {
 	var calls = [Call]()
 	var rows = [Row]()
 	var arguments = [ConstructionArgument]()
+	/// The builders a call hands the function it calls, in the function's order; empty for any other body.
+	var builderArguments = [BuilderArgument]()
 	/// The rows in the order the body's function takes them.
 	var rowsInParameterOrder = [Int32]()
 	/// The loop of calls the body is in, which bodies that call one another, directly or through others, share: the first of

@@ -598,6 +598,7 @@ extension DependencyTreeGenerator {
 			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			declaredTypeNames: declaredTypeNames,
+			instantiables: typeDescriptionToFulfillingInstantiableMap,
 			isDeclaredInModule: isDeclaredInModule,
 		) : nil
 		if typeBodies != nil {

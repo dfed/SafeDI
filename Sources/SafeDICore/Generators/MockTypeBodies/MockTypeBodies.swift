@@ -27,7 +27,7 @@ struct MockTypeBodies: Sendable {
 	/// - Parameter roots: The module's mock roots, in type order.
 	/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
 	///   records, all of them, since the mocks of a module share its types' configurations.
-	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, isDeclaredInModule: (Instantiable) -> Bool) throws {
+	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		var boundByRoots = [TypeBody.RootBindings]()
 		var closuresOfValuesByRoot = [[ClosureOfValue]]()
 		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
@@ -41,7 +41,7 @@ struct MockTypeBodies: Sendable {
 			boundByRoots.append(bound)
 			closuresOfValuesByRoot.append(closuresOfValues)
 		}
-		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: [:])
+		module = try TypeBodies(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, declaredTypeNames: declaredTypeNames, instantiables: instantiables)
 		self.closuresOfValuesByRoot = closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
@@ -122,15 +122,12 @@ struct MockTypeBodies: Sendable {
 		let signature = root.signature
 		return signature.passedUpBuilders.isEmpty
 			&& signature.seamMockBuilders.isEmpty
-			&& signature.labelsPassedNilByPublicMockCalls.isEmpty
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
 		let scope = declaration.scope
 		return declaration.key.leaf != .hole
-			&& !declaration.key.isFill
 			&& scope.seamCall == nil
-			&& scope.publicMockCall == nil
 	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a

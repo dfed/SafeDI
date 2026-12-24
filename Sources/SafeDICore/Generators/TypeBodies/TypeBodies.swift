@@ -87,6 +87,8 @@ struct TypeBodies: Sendable {
 		/// A mock's function of a type without a configuration returns the type its property asks for.
 		let builtAs: TypeDescription?
 		let isErasedToBuiltAs: Bool
+		/// Whether a mock builds the type in a fill of a call, where nothing overrides it.
+		var isBuiltInFill = false
 		/// The level of a library the body forms, of the call `record` is the record of; `nil` for a type's body.
 		var level: SeamSignature.ScopeEnum.Key?
 		/// Whether the level's places hold what the function's caller builds (`TypeBody.placeBuilder`): a level of a library
@@ -159,10 +161,10 @@ struct TypeBodies: Sendable {
 		var callers = [(body: Int, call: Int)]()
 	}
 
-	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), level: SeamSignature.ScopeEnum.Key? = nil, takesPlaceBuilder: Bool = false, levelsHeldAtPlaces: [SeamSignature.ScopeEnum.Key] = [], library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
+	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, isBuiltInFill: Bool = false, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), level: SeamSignature.ScopeEnum.Key? = nil, takesPlaceBuilder: Bool = false, levelsHeldAtPlaces: [SeamSignature.ScopeEnum.Key] = [], library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let mockConstruction = declarations.forMockGeneration && !isRoot && level == nil ? Self.mockConstruction(of: declaration, in: declarations) : TypeBody.MockConstruction()
-		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, builtAs: mockConstruction.builtAs, isErasedToBuiltAs: mockConstruction.isErasedToBuiltAs, level: level, takesPlaceBuilder: takesPlaceBuilder, levelsHeldAtPlaces: levelsHeldAtPlaces, library: library)
+		let mockConstruction = declarations.forMockGeneration && !isRoot && level == nil ? Self.mockConstruction(of: declaration, isBuiltInFill: isBuiltInFill, in: declarations) : TypeBody.MockConstruction()
+		let key = Key(record: ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, builtAs: mockConstruction.builtAs, isErasedToBuiltAs: mockConstruction.isErasedToBuiltAs, isBuiltInFill: isBuiltInFill, level: level, takesPlaceBuilder: takesPlaceBuilder, levelsHeldAtPlaces: levelsHeldAtPlaces, library: library)
 		if let index = indexByKey[key] {
 			return Int(index)
 		} else {
@@ -176,7 +178,7 @@ struct TypeBodies: Sendable {
 				.type
 			}
 			// The body holds the scope, so no other record takes the address its key names.
-			var body = TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, kind: kind, mockConstruction: mockConstruction, boundByRoot: boundByRoot, leadsToPlaceOf: library)
+			var body = TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, isBuiltInFill: isBuiltInFill, kind: kind, mockConstruction: mockConstruction, boundByRoot: boundByRoot, leadsToPlaceOf: library)
 			body.levelsHeldAtPlaces = levelsHeldAtPlaces
 			if takesPlaceBuilder {
 				body.placeBuilder = Int32(index + 1)
@@ -194,19 +196,35 @@ struct TypeBodies: Sendable {
 
 	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
 	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
-	private static func mockConstruction(of declaration: Int, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
+	/// - Parameter isBuiltInFill: Whether a fill of a call builds it, where no overrides reach: its defaults are its
+	///   function's own, but for those a configuration of its type holds (`NodeRecords.mockFieldArgumentsReadAfresh`).
+	private static func mockConstruction(of declaration: Int, isBuiltInFill: Bool, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
 		let node = declarations.graph.nodes[declaration]
 		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
 		var mockConstruction = TypeBody.MockConstruction()
 		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
+		if let call = node.scope.publicMockCall {
+			guard !isBuiltInFill else { return mockConstruction }
+			mockConstruction.override = call.takesOverrides ? .overridesOfCalledMock : .closureInPlaceOfCall
+			if !call.takesOverrides {
+				mockConstruction.returnPropertyType(of: node)
+			}
+			return mockConstruction
+		}
 		mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
-		mockConstruction.hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
+		guard !isBuiltInFill else {
+			if NodeRecords.mockFieldArgumentsReadAfresh(of: node.scope.instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments).isEmpty {
+				mockConstruction.fieldArguments = []
+			}
+			return mockConstruction
+		}
+		let hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
 			let child = declarations.graph.nodes[Int(child)]
 			return child.key.leaf == .none && !child.scope.isUnavailableDependency
 		}
-		if !mockConstruction.hasConfiguration, let type = node.property?.typeDescription.asInstantiatedTypeSpelledAsDeclared, type != node.scope.instantiable.concreteInstantiable {
-			mockConstruction.builtAs = type
-			mockConstruction.isErasedToBuiltAs = node.key.erasedToConcreteExistential
+		mockConstruction.override = hasConfiguration ? .configuration : .closure
+		if !hasConfiguration {
+			mockConstruction.returnPropertyType(of: node)
 		}
 		return mockConstruction
 	}
@@ -388,7 +406,7 @@ struct TypeBodies: Sendable {
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
-				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, library: self.library(body.library, handing: child.declaration), pending: &pending)
+				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: self.library(body.library, handing: child.declaration), pending: &pending)
 				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
@@ -459,7 +477,9 @@ struct TypeBodies: Sendable {
 		guard let calledBuilders = body.scope.calledBuilders else { return }
 		let places = places(of: calledBuilders, at: declaration, in: declarations)
 		placesByCall[declaration] = places
+		var spotByLabel = [String: Int32]()
 		for builder in places.builders {
+			spotByLabel[builder.label] = Int32(body.items.count)
 			if let library = body.library, !places.filledHoleTypes.contains(builder.enumKey.holeType) {
 				// What this module fills with nothing, the library's own caller is handed the level of.
 				let spot = Int32(body.items.count)
@@ -467,18 +487,50 @@ struct TypeBodies: Sendable {
 				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey]), of: library), spot: spot))
 				continue
 			}
-			let level = self.index(of: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, isRoot: false, level: builder.enumKey, library: body.library, pending: &pending)
+			let level = self.index(of: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, isRoot: false, isBuiltInFill: declarations.forMockGeneration, level: builder.enumKey, library: body.library, pending: &pending)
 			let spot = Int32(body.items.count)
 			body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .built(body: Int32(level), call: Int32(body.calls.count), isErased: false), dependency: spot, loop: -1))
 			body.calls.append(TypeBody.Call(spot: spot, body: Int32(level)))
 		}
-		try readInitializerArguments(of: &body)
+		if let calledMock = body.scope.publicMockCall == nil ? nil : body.scope.instantiable.mockInitializer {
+			readArguments(of: calledMock, spotByLabel: spotByLabel, in: &body)
+		} else {
+			try readInitializerArguments(of: &body)
+			// Each builder is an item, in place order, which is not the initializer's.
+			for builder in calledBuilders.builders {
+				guard let spot = spotByLabel[builder.label] else { continue }
+				body.builderArguments.append(TypeBody.BuilderArgument(position: body.arguments.count + body.builderArguments.count, label: builder.generatedOnlyArgumentLabel, spot: spot))
+			}
+		}
 		let labelsTakenInSendableClosures = Set((body.scope.seamCall?.parameters ?? []).filter { $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
 		}
 		GenerationWork.record(1 + body.items.count + 2 * body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
+	}
+
+	/// Reads what the called tier of another module's public mock takes (`DependencyTreeGenerator.publicMockLeafInstantiable`):
+	/// each value by its parameter's name, and each builder where the tier takes it.
+	private mutating func readArguments(of calledMock: Initializer, spotByLabel: [String: Int32], in body: inout TypeBody) {
+		let dependencies = body.scope.instantiable.dependencies
+		let positionByLabel = Dictionary(dependencies.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		for argument in calledMock.arguments {
+			if let spot = spotByLabel[argument.innerLabel] {
+				body.builderArguments.append(TypeBody.BuilderArgument(position: body.arguments.count + body.builderArguments.count, label: argument.label.spelledAsArgumentLabel, spot: spot))
+			} else if let position = positionByLabel[argument.innerLabel] {
+				let onlyIfAvailable = switch dependencies[position].source {
+				case let .received(onlyIfAvailable): onlyIfAvailable
+				case .instantiated, .aliased, .forwarded: false
+				}
+				if dependencies[position].source == .forwarded {
+					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.innerLabel.spelledAsIdentifier))
+				} else {
+					body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
+					body.reads.append(read(dependencies[position].property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: Int32(position)))
+				}
+			}
+		}
 	}
 
 	/// Binds a level of a library a call reaches: for each case of its enum, in order, the fill of the case's place, the
@@ -508,26 +560,26 @@ struct TypeBodies: Sendable {
 				break
 			case .place where !body.levelsHeldAtPlaces.isEmpty:
 				let held = body.levelsHeldAtPlaces[0]
-				called = [self.index(of: declaration, in: declarations, isSendable: body.isSendable || held.isSendable, isRoot: false, level: held, levelsHeldAtPlaces: Array(body.levelsHeldAtPlaces.dropFirst()), library: body.library, pending: &pending)]
+				called = [self.index(of: declaration, in: declarations, isSendable: body.isSendable || held.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, level: held, levelsHeldAtPlaces: Array(body.levelsHeldAtPlaces.dropFirst()), library: body.library, pending: &pending)]
 			case .place:
 				if let fill = places.fillsByCase[Self.caseKey(of: enumCase, in: scopeEnum)], !declarations.graph.nodes[fill.declaration].scope.isUnavailableDependency {
 					place = fill.hole
 					// The level builds the fill's type, so the file imports what names it.
-					body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: declarations.graph.nodes[fill.declaration], buildingMock: false))
-					called = [self.index(of: fill.declaration, in: declarations, isSendable: body.isSendable || fill.hole.property.propertyType.isSendable, isRoot: false, library: library(body.library, handing: fill.declaration), pending: &pending)]
+					body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: declarations.graph.nodes[fill.declaration], buildingMock: declarations.forMockGeneration))
+					called = [self.index(of: fill.declaration, in: declarations, isSendable: body.isSendable || fill.hole.property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: library(body.library, handing: fill.declaration), pending: &pending)]
 				}
 			case .nested, .inner, .fill:
 				let levels = Self.levelsHeld(by: enumCase)
 				let levelsHeldAtPlaces = levels.dropFirst() + body.levelsHeldAtPlaces
 				if body.library != nil, !takesPlaceBuilder, !levelsHeldAtPlaces.isEmpty, Set(levels.prefix(1) + levelsHeldAtPlaces).count == 1 + levelsHeldAtPlaces.count, places.holeTypesLeadingToOpenPlaces.contains(levelsHeldAtPlaces[levelsHeldAtPlaces.endIndex - 1].holeType) {
-					called = [self.index(of: declaration, in: declarations, isSendable: body.isSendable || levels[0].isSendable, isRoot: false, level: levels[0], levelsHeldAtPlaces: Array(levelsHeldAtPlaces), library: body.library, pending: &pending)]
+					called = [self.index(of: declaration, in: declarations, isSendable: body.isSendable || levels[0].isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, level: levels[0], levelsHeldAtPlaces: Array(levelsHeldAtPlaces), library: body.library, pending: &pending)]
 					break
 				}
 				var isInSendableFunction = body.isSendable
 				for (position, held) in levels.enumerated() {
 					// The places of a level of a library the called library calls hold the level after it.
 					let isFilledByLaterCall = takesPlaceBuilder || position < levels.count - 1
-					called.append(self.index(of: declaration, in: declarations, isSendable: isInSendableFunction || held.isSendable, isRoot: false, level: held, takesPlaceBuilder: isFilledByLaterCall, library: body.library, pending: &pending))
+					called.append(self.index(of: declaration, in: declarations, isSendable: isInSendableFunction || held.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, level: held, takesPlaceBuilder: isFilledByLaterCall, library: body.library, pending: &pending))
 					isInSendableFunction = isInSendableFunction || places.levelsFilledInSendableFunctions.contains(held)
 				}
 			}
@@ -1403,7 +1455,7 @@ struct TypeBodies: Sendable {
 		case .type, .libraryCall, .placeBuilder: nil
 		case let .level(key): key
 		}
-		return body.isInLoopOfCalls || indexByKey[Key(record: ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, usesHandWrittenMock: body.usesHandWrittenMock, builtAs: body.mockConstruction.builtAs, isErasedToBuiltAs: body.mockConstruction.isErasedToBuiltAs, level: level, takesPlaceBuilder: body.placeBuilder >= 0, levelsHeldAtPlaces: body.levelsHeldAtPlaces, library: body.library)].map { bodies[Int($0)].isInLoopOfCalls } ?? false
+		return body.isInLoopOfCalls || indexByKey[Key(record: ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, usesHandWrittenMock: body.usesHandWrittenMock, builtAs: body.mockConstruction.builtAs, isErasedToBuiltAs: body.mockConstruction.isErasedToBuiltAs, isBuiltInFill: body.isBuiltInFill, level: level, takesPlaceBuilder: body.placeBuilder >= 0, levelsHeldAtPlaces: body.levelsHeldAtPlaces, library: body.library)].map { bodies[Int($0)].isInLoopOfCalls } ?? false
 	}
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself

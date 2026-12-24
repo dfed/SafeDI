@@ -50,7 +50,7 @@ extension TypeFactsGraph {
 		makesFillsAtEveryCall: Bool,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
-		buildsInsideSendableFunction: [Bool],
+		sendableFunctions: SendableFunctionColumns,
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReceiveColumns {
@@ -254,8 +254,15 @@ extension TypeFactsGraph {
 		}
 		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
 		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart.
-		let publicMockCallRows: PublicMockCallReceiveRows? = if holdsPublicMockCall {
-			PublicMockCallReceiveRows(
+		let publicMockCallRows: PublicMockCallReceiveRows?
+		if holdsPublicMockCall {
+			let passedByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			publicMockCallRows = PublicMockCallReceiveRows(
 				receivedOnlyIfAvailableByCalls: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
@@ -273,24 +280,22 @@ extension TypeFactsGraph {
 					followsEdge: followsEdge,
 				).rows,
 				required: requiredRows,
-				passedByCalls: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
-					hidden: onlyIfAvailableHidden,
-					followsEdge: followsEdge,
-				).rows,
+				passedByCalls: passedByCalls,
+				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
+				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
 				passedInsideSendableFunctions: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-						guard buildsInsideSendableFunction[node] else { return }
-						ownPassedOnlyIfAvailableByCall[node].forEach(insert)
+						for edge in graph.edgeIndices(from: node) where followsEdge(edge) && sendableFunctions.opensByEdge[edge].isSendable && !sendableFunctions.isCallEdge(edge, from: node, in: graph) {
+							passedByCalls.columns(inRow: Int(graph.edgeTargets[edge])).filter { !onlyIfAvailableHidden.contains($0, inRow: node) }.forEach(insert)
+						}
 					},
 					hidden: onlyIfAvailableHidden,
 					followsEdge: followsEdge,
 				).rows,
 			)
 		} else {
-			nil
+			publicMockCallRows = nil
 		}
 		// What a seam's caller is asked for counts the receives inside the fills its tree's seam calls pass
 		// (`ScopeGenerator.requiredReceivedProperties`), so a second fold follows every edge. A world without fills

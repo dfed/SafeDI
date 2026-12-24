@@ -65,6 +65,11 @@ struct TypeConstruction {
 	/// The type the construction is wrapped in the eraser of.
 	let erasedType: TypeDescription?
 
+	/// The construction with `argument` after its others.
+	func adding(_ argument: Argument) -> Self {
+		TypeConstruction(target: target, arguments: arguments + [argument], erasedType: erasedType)
+	}
+
 	var expression: Expression {
 		let construction = Expression.construction(target, arguments: arguments.map(\.spelled).joined(separator: ", "))
 		return erasedType.map { .erasure(construction, as: $0) } ?? construction

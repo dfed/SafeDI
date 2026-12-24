@@ -52,7 +52,7 @@ struct TypeFactsModuleDeclarations {
 			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
-			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
+			sendableFunctions: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles),
 			ids: &ids,
 			recordFacts: &recordFactsByRecord,
 		)

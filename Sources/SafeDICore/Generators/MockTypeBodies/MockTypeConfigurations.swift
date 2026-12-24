@@ -42,11 +42,18 @@ struct MockTypeConfigurations: Sendable {
 					visit.next += 1
 					toVisit.append(visit)
 					let called = Int(body.calls[call].body)
-					let isBeneathCut = visit.isBeneathCut || places.calls[visit.body][call].isCut
+					let isBeneathCut = visit.isBeneathCut || module.bodies[called].isBuiltInFill || places.calls[visit.body][call].isCut
 					let visitIndex = (isBeneathCut ? 1 : 0) + (isPublic ? 2 : 0)
-					guard module.bodies[called].mockConstruction.hasConfiguration, !isVisited[called][visitIndex] else { continue }
+					let isInFill = module.bodies[called].isBuiltInFill
+					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill || module.bodies[called].scope.publicMockCall != nil, !isVisited[called][visitIndex] else { continue }
 					isVisited[called][visitIndex] = true
 					visitCount += 1
+					// A call, a level and most of what a fill builds have no configuration, yet something a fill builds may read a
+					// default that a configuration of its type holds.
+					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill && !module.bodies[called].mockConstruction.fieldArguments.isEmpty else {
+						toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut))
+						continue
+					}
 					toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut, property: body.items[Int(body.calls[call].spot)].property, parentConcreteType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable.asSource))
 				} else if let property = visit.property, isPublic || !places.readsNoConfiguration[visit.body] {
 					var record = Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
@@ -112,10 +119,17 @@ struct MockTypeConfigurations: Sendable {
 			guard !places.calls[index][call].isCut else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let property = body.items[Int(called.spot)].property
+			let requiresSendable = body.requiresSendableOverride(at: Int32(call))
+			switch built.mockConstruction.override {
+			case .closure, .configuration:
+				break
+			case .none, .overridesOfCalledMock, .closureInPlaceOfCall:
+				return built.memberOverridingCall(named: body.name(of: property), isSendable: requiresSendable).map { .spelled($0) }
+			}
 			return .built(
 				bindingName: body.name(of: property),
 				hasConfiguration: built.mockConstruction.hasConfiguration,
-				requiresSendable: body.isSendable || property.propertyType.isSendable || body.sendsArgumentsToActor,
+				requiresSendable: requiresSendable,
 				concreteType: built.scope.instantiable.concreteInstantiable,
 				builderParameters: MockLowering.BuilderParameters(of: built.scope.instantiable, usesMockInitializer: built.usesHandWrittenMock),
 				propertyType: property.typeDescription,

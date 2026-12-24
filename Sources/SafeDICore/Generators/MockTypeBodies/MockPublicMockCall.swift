@@ -1,0 +1,83 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// How a mock overrides a call it makes of another module's public mock: with the overrides that mock takes itself, or,
+/// where it takes none, with a closure in place of the call.
+extension TypeBody {
+	/// The member of the caller's configuration, or of `SafeDIOverrides`, for the call this body makes, under `name`; `nil`
+	/// where nothing overrides it.
+	///
+	/// A `SafeDIOverrides` isn't `Sendable`, so where a `@Sendable` function captures the member (`isSendable`), and in a
+	/// configuration whose members are closures, it is a `@Sendable` closure that makes the overrides.
+	func memberOverridingCall(named name: String, isSendable: Bool) -> MockLowering.ConfigurationRecord.ChildField? {
+		let plain: (typeSource: String, defaultValue: String)
+		let sendableTypeSource: String
+		switch mockConstruction.override {
+		case .none, .closure, .configuration:
+			return nil
+		case .overridesOfCalledMock:
+			plain = (typeOfCalledMockOverrides.asSource, ".init()")
+			sendableTypeSource = "(@Sendable () -> \(typeOfCalledMockOverrides.asSource))?"
+		case .closureInPlaceOfCall:
+			plain = ("(\(closureInPlaceOfCall))?", "nil")
+			sendableTypeSource = "(@Sendable \(closureInPlaceOfCall))?"
+		}
+		return MockLowering.ConfigurationRecord.ChildField(
+			name: name,
+			typeSource: isSendable ? sendableTypeSource : plain.typeSource,
+			defaultValue: isSendable ? "nil" : plain.defaultValue,
+			sendableForm: MockLowering.ConfigurationRecord.ChildField.SendableForm(typeSource: sendableTypeSource, defaultValue: "nil", configuredTypeName: nil),
+			isSendable: isSendable,
+		)
+	}
+
+	/// The `SafeDIOverrides` of the called mock.
+	var typeOfCalledMockOverrides: TypeDescription {
+		.nested(name: ReservedName.mockOverridesTypeName, parentType: scope.instantiable.concreteInstantiable, generics: [])
+	}
+
+	/// The type of the closure that takes the place of the call: handed what the call passes the called mock, it returns the
+	/// type the caller's property asks for.
+	var closureInPlaceOfCall: String {
+		"(\(scope.publicMockCall?.leafMockOverrideClosureParameterTypes ?? "")) -> \(returnedType.asSource)"
+	}
+}
+
+extension MockTypeCodeForm {
+	/// The overrides handed the function that calls a public mock, out of `member`, which holds them or a closure that makes
+	/// them.
+	func overridesOfCalledMock(heldBy member: String, at call: TypeCodeCall) -> String {
+		holdsOverridesAsClosure(at: call) ? "\(member)?() ?? .init()" : member
+	}
+
+	/// Whether the caller's member for `call`, a call of a public mock, is a closure that makes its overrides
+	/// (`TypeBody.memberOverridingCall(named:isSendable:)`).
+	func holdsOverridesAsClosure(at call: TypeCodeCall) -> Bool {
+		let caller = bodies[call.caller]
+		return !caller.isRoot && storesFieldsAsClosures(call.caller) || caller.requiresSendableOverride(at: call.call)
+	}
+}
+
+extension TypeBody {
+	/// Whether what overrides the type `call` builds is captured by a `@Sendable` function, or sent to an actor.
+	func requiresSendableOverride(at call: Int32) -> Bool {
+		isSendable || items[Int(calls[Int(call)].spot)].property.propertyType.isSendable || sendsArgumentsToActor
+	}
+}
