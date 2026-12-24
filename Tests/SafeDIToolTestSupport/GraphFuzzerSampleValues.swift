@@ -113,20 +113,25 @@ struct GraphFuzzerSampleValues {
 		return model.typeOrder.compactMap { typeName -> DifferentialValueSample? in
 			guard let type = model.types[typeName], !type.isExtension else { return nil }
 			let forwardedProperties = type.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
-			guard !forwardedProperties.isEmpty, let value = forwardedPropertiesExpression(of: forwardedProperties) else { return nil }
+			guard !forwardedProperties.isEmpty, let value = forwardedPropertiesExpression(of: forwardedProperties, numbersElements: true) else { return nil }
 			return DifferentialValueSample(type: "\(typeName).ForwardedProperties", expression: value)
 		}
 	}
 
 	/// An expression of `properties`' values as an instantiator takes them: the one property's value, or a tuple of
 	/// them in label order, or `nil` when one of them has no sample.
-	/// - Parameter wrappersBuiltAroundInstances: Lazily instantiated properties whose sample wraps an instance built up
-	///   front, as a mock that takes the instance and wraps it builds it before the wrapper reads it.
-	func forwardedPropertiesExpression(of properties: [GraphFuzzerMirrorProperty], wrappersBuiltAroundInstances: Set<GraphFuzzerMirrorProperty> = []) -> String? {
+	/// - Parameters:
+	///   - wrappersBuiltAroundInstances: Lazily instantiated properties whose sample wraps an instance built up front, as a
+	///     mock that takes the instance and wraps it builds it before the wrapper reads it.
+	///   - numbersElements: Whether each string, number, date and identifier of a tuple is numbered anew at each call,
+	///     which only the describer can do. A value that stands alone is numbered there (`registerSample(of:_:)`).
+	func forwardedPropertiesExpression(of properties: [GraphFuzzerMirrorProperty], wrappersBuiltAroundInstances: Set<GraphFuzzerMirrorProperty> = [], numbersElements: Bool = false) -> String? {
 		guard isAvailable else { return nil }
 		let values = properties.sorted().map { property in
 			let value: String? = if wrappersBuiltAroundInstances.contains(property), let instance = property.lazilyInstantiatedInstance {
 				expression(ofType: instance.type).map { "\(property.type)({ let instance = \($0); return { instance } }())" }
+			} else if numbersElements, properties.count > 1, let numberedValue = DifferentialValueSampleWriter.numberedExpression(ofStandardType: property.type) {
+				numberedValue
 			} else {
 				expression(ofType: property.type)
 			}
