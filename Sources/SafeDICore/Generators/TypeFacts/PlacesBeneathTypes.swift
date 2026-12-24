@@ -136,8 +136,8 @@ struct PlacesBeneathTypes: Sendable {
 				case .alias:
 					break
 				case .none:
-					guard !childNode.scope.isUnavailableDependency else { continue }
-					if let filledHole = child.filledHole {
+					// A public mock's call decides for each of its fills on its own way there, not once for the call.
+					if let filledHole = child.filledHole, node.scope.publicMockCall == nil {
 						filledSites[declaration].append((ways[declaration].count, filledHole.site))
 					}
 					ways[declaration].append((child.declaration, child.filledHole?.isSendable == true || TypeFactsGraph.opens(childNode).isSendable))
@@ -157,7 +157,7 @@ struct PlacesBeneathTypes: Sendable {
 			}
 		}
 
-		Self.buildInsideWhatACallBuildsAgainInside(filling: filledSites, along: &ways)
+		let fillWork = Self.buildInsideWhatIsFilledAgainInside(filling: filledSites, along: &ways)
 
 		// Every way into a loop that some way round goes through a `@Sendable` function leads inside one.
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: waysThroughNoFill)
@@ -172,8 +172,6 @@ struct PlacesBeneathTypes: Sendable {
 		for (declaration, node) in nodes.enumerated() where node.property != nil && node.key.leaf == .none && !node.key.isFill && loopsWithSendableWay.contains(loops[declaration]) {
 			let loop = loops[declaration]
 			membersByLoop[loop, default: []].append(declaration)
-			// Only a mock takes a builder more for a loop its own type stands in, and a call builds the type apart from the mock's.
-			guard declarations.forMockGeneration, node.scope.calledBuilders == nil else { continue }
 			let type = node.scope.instantiable.concreteInstantiable
 			if loopsByType[type]?.contains(loop) != true {
 				loopsByType[type, default: []].append(loop)
@@ -194,7 +192,8 @@ struct PlacesBeneathTypes: Sendable {
 			columnCount = columns.range.upperBound
 		}
 		// The type that holds each place inside a `@Sendable` function, for the kinds of place whose builder takes a value and
-		// that a type in a loop holds, by its number among the types that hold the kind.
+		// that a root's type holds, by its number among the types that hold the kind.
+		let rootTypes = Set(declarations.roots.map { nodes[$0].scope.instantiable.concreteInstantiable })
 		var holderNumbersByKind = [Int32: [TypeDescription: Int32]]()
 		for (declaration, node) in nodes.enumerated() {
 			for kind in ownKinds[declaration] where kinds.values[Int(kind)].isHeldPlainlyAndForwardsValue {
@@ -208,7 +207,7 @@ struct PlacesBeneathTypes: Sendable {
 		var holderColumnsByKind = [Int32: NumberColumns]()
 		for kind in holderNumbersByKind.keys.sorted() {
 			let holderNumbers = holderNumbersByKind[kind, default: [:]]
-			if holderNumbers.keys.contains(where: { loopsByType[$0] != nil }) {
+			if holderNumbers.keys.contains(where: rootTypes.contains) {
 				let columns = NumberColumns(startingAt: columnCount, count: holderNumbers.count)
 				holderColumnsByKind[kind] = columns
 				columnCount = columns.range.upperBound
@@ -255,7 +254,7 @@ struct PlacesBeneathTypes: Sendable {
 
 		// What the members of each loop build outside a `@Sendable` function, as if each were built outside one.
 		let kindColumnCount = Int32(2 * kinds.values.count)
-		var work = beneath.work + graph.nodes.count + ownKinds.reduce(ways.reduce(0) { $0 + $1.count }) { $0 + $1.count }
+		var work = fillWork + beneath.work + graph.nodes.count + ownKinds.reduce(ways.reduce(0) { $0 + $1.count }) { $0 + $1.count }
 		columnsBuiltPlainlyByLoop = membersByLoop.mapValues { members in
 			var columns = Set<Int32>()
 			for member in members {
@@ -414,39 +413,75 @@ struct PlacesBeneathTypes: Sendable {
 	}
 
 	/// Whether every place of `kind` built inside a `@Sendable` function beneath a root that builds `type`, whose own row is
-	/// `row`, is one `type` holds, which a loop builds again there. The builder's form doesn't follow such a place: the type a
+	/// `row`, is one `type` holds, which is built again there beneath itself. The builder's form doesn't follow such a place: the type a
 	/// person writes takes no value for it.
 	private func isHeldInsideOnly(by type: TypeDescription, kind: Int, row: Set<Int32>) -> Bool {
 		guard let columns = holderColumnsByKind[Int32(kind)], let number = holderNumbersByKind[Int32(kind)]?[type] else { return false }
 		return !columns.holdAnother(than: number, in: row)
 	}
 
-	/// Marks as `Sendable` each way from a call to a fill that one of the call's own fills leads back to from inside a
-	/// `@Sendable` function: the call is made again there with the same function for the fill, which is so `@Sendable` itself.
+	/// Marks as `Sendable` each way from a library's call to a fill that something beneath the call asks for again from inside a
+	/// `@Sendable` function: the function for the fill is then `@Sendable` itself, so what the fill builds is built inside one.
 	///
-	/// A call's fills are the module's own types, whichever call of the called type fills the place, so a fill leads back to a
-	/// call that fills a place exactly where it stands in a loop with one.
-	private static func buildInsideWhatACallBuildsAgainInside(
+	/// A place is filled by the caller's own type whichever call of the library fills it, so a call beneath that fills the same
+	/// place asks for the fill again. The loops of all ways, those through fills included, are read once each, after those they
+	/// lead to: which places the calls beneath fill, and which of them are filled inside a `@Sendable` function. A way marked
+	/// adds the places filled beneath it to the latter, once.
+	/// - Returns: The work done: each way, with the places filled beneath it.
+	private static func buildInsideWhatIsFilledAgainInside(
 		filling filledSites: [[(way: Int, site: SeamSignature.Hole.Site)]],
 		along ways: inout [[(target: Int, isSendable: Bool)]],
-	) {
+	) -> Int {
+		guard filledSites.contains(where: { !$0.isEmpty }) else { return 0 }
+		var siteNumbers = TypeFactsInterner<SeamSignature.Hole.Site>()
+		// Targets come before what leads to them, in the order the loops are named.
 		let loops = ScopeGenerator.stronglyConnectedComponents(of: ways.map { Set($0.map(\.target)) })
-		var loopsWithSendableWay = Set<Int>()
-		for (declaration, ways) in ways.enumerated() {
-			for way in ways where way.isSendable && loops[way.target] == loops[declaration] {
-				loopsWithSendableWay.insert(loops[declaration])
+		var membersByLoop = [[Int]](repeating: [], count: (loops.max() ?? 0) + 1)
+		for (declaration, loop) in loops.enumerated() {
+			membersByLoop[loop].append(declaration)
+		}
+		var filledBeneathLoop = [Set<Int32>]()
+		var filledInsideBeneathLoop = [Set<Int32>]()
+		var work = 0
+		for (loop, members) in membersByLoop.enumerated() {
+			var filled = Set<Int32>()
+			var filledInside = Set<Int32>()
+			var waysBySite = [Int32: [(declaration: Int, way: Int)]]()
+			var leadsBackInside = false
+			for declaration in members {
+				for (way, site) in filledSites[declaration] {
+					let number = siteNumbers.id(of: site)
+					filled.insert(number)
+					waysBySite[number, default: []].append((declaration, way))
+				}
+				for way in ways[declaration] {
+					if loops[way.target] == loop {
+						leadsBackInside = leadsBackInside || way.isSendable
+					} else {
+						filled.formUnion(filledBeneathLoop[loops[way.target]])
+						filledInside.formUnion(way.isSendable ? filledBeneathLoop[loops[way.target]] : filledInsideBeneathLoop[loops[way.target]])
+						work += 1 + filledBeneathLoop[loops[way.target]].count
+					}
+				}
 			}
-		}
-		var sitesFilledByLoop = [Int: Set<SeamSignature.Hole.Site>]()
-		for (declaration, sites) in filledSites.enumerated() where !sites.isEmpty && loopsWithSendableWay.contains(loops[declaration]) {
-			sitesFilledByLoop[loops[declaration], default: []].formUnion(sites.lazy.map(\.site))
-		}
-		for (declaration, sites) in filledSites.enumerated() where !sites.isEmpty {
-			let loopsOfFills = Set(sites.map { loops[ways[declaration][$0.way].target] })
-			for (way, site) in sites where loopsOfFills.contains(where: { sitesFilledByLoop[$0]?.contains(site) == true }) {
-				ways[declaration][way].isSendable = true
+			if leadsBackInside {
+				filledInside = filled
 			}
+			var sitesToVisit = Array(filledInside)
+			while let site = sitesToVisit.popLast() {
+				for (declaration, way) in waysBySite.removeValue(forKey: site) ?? [] where !ways[declaration][way].isSendable {
+					ways[declaration][way].isSendable = true
+					let target = loops[ways[declaration][way].target]
+					let filledInsideNow = target == loop ? filled : filledBeneathLoop[target]
+					work += 1 + filledInsideNow.count
+					sitesToVisit.append(contentsOf: filledInsideNow.subtracting(filledInside))
+					filledInside.formUnion(filledInsideNow)
+				}
+			}
+			filledBeneathLoop.append(filled)
+			filledInsideBeneathLoop.append(filledInside)
 		}
+		return work + ways.count
 	}
 
 	/// The access of a builder of places of `kinds`, as `seam` takes it: that of the narrowest place, or of the narrowest
