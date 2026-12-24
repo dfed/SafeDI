@@ -752,7 +752,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			]
 		}
 		lines += [
-			"        @Sendable nonisolated func __safeDI_feature\(depth - 1)(safeDIBuilder: (@Sendable (Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"        @Sendable nonisolated func __safeDI_feature\(depth - 1)(safeDIBuilder: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
 			"            if let safeDIBuilder { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
 			"        }",
 			"        @Sendable nonisolated func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",

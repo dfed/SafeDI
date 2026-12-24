@@ -253,7 +253,7 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> A {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
-		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: (@Sendable (SendableInstantiator<A>) -> B)?) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
 		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, __safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
