@@ -2483,7 +2483,7 @@ struct TypeBodies: Sendable {
 					let value = bodies[taken.body].rows[taken.row].value
 					guard let level = values[Int(value)].level,
 					      isLevelOfFillInsideFill(level, handedBy: caller, calledBy: callers, countingStepsIn: &steps),
-					      !(member.scopeEnum.cases[member.position].values?.fields ?? []).allSatisfy(isKnownToBeSendable)
+					      !takesOnlySendableValues(member)
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
 					bodies[caller].levelUses.append(TypeBody.LevelUse(level: value, levelMadeAround: level, spot: made.spot))
@@ -2514,6 +2514,14 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return true
+	}
+
+	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for the values
+	/// never says so itself.
+	private func takesOnlySendableValues(_ member: TypeBody.LevelStep) -> Bool {
+		let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
+		let takesStruct = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) == nil ? ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) == nil : !member.scopeEnum.takesValuesPositionally
+		return fields.isEmpty || !takesStruct && fields.allSatisfy(isKnownToBeSendable)
 	}
 
 	/// Whether SafeDI knows that what a member is handed for `field` is `Sendable`: a `Sendable` wrapper, or a type whose own
