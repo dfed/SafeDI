@@ -812,7 +812,7 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 		        shared: (any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Lone {
-		        let shared: any Service = if let shared { shared } else if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() }
+		        let shared: any Service = if let shared { shared } else { if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() } }
 		        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 		        return Lone(shared: shared, grand: grand)
 		    }
@@ -1849,7 +1849,7 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			        shared: \(spelling.hasPrefix("any ") ? "(\(spelling))?" : "\(spelling)?") = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        let shared: \(spelling) = if let shared { shared } else if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() }
+			        let shared: \(spelling) = if let shared { shared } else { if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() } }
 			        let other: \(aliasType) = shared // Declared as Lone.other
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(\(directReceive.returnArguments))

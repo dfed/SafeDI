@@ -94,11 +94,11 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		guard let description else { return }
 		#expect(description == """
 		probe first round
-		true
+		Bool true
 		probe second round
-		true
+		Bool true
 		probe in the `Sendable` builder
-		false
+		Bool false
 
 		""")
 	}

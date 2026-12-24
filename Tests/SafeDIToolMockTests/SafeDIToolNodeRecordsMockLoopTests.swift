@@ -2310,7 +2310,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// `A` first and `S` second, outside every `@Sendable` function, and the world cannot tell whether a path builds `A`
 	/// outside one, so its names take an override of `token`. The layout builds every `A` in `A`’s `@Sendable` builder
 	/// function, which binds `token` to `nil`, so no body reads the override and `mock()` takes none, as 2.4.5’s does.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["A", "S"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2449,7 +2453,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// The graph above, with the mock root building `S` first and `A` second: `mock()` takes no override of `token` either.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeThatClosesCycleBeforeTypeOfMixedSendableCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["S", "A"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2591,7 +2599,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// `mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle`,
 	/// with `A` instantiating a `Gadget` only if available too, which nothing fulfills either. The world’s names take an
 	/// override of each, no body reads either, and `mock()` takes neither.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfEitherUnavailableDependency_whenTypeOfMixedSendableCycleBindsTwoThatNoBodyReads() async throws {
 		var fixture = Self.mixedSendableCycleFixture(rootChildren: ["A", "S"])
 		fixture["Gadget.swift"] = "public final class Gadget {}"
@@ -2818,7 +2830,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// joined the root’s `B` with `D`’s and bound both to `nil`. The layout reads its views again keyed by whether each is
 	/// inside a decorated function: the root’s `B` reads the override `mock()` takes of `token`, and `D`’s binds `nil`, as
 	/// 2.4.5’s do.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3021,7 +3033,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The graph of
 	/// `mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo`, with the
 	/// root’s children in reverse order, so the root’s `B` is laid out before the cycle.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsTooBeforeCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeBeforeCycleLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3225,7 +3237,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// if available, which nothing fulfills; `B` builds `A` too, on a cycle through `C`’s and `E`’s `SendableInstantiator`s.
 	/// `D`’s `A` reads the override `mock()` takes of `token`, and every `A` inside a `@Sendable` function binds `nil`, as
 	/// 2.4.5’s do.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootReachesTypeOutsideSendableFunctionsBeforeCycleBuildsItInside() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.typeRootReachesOutsideSendableFunctionFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3508,7 +3520,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 				line.components(separatedBy: ": error: ").last ?? String(line)
 			}
 		}
-		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `sBuilder: Instantiator<S>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S` builds it again), which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
+		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `bBuilder: SendableInstantiator<B>` on `S` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
 	}
 
 	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`

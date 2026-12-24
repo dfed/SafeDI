@@ -1343,7 +1343,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Inbox {
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
 		        }
 		        func __safeDI_frame(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -1386,7 +1386,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Outbox {
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
 		        }
 		        func __safeDI_frame(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)

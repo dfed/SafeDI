@@ -59,17 +59,20 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		Reader(testDescription: "type built by an `Instantiator`", detailType: "Instantiator<Detail>", detail: "flow.screen.detail.instantiate()"),
 		Reader(testDescription: "type built by a `SendableInstantiator`", detailType: "SendableInstantiator<Detail>", detail: "flow.screen.detail.instantiate()"),
 		Reader(testDescription: "value received lazily", holderType: "LazilyInstantiated<Holder>", instance: ".instance"),
-	])
+	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsWhatMockedTypeInstantiatesTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt(_ reader: Reader) async throws {
+	mutating func mock_handsWhatMockedTypeInstantiatesTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt(_ reader: Reader, declaringPropertiesReversed: Bool) async throws {
+		func ordered(_ dependencies: [(attribute: String, label: String, type: String)]) -> [(attribute: String, label: String, type: String)] {
+			declaringPropertiesReversed ? dependencies.reversed() : dependencies
+		}
 		let optionalInstance = reader.instance.isEmpty ? "" : "?\(reader.instance)"
 		try await expectMockAgreesWithProduction(
 			fixture: [
 				Self.typeDeclaration("Holder", isSendable: true, dependencies: [("@Received", "screen", "Screen")]),
 				Self.typeDeclaration("Detail", dependencies: [("@Received(onlyIfAvailable: true)", "holder", "\(reader.holderType)?")]),
-				Self.typeDeclaration("Screen", isSendable: true, dependencies: [("@Instantiated", "detail", reader.detailType), ("@Received(onlyIfAvailable: true)", "holder", "\(reader.holderType)?")]),
-				Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Received", "holder", reader.holderType)]),
-				Self.typeDeclaration("Root", attributeArguments: "(isRoot: true)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Instantiated", "holder", reader.holderType), ("@Instantiated", "flowBuilder", "Instantiator<Flow>")]),
+				Self.typeDeclaration("Screen", isSendable: true, dependencies: ordered([("@Instantiated", "detail", reader.detailType), ("@Received(onlyIfAvailable: true)", "holder", "\(reader.holderType)?")])),
+				Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: ordered([("@Instantiated", "screen", "Screen"), ("@Received", "holder", reader.holderType)])),
+				Self.typeDeclaration("Root", attributeArguments: "(isRoot: true)", dependencies: ordered([("@Instantiated", "screen", "Screen"), ("@Instantiated", "holder", reader.holderType), ("@Instantiated", "flowBuilder", "Instantiator<Flow>")])),
 			],
 			// Any other instance does as the one passed in, so production’s own root makes it.
 			passing: "holder: Root().holder",
@@ -77,7 +80,7 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 				"\(reader.detail).holder\(optionalInstance) === flow.holder\(reader.instance)",
 				"flow.screen.holder\(optionalInstance) === flow.holder\(reader.instance)",
 			],
-			agreeingOn: "true",
+			agreeingOn: "Bool true",
 		)
 	}
 
@@ -94,7 +97,7 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 			],
 			passing: "holder: Root().holder",
 			probes: ["flow.screen.holder == nil"],
-			agreeingOn: "true",
+			agreeingOn: "Bool true",
 		)
 	}
 
@@ -124,7 +127,7 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		guard let description else { return }
 		#expect(description == """
 		probe same holder
-		true
+		Bool true
 
 		""")
 	}
