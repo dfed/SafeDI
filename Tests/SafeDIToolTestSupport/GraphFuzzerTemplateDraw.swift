@@ -507,7 +507,7 @@ enum GraphFuzzerTemplateOracle {
 		/// The module with `graph` in the name of each type its generated code declares once for the module, such as the
 		/// ones that hold what a mock's loops configure, so that a batch of graphs can share the module.
 		func withModuleWideTypesNamed(for graph: Int) -> GeneratedModule {
-			let declaration = /^(?:final class|class|struct|enum|protocol|actor) (__safeDI_\w+)/.anchorsMatchLineEndings()
+			let declaration = /^(?:nonisolated )?(?:final class|class|struct|enum|protocol|actor) (__safeDI_\w+)/.anchorsMatchLineEndings()
 			let names = Set(generatedFiles.values.flatMap { $0.matches(of: declaration).map { String($0.output.1) } }).sorted()
 			guard !names.isEmpty else { return self }
 			return GeneratedModule(
