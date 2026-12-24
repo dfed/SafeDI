@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:20:32Z.
-Apps judged 800 of 1000.
-2.4.6 refuses or fails: needs no look: 215
-equal: 413
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:21:00Z.
+Apps judged 817 of 1000.
+2.4.6 refuses or fails: needs no look: 221
+equal: 420
 head differs: 21
 head no-compile: 10
-head refused: 141
+head refused: 145
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -178,3 +178,7 @@ head refused: 141
 200968	refused	/reversed/200951/graphs/200968/mocks/Sources/Calendar/Views/Thistleing.swift:95:1: error: SafeDI cannot yet generate code for `YarrowRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 200983	refused	/reversed/200951/graphs/200983/mocks/Sources/Profile/Models/ZephyrWriter.swift:4:1: error: SafeDI cannot yet generate code for `ZephyrWriter`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/200951/graphs/200983/mocks/Sources/Profile/Models/ZephyrWriter.s
 200986	refused	/reversed/200951/graphs/200986/mocks/Sources/Billing/Models/MapleManager.swift:31:1: error: SafeDI cannot yet generate code for `HazelQueue`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201019	refused	/reversed/201001/graphs/201019/mocks/Sources/Greeting/GlacierCache.swift:7:1: error: SafeDI cannot yet generate code for `GlacierCache`: mock built after records refused (sendable). Please file an issue with this graph.
+201022	refused	/reversed/201001/graphs/201022/mocks/Sources/Profile/Views/FlintClient.swift:6:1: error: SafeDI cannot yet generate code for `FlintClient`: mock built after records refused (builderLoop). Please file an issue with this graph.
+201040	refused	/reversed/201001/graphs/201040/mocks/Sources/Calendar/UmberDetecting.swift:61:1: error: SafeDI cannot yet generate code for `OrchidIndex`: mock built after records refused (builderLoop). Please file an issue with this graph.
+201043	refused	/reversed/201001/graphs/201043/mocks/Sources/App/OpalIndex.swift:65:1: error: SafeDI cannot yet generate code for `QuillMain`: mock keeps tree (treeNames). Please file an issue with this graph.
