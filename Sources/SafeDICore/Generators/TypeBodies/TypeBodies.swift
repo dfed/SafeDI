@@ -2464,7 +2464,7 @@ struct TypeBodies: Sendable {
 			case let .item(item), let .made(item):
 				declaredSendable.contains(item) || body.items[Int(item)].property.propertyType.isSendable ? nil : Int(item)
 			case let .row(row):
-				body.items.count + Int(row)
+				values[Int(body.rows[Int(row)].value)].property.propertyType.isSendable ? nil : body.items.count + Int(row)
 			case let .level(use):
 				if case let .row(row) = body.levelUses[Int(use)].answer, body.levelUses[Int(use)].isOfLevelItself, !body.levelUses[Int(use)].callsClosure, values[Int(body.rows[Int(row)].value)].holdsPlainLevel {
 					body.items.count + Int(row)
