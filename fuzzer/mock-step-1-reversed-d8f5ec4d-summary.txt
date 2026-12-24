@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:21:00Z.
-Apps judged 817 of 1000.
-2.4.6 refuses or fails: needs no look: 221
-equal: 420
-head differs: 21
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:21:34Z.
+Apps judged 850 of 1000.
+2.4.6 refuses or fails: needs no look: 231
+equal: 436
+head differs: 23
 head no-compile: 10
-head refused: 145
+head refused: 150
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -182,3 +182,10 @@ head refused: 145
 201022	refused	/reversed/201001/graphs/201022/mocks/Sources/Profile/Views/FlintClient.swift:6:1: error: SafeDI cannot yet generate code for `FlintClient`: mock built after records refused (builderLoop). Please file an issue with this graph.
 201040	refused	/reversed/201001/graphs/201040/mocks/Sources/Calendar/UmberDetecting.swift:61:1: error: SafeDI cannot yet generate code for `OrchidIndex`: mock built after records refused (builderLoop). Please file an issue with this graph.
 201043	refused	/reversed/201001/graphs/201043/mocks/Sources/App/OpalIndex.swift:65:1: error: SafeDI cannot yet generate code for `QuillMain`: mock keeps tree (treeNames). Please file an issue with this graph.
+201070	differs	release: RavenCoordinator#295.quillCounts = quillCounts@24 | here: RavenCoordinator#295.quillCounts = quillCounts@157
+201091	refused	/reversed/201051/graphs/201091/mocks/Sources/Drawing/Models/VesperToken.swift:9:1: error: SafeDI cannot yet generate code for `MeadowStore`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/201051/graphs/201091/mocks/Sources/Drawing/Models/VesperToken.sw
+201097	refused	/reversed/201051/graphs/201097/mocks/Sources/Calendar/YarrowSession.swift:141:1: error: SafeDI cannot yet generate code for `JuniperWriter`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201124	refused	/reversed/201101/graphs/201124/mocks/Sources/App/RavenPlanner.swift:7:1: error: SafeDI cannot yet generate code for `RavenPlanner`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/201101/graphs/201124/mocks/Sources/App/Views/CobaltVault.swift:7:1: error
+201130	refused	/reversed/201101/graphs/201130/mocks/Sources/Onboarding/OrchidParser.swift:4:1: error: SafeDI cannot yet generate code for `OrchidParser`: seam own root tree (not laid out). Please file an issue with this graph.
+201136	refused	/reversed/201101/graphs/201136/mocks/Sources/App/OpalRoot.swift:6:1: error: SafeDI cannot yet generate code for `OpalRoot`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201142	differs	release: RavenTracker#841.isOpen = isOpen@49 | here: RavenTracker#841.isOpen = isOpen@258
