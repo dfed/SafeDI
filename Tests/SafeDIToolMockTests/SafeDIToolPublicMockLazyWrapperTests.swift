@@ -2127,13 +2127,13 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        other: LazilyInstantiated<Other>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Node {
-			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
-			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
+			        func __safeDI_other(up: SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Other)?) -> Other {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
+			            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 			        }
+			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 			        let other = if let other { other } else { LazilyInstantiated<Other> {
-			            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+			            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
 			        } }
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 			        return Node(leaf: leaf)

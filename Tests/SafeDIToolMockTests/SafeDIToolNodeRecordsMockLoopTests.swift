@@ -7746,34 +7746,33 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Outer {
 			        let tag = if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
-			        let __safeDI_gadgetBuilder_holder = __safeDI_gadgetBuilder.holder(SafeDIMockScope_Gadget.holder_Values(tag: tag))
-			        func __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget>, __safeDI_gadgetBuilder_loopABuilder: SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget, Instantiator<LoopB>) -> LoopA)?, __safeDI_Holder_loopConfiguration: __safeDI_Holder_MockConfiguration) -> LoopA {
-			            let loopBBuilder = Instantiator<LoopB> {
-			                __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: __safeDI_Holder_loopConfiguration.loopBBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
-			            }
-			            let gadget: any Gadget = __safeDI_gadgetBuilder_loopABuilder.gadget(SafeDIMockScope_Gadget.LoopA_Scope.gadget_Values(loopBBuilder: loopBBuilder))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget, loopBBuilder) } else { LoopA(gadget: gadget, loopBBuilder: loopBBuilder) }
+			        func __safeDI_loopABuilder(loopBBuilder: Instantiator<LoopB>, up: SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((any Gadget, Instantiator<LoopB>) -> LoopA)?) -> LoopA {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.LoopA_Scope.gadget_Values(loopBBuilder: loopBBuilder))
+			            return if let safeDIBuilder { safeDIBuilder(gadget, loopBBuilder) } else { LoopA(gadget: gadget, loopBBuilder: loopBBuilder) }
 			        }
-			        func __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget>, __safeDI_gadgetBuilder_loopABuilder: SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget, Instantiator<LoopA>) -> LoopB)?, __safeDI_Holder_loopConfiguration: __safeDI_Holder_MockConfiguration) -> LoopB {
-			            let loopABuilder = Instantiator<LoopA> {
-			                __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: __safeDI_Holder_loopConfiguration.loopABuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
-			            }
-			            let gadget: any Gadget = __safeDI_gadgetBuilder_loopBBuilder.gadget(SafeDIMockScope_Gadget.LoopB_Scope.gadget_Values(loopABuilder: loopABuilder))
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget, loopABuilder) } else { LoopB(gadget: gadget, loopABuilder: loopABuilder) }
+			        func __safeDI_loopBBuilder(loopABuilder: Instantiator<LoopA>, up: SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((any Gadget, Instantiator<LoopA>) -> LoopB)?) -> LoopB {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.LoopB_Scope.gadget_Values(loopABuilder: loopABuilder))
+			            return if let safeDIBuilder { safeDIBuilder(gadget, loopABuilder) } else { LoopB(gadget: gadget, loopABuilder: loopABuilder) }
 			        }
-			        func __safeDI_holder(safeDIOverrides: __safeDI_Holder_MockConfiguration) -> Holder {
-			            let gadget: any Gadget = __safeDI_gadgetBuilder_holder.gadget(SafeDIMockScope_Gadget.Holder_Scope.gadget_Values())
-			            let __safeDI_gadgetBuilder_loopABuilder = __safeDI_gadgetBuilder_holder.loopABuilder(SafeDIMockScope_Gadget.Holder_Scope.loopABuilder_Values(gadget: gadget))
-			            let __safeDI_gadgetBuilder_loopBBuilder = __safeDI_gadgetBuilder_holder.loopBBuilder(SafeDIMockScope_Gadget.Holder_Scope.loopBBuilder_Values(gadget: gadget))
-			            let loopABuilder = Instantiator<LoopA> {
-			                __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: safeDIOverrides.loopABuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			        func __safeDI_holder(up: SafeDIMockScope_Gadget.Holder_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Holder_MockConfiguration) -> Holder {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.Holder_Scope.gadget_Values())
+			            let up_loopABuilder = up.loopABuilder(SafeDIMockScope_Gadget.Holder_Scope.loopABuilder_Values(gadget: gadget))
+			            let up_loopBBuilder = up.loopBBuilder(SafeDIMockScope_Gadget.Holder_Scope.loopBBuilder_Values(gadget: gadget))
+			            func __safeDI_make_loopABuilder() -> Instantiator<LoopA> {
+			                Instantiator<LoopA> {
+			                    __safeDI_loopABuilder(loopBBuilder: __safeDI_make_loopBBuilder(), up: up_loopABuilder, safeDIBuilder: safeDIOverrides.loopABuilder)
+			                }
 			            }
-			            let loopBBuilder = Instantiator<LoopB> {
-			                __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: safeDIOverrides.loopBBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			            func __safeDI_make_loopBBuilder() -> Instantiator<LoopB> {
+			                Instantiator<LoopB> {
+			                    __safeDI_loopBBuilder(loopABuilder: __safeDI_make_loopABuilder(), up: up_loopBBuilder, safeDIBuilder: safeDIOverrides.loopBBuilder)
+			                }
 			            }
+			            let loopABuilder = __safeDI_make_loopABuilder()
+			            let loopBBuilder = __safeDI_make_loopBBuilder()
 			            return Holder.__safeDI_init(gadget: gadget, loopABuilder: loopABuilder, loopBBuilder: loopBBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			        let holder: Holder = __safeDI_holder(up: __safeDI_gadgetBuilder.holder(SafeDIMockScope_Gadget.holder_Values(tag: tag)), safeDIOverrides: safeDIOverrides.holder)
 			        return Outer(tag: tag, holder: holder)
 			    }
 			}

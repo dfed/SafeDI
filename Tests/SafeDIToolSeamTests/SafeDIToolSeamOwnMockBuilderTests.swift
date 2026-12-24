@@ -140,11 +140,14 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_profileBuilder() -> Profile {
-		            let userService: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.profileBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        let __safeDI_userService: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_profileBuilder(safeDIBuilder: ((any UserService) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
 		        }
-		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        let profileBuilder = Instantiator<Profile> {
+		            __safeDI_profileBuilder(safeDIBuilder: safeDIOverrides.profileBuilder)
+		        }
 		        return Service(profileBuilder: profileBuilder)
 		    }
 		}
@@ -282,16 +285,18 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_profile() -> Profile {
-		            let userService: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        let __safeDI_userService: () -> any UserService = { userServiceBuilder() }
+		        let __safeDI_service: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_profile(safeDIBuilder: ((any UserService) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
 		        }
-		        let profile: Profile = __safeDI_profile()
-		        func __safeDI_settings() -> Settings {
-		            let service: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(service) } else { Settings(service: service) }
+		        let profile: Profile = __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
+		        func __safeDI_settings(safeDIBuilder: ((any UserService) -> Settings)?) -> Settings {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Settings(service: service) }
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(safeDIBuilder: safeDIOverrides.settings)
 		        return Service(profile: profile, settings: settings)
 		    }
 		}
@@ -440,11 +445,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_inner() -> Inner {
-		            let userService: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(userService) } else { Inner(userService: userService) }
+		        let __safeDI_userService: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_inner(safeDIBuilder: ((any UserService) -> Inner)?) -> Inner {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Inner(userService: userService) }
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(safeDIBuilder: safeDIOverrides.inner)
 		        return Service(inner: inner)
 		    }
 		}
@@ -562,11 +568,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        defaultUserService_AnyUserServiceBuilder: @escaping () -> AnyUserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_profile() -> Profile {
-		            let userService: AnyUserService = defaultUserService_AnyUserServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        let __safeDI_userService: () -> AnyUserService = { defaultUserService_AnyUserServiceBuilder() }
+		        func __safeDI_profile(safeDIBuilder: ((AnyUserService) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
 		        return Service(profile: profile)
 		    }
 		}
@@ -686,16 +693,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_settings() -> Settings {
-		            let service: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(service) } else { Settings(service: service) }
+		        let __safeDI_service: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_settings(safeDIBuilder: ((any UserService) -> Settings)?) -> Settings {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Settings(service: service) }
 		        }
-		        let settings: Settings = __safeDI_settings()
-		        func __safeDI_account() -> Account {
-		            let service: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.account { safeDIBuilder(service) } else { Account(service: service) }
+		        let settings: Settings = __safeDI_settings(safeDIBuilder: safeDIOverrides.settings)
+		        func __safeDI_account(safeDIBuilder: ((any UserService) -> Account)?) -> Account {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Account(service: service) }
 		        }
-		        let account: Account = __safeDI_account()
+		        let account: Account = __safeDI_account(safeDIBuilder: safeDIOverrides.account)
 		        return Service(settings: settings, account: account)
 		    }
 		}
@@ -829,11 +837,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_settings() -> Settings {
-		            let service: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(service) } else { Settings(service: service) }
+		        let __safeDI_service: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_settings(safeDIBuilder: ((any UserService) -> Settings)?) -> Settings {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Settings(service: service) }
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(safeDIBuilder: safeDIOverrides.settings)
 		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(service) } else { Reader(service: service) }
 		        return Service(settings: settings, reader: reader)
 		    }
@@ -945,15 +954,18 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
 		        let __safeDI_userServiceBuilder_ = userServiceBuilder
-		        func __safeDI_userServiceBuilder() -> Analytics {
-		            if let safeDIBuilder = safeDIOverrides.userServiceBuilder { safeDIBuilder() } else { Analytics() }
+		        let __safeDI_userService: () -> any UserService = { __safeDI_userServiceBuilder_() }
+		        func __safeDI_userServiceBuilder(safeDIBuilder: (() -> Analytics)?) -> Analytics {
+		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
 		        }
-		        let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
-		        func __safeDI_profile() -> Profile {
-		            let userService: any UserService = __safeDI_userServiceBuilder_()
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        let userServiceBuilder = Instantiator<Analytics> {
+		            __safeDI_userServiceBuilder(safeDIBuilder: safeDIOverrides.userServiceBuilder)
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        func __safeDI_profile(safeDIBuilder: ((any UserService) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        }
+		        let profile: Profile = __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
 		        return Service(userServiceBuilder: userServiceBuilder, profile: profile)
 		    }
 		}
@@ -1071,13 +1083,14 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
 		        let __safeDI_userServiceBuilder_ = userServiceBuilder
-		        func __safeDI_userServiceBuilder(safeDIOverrides: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Analytics() }
+		        let __safeDI_userService: () -> any UserService = { __safeDI_userServiceBuilder_() }
+		        func __safeDI_userServiceBuilder(safeDIBuilder: (() -> Analytics)?) -> Analytics {
+		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
 		        }
 		        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
-		            let userService: any UserService = __safeDI_userServiceBuilder_()
+		            let userService = __safeDI_userService()
 		            let userServiceBuilder = Instantiator<Analytics> {
-		                __safeDI_userServiceBuilder(safeDIOverrides: safeDIOverrides.userServiceBuilder)
+		                __safeDI_userServiceBuilder(safeDIBuilder: safeDIOverrides.userServiceBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, userServiceBuilder) } else { Badge(userService: userService, userServiceBuilder: userServiceBuilder) }
 		        }
@@ -1339,12 +1352,15 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceSendableBuilder: @escaping @Sendable () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        let __safeDI_profileBuilder__safeDIBuilder = safeDIOverrides.profileBuilder
-		        @Sendable nonisolated func __safeDI_profileBuilder() -> SendableProfile {
-		            let userService: any UserService = userServiceSendableBuilder()
-		            return if let safeDIBuilder = __safeDI_profileBuilder__safeDIBuilder { safeDIBuilder(userService) } else { SendableProfile(userService: userService) }
+		        let __safeDI_userService: @Sendable () -> any UserService = { userServiceSendableBuilder() }
+		        @Sendable nonisolated func __safeDI_profileBuilder(safeDIBuilder: ((any UserService) -> SendableProfile)?) -> SendableProfile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { SendableProfile(userService: userService) }
 		        }
-		        let profileBuilder = SendableInstantiator<SendableProfile>(__safeDI_profileBuilder)
+		        let __safeDI_profileBuilder__overrides = safeDIOverrides.profileBuilder
+		        let profileBuilder = SendableInstantiator<SendableProfile> {
+		            __safeDI_profileBuilder(safeDIBuilder: __safeDI_profileBuilder__overrides)
+		        }
 		        return Service(profileBuilder: profileBuilder)
 		    }
 		}
@@ -1527,11 +1543,12 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        zone: Clock,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_settings() -> Settings {
-		            let service: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(service) } else { Settings(service: service) }
+		        let __safeDI_service: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_settings(safeDIBuilder: ((any UserService) -> Settings)?) -> Settings {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Settings(service: service) }
 		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings: Settings = __safeDI_settings(safeDIBuilder: safeDIOverrides.settings)
 		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(alarm, zone) } else { Reader(alarm: alarm, zone: zone) }
 		        return Service(settings: settings, reader: reader)
 		    }
@@ -1867,11 +1884,14 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        func __safeDI_profile() -> Profile {
-		            let userService: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		        let __safeDI_userService: () -> any UserService = { userServiceBuilder() }
+		        func __safeDI_profile(safeDIBuilder: ((any UserService) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
 		        }
-		        let profile = LazilyInstantiated<Profile>(__safeDI_profile)
+		        let profile = LazilyInstantiated<Profile> {
+		            __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
+		        }
 		        return Service(profile: profile)
 		    }
 		}

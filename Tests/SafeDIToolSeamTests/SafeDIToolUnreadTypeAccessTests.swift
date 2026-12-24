@@ -2790,13 +2790,13 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 		        brushBuilder __safeDI_brushBuilder: Screen.SafeDIMockScope_Brush.__safeDI_Builder<Brush>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_brushBuilder_badgeBuilder = __safeDI_brushBuilder.badgeBuilder(SafeDIMockScope_Brush.badgeBuilder_Values())
-		        func __safeDI_badgeBuilder(image: Image, safeDIOverrides: ((Image, Brush) -> Badge)?) -> Badge {
-		            let brush: Brush = __safeDI_brushBuilder_badgeBuilder.brush(SafeDIMockScope_Brush.Badge_Scope.brush_Values(image: image))
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
+		        func __safeDI_badgeBuilder(image: Image, up: SafeDIMockScope_Brush.Badge_Scope.__safeDI_Builder<Brush>, safeDIBuilder: ((Image, Brush) -> Badge)?) -> Badge {
+		            let brush: Brush = up.brush(SafeDIMockScope_Brush.Badge_Scope.brush_Values(image: image))
+		            return if let safeDIBuilder { safeDIBuilder(image, brush) } else { Badge(image: image, brush: brush) }
 		        }
+		        let __safeDI_brushBuilder_badgeBuilder = __safeDI_brushBuilder.badgeBuilder(SafeDIMockScope_Brush.badgeBuilder_Values())
 		        let badgeBuilder = Instantiator<Badge> {
-		            __safeDI_badgeBuilder(image: $0, safeDIOverrides: safeDIOverrides.badgeBuilder)
+		            __safeDI_badgeBuilder(image: $0, up: __safeDI_brushBuilder_badgeBuilder, safeDIBuilder: safeDIOverrides.badgeBuilder)
 		        }
 		        return Screen(badgeBuilder: badgeBuilder)
 		    }

@@ -1226,11 +1226,13 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        exportService: ExportService? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> ExportFeature {
-			        let exportService = if let exportService { exportService } else if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() }
-			        func __safeDI_screenBuilder() -> ExportScreen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
+			        let exportService = if let exportService { exportService } else { if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() } }
+			        func __safeDI_screenBuilder(safeDIBuilder: ((ExportService) -> ExportScreen)?) -> ExportScreen {
+			            if let safeDIBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
 			        }
-			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
+			        let screenBuilder = Instantiator<ExportScreen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        let uploader: any Uploader = __safeDI_uploaderBuilder.uploader(SafeDIMockScope_Uploader.uploader_Values(exportService: exportService, screenBuilder: screenBuilder))
 			        return ExportFeature(screenBuilder: screenBuilder, uploader: uploader)
 			    }
@@ -1338,11 +1340,13 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        exportService: ExportService? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> ExportFeature {
-			        let exportService = if let exportService { exportService } else if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() }
-			        func __safeDI_screenBuilder() -> ExportScreen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
+			        let exportService = if let exportService { exportService } else { if let safeDIBuilder = safeDIOverrides.exportService { safeDIBuilder() } else { ExportService() } }
+			        func __safeDI_screenBuilder(safeDIBuilder: ((ExportService) -> ExportScreen)?) -> ExportScreen {
+			            if let safeDIBuilder { safeDIBuilder(exportService) } else { ExportScreen(exportService: exportService) }
 			        }
-			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
+			        let screenBuilder = Instantiator<ExportScreen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        let uploader: any Uploader = __safeDI_uploaderBuilder.uploader(SafeDIMockScope_Uploader.uploader_Values(exportService: exportService, screenBuilder: screenBuilder))
 			        return ExportFeature(screenBuilder: screenBuilder, uploader: uploader)
 			    }
