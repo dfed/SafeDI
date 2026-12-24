@@ -553,11 +553,11 @@ struct SafeDIToolFlatMockParameterDefaultTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Consumer {
-		        func __safeDI_sessionBuilder(token: Token) -> Session {
-		            if let safeDIBuilder = safeDIOverrides.sessionBuilder { safeDIBuilder(token) } else { Session.preview(token: token) }
+		        func __safeDI_sessionBuilder(token: Token, safeDIBuilder: ((Token) -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder(token) } else { Session.preview(token: token) }
 		        }
 		        let sessionBuilder = Instantiator<Session> {
-		            __safeDI_sessionBuilder(token: $0)
+		            __safeDI_sessionBuilder(token: $0, safeDIBuilder: safeDIOverrides.sessionBuilder)
 		        }
 		        return Consumer(sessionBuilder: sessionBuilder)
 		    }

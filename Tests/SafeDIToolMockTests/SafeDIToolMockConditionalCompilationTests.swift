@@ -184,10 +184,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_userService() -> DefaultUserService {
-		            return if let safeDIBuilder = safeDIOverrides.userService.safeDIBuilder { safeDIBuilder(safeDIOverrides.userService.analytics) } else { DefaultUserService.mock(analytics: safeDIOverrides.userService.analytics) }
+		        func __safeDI_userService(safeDIOverrides: DefaultUserService.SafeDIMockConfiguration) -> DefaultUserService {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.analytics) } else { DefaultUserService.mock(analytics: safeDIOverrides.analytics) }
 		        }
-		        let userService: DefaultUserService = __safeDI_userService()
+		        let userService: DefaultUserService = __safeDI_userService(safeDIOverrides: safeDIOverrides.userService)
 		        return Screen(analytics: analytics, userService: userService)
 		    }
 		}
@@ -1697,10 +1697,10 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_userService() -> any UserService {
-		            return if let safeDIBuilder = safeDIOverrides.userService.safeDIBuilder { safeDIBuilder(safeDIOverrides.userService.analytics) } else { FakeUserService.mock(analytics: safeDIOverrides.userService.analytics) }
+		        func __safeDI_userService(safeDIOverrides: FakeUserService.SafeDIMockConfiguration) -> FakeUserService {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.analytics) } else { FakeUserService.mock(analytics: safeDIOverrides.analytics) }
 		        }
-		        let userService: any UserService = __safeDI_userService()
+		        let userService: any UserService = __safeDI_userService(safeDIOverrides: safeDIOverrides.userService)
 		        return Screen(analytics: analytics, userService: userService)
 		    }
 		}
