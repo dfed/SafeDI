@@ -34,7 +34,7 @@ struct TypeFactsModuleDeclarations {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
-		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
+		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk, forMockGeneration: forMockGeneration)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
 		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was

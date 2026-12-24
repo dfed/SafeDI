@@ -36,6 +36,7 @@ struct MockParameterFacts {
 		let graph = walk.graph
 		self.graph = graph
 		self.roots = rootDeclarations.map { graph.index(of: $0) ?? 0 }
+		fillJudgeWorld = walk.fillHoles.isEmpty ? nil : ModuleFillJudgeWorld(walk: walk, forMockGeneration: true)
 		// The snapshot of the module's IDs taken last names what every root's records hold.
 		let interner = roots.map(\.interner).max { $0.internedCount < $1.internedCount } ?? .empty
 		var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
@@ -241,6 +242,8 @@ struct MockParameterFacts {
 	let graph: OrderedGraph<TypeFactsDeclaration>
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
+	/// The declarations as the fill judge reads them, `nil` where no call among them fills a place.
+	let fillJudgeWorld: ModuleFillJudgeWorld?
 	let children: [Children]
 	/// What each declaration's subtree receives from above it.
 	let receives: TypeFactsReceives

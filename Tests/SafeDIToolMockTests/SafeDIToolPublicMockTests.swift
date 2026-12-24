@@ -5893,6 +5893,43 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsNoGraphOfItsOwn_whenItBindsWhatFillReadsOutsideTheSendableFunctionThatBuildsIt() async throws {
+		// `Hub`’s mock takes `user`, which each screen binds: `LiveApi`, handed to `B` inside a `@Sendable` function of `Hub`’s
+		// mock, reads the screen’s. Whether a caller binds it is answered once for the module, so no screen’s own graph is built.
+		let modules = { (screenCount: Int) in
+			[
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Api: Sendable {}",
+					"@Instantiable\npublic struct User: Instantiable, Sendable { public init() {} }",
+					seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated public let bBuilder: SendableInstantiator<B>"], conformances: ", Sendable"),
+					seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated public let api: any Api", "@Instantiated public let a: A"], conformances: ", Sendable"),
+					seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Received public let user: User", "@Instantiated public let a: A"], conformances: ", Sendable")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+				]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"import Feature\n\n" + seamFixtureType(named: "LiveApi", declarations: ["@Received public let user: User"], conformances: ", Api")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+				] + (0..<screenCount).map { screen in
+					"import Feature\n\n" + seamFixtureType(named: "Screen\(screen)", declarations: ["@Instantiated public let user: User", "@Instantiated public let hub: Hub"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+				}, dependencies: ["Feature"]),
+			]
+		}
+		var graphsBuiltByScreenCount = [Int: Int]()
+		for screenCount in [1, 4] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules(screenCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			graphsBuiltByScreenCount[screenCount] = workTotals.recorded.lazy.filter { $0.step == .buildingTypeFactsGraphs }.map(\.timesRecorded).reduce(0, +)
+		}
+		let graphsBuiltForOneScreen = try #require(graphsBuiltByScreenCount[1])
+		#expect(graphsBuiltForOneScreen > 0)
+		#expect(graphsBuiltByScreenCount[4] == graphsBuiltForOneScreen)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenRequiredReceivedParameterAndHoleAreNarrower() async {
 		// M2.9b with two receivers, and M7.1b's hole whose type is narrower: each is reported, with a note at each receive or
 		// instantiation.
