@@ -1,5 +1,0 @@
-kind matrix
-set roots-one
-texts 29
-limit 5400
-asked 2026-12-24T10:56:21Z
