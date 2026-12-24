@@ -697,42 +697,37 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
-				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = SendableInstantiator<D>(__safeDI_d)
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
+				        @Sendable nonisolated func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf() })
 				        }
-				        let d = SendableInstantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: safeDIOverrides.screenD)
+				        @Sendable nonisolated func __safeDI_leaf() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(d: { _ in __safeDI_apiBuilder() })
+				        }
+				        @Sendable nonisolated func __safeDI_d(d: SendableInstantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let __safeDI_d__overrides = safeDIOverrides.d
+				        @Sendable nonisolated func __safeDI_make_d() -> SendableInstantiator<D>? {
+				            SendableInstantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: __safeDI_d__overrides?() ?? .init())
+				            }
+				        }
+				        let d = __safeDI_make_d()
+				        func __safeDI_apiBuilder_() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf_() })
+				        }
+				        func __safeDI_leaf_() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -983,42 +978,37 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        d: SendableInstantiator<D>? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
-				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = SendableInstantiator<D>(__safeDI_d)
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
+				        @Sendable nonisolated func __safeDI_apiBuilder_() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf() })
 				        }
-				        let d = SendableInstantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: safeDIOverrides.screenD)
+				        @Sendable nonisolated func __safeDI_leaf() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(d: { _ in __safeDI_apiBuilder_() })
+				        }
+				        @Sendable nonisolated func __safeDI_d(d: SendableInstantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let __safeDI_d__overrides = safeDIOverrides.d
+				        @Sendable nonisolated func __safeDI_make_d() -> SendableInstantiator<D>? {
+				            if let d { d } else { SendableInstantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: __safeDI_d__overrides?() ?? .init())
+				            } }
+				        }
+				        let d = __safeDI_make_d()
+				        func __safeDI_apiBuilder__() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf_() })
+				        }
+				        func __safeDI_leaf_() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder__(), apiSendableBuilder: __safeDI_apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -1275,42 +1265,37 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
-				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = SendableInstantiator<D>(__safeDI_d)
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
+				        @Sendable nonisolated func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf() })
 				        }
-				        let d = SendableInstantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, safeDIOverrides: safeDIOverrides.screenD)
+				        @Sendable nonisolated func __safeDI_leaf() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(d: { _ in __safeDI_apiBuilder() })
+				        }
+				        @Sendable nonisolated func __safeDI_d(d: SendableInstantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let __safeDI_d__overrides = safeDIOverrides.d
+				        @Sendable nonisolated func __safeDI_make_d() -> SendableInstantiator<D>? {
+				            SendableInstantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: __safeDI_d__overrides?() ?? .init())
+				            }
+				        }
+				        let d = __safeDI_make_d()
+				        func __safeDI_apiBuilder_() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf_() })
+				        }
+				        func __safeDI_leaf_() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -1532,35 +1517,23 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiBuilder: (() -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        func __safeDI_d() -> D {
-				            let d = Instantiator<D>(__safeDI_d)
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() }, d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
+				        func __safeDI_d(d: Instantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_410ED56A65A0ECCB.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, safeDIOverrides: safeDIOverrides.d)
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), d: d, safeDIOverrides: safeDIOverrides)
 				        }
-				        let d = Instantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(leaf: { _ in __safeDI_apiBuilder_D_Leaf_Scope() }, d: { _ in __safeDI_apiBuilder_D() })
-				            }
-				            func __safeDI_apiBuilder_D_Leaf_Scope() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_410ED56A65A0ECCB.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(leaf: { values in __safeDI_leaf() }, d: { _ in __safeDI_apiBuilder() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_leaf() -> D.SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_make_d() -> Instantiator<D>? {
+				            Instantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: safeDIOverrides.d)
+				            }
+				        }
+				        let d = __safeDI_make_d()
+				        let screenD: D = __safeDI_d(d: d, safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -1725,20 +1698,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
 				        let other: SendableInstantiator<Other>? = safeDIOverrides.other
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_D_Other_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Other_Scope() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_4A149E99AEC1590A.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        @Sendable nonisolated func __safeDI_other() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_4A149E99AEC1590A.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), other: other, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -1900,20 +1870,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_D_Other_Scope() })
-				            }
-				            func __safeDI_apiBuilder_D_Other_Scope() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_389F8635950AB28C.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_389F8635950AB28C.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), other: other, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -2078,20 +2045,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
 				        let other_lazilyInstantiated = other.map { instance in LazilyInstantiated<Other> { instance } }
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_D_Other_Scope() })
-				            }
-				            func __safeDI_apiBuilder_D_Other_Scope() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_83FFFF301188E543.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), other: other_lazilyInstantiated, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_83FFFF301188E543.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), other: other_lazilyInstantiated, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -2257,20 +2221,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
 				        let other_sendableLazilyInstantiated = other.map { instance in SendableLazilyInstantiated<Other> { instance } }
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_D_Other_Scope() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_D_Other_Scope() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_F62724C96807E5A9.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), other: other_sendableLazilyInstantiated, safeDIOverrides: safeDIOverrides.screenD)
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        @Sendable nonisolated func __safeDI_other() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_F62724C96807E5A9.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), other: other_sendableLazilyInstantiated, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -2432,20 +2393,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_liveApi_AnyApiBuilder_D() -> D.SafeDIMockScope_LiveApi_AnyApi.__safeDI_Builder<AnyApi> {
-				                .init(other: { _ in __safeDI_liveApi_AnyApiBuilder_D_Other_Scope() })
-				            }
-				            func __safeDI_liveApi_AnyApiBuilder_D_Other_Scope() -> D.SafeDIMockScope_LiveApi_AnyApi.Other_Scope.__safeDI_Builder<AnyApi> {
-				                .init(api: { _ in
-				                    let api = AnyApi(LiveApi())
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_8512D2834E3F810F.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(liveApi_AnyApiBuilder: liveApi_AnyApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_AnyApiBuilder_D(), other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_liveApi_AnyApiBuilder() -> D.SafeDIMockScope_LiveApi_AnyApi.__safeDI_Builder<AnyApi> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other() -> D.SafeDIMockScope_LiveApi_AnyApi.Other_Scope.__safeDI_Builder<AnyApi> {
+				            .init(api: { _ in AnyApi(LiveApi()) })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_8512D2834E3F810F.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(liveApi_AnyApiBuilder: liveApi_AnyApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_AnyApiBuilder(), other: other, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -2697,47 +2655,31 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiBuilder: (() -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        func __safeDI_other() -> Other {
-				            func __safeDI_apiBuilder_Other_api() -> any Api {
-				                let api: any Api = LiveApi()
-				                return api
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in __safeDI_apiBuilder_Other_api() })
-				            }
+				        func __safeDI_apiBuilder() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_other(safeDIBuilder: ((@escaping () -> any Api) -> Other)?) -> Other {
 				            _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Other_api() } }) } else { Other.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Other()) }
+				            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi() } }) } else { Other.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
 				        }
-				        let other: Other = __safeDI_other()
-				        func __safeDI_d() -> D {
-				            let d = Instantiator<D>(__safeDI_d)
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
+				        let other: Other? = __safeDI_other(safeDIBuilder: safeDIOverrides.other)
+				        func __safeDI_d(d: Instantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_87A37A5C60473426.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, other: other, safeDIOverrides: safeDIOverrides.d)
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), d: d, other: other, safeDIOverrides: safeDIOverrides)
 				        }
-				        let d = Instantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_87A37A5C60473426.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder_() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other_() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other_() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_make_d() -> Instantiator<D>? {
+				            Instantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: safeDIOverrides.d)
+				            }
+				        }
+				        let d = __safeDI_make_d()
+				        let screenD: D = __safeDI_d(d: d, safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -2990,49 +2932,39 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        let __safeDI_other__safeDIBuilder = safeDIOverrides.other
-				        @Sendable nonisolated func __safeDI_other() -> Other {
-				            func __safeDI_apiBuilder_Other_api() -> any Api {
-				                let api: any Api = LiveApi()
-				                return api
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in __safeDI_apiBuilder_Other_api() })
-				            }
+				        @Sendable nonisolated func __safeDI_apiBuilder() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        @Sendable nonisolated func __safeDI_other(safeDIBuilder: ((@escaping () -> any Api) -> Other)?) -> Other {
 				            _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return if let safeDIBuilder = __safeDI_other__safeDIBuilder { safeDIBuilder({ if let apiSendableBuilder { apiSendableBuilder() } else { __safeDI_apiBuilder_Other_api() } }) } else { Other.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Other()) }
+				            return if let safeDIBuilder { safeDIBuilder({ if let apiSendableBuilder { apiSendableBuilder() } else { LiveApi() } }) } else { Other.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
 				        }
-				        let other = SendableInstantiator<Other>(__safeDI_other)
-				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
-				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = SendableInstantiator<D>(__safeDI_d)
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
-				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
+				        let __safeDI_other__overrides = safeDIOverrides.other
+				        let other: SendableInstantiator<Other>? = SendableInstantiator<Other> {
+				            __safeDI_other(safeDIBuilder: __safeDI_other__overrides)
+				        }
+				        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other_() })
+				        }
+				        @Sendable nonisolated func __safeDI_other_() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        @Sendable nonisolated func __safeDI_d(d: SendableInstantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_0BFAA54D97F12F84.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, other: other, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
+				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, other: other, safeDIOverrides: safeDIOverrides)
 				        }
-				        let d = SendableInstantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            @Sendable nonisolated func __safeDI_apiSendableBuilder_D() -> D.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
+				        let __safeDI_d__overrides = safeDIOverrides.d
+				        @Sendable nonisolated func __safeDI_make_d() -> SendableInstantiator<D>? {
+				            SendableInstantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: __safeDI_d__overrides?() ?? .init())
 				            }
-				            @Sendable nonisolated func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
+				        }
+				        let d = __safeDI_make_d()
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_0BFAA54D97F12F84.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_D(), d: d, other: other, safeDIOverrides: safeDIOverrides.screenD)
+				            return D.__safeDI_mock(apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), d: d, other: other, safeDIOverrides: safeDIOverrides)
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -3309,47 +3241,33 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        apiBuilder: (() -> any Api)? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        func __safeDI_other() -> Other {
-				            func __safeDI_apiBuilder_Other_api() -> any Api {
-				                let api: any Api = LiveApi()
-				                return api
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in __safeDI_apiBuilder_Other_api() })
-				            }
+				        func __safeDI_apiBuilder() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_other(safeDIBuilder: ((@escaping () -> any Api) -> Other)?) -> Other {
 				            _ = Other.__safeDI_Other_mock_98F7041399DB6FFD.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Other_api() } }) } else { Other.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Other()) }
+				            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi() } }) } else { Other.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
 				        }
-				        let other = Instantiator<Other>(__safeDI_other)
-				        func __safeDI_d() -> D {
-				            let d = Instantiator<D>(__safeDI_d)
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
+				        let other: Instantiator<Other>? = Instantiator<Other> {
+				            __safeDI_other(safeDIBuilder: safeDIOverrides.other)
+				        }
+				        func __safeDI_d(d: Instantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
 				            _ = D.__safeDI_D_mock_17AE6CAF5550B09C.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, other: other, safeDIOverrides: safeDIOverrides.d)
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_(), d: d, other: other, safeDIOverrides: safeDIOverrides)
 				        }
-				        let d = Instantiator<D>(__safeDI_d)
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_Other() })
-				            }
-				            func __safeDI_apiBuilder_Other() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_17AE6CAF5550B09C.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), d: d, other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder_() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other_() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other_() -> Other.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_make_d() -> Instantiator<D>? {
+				            Instantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: safeDIOverrides.d)
+				            }
+				        }
+				        let d = __safeDI_make_d()
+				        let screenD: D = __safeDI_d(d: d, safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -3524,20 +3442,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { values in __safeDI_apiBuilder_D_Other_Scope(shared: values.shared) })
-				            }
-				            func __safeDI_apiBuilder_D_Other_Scope(shared: Shared) -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi(shared: shared)
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_EB540A8EB6036FD1.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { values in __safeDI_other(shared: values.shared) })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other(shared: Shared) -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi(shared: shared) })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_EB540A8EB6036FD1.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), other: other, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -3702,20 +3617,17 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> Screen {
 				        let other: Other? = safeDIOverrides.other
 				        let other_lazilyInstantiated = other.map { instance in LazilyInstantiated<Other> { instance } }
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(other: { _ in __safeDI_apiBuilder_D_Other_Scope() })
-				            }
-				            func __safeDI_apiBuilder_D_Other_Scope() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_83FFFF301188E543.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), other: other_lazilyInstantiated, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(other: { _ in __safeDI_other() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_other() -> D.SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_83FFFF301188E543.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), other: other_lazilyInstantiated, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -4002,38 +3914,26 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        let alpha: Instantiator<Alpha>? = safeDIOverrides.alpha
 				        let more: More? = safeDIOverrides.more
 				        let zeta: Zeta? = safeDIOverrides.zeta
-				        func __safeDI_screenD() -> D {
-				            func __safeDI_apiBuilder_D() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-				                .init(own: { _ in __safeDI_apiBuilder_D_Own_Scope() }, zeta: { _ in __safeDI_apiBuilder_D_Zeta_Scope() }, alpha: { _ in __safeDI_apiBuilder_D_Alpha_Scope() }, more: { _ in __safeDI_apiBuilder_D_More_Scope() })
-				            }
-				            func __safeDI_apiBuilder_D_Own_Scope() -> D.SafeDIMockScope_Api.Own_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            func __safeDI_apiBuilder_D_Zeta_Scope() -> D.SafeDIMockScope_Api.Zeta_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            func __safeDI_apiBuilder_D_Alpha_Scope() -> D.SafeDIMockScope_Api.Alpha_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            func __safeDI_apiBuilder_D_More_Scope() -> D.SafeDIMockScope_Api.More_Scope.__safeDI_Builder<any Api> {
-				                .init(api: { _ in
-				                    let api: any Api = LiveApi()
-				                    return api
-				                })
-				            }
-				            _ = D.__safeDI_D_mock_B2B010B6059D397F.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_D(), alpha: alpha, more: more, zeta: zeta, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_apiBuilder() -> D.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+				            .init(own: { values in __safeDI_own() }, zeta: { values in __safeDI_zeta() }, alpha: { values in __safeDI_alpha() }, more: { _ in __safeDI_more() })
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        func __safeDI_own() -> D.SafeDIMockScope_Api.Own_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_zeta() -> D.SafeDIMockScope_Api.Zeta_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_alpha() -> D.SafeDIMockScope_Api.Alpha_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { values in LiveApi() })
+				        }
+				        func __safeDI_more() -> D.SafeDIMockScope_Api.More_Scope.__safeDI_Builder<any Api> {
+				            .init(api: { _ in LiveApi() })
+				        }
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_B2B010B6059D397F.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), alpha: alpha, more: more, zeta: zeta, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -4722,8 +4622,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        other: Other? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        _ = D.__safeDI_D_mock_01E07719440659F9.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let screenD = D.__safeDI_mock(other: other, safeDIOverrides: safeDIOverrides.screenD)
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_01E07719440659F9.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(other: other, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}
@@ -5127,22 +5030,22 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
 				        let __safeDI_apiSendableBuilder = apiSendableBuilder
-				        let __safeDI_d__safeDIBuilder = safeDIOverrides.d
-				        _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        @Sendable nonisolated func __safeDI_d() -> D {
-				            let d = SendableInstantiator<D>(__safeDI_d)
-				            let apiBuilder: () -> any Api = __safeDI_apiSendableBuilder
-				            let apiSendableBuilder: @Sendable () -> any Api = __safeDI_apiSendableBuilder
-				            return D.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder), d: d, safeDIOverrides: __safeDI_d__safeDIBuilder?() ?? .init())
+				        @Sendable nonisolated func __safeDI_d(d: SendableInstantiator<D>?, safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiSendableBuilder), apiSendableBuilder: .init(__safeDI_noScope: __safeDI_apiSendableBuilder), d: d, safeDIOverrides: safeDIOverrides)
 				        }
-				        let d = SendableInstantiator<D>(__safeDI_d)
-				        _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        func __safeDI_screenD() -> D {
-				            let apiBuilder: () -> any Api = __safeDI_apiSendableBuilder
-				            let apiSendableBuilder: @Sendable () -> any Api = __safeDI_apiSendableBuilder
-				            return D.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder), d: d, safeDIOverrides: safeDIOverrides.screenD)
+				        let __safeDI_d__overrides = safeDIOverrides.d
+				        @Sendable nonisolated func __safeDI_make_d() -> SendableInstantiator<D>? {
+				            SendableInstantiator<D> {
+				                __safeDI_d(d: __safeDI_make_d(), safeDIOverrides: __safeDI_d__overrides?() ?? .init())
+				            }
 				        }
-				        let screenD: D = __safeDI_screenD()
+				        let d = __safeDI_make_d()
+				        func __safeDI_screenD(safeDIOverrides: D.SafeDIOverrides) -> D {
+				            _ = D.__safeDI_D_mock_9254F2CA9ECAA712.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return D.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiSendableBuilder), apiSendableBuilder: .init(__safeDI_noScope: __safeDI_apiSendableBuilder), d: d, safeDIOverrides: safeDIOverrides)
+				        }
+				        let screenD: D = __safeDI_screenD(safeDIOverrides: safeDIOverrides.screenD)
 				        return Screen(screenD: screenD)
 				    }
 				}

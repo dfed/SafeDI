@@ -103,23 +103,20 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x_Sendable: { _ in __safeDI_apiSendableBuilder_Hub_X_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_X_Scope() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x_Sendable: { _ in __safeDI_x_Sendable() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_x_Sendable() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -184,25 +181,21 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x_Sendable: { _ in __safeDI_apiSendableBuilder_Hub_X_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_X_Scope() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let user = scope.user
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x_Sendable: { _ in __safeDI_x_Sendable() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_x_Sendable() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: values.user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -268,24 +261,21 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x_Sendable: { _ in __safeDI_apiSendableBuilder_Hub_X_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_X_Scope() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: nil)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x_Sendable: { _ in __safeDI_x_Sendable() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_x_Sendable() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -350,25 +340,21 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x_Sendable: { _ in __safeDI_apiSendableBuilder_Hub_X_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub_X_Scope() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let user = scope.user
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x_Sendable: { _ in __safeDI_x_Sendable() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_x_Sendable() -> Hub.SafeDISendableMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: values.user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_BF59370D78E87A91.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -548,20 +534,17 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		    ) -> Screen {
 		        let bBuilder: SendableInstantiator<B>? = safeDIOverrides.bBuilder
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_F3FC3EE051794EEE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides.hub)
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_F3FC3EE051794EEE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -739,21 +722,18 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let bBuilder: SendableInstantiator<B>? = safeDIOverrides.bBuilder
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: nil)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_F3FC3EE051794EEE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_F3FC3EE051794EEE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -1125,23 +1105,20 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_apiBuilder_Hub() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x: { _ in __safeDI_apiBuilder_Hub_X_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_X_Scope() -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_C92FAC1B9AC96ECD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        func __safeDI_apiBuilder() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x: { values in __safeDI_x(user: values.user) })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_x(user: User) -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder(user: user) })
+		        }
+		        func __safeDI_bBuilder(user: User) -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_C92FAC1B9AC96ECD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -1206,25 +1183,21 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_apiBuilder_Hub() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x: { _ in __safeDI_apiBuilder_Hub_X_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_X_Scope() -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let user = scope.user
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_C92FAC1B9AC96ECD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_apiBuilder() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x: { values in __safeDI_x() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_x() -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: values.user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_C92FAC1B9AC96ECD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -1405,20 +1378,17 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		    ) -> Screen {
 		        let bBuilder: Instantiator<B>? = safeDIOverrides.bBuilder
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_apiBuilder_Hub() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_AC7AE65B2B9A4A12.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Hub(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides.hub)
+		        func __safeDI_apiBuilder() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { values in __safeDI_bBuilder(user: values.user) })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_bBuilder(user: User) -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_AC7AE65B2B9A4A12.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -1483,22 +1453,18 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let bBuilder: Instantiator<B>? = safeDIOverrides.bBuilder
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_apiBuilder_Hub() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let user = scope.user
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_AC7AE65B2B9A4A12.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Hub(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_apiBuilder() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { values in __safeDI_bBuilder() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: values.user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_AC7AE65B2B9A4A12.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}
@@ -1563,25 +1529,21 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: X? = safeDIOverrides.x
-		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_apiBuilder_Hub() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(x: { _ in __safeDI_apiBuilder_Hub_X_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_X_Scope() -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
-		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let user = scope.user
-		                    let api: any Api = LiveApi(user: user)
-		                    return api
-		                })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_06EB73166E9429F2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Hub(), user: user, x: x, safeDIOverrides: safeDIOverrides.hub)
+		        let user: User? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_apiBuilder() -> Hub.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(x: { values in __safeDI_x() })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_x() -> Hub.SafeDIMockScope_Api.X_Scope.__safeDI_Builder<any Api> {
+		            .init(bBuilder: { _ in __safeDI_bBuilder() })
+		        }
+		        func __safeDI_bBuilder() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(user: values.user) })
+		        }
+		        func __safeDI_hub(safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_06EB73166E9429F2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), user: user, x: x, safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(safeDIOverrides: safeDIOverrides.hub)
 		        return Screen(hub: hub)
 		    }
 		}

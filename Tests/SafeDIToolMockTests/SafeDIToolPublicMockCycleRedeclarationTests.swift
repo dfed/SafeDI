@@ -447,8 +447,11 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Home.__safeDI_Home_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let home = Home.__safeDI_mock(safeDIOverrides: safeDIOverrides.home)
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(home: home)
 		    }
 		}
@@ -577,23 +580,20 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_home() -> Home {
-		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(screen: { values in __safeDI_apiBuilder_Home_Screen_Scope(cache: values.cache) })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope(cache: Cache) -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
-		                .init(stepBuilder: { _ in __safeDI_apiBuilder_Home_Step_Scope(cache: cache) })
-		            }
-		            func __safeDI_apiBuilder_Home_Step_Scope(cache: Cache) -> Home.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = Live(cache: cache)
-		                    return api
-		                })
-		            }
-		            _ = Home.__safeDI_Home_mock_E59AA37ED2CB4611.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), safeDIOverrides: safeDIOverrides.home)
+		        func __safeDI_apiBuilder() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(screen: { values in __safeDI_screen(cache: values.cache) })
 		        }
-		        let home: Home = __safeDI_home()
+		        func __safeDI_screen(cache: Cache) -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		            .init(stepBuilder: { values in __safeDI_stepBuilder(cache: cache) })
+		        }
+		        func __safeDI_stepBuilder(cache: Cache) -> Home.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in Live(cache: cache) })
+		        }
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_E59AA37ED2CB4611.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(home: home)
 		    }
 		}
@@ -687,10 +687,15 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
-		            _ = Cache.__safeDI_Cache_mock_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache.__safeDI_mock() }
-		            let holderBuilder = Instantiator<Holder> { __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.configuration.cache)
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
+		        }
+		        func __safeDI_cache(safeDIBuilder: (() -> Cache)?) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder() } else { Cache.__safeDI_mock() }
 		        }
 		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
 		        return Screen(holder: holder)

@@ -236,30 +236,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let id: Int? = safeDIOverrides.id
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(_ scope: Outer.SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values, tag: Tag, id: Int?) -> any Gadget {
-			                let gadget: any Gadget = LiveGadget(tag: tag, id: id)
-			                return gadget
-			            }
-			            func __safeDI_gadgetBuilder_Outer(id: Int?) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(id: id, tag: values.tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(id: Int?, tag: Tag) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(tag: tag) }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(tag: Tag) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: values.id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: Int, tag: Tag) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(scope, tag: tag, id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: Int?, tag: Tag) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(scope, tag: tag, id: id) })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_F03D5E67D31FE4BD.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(id: id), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id_handed in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id_handed) }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.id) })
+			        }
+			        func __safeDI_inner_serviceBuilder_(tag: Tag, id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(tag: tag, id: id) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_F03D5E67D31FE4BD.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -451,26 +444,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        gadgetBuilder: (() -> any Gadget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(session: values.session) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(session: Session) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(session: session) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(session: values.session) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(session: Session) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget(session: session)
-			                    return gadget
-			                })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_9F2E8E3550C871A9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(session: values.session, __safeDI_placeBuilder: { session in __safeDI_inner_serviceBuilder_(session: session) }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(session: Session, __safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { session_handed in __safeDI_placeBuilder(session_handed) }) }, service: { values in __safeDI_placeBuilder(session) })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Session) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.session) })
+			        }
+			        func __safeDI_inner_serviceBuilder_(session: Session) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(session: session) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_9F2E8E3550C871A9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -657,26 +647,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 				        id: Int,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_outer() -> Outer {
-				            func __safeDI_gadgetBuilder_Outer(id: Int) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-				                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(id: id) })
-				            }
-				            func __safeDI_gadgetBuilder_Outer_Inner(id: Int) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-				                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: id) })
-				            }
-				            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-				                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: values.id) })
-				            }
-				            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-				                .init(gadget: { _ in
-				                    let gadget: any Gadget = LiveGadget(id: id)
-				                    return gadget
-				                })
-				            }
-				            _ = Outer.__safeDI_Outer_mock_FABA353FEF05F67C.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(id: id), safeDIOverrides: safeDIOverrides.outer)
+				        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+				            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
 				        }
-				        let outer: Outer = __safeDI_outer()
+				        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+				            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+				        }
+				        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+				            .init(service: { values in __safeDI_placeBuilder(values.id) })
+				        }
+				        func __safeDI_inner_serviceBuilder_(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+				            .init(gadget: { _ in LiveGadget(id: id) })
+				        }
+				        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+				            _ = Outer.__safeDI_Outer_mock_FABA353FEF05F67C.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+				        }
+				        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 				        return Root(outer: outer)
 				    }
 				}
@@ -897,29 +884,26 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer(token: Token) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(token: token) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(token: Token) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(page: { _ in __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() }, model: { _ in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(token: token) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Page_Scope() -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(model: { values in __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(token: values.token) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Model_Scope(token: Token) -> Inner.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(token: token) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(token: Token) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget(token: token)
-			                    return gadget
-			                })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_E771911F8857F5CA.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(token: token), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { token_handed in __safeDI_inner_serviceBuilder_(token: token_handed) }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(page: { _ in __safeDI_page(__safeDI_placeBuilder: { token_handed in __safeDI_placeBuilder(token_handed) }) }, model: { values in __safeDI_model(__safeDI_placeBuilder: { __safeDI_placeBuilder(token) }) })
+			        }
+			        func __safeDI_page<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Token) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(model: { values in __safeDI_model(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_placeBuilder(values_token) }) })
+			        }
+			        func __safeDI_model<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { _ in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_(token: Token) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(token: token) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_E771911F8857F5CA.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -1259,37 +1243,26 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let id: Int? = safeDIOverrides.id
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer_Widget_Scope_gadget(_ scope: Outer.SafeDIMockScope_Gadget.Widget_Scope.gadget_Values, tag: Tag, id: Int?) -> any Gadget {
-			                let tool = scope.tool
-			                let gadget: any Gadget = LiveGadget(tag: tag, tool: tool, id: id)
-			                return gadget
-			            }
-			            func __safeDI_gadgetBuilder_Outer(id: Int?) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(id: id, tag: values.tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(id: Int?, tag: Tag) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(tag: tag) }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(tag: Tag) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: values.id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: Int, tag: Tag) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(widget: { _ in __safeDI_gadgetBuilder_Outer_Widget_Scope(id: id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Widget_Scope(id: Int, tag: Tag) -> Outer.SafeDIMockScope_Gadget.Widget_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_Widget_Scope_gadget(scope, tag: tag, id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: Int?, tag: Tag) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(widget: { _ in __safeDI_gadgetBuilder_Outer_Widget_Scope_(id: id, tag: tag) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Widget_Scope_(id: Int?, tag: Tag) -> Outer.SafeDIMockScope_Gadget.Widget_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_Widget_Scope_gadget(scope, tag: tag, id: id) })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_60934CFC05A81983.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(id: id), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_tag = values.tag] id_handed in __safeDI_inner_serviceBuilder_(tag: values_tag, id: id_handed) }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.id) })
+			        }
+			        func __safeDI_inner_serviceBuilder_(tag: Tag, id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(widget: { _ in __safeDI_widget(tag: tag, id: id) })
+			        }
+			        func __safeDI_widget(tag: Tag, id: Int?) -> Outer.SafeDIMockScope_Gadget.Widget_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget(tag: tag, tool: values.tool, id: id) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_60934CFC05A81983.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -1533,42 +1506,29 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let id: Int? = safeDIOverrides.id
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer_DefaultPart_Scope_gadget(_ scope: Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.gadget_Values, label: Label, id: Int?) -> any Gadget {
-			                let gadget: any Gadget = LiveGadget(label: label, id: id)
-			                return gadget
-			            }
-			            func __safeDI_gadgetBuilder_Outer(id: Int?) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner(id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(id: Int?) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: values.id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(holder_partBuilder: { _ in __safeDI_gadgetBuilder_Outer_Holder(id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Holder(id: Int) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(part: { values in __safeDI_gadgetBuilder_Outer_DefaultPart_Scope(id: id, label: values.label) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultPart_Scope(id: Int, label: Label) -> Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultPart_Scope_gadget(scope, label: label, id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(holder_partBuilder: { _ in __safeDI_gadgetBuilder_Outer_Holder_(id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Holder_(id: Int?) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(part: { values in __safeDI_gadgetBuilder_Outer_DefaultPart_Scope_(id: id, label: values.label) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultPart_Scope_(id: Int?, label: Label) -> Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultPart_Scope_gadget(scope, label: label, id: id) })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_75BE25B88A8CF0FC.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(id: id), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.id) })
+			        }
+			        func __safeDI_inner_serviceBuilder_(id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(holder_partBuilder: { _ in __safeDI_holder_partBuilder(__safeDI_placeBuilder: { label in __safeDI_holder_partBuilder_(label: label, id: id) }) })
+			        }
+			        func __safeDI_holder_partBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Label) -> __safeDI_Built) -> Holder.SafeDIMockScope_Part.__safeDI_Builder<__safeDI_Built> {
+			            .init(part: { values in __safeDI_placeBuilder(values.label) })
+			        }
+			        func __safeDI_holder_partBuilder_(label: Label, id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultPart_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(label: label, id: id) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_75BE25B88A8CF0FC.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -1783,36 +1743,32 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let id: Int? = safeDIOverrides.id
-			        func __safeDI_outer() -> Outer {
-			            @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(_ scope: Outer.SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values, id: Int?) -> any Gadget {
-			                let gadget: any Gadget = LiveGadget(id: id)
-			                return gadget
-			            }
-			            func __safeDI_gadgetBuilder_Outer(id: Int?) -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_SafeDIMockScope_Service(id: id) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_SafeDIMockScope_Service(id: Int?) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: id) })
-			            }
-			            @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(scope, id: id) })
-			            }
-			            @Sendable nonisolated func __safeDI_gadgetSendableBuilder_Outer() -> Outer.SafeDISendableMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceSendableBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_SafeDISendableMockScope_Service() })
-			            }
-			            @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner_SafeDISendableMockScope_Service() -> Inner.SafeDISendableMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() })
-			            }
-			            @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope() -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { values in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: values.id) })
-			            }
-			            @Sendable nonisolated func __safeDI_gadgetBuilder_Outer_DefaultService_Scope_(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_DefaultService_Scope_gadget(scope, id: id) })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_AC56029D31CC0BA4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(id: id), gadgetSendableBuilder: gadgetSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetSendableBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder_() }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_() -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: id) })
+			        }
+			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Outer.SafeDISendableMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceSendableBuilder: { _ in __safeDI_inner_serviceSendableBuilder(__safeDI_placeBuilder: { id in __safeDI_inner_serviceSendableBuilder_(id: id) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?) -> __safeDI_Built) -> Inner.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.id) })
+			        }
+			        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder_(id: Int?) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: id) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_AC56029D31CC0BA4.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), gadgetSendableBuilder: gadgetSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetSendableBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -2081,33 +2037,26 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        apiBuilder: (() -> any Api)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_apiBuilder_Outer() -> Outer.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-			                .init(inner_serviceBuilder: { _ in __safeDI_apiBuilder_Outer_Inner() })
-			            }
-			            func __safeDI_apiBuilder_Outer_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>> {
-			                .init(service: { _ in __safeDI_apiBuilder_Outer_DefaultService_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Outer_DefaultService_Scope() -> Outer.SafeDIMockScope_Api.DefaultService_Scope.__safeDI_Builder<any Api> {
-			                .init(tBuilder: { _ in __safeDI_apiBuilder_Outer_T_Scope() }, cBuilder: { _ in __safeDI_apiBuilder_Outer_C_Scope() })
-			            }
-			            func __safeDI_apiBuilder_Outer_T_Scope() -> Outer.SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> {
-			                .init(
-			                    cBuilder: { _ in __safeDI_apiBuilder_Outer_C_Scope() },
-			                    api: { scope in
-			                        let mark = scope.mark
-			                        let api: any Api = LiveApi(mark: mark)
-			                        return api
-			                    }
-			                )
-			            }
-			            func __safeDI_apiBuilder_Outer_C_Scope() -> Outer.SafeDIMockScope_Api.C_Scope.__safeDI_Builder<any Api> {
-			                .init(tBuilder: { _ in __safeDI_apiBuilder_Outer_T_Scope() })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_DD8199E401A94D69.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_apiBuilder() -> Outer.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder_() }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_() -> Outer.SafeDIMockScope_Api.DefaultService_Scope.__safeDI_Builder<any Api> {
+			            .init(tBuilder: { _ in __safeDI_tBuilder() }, cBuilder: { values in __safeDI_cBuilder() })
+			        }
+			        func __safeDI_tBuilder() -> Outer.SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api> {
+			            .init(cBuilder: { values in __safeDI_cBuilder() }, api: { values in LiveApi(mark: values.mark) })
+			        }
+			        func __safeDI_cBuilder() -> Outer.SafeDIMockScope_Api.C_Scope.__safeDI_Builder<any Api> {
+			            .init(tBuilder: { values in __safeDI_tBuilder() })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_DD8199E401A94D69.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -2391,30 +2340,27 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let b: B? = safeDIOverrides.b
-			        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { Draft() }
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(b: { _ in __safeDI_gadgetBuilder_Outer_B_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_B_Scope() -> Outer.SafeDIMockScope_Gadget.B_Scope.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(user: values.user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(user: Draft) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(user: user) }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(user: Draft) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: Draft) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget(user: user)
-			                    return gadget
-			                })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_E5D2D7DC816652D9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), b: b, user_Draft: user, safeDIOverrides: safeDIOverrides.outer)
+			        let user: Draft? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { Draft() }
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(b: { _ in __safeDI_b() })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_b() -> Outer.SafeDIMockScope_Gadget.B_Scope.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_inner_serviceBuilder_(user: values_user) }) })
+			        }
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_(user: Draft) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(user: user) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_E5D2D7DC816652D9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), b: b, user_Draft: user, safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -2705,30 +2651,27 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        gadgetBuilder: (() -> any Gadget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { Draft() }
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(b: { _ in __safeDI_gadgetBuilder_Outer_B_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_B_Scope() -> Outer.SafeDIMockScope_Gadget.B_Scope.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(user: values.user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner(user: Draft) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(screenBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(user: user) }, service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner_Screen_Scope(user: Draft) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: user) })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope(user: Draft) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget(user: user)
-			                    return gadget
-			                })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_0E01DEE84E2CF82B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), user_Draft: user, safeDIOverrides: safeDIOverrides.outer)
+			        let user: Draft? = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { Draft() }
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(b: { values in __safeDI_b() })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_b() -> Outer.SafeDIMockScope_Gadget.B_Scope.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_inner_serviceBuilder_(user: values_user) }) })
+			        }
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) }, service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_(user: Draft) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(user: user) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_0E01DEE84E2CF82B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), user_Draft: user, safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -2877,23 +2820,17 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        gadgetBuilder: (() -> any Gadget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(
-			                    gadget: { _ in
-			                        let gadget: any Gadget = LiveGadget()
-			                        return gadget
-			                    },
-			                    innerBuilder_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() }
-			                )
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer() })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_4A20581637A1935B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget() }, innerBuilder_serviceBuilder: { values in __safeDI_innerBuilder_serviceBuilder(__safeDI_placeBuilder: { __safeDI_gadgetBuilder() }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_innerBuilder_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { _ in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_4A20581637A1935B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
@@ -3130,32 +3067,26 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			        gadgetBuilder: (() -> any Gadget)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer() -> Outer {
-			            func __safeDI_gadgetBuilder_Outer() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-			                .init(inner_serviceBuilder: { _ in __safeDI_gadgetBuilder_Outer_Inner() })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-			                .init(service: { _ in __safeDI_gadgetBuilder_Outer_DefaultService_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_DefaultService_Scope() -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-			                .init(aBuilder: { _ in __safeDI_gadgetBuilder_Outer_LoopA_Scope() }, bBuilder: { _ in __safeDI_gadgetBuilder_Outer_LoopB_Scope() })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_LoopA_Scope() -> Outer.SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget()
-			                    return gadget
-			                })
-			            }
-			            func __safeDI_gadgetBuilder_Outer_LoopB_Scope() -> Outer.SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget> {
-			                .init(gadget: { _ in
-			                    let gadget: any Gadget = LiveGadget()
-			                    return gadget
-			                })
-			            }
-			            _ = Outer.__safeDI_Outer_mock_587D6E6C48329083.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Outer(), safeDIOverrides: safeDIOverrides.outer)
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder_() }) })
 			        }
-			        let outer: Outer = __safeDI_outer()
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { _ in __safeDI_placeBuilder() })
+			        }
+			        func __safeDI_inner_serviceBuilder_() -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(aBuilder: { _ in __safeDI_aBuilder() }, bBuilder: { _ in __safeDI_bBuilder() })
+			        }
+			        func __safeDI_aBuilder() -> Outer.SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget() })
+			        }
+			        func __safeDI_bBuilder() -> Outer.SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { values in LiveGadget() })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_587D6E6C48329083.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 			        return Root(outer: outer)
 			    }
 			}
