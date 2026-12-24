@@ -79,6 +79,18 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: labelsReadBesidePlaceBeingBuilt(declaredBy: ["Root"]), [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheAppsValue_whenItReadsAnotherLabelThanThePlaceStillBeingBuilt(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: labelsReadBesidePlaceBeingBuilt(declaredBy: ["Home", "Screen"]))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheLibrarysValue_whenLibraryDeclaresAnotherLabelBeforeThePlaceStillBeingBuilt(app: LibraryApp) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: false)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheForwardedClosure_whenLoopThatOpensTheLibraryIsEnteredWithAndWithoutIt(reversed: Bool) async throws {
@@ -338,6 +350,42 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 			]
 		}
 	}()
+
+	/// What the type that fills `detail` reads, and a type it builds, is another label than `detail`, which `Screen` is still
+	/// building: of `detail`'s type or of another, in each form a value is declared and read in, declared by each of `declarers`: before `detail`, since a library hands a
+	/// place what it builds first.
+	private static func labelsReadBesidePlaceBeingBuilt(declaredBy declarers: [String]) -> [LibraryApp] {
+		let formsDeclaredAndRead = [
+			("any P", "@Received(onlyIfAvailable: true) let other: (any P)?"),
+			("any P", "@Received let other: any P"),
+			("any P", "@Received(onlyIfAvailable: true) let other: LazilyInstantiated<any P>?"),
+			("LazilyInstantiated<any P>", "@Received(onlyIfAvailable: true) let other: (any P)?"),
+			("LazilyInstantiated<any P>", "@Received let other: LazilyInstantiated<any P>"),
+		]
+		return declarers.flatMap { declarer in
+			["Detail", "Service"].flatMap { type in
+				formsDeclaredAndRead.map { declared, read in
+					let declaration = "@Instantiated(fulfilledByType: \"Other\(type)\") let other: \(declared)".replacingOccurrences(of: "any P", with: "any \(type)")
+					let read = read.replacingOccurrences(of: "any P", with: "any \(type)")
+					return LibraryApp(
+						name: "\(declarer) declares \(declaration), read by \(read)",
+						protocols: ["Detail", "Service"],
+						library: [
+							LibraryAppType("Screen", .plain, (declarer == "Screen" ? [declaration] : []) + ["@Instantiated(fulfilledByType: \"LiveDetail\", onlyIfAvailable: true) let detail: (any Detail)?"]),
+							LibraryAppType("Home", .seam, (declarer == "Home" ? [declaration] : []) + ["@Instantiated let screen: Screen"]),
+						],
+						app: [
+							LibraryAppType("LiveDetail", .conforming("Detail"), [read, "@Instantiated let reader: Reader"]),
+							LibraryAppType("Reader", .plain, [read]),
+							LibraryAppType("OtherDetail", .conforming("Detail")),
+							LibraryAppType("OtherService", .conforming("Service")),
+							LibraryAppType("Root", .root, (declarer == "Root" ? [declaration] : []) + ["@Instantiated let home: Home"]),
+						],
+					)
+				}
+			}
+		}
+	}
 
 	/// A loop of the app's builders opens the library in every round: `Panel` forwards a closure to the rounds it enters, and
 	/// `Drawer` enters the same loop with none, so the fill holds the closure in every round of the one and `nil` in the other's.
