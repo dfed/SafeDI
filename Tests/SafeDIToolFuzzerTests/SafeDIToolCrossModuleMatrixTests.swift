@@ -253,7 +253,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 522)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)

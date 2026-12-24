@@ -7,8 +7,8 @@ compares (base, base-large, seam, public-mock, loop-matrix, cross-module-filled,
 cross-module-fills, cross-module-connect, cross-module-above,
 cross-module-openapp, cross-module-types, cross-module-manual,
 cross-module-closures, cross-module-reentry, cross-module-recv,
-cross-module-formmock or cross-module-landings) and how many shards it is
-split into.
+cross-module-formmock, cross-module-landings or cross-module-former-tests) and
+how many shards it is split into.
 Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
     release-acceptance release=<older release> corpus=<corpus> seeds=<first>..<<end>
@@ -49,12 +49,12 @@ import sys
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
 # lists.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 370, "cross-module-openapp": 115, "cross-module-types": 250, "cross-module-manual": 300, "cross-module-closures": 97, "cross-module-reentry": 115, "cross-module-recv": 250, "cross-module-formmock": 120, "cross-module-landings": 240}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 370, "cross-module-openapp": 115, "cross-module-types": 250, "cross-module-manual": 300, "cross-module-closures": 97, "cross-module-reentry": 115, "cross-module-recv": 250, "cross-module-formmock": 120, "cross-module-landings": 240, "cross-module-former-tests": 150}
 # A cross-module matrix family's shard judges the graphs that hold every pair of
 # its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
 # SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
 # graph it lists.
-WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281}
+WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281, "cross-module-former-tests": 522}
 judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
 if judges_whole_lists:
     CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)
@@ -94,9 +94,11 @@ if judges_whole_lists:
 # graphs of the pull-request parts, and 598, 1282 and 591 of the whole lists.
 # Cross-module landings: line 399 compared 230 graphs of the pull-request part,
 # and 1223 of the whole list.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207}
+# Cross-module former tests: every graph, 150 of the pull-request part and 522
+# of the whole list, which leaves out what 2.4.6 rejects.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 135}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 470})
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
