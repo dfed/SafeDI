@@ -188,10 +188,10 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Feature.Child {
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.mode) } else { Feature.Child(mode: safeDIOverrides.child.mode) }
+			        func __safeDI_child(safeDIOverrides: Feature.Child.SafeDIMockConfiguration) -> Feature.Child {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.mode) } else { Feature.Child(mode: safeDIOverrides.mode) }
 			        }
-			        let child: Feature.Child = __safeDI_child()
+			        let child: Feature.Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -338,11 +338,11 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_childBuilder(fallback: Feature.Mode?, mode: Feature.Mode) -> Feature.Child {
-			            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(mode, fallback) } else { Feature.Child(mode: mode, fallback: fallback) }
+			        func __safeDI_childBuilder(mode: Feature.Mode, fallback: Feature.Mode?, safeDIBuilder: ((Feature.Mode, Feature.Mode?) -> Feature.Child)?) -> Feature.Child {
+			            if let safeDIBuilder { safeDIBuilder(mode, fallback) } else { Feature.Child(mode: mode, fallback: fallback) }
 			        }
 			        let childBuilder = Instantiator<Feature.Child> {
-			            __safeDI_childBuilder(fallback: $0.fallback, mode: $0.mode)
+			            __safeDI_childBuilder(mode: $0.mode, fallback: $0.fallback, safeDIBuilder: safeDIOverrides.childBuilder)
 			        }
 			        return Root(childBuilder: childBuilder)
 			    }
@@ -639,11 +639,11 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_childBuilder(mode: Feature.Child.Mode) -> Feature.Child {
-			            if let safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.childBuilder.style) } else { Feature.Child(mode: mode, style: safeDIOverrides.childBuilder.style) }
+			        func __safeDI_childBuilder(mode: Feature.Child.Mode, safeDIOverrides: Feature.Child.SafeDIMockConfiguration) -> Feature.Child {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.style) } else { Feature.Child(mode: mode, style: safeDIOverrides.style) }
 			        }
 			        let childBuilder = Instantiator<Feature.Child> {
-			            __safeDI_childBuilder(mode: $0)
+			            __safeDI_childBuilder(mode: $0, safeDIOverrides: safeDIOverrides.childBuilder)
 			        }
 			        return Root(childBuilder: childBuilder)
 			    }
@@ -783,7 +783,7 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        func __safeDI_parent(safeDIOverrides: Feature.Parent.SafeDIMockConfiguration) -> Feature.Parent {
-			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Feature.AnyService(Feature.Impl()) }
+			            let service: Feature.AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Feature.AnyService(Feature.Impl()) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Feature.Parent(service: service) }
 			        }
 			        let parent: Feature.Parent = __safeDI_parent(safeDIOverrides: safeDIOverrides.parent)
@@ -1064,11 +1064,11 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_childBuilder(mode: Feature.Mode) -> Feature.Child {
-			            if let safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.childBuilder.other) } else { Feature.Child(mode: mode, other: safeDIOverrides.childBuilder.other) }
+			        func __safeDI_childBuilder(mode: Feature.Mode, safeDIOverrides: Feature.Child.SafeDIMockConfiguration) -> Feature.Child {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.other) } else { Feature.Child(mode: mode, other: safeDIOverrides.other) }
 			        }
 			        let childBuilder = Instantiator<Feature.Child> {
-			            __safeDI_childBuilder(mode: $0)
+			            __safeDI_childBuilder(mode: $0, safeDIOverrides: safeDIOverrides.childBuilder)
 			        }
 			        return Root(childBuilder: childBuilder)
 			    }
@@ -1187,6 +1187,14 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    }
 			}
 			#endif
+
+			#if DEBUG
+			extension Feature.Gadget {
+			    static func __safeDI_mockBuilder(mode: Mode, safeDIOverrides: Feature.Gadget.SafeDIMockConfiguration) -> Feature.Gadget {
+			        if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.style) } else { Feature.Gadget.instantiate(mode: mode, style: safeDIOverrides.style) }
+			    }
+			}
+			#endif
 			""",
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1234,10 +1242,7 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			        mode: Mode,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Parent {
-			        func __safeDI_gadget() -> Feature.Gadget {
-			            return if let safeDIBuilder = safeDIOverrides.gadget.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.gadget.style) } else { Feature.Gadget.instantiate(mode: mode, style: safeDIOverrides.gadget.style) }
-			        }
-			        let gadget: Feature.Gadget = __safeDI_gadget()
+			        let gadget: Feature.Gadget = Feature.Gadget.__safeDI_mockBuilder(mode: mode, safeDIOverrides: safeDIOverrides.gadget)
 			        return Parent(mode: mode, gadget: gadget)
 			    }
 			}
@@ -1309,11 +1314,8 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_gadget(mode: Mode, safeDIOverrides: Feature.Gadget.SafeDIMockConfiguration) -> Feature.Gadget {
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.style) } else { Feature.Gadget.instantiate(mode: mode, style: safeDIOverrides.style) }
-			        }
 			        func __safeDI_parentBuilder(mode: Mode, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
-			            let gadget: Feature.Gadget = __safeDI_gadget(mode: mode, safeDIOverrides: safeDIOverrides.gadget)
+			            let gadget: Feature.Gadget = Feature.Gadget.__safeDI_mockBuilder(mode: mode, safeDIOverrides: safeDIOverrides.gadget)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, gadget) } else { Parent(mode: mode, gadget: gadget) }
 			        }
 			        let parentBuilder = Instantiator<Parent> {
