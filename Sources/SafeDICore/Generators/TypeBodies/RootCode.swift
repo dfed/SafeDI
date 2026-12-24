@@ -384,8 +384,9 @@ struct RootCode {
 	/// every function of every root.
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
-		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
+		let root = reads.functions.first.map { module.bodies[$0.body] }
+		let namesOfRootValues = root.map { root in
+			root.items.map { root.name(of: $0.property) } + root.forwarded.map(root.nameHandedOn(of:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]

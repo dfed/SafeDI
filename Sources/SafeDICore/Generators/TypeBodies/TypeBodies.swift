@@ -186,7 +186,9 @@ struct TypeBodies: Sendable {
 		let isBuiltInFill: Bool
 	}
 
-	/// What a library call's levels read of the call, made once for each call the module's types make.
+	/// What a library call's levels read of the call, made once for each call the module's types make. It is held until the
+	/// module's bodies are made (`placesByCall`), and grows with the levels, places and fills the call reaches: a call copies no
+	/// other call's.
 	private struct CallPlaces {
 		/// The call's builders, in the order the library's tree first holds a place of each one's hole type
 		/// (`buildersInPlaceOrder(of:)`).
