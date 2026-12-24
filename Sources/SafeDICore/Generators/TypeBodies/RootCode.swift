@@ -32,7 +32,7 @@ struct RootCode {
 		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
 		let root = reads.functions.first.map { module.bodies[$0.body] }
 		let library = root.flatMap { module.libraries[$0.scope.instantiable.concreteInstantiable] }
-		var allocator = GeneratedNameAllocator(reserving: Set(root.map { root in root.forwarded.map(root.name(of:)) } ?? []).union(library?.parameterNames ?? []))
+		var allocator = GeneratedNameAllocator(reserving: Set(root.map { root in root.forwarded.map(root.name(of:)) } ?? []).union(library?.parameterNames ?? []).union(form.namesRead))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -574,7 +574,9 @@ struct RootCode {
 			}
 		}
 		for builder in body.builderArguments {
-			arguments.insert(TypeConstruction.Argument(label: builder.label, value: levelCall(at: Int(builder.spot), in: index)), at: builder.position)
+			let level = form.handed(levelCall(at: Int(builder.spot), in: index), for: builder, ofBody: function.body)
+			let valueInItsPlace = body.mockConstruction.override == .closureInPlaceOfCall ? handedToClosureInPlaceOfCall(for: builder, passing: arguments, in: index) : nil
+			arguments.insert(TypeConstruction.Argument(label: builder.label, value: level, valueInItsPlace: valueInItsPlace), at: builder.position)
 		}
 		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
 			.publicMockCall(instantiable.concreteInstantiable, guard: CallGuard(calledType: instantiable.concreteInstantiable, guardTypeName: call.guardTypeName, comment: call.comment))
@@ -584,6 +586,44 @@ struct RootCode {
 		let construction = form.spelled(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
+	}
+
+	/// What the closure that takes the place of the library call `function` makes is handed for `builder`: a closure that
+	/// builds what the builder's one place holds, from the `arguments` the call passes the library.
+	private func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, passing arguments: [TypeConstruction.Argument], in function: Int) -> String? {
+		let body = module.bodies[reads.functions[function].body]
+		guard case let .built(level, levelCall, _) = body.items[Int(builder.spot)].kind,
+		      let item = module.bodies[Int(level)].items.first, case let .built(built, call, isErased) = item.kind
+		else { return nil }
+		let levelBody = module.bodies[Int(level)]
+		let callOfFill = levelBody.calls[Int(call)]
+		let filling = module.bodies[Int(built)]
+		func source(ofRow row: Int32) -> Source {
+			switch callOfFill.answers[Int(row)] {
+			case let .field(member, field):
+				let label = levelBody.members[Int(member)].fields[Int(field)].label.spelledAsArgumentLabel
+				return arguments.first { $0.label == label }.map { Source(expression: $0.value, form: callOfFill.forms[Int(row)]) } ?? Source()
+			case let .row(row):
+				return self.source(of: body.calls[Int(levelCall)].answers[Int(row)], given: body.calls[Int(levelCall)].forms[Int(row)], in: function)
+			case .item, .made, .forwarded, .handed, .level, .nothing, .notBoundYet:
+				return Source()
+			}
+		}
+		let isForwarded = !filling.forwarded.isEmpty
+		let erasedType = item.property.typeDescription.unwrapped.asInstantiatedType
+		let place = TypeCodeCall(caller: Int(level), call: call)
+		let value: String
+		if callOfFill.isInPlace {
+			value = construction(of: Int(built), inPlaceAt: place, erasedTo: isErased ? erasedType : nil) { read in
+				guard case let .row(row) = filling.reads[Int(read)].answer else { return Source() }
+				return source(ofRow: row)
+			}
+		} else {
+			let called = reads.function(ofBody: built)
+			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
+			value = Expression.call(function: functionNames[called], arguments: (TypeKeyLayout.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
+		}
+		return form.handedToClosureInPlaceOfCall(value, for: builder, ofBody: reads.functions[function].body, forwardsValue: isForwarded)
 	}
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
@@ -973,16 +1013,22 @@ struct RootCode {
 		case .placeBuilder: []
 		}
 		return body.rowsInParameterOrder.compactMap { row in
-			let index = reads.index(ofRow: row, in: called)
-			let taken = reads.rows[index]
-			guard taken.exists, taken.capturedValue == nil else { return nil }
 			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
-			let source = isInsideClosure ? found.insideClosure : found
-			let value = taken.form.contains(.isLazy)
-				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
-				: source.value
-			return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: value)
+			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
+	}
+
+	/// What a call of the function `called` hands the parameter that is the row `row` of its body, which `source` finds; `nil`
+	/// where the function takes none for it.
+	private func argument(ofRow row: Int, calling called: Int, from source: @autoclosure () -> Source) -> TypeConstruction.Argument? {
+		let index = reads.functions[called].firstRow + row
+		let taken = reads.rows[index]
+		guard taken.exists, taken.capturedValue == nil else { return nil }
+		let source = source()
+		let value = taken.form.contains(.isLazy)
+			? wrapped(source, of: module.spellings[Int(module.bodies[reads.functions[called].body].rows[row].spelling)].typeDescription, as: taken)
+			: source.value
+		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: value)
 	}
 
 	/// The parameter the row is, or `nil` where no call has a value for it or the function captures the value.

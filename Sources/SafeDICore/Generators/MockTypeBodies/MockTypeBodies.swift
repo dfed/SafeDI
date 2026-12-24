@@ -121,7 +121,7 @@ struct MockTypeBodies: Sendable {
 	private static func supports(_ root: UnbuiltMockRoot) -> Bool {
 		let signature = root.signature
 		return signature.passedUpBuilders.isEmpty
-			&& signature.seamMockBuilders.isEmpty
+			&& signature.seamMockBuilders.allSatisfy { $0.places.isEmpty && $0.fillPlaces.isEmpty && $0.passedUpProperties.isEmpty }
 	}
 
 	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {

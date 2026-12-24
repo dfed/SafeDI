@@ -370,6 +370,8 @@ struct TypeBody: Sendable {
 		/// Where it stands among all the call's arguments.
 		let position: Int
 		let label: String
+		/// The enum of the level its closures are handed.
+		let enumKey: SeamSignature.ScopeEnum.Key
 		/// The item that forms the builder's level.
 		let spot: Int32
 	}

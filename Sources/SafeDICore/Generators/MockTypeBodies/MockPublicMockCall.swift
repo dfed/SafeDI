@@ -81,3 +81,35 @@ extension TypeBody {
 		isSendable || items[Int(calls[Int(call)].spot)].property.propertyType.isSendable || sendsArgumentsToActor
 	}
 }
+
+extension MockTypeCodeForm {
+	/// The names `mock()` calls its builders by.
+	var namesRead: Set<String> {
+		Set(builders.values.map(\.name))
+	}
+
+	/// The called mock's builder is formed from the one `mock()` takes for the same places, where a test passes one.
+	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody index: Int) -> String {
+		self.builder(for: builder, ofBody: index)?.structValue(fillsStruct: level) ?? level
+	}
+
+	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody index: Int, forwardsValue: Bool) -> String {
+		guard let taken = self.builder(for: builder, ofBody: index) else { return "{ \(fill) }" }
+		if forwardsValue {
+			return taken.isOptional ? "\(taken.name) ?? { \(fill) }" : taken.name
+		} else {
+			let call = "\(taken.name)()"
+			return taken.isOptional ? "{ if let \(taken.name) { \(call) } else { \(fill) } }" : "{ \(call) }"
+		}
+	}
+
+	/// The builder `mock()` takes for the places of `builder`, of the call that the body of the index `index` makes: a
+	/// `Sendable` one where a `@Sendable` function makes the call.
+	private func builder(for builder: TypeBody.BuilderArgument, ofBody index: Int) -> MockFilledCallBuilder? {
+		let isSendable = builder.enumKey.isSendable || bodies[index].isSendable
+		let holeType = builder.enumKey.holeType
+		// `mock()` may name a fill's call by the `Sendable` family alone, though no `@Sendable` function makes it here.
+		return builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: isSendable)]
+			?? (bodies[index].isBuiltInFill && !isSendable ? builders[MockFilledCallBuilder.Family(holeType: holeType, isSendable: true)] : nil)
+	}
+}

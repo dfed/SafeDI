@@ -34,11 +34,31 @@ protocol TypeCodeForm {
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall?) -> String
 	/// How `value`, which `call` builds, is spelled where it is bound.
 	func bound(_ value: String, at call: TypeCodeCall) -> String
+	/// The names of what the root takes and its functions read by name, which no function of its own is named.
+	var namesRead: Set<String> { get }
+	/// What the library call of the body of the index `body` hands the called library for `builder`, given `level`, the
+	/// carrier the call's own fills make.
+	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody body: Int) -> String
+	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
+	/// its one fill.
+	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
 }
 
 extension TypeCodeForm {
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
 		value
+	}
+
+	var namesRead: Set<String> {
+		[]
+	}
+
+	func handed(_ level: String, for _: TypeBody.BuilderArgument, ofBody _: Int) -> String {
+		level
+	}
+
+	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue: Bool) -> String {
+		"{ \(fill) }"
 	}
 }
 
@@ -54,6 +74,8 @@ struct TypeConstruction {
 		/// The label, spelled as a call spells it.
 		let label: String
 		let value: String
+		/// What the closure that takes the construction's place is handed in place of `value`, where that differs.
+		var valueInItsPlace: String?
 
 		var spelled: String {
 			"\(label): \(value)"

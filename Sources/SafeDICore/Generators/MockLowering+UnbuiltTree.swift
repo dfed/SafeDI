@@ -665,7 +665,7 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
-		if let fromTypeBodies = try context.typeBodies.flatMap({ try MockLowering.typeBodyStatements(of: instantiable, from: $0, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names) }) {
+		if let fromTypeBodies = try context.typeBodies.flatMap({ try MockLowering.typeBodyStatements(of: instantiable, from: $0, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.filledCallBuildersByFamily) }) {
 			laidOut = fromTypeBodies.statements
 			fulfillersOfWorldBuiltWhole = fromTypeBodies.fulfillers
 		} else if let names {

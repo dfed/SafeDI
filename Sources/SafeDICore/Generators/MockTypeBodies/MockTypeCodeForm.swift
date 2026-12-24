@@ -23,14 +23,17 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:]) {
 		self.types = types
 		self.publicMock = publicMock
+		self.builders = builders
 	}
 
 	let types: MockTypeBodies
 	/// What the root of a public mock names; `nil` for an internal mock and for a function that mocks share.
 	let publicMock: PublicMockRootNames?
+	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
+	let builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
 	var bodies: [TypeBody] {
 		types.module.bodies
@@ -254,7 +257,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 
 	/// `construction`, unless the closure `binding` binds is given, which is handed every argument.
 	private static func spelled(_ construction: TypeConstruction, replacedBy binding: String) -> String {
-		"if \(binding) { \(ReservedName.configurationBuilderPropertyName)(\(construction.arguments.map(\.value).joined(separator: ", "))) } else { \(construction.expression.spelled) }"
+		"if \(binding) { \(ReservedName.configurationBuilderPropertyName)(\(construction.arguments.map { $0.valueInItsPlace ?? $0.value }.joined(separator: ", "))) } else { \(construction.expression.spelled) }"
 	}
 
 	/// The value of the field `argument` of `configuration`, which the construction of the body of the index `index` takes.
