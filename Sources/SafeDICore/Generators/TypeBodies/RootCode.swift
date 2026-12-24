@@ -165,9 +165,10 @@ struct RootCode {
 	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
 		if case .made = read.answer {
 			return false
+		} else {
+			let source = source(of: read.answer, given: read.form, in: function)
+			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 		}
-		let source = source(of: read.answer, given: read.form, in: function)
-		return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
 	}
 
 	/// Binds the struct of each run of the values that the members of `function`'s levels are handed, once, just before the
@@ -1147,7 +1148,12 @@ struct RootCode {
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return member }
-		if case .level = body.kind {
+		let isInLevel = if case .level = body.kind {
+			true
+		} else {
+			false
+		}
+		guard !isInLevel else {
 			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
 		}
 		let fields = enumCase.values?.fields ?? []
@@ -1229,9 +1235,12 @@ struct RootCode {
 	/// the closure that builds the fill hands the fill: that closure captures the builder.
 	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
-		if case .type = body.kind, !levelNames[function][Int(use)].isEmpty {
-			return Source(expression: levelNames[function][Int(use)], form: form)
+		let nameInType = if case .type = body.kind {
+			levelNames[function][Int(use)]
+		} else {
+			""
 		}
+		guard nameInType.isEmpty else { return Source(expression: nameInType, form: form) }
 		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
 		let expression = levelRead(use, in: function)
 		let spot = Int(body.levelUses[Int(use)].spot)

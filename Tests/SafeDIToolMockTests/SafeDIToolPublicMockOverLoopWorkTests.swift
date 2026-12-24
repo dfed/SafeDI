@@ -237,6 +237,24 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 34)
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_writesPlacesInWorkLinearInTypes_whenEveryTypeOfItsChainHoldsPlace() async throws {
+		// Each type's function takes the level it stands in and opens the next one, however many places lie beneath it.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), filesToDelete: &filesToDelete) { screenCount in
+			[Self.sharedDeclarations, Self.chain(screenCount: screenCount)]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_writesPlacesInWorkLinearInMocks_whenMocksShareChainWhoseTypesHoldPlaces() async throws {
+		// The levels are each mock's own types, so each mock writes the functions that take them; no mock reads another's.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { rootCount in
+			[Self.sharedDeclarations, Self.chain(screenCount: 4, mockAboveCount: rootCount)]
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -302,6 +320,38 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		\((0..<ringCount).map { "    @Instantiated let ring\($0)Builder: Instantiator<Ring\($0)Member0>" }.joined(separator: "\n"))
 		}
 		"""
+	}
+
+	/// `screenCount` screens, each of which instantiates an `Engine` no type fulfills, a place of the mock's builder, receives
+	/// `mark` and holds an `Instantiator` of the next. The first instantiates `mark` and has a public mock, or, where
+	/// `mockAboveCount` isn't `nil`, that many types do that each hold an `Instantiator` of the first screen.
+	private static func chain(screenCount: Int, mockAboveCount: Int? = nil) -> String {
+		func declaration(of type: String, isMocked: Bool, properties: [(attribute: String, label: String, type: String)]) -> String {
+			"""
+			@Instantiable\(isMocked ? "(generateMock: .public)" : "")
+			public final class \(type): Instantiable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let screens = (0..<screenCount).map { screen in
+			declaration(
+				of: "Screen\(screen)",
+				isMocked: screen == 0 && mockAboveCount == nil,
+				properties: [
+					("@Instantiated", "engine", "Engine"),
+					(screen == 0 && mockAboveCount == nil ? "@Instantiated" : "@Received", "mark", "Mark"),
+				] + (screen + 1 < screenCount ? [("@Instantiated", "screen\(screen + 1)Builder", "Instantiator<Screen\(screen + 1)>")] : []),
+			)
+		}
+		let roots = (0..<(mockAboveCount ?? 0)).map { root in
+			declaration(of: "Root\(root)", isMocked: true, properties: [("@Instantiated", "mark", "Mark"), ("@Instantiated", "screen0Builder", "Instantiator<Screen0>")])
+		}
+		return (screens + roots).joined(separator: "\n\n")
 	}
 
 	/// The ring numbered `ring`, of `memberCount` members, the first with a public mock where `isFirstMemberMocked`. With `receivesMark`, each also

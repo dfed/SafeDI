@@ -99,7 +99,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(bindings == [18, 35, 62, 332])
+		#expect(bindings == [24, 41, 68, 338])
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe

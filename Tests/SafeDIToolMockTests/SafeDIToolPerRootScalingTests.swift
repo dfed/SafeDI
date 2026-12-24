@@ -275,7 +275,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.namingEntriesApart: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingSeamBuilders: Unit(of: .seam, asserting: .noInteraction),
 		.gatheringFillsOfACall: Unit(of: .seam, asserting: .noInteraction),
-		.findingPropertiesFillsBind: Unit(of: .seam, asserting: .noInteraction),
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
@@ -317,6 +316,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
+		.findingPropertiesFillsBind: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
