@@ -43,12 +43,16 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
-		/// The item of the root's that every call's value is, or one of the two below.
+		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
+		var isSentToActor = false
+		/// The item of the root's that every call's value is, or one of the three below.
 		var rootItem = Self.noItem
 		/// No call was asked yet.
 		static let noItem: Int32 = -1
 		/// The calls hand different values, or one that is no item of the root's.
 		static let severalItems: Int32 = -2
+		/// Every call hands a member of a loop of builders that is made for the call.
+		static let madeForCall: Int32 = -3
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -58,6 +62,13 @@ struct RootReads {
 		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
 			isCaptured && !form.contains(.isDeclaredLazy)
+		}
+
+		/// Whether the function takes the value as `sending`. A parameter without it can't be handed to an actor’s initializer:
+		/// Swift 6.2 reports "sending 'serviceBuilder' risks causing data races" in the Swift 6 language mode. Only a value made
+		/// for the call can be handed to a `sending` parameter, since nothing else holds it.
+		var isSending: Bool {
+			isSentToActor && rootItem == Self.madeForCall
 		}
 
 		/// The root's item the function captures in place of taking a parameter.
@@ -111,6 +122,7 @@ struct RootReads {
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
+				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 			}
 		}
 		answerRows()
@@ -285,7 +297,9 @@ struct RootReads {
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .notBoundYet, .field, .handed:
+			case .made:
+				item = Row.madeForCall
+			case .forwarded, .nothing, .notBoundYet, .field, .handed:
 				item = Row.severalItems
 			}
 			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }

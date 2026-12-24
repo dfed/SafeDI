@@ -48,6 +48,7 @@ struct TypeBodies: Sendable {
 		}
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
+		markRowsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -1297,18 +1298,9 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int) {
-			let (reader, row): (Int, Int32)
-			switch answer {
-			case let .row(own):
-				(reader, row) = (index, own)
-			case let .handed(handing, handed):
-				(reader, row) = (Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), handed)
-			case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
-				return
-			}
-			guard !bodies[reader].rows[Int(row)].isCaptured else { return }
-			bodies[reader].rows[Int(row)].isCaptured = true
-			toVisit.append((reader, Int(row)))
+			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isCaptured else { return }
+			bodies[reader].rows[row].isCaptured = true
+			toVisit.append((reader, row))
 		}
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1326,6 +1318,51 @@ struct TypeBodies: Sendable {
 				mark(bodies[caller].calls[call].answers[row], in: caller)
 			}
 		}
+	}
+
+	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
+	/// no row.
+	private func row(answering answer: TypeBody.Answer, in index: Int) -> (body: Int, row: Int)? {
+		switch answer {
+		case let .row(row):
+			(index, Int(row))
+		case let .handed(call, row):
+			(Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), Int(row))
+		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+			nil
+		}
+	}
+
+	/// Marks each row whose value the initializer of an `actor` takes: one the actor's own initializer reads, and one whose
+	/// value a body beneath hands to such an initializer. It visits each call of the module once, and each row at most once
+	/// for each call of its body, and nothing in a module that builds no actor.
+	private mutating func markRowsSentToActors() {
+		var toVisit = [(body: Int, row: Int)]()
+		func mark(_ answer: TypeBody.Answer, in index: Int) {
+			guard let (reader, row) = row(answering: answer, in: index), !bodies[reader].rows[row].isSentToActor else { return }
+			bodies[reader].rows[row].isSentToActor = true
+			toVisit.append((reader, row))
+		}
+		for index in bodies.indices where bodies[index].constructsActor {
+			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
+				mark(read.answer, in: index)
+			}
+		}
+		guard !toVisit.isEmpty else { return }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		var steps = 0
+		while let (body, row) = toVisit.popLast() {
+			steps += 1 + callers[body].count
+			for (caller, call) in callers[body] {
+				mark(bodies[caller].calls[call].answers[row], in: caller)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Finds the levels whose functions read nothing from the code around them (`TypeBody.isDeclaredOncePerModule`): those
