@@ -90,6 +90,18 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: placesLeftBesideFilledOne, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksItsCallerForPlace_whenLibraryFillsAnotherPlaceOfTheLibraryItCalls(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: fillsThatBuildTheLibraryAgain, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenFillsBuildLibraryAgainThatBuildsItselfBehindSendableBuilder(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {
@@ -224,6 +236,23 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("loop-type-forwards-its-own-value", opening: "Root().panelBuilder.instantiate({})"),
 		app("sendable-builder-above-value-not-sendable", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
 		app("sendable-builder-above-ten-values", opening: "Root().outer.opened.instantiate(User(name: \"A\"))"),
+	]
+
+	/// `Mixer`’s module fills one place of `Loader`, a library type further in, and leaves `detecting` for the module of
+	/// `Root`, so `Mixer` has to ask its caller for it.
+	private static let placesLeftBesideFilledOne = [
+		app("place-left-beside-filled-one"),
+		app("place-left-beside-filled-one-in-loop"),
+		app("place-left-beside-filled-one-in-loop-read-directly"),
+		app("place-left-beside-filled-one-in-loop-of-value"),
+		app("required-place-left-beside-filled-one-in-loop"),
+	]
+
+	/// `Studio`, a library type, builds itself again through `Desk`’s `SendableInstantiator`, and both types that `Mixer`’s
+	/// module fills its places with build it once more. `Detector` fills the place that both modules leave open.
+	private static let fillsThatBuildTheLibraryAgain = [
+		app("fills-build-library-again-behind-sendable-builder"),
+		app("fills-build-library-again-behind-sendable-builder-of-its-loop"),
 	]
 
 	/// - Parameters:

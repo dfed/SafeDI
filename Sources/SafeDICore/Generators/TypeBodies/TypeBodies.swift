@@ -900,7 +900,10 @@ struct TypeBodies: Sendable {
 				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
 				// The place's hole type is the innermost level's.
 				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
-				if use != nil {
+				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
+					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
+					use = nil
+				} else if use != nil {
 					use?.isMadeInClosure = level.isReturnedByClosure
 					let firstRead = bodies[index].reads.count
 					bodies[index].reads = caller.reads
@@ -920,8 +923,9 @@ struct TypeBodies: Sendable {
 			case let .level(key):
 				guard !level.isReturnedByClosure, let library = bodies[index].library, let scopeEnum = bodies[index].scope.seamCall?.calledBuilders.enumsByKey[key] else { break }
 				let position = Int(made.spot)
-				let held: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
-					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
+				let held: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable || key.isSendable {
+					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone. A
+					// member of the `Sendable` family never holds a plain level: what it needs of one, it reads from a closure.
 					[]
 				} else if bodies[body].formsLevel {
 					made.within.isEmpty && bodies[body].placeBuilder < 0 ? bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count) : nil
