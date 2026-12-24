@@ -46,6 +46,14 @@ func warningsGeneratedCodeDrawsInSwift5(
 		compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
 	)
 	guard let outcome = try await verifyModulesCompile([sources], recordsIssues: false, filesToDelete: &filesToDelete, sourceLocation: sourceLocation) else { return nil }
+	return messagesOfGeneratedCodeWarnings(in: outcome, sourceLocation: sourceLocation)
+}
+
+/// The messages of the warnings the generated code of every module of `outcome` draws, spelled as
+/// `warningsGeneratedCodeDrawsInSwift5` spells them. A module that does not compile records an `Issue`. For a test of
+/// several modules, whose fixtures name the language mode (`ModuleFixture.compilerSettings`) and whose run returns the
+/// outcome (`MultiModuleCompileVerification.returningOutcomeOnly`).
+func messagesOfGeneratedCodeWarnings(in outcome: MultiModuleCompileOutcome, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
 	#expect(outcome.failure == nil, "\(outcome.failure.map { "\($0)" } ?? "")", sourceLocation: sourceLocation)
 	return outcome.modules.flatMap(\.generatedCodeWarnings).map { warning in
 		let message = warning.split(separator: "warning: ", maxSplits: 1).last.map(String.init) ?? warning

@@ -1486,78 +1486,78 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		            return Link02Type(next: next)
 		        }
 		        func __safeDI_next_() -> Link03Type {
-		            let next: Link04Type = __safeDI_next__()
+		            let next: Link04Type = __safeDI_next_3()
 		            return Link03Type(next: next)
 		        }
-		        func __safeDI_next__() -> Link04Type {
-		            let next: Link05Type = __safeDI_next___()
+		        func __safeDI_next_3() -> Link04Type {
+		            let next: Link05Type = __safeDI_next_4()
 		            return Link04Type(next: next)
 		        }
-		        func __safeDI_next___() -> Link05Type {
-		            let next: Link06Type = __safeDI_next____()
+		        func __safeDI_next_4() -> Link05Type {
+		            let next: Link06Type = __safeDI_next_5()
 		            return Link05Type(next: next)
 		        }
-		        func __safeDI_next____() -> Link06Type {
-		            let next: Link07Type = __safeDI_next_____()
+		        func __safeDI_next_5() -> Link06Type {
+		            let next: Link07Type = __safeDI_next_6()
 		            return Link06Type(next: next)
 		        }
-		        func __safeDI_next_____() -> Link07Type {
-		            let next: Link08Type = __safeDI_next______()
+		        func __safeDI_next_6() -> Link07Type {
+		            let next: Link08Type = __safeDI_next_7()
 		            return Link07Type(next: next)
 		        }
-		        func __safeDI_next______() -> Link08Type {
-		            let next: Link09Type = __safeDI_next_______()
+		        func __safeDI_next_7() -> Link08Type {
+		            let next: Link09Type = __safeDI_next_8()
 		            return Link08Type(next: next)
 		        }
-		        func __safeDI_next_______() -> Link09Type {
-		            let next: Link10Type = __safeDI_next________()
+		        func __safeDI_next_8() -> Link09Type {
+		            let next: Link10Type = __safeDI_next_9()
 		            return Link09Type(next: next)
 		        }
-		        func __safeDI_next________() -> Link10Type {
-		            let next: Link11Type = __safeDI_next_________()
+		        func __safeDI_next_9() -> Link10Type {
+		            let next: Link11Type = __safeDI_next_10()
 		            return Link10Type(next: next)
 		        }
-		        func __safeDI_next_________() -> Link11Type {
-		            let next: Link12Type = __safeDI_next__________()
+		        func __safeDI_next_10() -> Link11Type {
+		            let next: Link12Type = __safeDI_next_11()
 		            return Link11Type(next: next)
 		        }
-		        func __safeDI_next__________() -> Link12Type {
-		            let next: Link13Type = __safeDI_next___________()
+		        func __safeDI_next_11() -> Link12Type {
+		            let next: Link13Type = __safeDI_next_12()
 		            return Link12Type(next: next)
 		        }
-		        func __safeDI_next___________() -> Link13Type {
-		            let next: Link14Type = __safeDI_next____________()
+		        func __safeDI_next_12() -> Link13Type {
+		            let next: Link14Type = __safeDI_next_13()
 		            return Link13Type(next: next)
 		        }
-		        func __safeDI_next____________() -> Link14Type {
-		            let next: Link15Type = __safeDI_next_____________()
+		        func __safeDI_next_13() -> Link14Type {
+		            let next: Link15Type = __safeDI_next_14()
 		            return Link14Type(next: next)
 		        }
-		        func __safeDI_next_____________() -> Link15Type {
-		            let next: Link16Type = __safeDI_next______________()
+		        func __safeDI_next_14() -> Link15Type {
+		            let next: Link16Type = __safeDI_next_15()
 		            return Link15Type(next: next)
 		        }
-		        func __safeDI_next______________() -> Link16Type {
-		            let next: Link17Type = __safeDI_next_______________()
+		        func __safeDI_next_15() -> Link16Type {
+		            let next: Link17Type = __safeDI_next_16()
 		            return Link16Type(next: next)
 		        }
-		        func __safeDI_next_______________() -> Link17Type {
-		            let next: Link18Type = __safeDI_next________________()
+		        func __safeDI_next_16() -> Link17Type {
+		            let next: Link18Type = __safeDI_next_17()
 		            return Link17Type(next: next)
 		        }
-		        func __safeDI_next________________() -> Link18Type {
-		            let next: Link19Type = __safeDI_next_________________()
+		        func __safeDI_next_17() -> Link18Type {
+		            let next: Link19Type = __safeDI_next_18()
 		            return Link18Type(next: next)
 		        }
-		        func __safeDI_next_________________() -> Link19Type {
-		            let next: Link20Type = __safeDI_next__________________()
+		        func __safeDI_next_18() -> Link19Type {
+		            let next: Link20Type = __safeDI_next_19()
 		            return Link19Type(next: next)
 		        }
-		        func __safeDI_next__________________() -> Link20Type {
-		            let next: Link21Type = __safeDI_next___________________()
+		        func __safeDI_next_19() -> Link20Type {
+		            let next: Link21Type = __safeDI_next_20()
 		            return Link20Type(next: next)
 		        }
-		        func __safeDI_next___________________() -> Link21Type {
+		        func __safeDI_next_20() -> Link21Type {
 		            let next = Link22Type()
 		            return Link21Type(next: next)
 		        }

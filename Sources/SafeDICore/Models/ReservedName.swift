@@ -306,6 +306,18 @@ public enum ReservedName: Hashable, Sendable {
 		}
 	}
 
+	/// The name of the parameter through which the function that forms a level of a library another library calls takes what
+	/// the level's places hold, a closure of the function's caller.
+	static let levelPlaceBuilderParameterName = "\(builderFunctionNamePrefix)placeBuilder"
+	/// The name of the generic parameter of such a function: the type the closure returns.
+	static let levelBuiltTypeName = "\(builderFunctionNamePrefix)Built"
+
+	/// The name of such a function where the module's file scope declares it, after the library whose level it forms and the
+	/// hash of the level and of the library call that reaches it.
+	static func levelFunctionName(ofLevelOf seamType: TypeDescription, hash: String) -> String {
+		"\(builderFunctionNamePrefix)level_\(seamType.simpleNameAndGenerics?.name ?? "")_\(hash)"
+	}
+
 	/// Whether `name` names the type of a level `levelType(ofEnum:built:)` spells: a builder struct, or a seam's carrier.
 	static func namesLevelType(_ name: String) -> Bool {
 		name == builderStructTypeName || (name.hasPrefix(builderFunctionNamePrefix) && (name.hasSuffix("Carrier") || name.contains("Carrier_")))

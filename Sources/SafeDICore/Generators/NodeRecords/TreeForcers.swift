@@ -137,13 +137,14 @@ struct NodeRecordsLayout: Sendable {
 		functionParametersByVariant = nodeRecords.functionParametersByVariant
 	}
 
-	/// The layout `code` writes, of a root of a module without seams laid out from the module's bodies (`TypeBodies`).
-	init(code: GeneratedCode) {
+	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
+	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
+	init(code: GeneratedCode, seamCallOmitsProvidedValue: Bool = false) {
 		self.code = code
 		rootBody = []
 		recordCount = 0
 		isLaidOutFromCyclePlan = false
-		seamCallOmitsProvidedValue = false
+		self.seamCallOmitsProvidedValue = seamCallOmitsProvidedValue
 		functionParametersByVariant = []
 	}
 }

@@ -45,6 +45,7 @@ extension TypeFactsGraph {
 		forMockGeneration: Bool,
 		seeds _: [Seed]?,
 		mockRootPins: TypeFactsMockRootPins?,
+		makesFillsAtEveryCall: Bool,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		buildsInsideSendableFunction: [Bool],
@@ -455,8 +456,9 @@ extension TypeFactsGraph {
 			var fillCallerOnlyIfAvailableUnwrapped = [[Int32]](repeating: [], count: nodes.count)
 			// A fill a call above every route to its call already takes is re-entered (`OrderedGraph.isReentered`): its tree reads
 			// what that outer call's caller declares, outside the fill, never a sibling of the call inside it, so it orders none
-			// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare).
-			for (edge, hole) in fillHoles where !graph.isReentered(Int(edge)) {
+			// (2.4.5's re-entered fill reads the enclosing fill's binding, whatever the call's siblings declare). Where every call
+			// makes its own fills, that fill reads the nearest declaration above the call, which is built before it.
+			for (edge, hole) in fillHoles where makesFillsAtEveryCall || !graph.isReentered(Int(edge)) {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
