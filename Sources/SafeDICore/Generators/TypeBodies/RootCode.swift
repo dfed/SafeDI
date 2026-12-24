@@ -681,11 +681,14 @@ struct RootCode {
 	///   call reads (`capturedFields(at:in:)`).
 	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		if case let .place(use) = body.items[spot].kind {
-			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
-			return levelRead(use, in: function)
+		guard case let .built(_, call, _) = body.items[spot].kind else {
+			return if case let .place(use) = body.items[spot].kind {
+				// A library this one calls and leaves places of open is handed the level its own caller hands this one.
+				levelRead(use, in: function)
+			} else {
+				"nil"
+			}
 		}
-		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {

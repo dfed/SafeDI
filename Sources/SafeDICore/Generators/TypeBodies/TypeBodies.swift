@@ -1417,26 +1417,26 @@ struct TypeBodies: Sendable {
 			let isHeldLevel = bodies[body].formsLevel
 			if let level = values[Int(called.value)].level {
 				answerLevel(level, atRow: row, ofBody: body, atCall: call, of: index)
-				return
-			}
-			let value = if !bodies[index].formsLevel {
-				besideNoInstance(called.value)
-			} else if isHeldLevel {
-				called.value
-			} else if Self.readPassesWrappers(of: values[Int(called.value)].property.label, at: bodies[index].calls[call].spot, inLevel: bodies[index]) {
-				pastWrappers(called.value)
 			} else {
-				besideInstance(called.value, ofBody: body)
+				let value = if !bodies[index].formsLevel {
+					besideNoInstance(called.value)
+				} else if isHeldLevel {
+					called.value
+				} else if Self.readPassesWrappers(of: values[Int(called.value)].property.label, at: bodies[index].calls[call].spot, inLevel: bodies[index]) {
+					pastWrappers(called.value)
+				} else {
+					besideInstance(called.value, ofBody: body)
+				}
+				// The nearest level around the call that hands the value on some of its ways to its places: on its other ways the
+				// level's function reads the value from above itself.
+				let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
+				let (answer, form) = if let handing {
+					(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
+				} else {
+					answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+				}
+				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
-			// The nearest level around the call that hands the value on some of its ways to its places: on its other ways the
-			// level's function reads the value from above itself.
-			let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
-			let (answer, form) = if let handing {
-				(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
-			} else {
-				answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
-			}
-			set(answer, form, atRow: row, ofCall: call, of: index)
 		}
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
