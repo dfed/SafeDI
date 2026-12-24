@@ -820,7 +820,7 @@ extension DependencyTreeGenerator {
 			},
 		)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
-		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
+		let width = min(ProcessInfo.processInfo.environment["SETTLE_WIDTH"].flatMap(Int.init) ?? .max, SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount)
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
 		var settledComponents = [Int: SettledSeamComponent]()

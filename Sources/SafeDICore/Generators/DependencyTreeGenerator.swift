@@ -971,8 +971,9 @@ public actor DependencyTreeGenerator {
 		// A few runs of neighboring roots for each processor: a task for each root would cost a small library type more than
 		// writing it, and one run for each processor would leave the others waiting for the run with the largest roots.
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks write the roots at once; what they write depends on no completion order.
-		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
-		let runCount = min(jobs.count, width * 4)
+		let environment = ProcessInfo.processInfo.environment
+		let width = min(environment["ROOT_WIDTH"].flatMap(Int.init) ?? .max, SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount)
+		let runCount = min(jobs.count, width * 4, max(1, jobs.count / (environment["ROOT_LEAST"].flatMap(Int.init) ?? 1)))
 		let runs = (0..<runCount).map { run in
 			(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)
 		}
