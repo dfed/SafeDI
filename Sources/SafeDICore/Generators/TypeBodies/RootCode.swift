@@ -29,7 +29,7 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		var allocator = GeneratedNameAllocator(reserving: [])
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions)
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -41,12 +41,12 @@ struct RootCode {
 			} else if case .placeBuilder = body.kind {
 				ReservedName.levelPlaceBuilderParameterName
 			} else {
-				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label))
+				allocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: function.label), apartFrom: form)
 			}
 		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
-				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier)
+				item.loop < 0 ? "" : allocator.claim("\(ReservedName.builderFunctionNamePrefix)make_\(item.property.label)".spelledAsJoinedIdentifier, apartFrom: form)
 			}
 		}
 		rowNames = Self.rowNames(of: reads, in: module)
@@ -836,4 +836,11 @@ struct RootCode {
 public struct FunctionDeclaredOncePerModule: Sendable {
 	public let name: String
 	public let code: String
+}
+
+extension GeneratedNameAllocator {
+	/// Claims `base`, or `base` and an underscore where `form` may give a local that name, which then ends as no local’s does.
+	fileprivate mutating func claim(_ base: String, apartFrom form: any TypeCodeForm) -> String {
+		claim(form.mayNameLocal(base) ? "\(base)_".spelledAsJoinedIdentifier : base)
+	}
 }
