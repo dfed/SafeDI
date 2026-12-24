@@ -460,6 +460,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The function that builds a value labeled `isBeneathPublicMock` is named apart from the parameter that tells a function
+	/// whether a public mock stands above what it builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsValue_whenItsLabelIsSpelledLikeTheParameterOfItsFunctions(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPublicMockInlineBesideCall.relabeling("label", as: "isBeneathPublicMock"),
+			order: order,
+			printed: #"""
+			Yard.mock: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 text=tag
+			      ink: Ink 3 again
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=tag
+			    labelBuilder(): Tag 12 ink=nil text=tag
+			Yard.mock, builder: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			Yard.mock, builder and override: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			"""#,
+		)
+	}
+
 	/// A type that fills a place of a called public mock gets what nothing fulfills from the builders the mock takes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
