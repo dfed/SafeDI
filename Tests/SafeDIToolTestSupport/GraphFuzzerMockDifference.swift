@@ -164,8 +164,9 @@ struct GraphFuzzerMockDifference: Sendable {
 
 	/// `code` with each field of its handed configuration that a function reads into a local first
 	/// (`let __safeDI_t8Builder__overrides = __safeDI_entered.configuration.t8Builder`) read where the function uses the
-	/// local. A mock written from its types' bodies reads so what a `@Sendable` closure uses, and the outcome that lacks the
-	/// field has nothing to read.
+	/// local. A function that may be left out reads the field only where it isn’t
+	/// (`__safeDI_entered.isLeftOut ? C() : __safeDI_entered.configuration.t8Builder`). A mock written from its types' bodies
+	/// reads so what a `@Sendable` closure uses, and the outcome that lacks the field has nothing to read.
 	static func readingHandedFieldsInPlace(_ code: String) -> String {
 		var output = [String]()
 		// What the function being read has bound, by the local's name, and the line that ends the function.
@@ -179,8 +180,9 @@ struct GraphFuzzerMockDifference: Sendable {
 				readsByLocal = []
 			}
 			let words = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ")
-			if words.count == 4, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[3].hasPrefix("__safeDI_entered.configuration.") {
-				readsByLocal.append((words[1], words[3]))
+			let isReadWhereNotLeftOut = words.dropFirst(3).starts(with: ["__safeDI_entered.isLeftOut", "?"]) && words.dropLast().last == ":"
+			if words.count == 4 || isReadWhereNotLeftOut, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[words.count - 1].hasPrefix("__safeDI_entered.configuration.") {
+				readsByLocal.append((words[1], words[3...].joined(separator: " ")))
 			} else {
 				output.append(readsByLocal.reduce(line) { line, bound in
 					line.replacingOccurrences(of: #"\b\#(bound.local)\b"#, with: bound.read, options: .regularExpression)

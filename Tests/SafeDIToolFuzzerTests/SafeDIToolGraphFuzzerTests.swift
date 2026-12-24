@@ -5946,7 +5946,7 @@ struct SafeDIToolGraphFuzzerTests {
 	func differences_nameNeitherReason_whenTheLocalASendableClosureUsesReadsAnotherFieldThanTheDroppedOne() async throws {
 		let fileName = Self.mockFileName(of: "T7")
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames, editingRenamedOutcome: { files in
-			files[fileName] = Self.replacing("let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.t7Builder", with: "let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.count", in: files[fileName])
+			files[fileName] = Self.replacing("\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.t7Builder", with: "\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.count", in: files[fileName])
 		})
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])

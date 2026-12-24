@@ -4885,7 +4885,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let reader: Reader = __safeDI_reader(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.passing(safeDIOverrides.reader))
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
-		                __safeDI_tag(safeDIBuilder: __safeDI_entered.configuration.tag)
+		                __safeDI_tag(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag)
 		            }
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen))
@@ -5065,7 +5065,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        }
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
-		                __safeDI_tag(safeDIBuilder: __safeDI_entered.configuration.tag)
+		                __safeDI_tag(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag)
 		            }
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen))

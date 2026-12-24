@@ -799,7 +799,7 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		    ) -> Game {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_pingBuilder(__safeDI_entered: __safeDI_SendableEntered<Ping.SafeDIMockConfiguration>) -> Ping {
-		            let __safeDI_pongBuilder__overrides = __safeDI_entered.configuration.pongBuilder
+		            let __safeDI_pongBuilder__overrides = __safeDI_entered.isLeftOut ? Pong.SafeDIMockConfiguration() : __safeDI_entered.configuration.pongBuilder
 		            let pongBuilder = SendableInstantiator<Pong> {
 		                __safeDI_pongBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_pongBuilder__overrides))
 		            }
