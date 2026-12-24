@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:03:34Z.
-Apps judged 234 of 1000.
-2.4.6 refuses or fails: needs no look: 60
-equal: 131
-head differs: 2
-head no-compile: 3
-head refused: 38
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:05:33Z.
+Apps judged 300 of 1000.
+2.4.6 refuses or fails: needs no look: 70
+equal: 174
+head differs: 3
+head no-compile: 4
+head refused: 49
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -49,3 +49,16 @@ head refused: 38
 100661	refused	/reversed/100651/graphs/100661/mocks/Sources/Profile/Models/WharfEngine.swift:4:1: error: SafeDI cannot yet generate code for `WharfEngine`: mock built after records refused (publicMockForm). Please file an issue with this graph.
 100679	refused	/reversed/100651/graphs/100679/mocks/Sources/App/RippleMain.swift:5:1: error: SafeDI cannot yet generate code for `RippleMain`: mock built after records refused (sendable). Please file an issue with this graph.
 100697	refused	/reversed/100651/graphs/100697/mocks/Sources/Billing/Models/VelvetPresenter.swift:6:1: error: SafeDI cannot yet generate code for `VelvetPresenter`: mock built after records refused (publicMockCallFills). Please file an issue with this graph.
+100712	refused	/reversed/100701/graphs/100712/mocks/Sources/Tallying/Models/KestrelStore.swift:18:1: error: SafeDI cannot yet generate code for `WillowFeed`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100739	refused	/reversed/100701/graphs/100739/mocks/Sources/Onboarding/Models/BirchMonitor.swift:4:1: error: SafeDI cannot yet generate code for `BirchMonitor`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100701/graphs/100739/mocks/Sources/Onboarding/Models/BirchM
+100742	differs	release: OpalParser#1742.argument4 = KelpSorter#1743 | here: OpalParser#1742.argument4 = KelpSorter#1743 from safeDIOverrides.opalParserBuilder.kelpSorter.itself
+100748	refused	
+100760	refused	/reversed/100751/graphs/100760/mocks/Sources/App/UplandScreen.swift:21:1: error: SafeDI cannot yet generate code for `FlintIndex`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100751/graphs/100760/mocks/Sources/App/UplandScreen.swift:36:1: error: Saf
+100766	refused	/reversed/100751/graphs/100766/mocks/Sources/Mapping/BirchParser.swift:39:1: error: SafeDI cannot yet generate code for `SaffronWriter`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100781	refused	/reversed/100751/graphs/100781/mocks/Sources/Commons/Models/MapleQueue.swift:4:1: error: SafeDI cannot yet generate code for `MapleQueue`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/100751/graphs/100781/mocks/Sources/Commons/Models/NimbusPlanner.sw
+100796	refused	/reversed/100751/graphs/100796/mocks/Sources/App/Models/ZephyrIndex.swift:21:1: error: SafeDI cannot yet generate code for `DriftRoot`: seam-world root tree (kind notLaidOut). Please file an issue with this graph.
+100805	refused	/reversed/100801/graphs/100805/mocks/Sources/Searching/Aldering.swift:36:1: error: SafeDI cannot yet generate code for `HarborLedger`: mock built after records refused (builderLoop). Please file an issue with this graph.
+100820	refused	/reversed/100801/graphs/100820/mocks/Sources/App/Types.swift:41:1: error: SafeDI cannot yet generate code for `ThistleTracker`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/100801/graphs/100820/mocks/Sources/App/Types.swift:93:1: error: SafeDI canno
+100826	refused	/reversed/100801/graphs/100826/mocks/Sources/Commons/Types.swift:30:1: error: SafeDI cannot yet generate code for `EchoTracker`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+100850	refused	/reversed/100801/graphs/100850/mocks/Sources/Messaging/Views/AmberClient.swift:220:1: error: SafeDI cannot yet generate code for `SaffronRoot`: mock built after records refused (cycleMemberBuiltTwoWays). Please file an issue with this graph. /reversed/100801/graphs/100850/mocks/Sources/Messaging/Vie
+100877	no-compile	/tool/App/SafeDIOutput/EmberManager+SafeDIMock.swift:209:218: error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be unwrapped to a value of type 'LazilyInstantiated<AnySaffronProviding>' | |- error: value of optional type 'LazilyInstantiated<AnySaffronProviding>?' must be 
