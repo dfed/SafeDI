@@ -182,6 +182,8 @@ extension MockTypeCodeForm {
 		let body = bodies[index]
 		let item = body.items[spot]
 		let reach = types.inlinePlaces.reach(ofBody: index)
+		// A public mock builds a place that holds the value itself, and hands its builder only to a wrapper.
+		guard publicMock == nil || !item.property.propertyType.isConstant else { return nil }
 		guard reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
 		let isInLoopWithSendableWay: Bool
 		let isNotOverridden: String?
