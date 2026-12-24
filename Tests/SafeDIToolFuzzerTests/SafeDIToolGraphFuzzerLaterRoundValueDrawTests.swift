@@ -100,5 +100,5 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 60
 	/// Seeds that fail when a library type hands on the finished level the app made in the first round.
-	private static let reFindingSeeds: [UInt64] = [12, 32, 33]
+	private static let reFindingSeeds: [UInt64] = [12, 33, 41]
 }
