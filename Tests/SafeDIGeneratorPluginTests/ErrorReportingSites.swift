@@ -42,12 +42,6 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
 			code: "catch let error as any SourceLocatedError",
 		),
-		// Never reported: a run of filled calls' records made in parallel stops at a call whose records refuse it, which
-		// the walk that reads them refuses too.
-		"RefusingFilledCallRecords": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift",
-			code: "(error as? RefusingFilledCallRecords)?.records ?? []",
-		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
@@ -74,11 +68,6 @@ extension ErrorReportingSite {
 		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
 			code: "treeFallback = notRead?.reason ?? treeFallback",
-		),
-		// Never reported: why a seam's own root is built as a tree, which only a test that lists the trees observes.
-		"SeamOwnRootTreeReason": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/NodeRecords/TreeFallback.swift",
-			code: "case seamOwnRootTree(SeamOwnRootTreeReason)",
 		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.

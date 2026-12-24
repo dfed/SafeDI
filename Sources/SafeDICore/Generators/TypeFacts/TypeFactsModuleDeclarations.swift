@@ -135,6 +135,17 @@ struct TypeFactsModuleDeclarations {
 		} + children.filter { $0.filledHole != nil }
 	}
 
+	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
+	/// is the constant it stands for: a scope closes a cycle on either.
+	func declarationsByValue() -> [Int] {
+		guard let orderColumns else { return Array(graph.nodes.indices) }
+		return TypeFactsGraph.declarationsByValue(
+			nodeProperties: orderColumns.nodeProperties,
+			childProperties: orderColumns.childProperties,
+			builtType: { graph.nodes[$0].scope.instantiable.concreteInstantiable },
+		)
+	}
+
 	/// What the order of a declaration's children is made from, kept for the order a library's own tree builds them in.
 	private struct OrderColumns {
 		let nodeProperties: [Int32]

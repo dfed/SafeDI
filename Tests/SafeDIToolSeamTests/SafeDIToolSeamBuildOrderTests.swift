@@ -74,6 +74,57 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOpenPlaceTheSiblingThatClosesLoop_whenLazyValueOfLoopHoldsPlaceOfItsOwn(reversesProperties: Bool) async throws {
+		// `Screen` builds `a` as a lazy value and `B` builds it as an instance: `B`’s closes the loop either way, so it holds
+		// no open place, although `A` has the place `twig`, and `B` builds it before its own place `leaf`.
+		guard compileVerificationIsEnabled else { return }
+		func type(named name: String, isSeam: Bool = false, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: reversesProperties ? declarations.reversed() : declarations)
+		}
+		let modules = [
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Leaf: AnyObject {}\n\npublic protocol Twig: AnyObject {}",
+					type(named: "A", ["@Instantiated public let bBuilder: Instantiator<B>", "@Instantiated public let twig: any Twig"]),
+					type(named: "B", ["@Instantiated public let leaf: any Leaf", "@Instantiated public let a: A"]),
+					type(named: "Screen", isSeam: true, ["@Instantiated public let a: LazilyInstantiated<A>"]),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					seamFixtureType(named: "LeafFill", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let a: A?"], conformances: ", Leaf")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Leaf).self])\n"),
+					seamFixtureType(named: "TwigFill", isFinalClass: true, declarations: [], conformances: ", Twig")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Twig).self])\n"),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let screen: Screen"]),
+				].map { "import Feature\n\n" + $0 },
+				dependencies: ["Feature"],
+			),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let probe = DifferentialValueProbe(
+			name: "whether the leaf holds the a its B holds",
+			expression: """
+			{ () -> Bool in
+			    let b = Root().screen.a.instance.bBuilder.instantiate()
+			    return (b.leaf as! LeafFill).a === b.a
+			}()
+			""",
+		)
+		let description = try await DifferentialValueOracle.describe(SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules), probes: [probe], filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe whether the leaf holds the a its B holds
+		Bool true
+
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsValueAFillReadsBeforeTheSeam_whenOnlyOnePlaceOfTheFilledCaseDeclaresIt(secondIsDeclaredFirst: Bool) async throws {
 		// `Panel`’s `api` is one case of `Office`’s level, reached through `Second`, which declares `token`, and through
 		// `First`, which does not. `DefaultApi` fills the case and receives `token`, which on `First`’s route it reads from

@@ -5922,4 +5922,425 @@ let libraryOwnTreeAppSources: [String: String] = [
 	    @Instantiated public let lib: Lib
 	}
 	"""#,
+	"loop-closed-under-other-name": #"""
+	// module: Navigation package: Shop
+
+	public protocol Routing: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Entry: Instantiable {
+	    public init(listBuilder: Instantiator<List>) {
+	        self.listBuilder = listBuilder
+	    }
+
+	    @Instantiated public let listBuilder: Instantiator<List>
+	}
+
+	@Instantiable
+	public final class List: Instantiable {
+	    public init(editorBuilder: Instantiator<Editor>, detailBuilder: Instantiator<Detail>) {
+	        self.editorBuilder = editorBuilder
+	        self.detailBuilder = detailBuilder
+	    }
+
+	    @Instantiated public let editorBuilder: Instantiator<Editor>
+	    @Instantiated public let detailBuilder: Instantiator<Detail>
+	}
+
+	@Instantiable
+	public final class Editor: Instantiable {
+	    public init(routing: any Routing, summaryBuilder: Instantiator<Summary>) {
+	        self.routing = routing
+	        self.summaryBuilder = summaryBuilder
+	    }
+
+	    @Instantiated public let routing: any Routing
+	    @Instantiated public let summaryBuilder: Instantiator<Summary>
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable {
+	    public init(summaryBuilder: Instantiator<Summary>) {
+	        self.summaryBuilder = summaryBuilder
+	    }
+
+	    @Instantiated public let summaryBuilder: Instantiator<Summary>
+	}
+
+	@Instantiable
+	public final class Summary: Instantiable {
+	    public init(homeBuilder: Instantiator<List>) {
+	        self.homeBuilder = homeBuilder
+	    }
+
+	    @Instantiated public let homeBuilder: Instantiator<List>
+	}
+
+	// module: App package: Shop
+	import Navigation
+
+	@Instantiable(fulfillingAdditionalTypes: [Routing.self])
+	public final class AppRouting: Instantiable, Routing {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(entry: Entry) {
+	        self.entry = entry
+	    }
+
+	    @Instantiated public let entry: Entry
+	}
+	"""#,
+	"loop-with-two-entrances": #"""
+	// module: Navigation package: Shop
+
+	public final class ListModel {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Entry: Instantiable {
+	    public init(listBuilder: Instantiator<List>, searchBuilder: Instantiator<Search>) {
+	        self.listBuilder = listBuilder
+	        self.searchBuilder = searchBuilder
+	    }
+
+	    @Instantiated public let listBuilder: Instantiator<List>
+	    @Instantiated public let searchBuilder: Instantiator<Search>
+	}
+
+	@Instantiable
+	public final class List: Instantiable {
+	    public init(model: ListModel, detailBuilder: Instantiator<Detail>) {
+	        self.model = model
+	        self.detailBuilder = detailBuilder
+	    }
+
+	    @Instantiated public let model: ListModel
+	    @Instantiated public let detailBuilder: Instantiator<Detail>
+	}
+
+	@Instantiable
+	public final class Search: Instantiable {
+	    public init(detailBuilder: Instantiator<Detail>) {
+	        self.detailBuilder = detailBuilder
+	    }
+
+	    @Instantiated public let detailBuilder: Instantiator<Detail>
+	}
+
+	@Instantiable
+	public final class DetailModel: Instantiable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable
+	public final class Detail: Instantiable {
+	    public init(model: DetailModel, listBuilder: Instantiator<List>) {
+	        self.model = model
+	        self.listBuilder = listBuilder
+	    }
+
+	    @Instantiated public let model: DetailModel
+	    @Instantiated public let listBuilder: Instantiator<List>
+	}
+
+	// module: App package: Shop
+	import Navigation
+
+	@Instantiable
+	extension ListModel: Instantiable {
+	    public static func instantiate() -> ListModel {
+	        ListModel()
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(entry: Entry) {
+	        self.entry = entry
+	    }
+
+	    @Instantiated public let entry: Entry
+	}
+	"""#,
+	"loop-entered-plainly-with-sendable-way-around": #"""
+	// module: Loops package: Shop
+
+	public protocol V: AnyObject, Sendable {}
+
+	public protocol P: AnyObject, Sendable {}
+
+	public protocol Gone: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class S: Instantiable, @unchecked Sendable {
+	    public init(mBuilder: SendableInstantiator<M>, hole: any V, other: SendableErasedInstantiator<(), any P>, gone: (any Gone)?) {
+	        self.mBuilder = mBuilder
+	        self.hole = hole
+	        self.other = other
+	        self.gone = gone
+	    }
+
+	    @Instantiated public let mBuilder: SendableInstantiator<M>
+	    @Instantiated(fulfilledByType: "Fill") public let hole: any V
+	    @Instantiated(fulfilledByType: "Fill2") public let other: SendableErasedInstantiator<(), any P>
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+
+	@Instantiable
+	public final class M: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	// module: Mid package: Shop
+	import Loops
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Top: Instantiable, @unchecked Sendable {
+	    public init(fillBuilder: Instantiator<Fill>) {
+	        self.fillBuilder = fillBuilder
+	    }
+
+	    @Instantiated public let fillBuilder: Instantiator<Fill>
+	}
+
+	@Instantiable
+	public final class Fill: Instantiable, @unchecked Sendable, V {
+	    public init(sBuilder: Instantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: Instantiator<S>
+	}
+
+	@Instantiable
+	public final class Fill2: Instantiable, @unchecked Sendable, P {
+	    public init(sBuilder: Instantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: Instantiator<S>
+	}
+
+	// module: App package: Shop
+	import Loops
+	import Mid
+
+	@Instantiable(fulfillingAdditionalTypes: [Gone.self])
+	public final class RealGone: Instantiable, Gone, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(top: Top) {
+	        self.top = top
+	    }
+
+	    @Instantiated public let top: Top
+	}
+	"""#,
+	"library-value-label-starts-a-generated-name": #"""
+	// module: Lib package: Shop
+
+	public protocol V: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable, @unchecked Sendable {
+	    public init(token: Token, hole: any V, second: any V) {
+	        self.token = token
+	        self.hole = hole
+	        self.second = second
+	    }
+
+	    @Instantiated public let token: Token
+	    @Instantiated(fulfilledByType: "Fill") public let hole: any V
+	    @Instantiated(fulfilledByType: "Fill2") public let second: any V
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Lib: Instantiable, @unchecked Sendable {
+	    public init(values_token: Token, first: Holder) {
+	        self.values_token = values_token
+	        self.first = first
+	    }
+
+	    @Instantiated public let values_token: Token
+	    @Instantiated public let first: Holder
+	}
+
+	// module: App package: Shop
+	import Lib
+
+	@Instantiable
+	public final class Fill: Instantiable, @unchecked Sendable, V {
+	    public init(values_token: Token, token: Token?) {
+	        self.values_token = values_token
+	        self.token = token
+	    }
+
+	    @Received public let values_token: Token
+	    @Received(onlyIfAvailable: true) public let token: Token?
+	}
+
+	@Instantiable
+	public final class Fill2: Instantiable, @unchecked Sendable, V {
+	    public init(token: Token?) {
+	        self.token = token
+	    }
+
+	    @Received(onlyIfAvailable: true) public let token: Token?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(lib: Lib) {
+	        self.lib = lib
+	    }
+
+	    @Instantiated public let lib: Lib
+	}
+	"""#,
+	"library-value-label-is-a-generated-name": #"""
+	// module: Lib package: Shop
+
+	public protocol V: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val0: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val1: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val2: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val3: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val4: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val5: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val6: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val7: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Val8: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable, @unchecked Sendable {
+	    public init(f0: Val0, f1: Val1, f2: Val2, f3: Val3, f4: Val4, f5: Val5, f6: Val6, f7: Val7, f8: Val8, token: Token, hole: any V, second: any V) {
+	        self.f0 = f0
+	        self.f1 = f1
+	        self.f2 = f2
+	        self.f3 = f3
+	        self.f4 = f4
+	        self.f5 = f5
+	        self.f6 = f6
+	        self.f7 = f7
+	        self.f8 = f8
+	        self.token = token
+	        self.hole = hole
+	        self.second = second
+	    }
+
+	    @Instantiated public let f0: Val0
+	    @Instantiated public let f1: Val1
+	    @Instantiated public let f2: Val2
+	    @Instantiated public let f3: Val3
+	    @Instantiated public let f4: Val4
+	    @Instantiated public let f5: Val5
+	    @Instantiated public let f6: Val6
+	    @Instantiated public let f7: Val7
+	    @Instantiated public let f8: Val8
+	    @Instantiated public let token: Token
+	    @Instantiated(fulfilledByType: "Fill") public let hole: any V
+	    @Instantiated(fulfilledByType: "Fill2") public let second: any V
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Lib: Instantiable, @unchecked Sendable {
+	    public init(values: Token, first: Holder) {
+	        self.values = values
+	        self.first = first
+	    }
+
+	    @Instantiated public let values: Token
+	    @Instantiated public let first: Holder
+	}
+
+	// module: App package: Shop
+	import Lib
+
+	@Instantiable
+	public final class Fill: Instantiable, @unchecked Sendable, V {
+	    public init(f0: Val0?, f8: Val8?, values: Token, token: Token?) {
+	        self.f0 = f0
+	        self.f8 = f8
+	        self.values = values
+	        self.token = token
+	    }
+
+	    @Received(onlyIfAvailable: true) public let f0: Val0?
+	    @Received(onlyIfAvailable: true) public let f8: Val8?
+	    @Received public let values: Token
+	    @Received(onlyIfAvailable: true) public let token: Token?
+	}
+
+	@Instantiable
+	public final class Fill2: Instantiable, @unchecked Sendable, V {
+	    public init(token: Token?) {
+	        self.token = token
+	    }
+
+	    @Received(onlyIfAvailable: true) public let token: Token?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(lib: Lib) {
+	        self.lib = lib
+	    }
+
+	    @Instantiated public let lib: Lib
+	}
+	"""#,
 ]

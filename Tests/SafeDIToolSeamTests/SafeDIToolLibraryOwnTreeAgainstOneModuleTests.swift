@@ -56,6 +56,26 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: loopsEnteredTwice, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLoopAsOneModuleDoes_whenTwoWaysLeadIntoLoopWithOpenPlace(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundItsOwnBuilders_whenFillsBuildTheLibraryAgainPlainlyAndBeneathSendableBuilder(reversed: Bool) async throws {
+		// `Top` opens the loop outside every `@Sendable` function, and its own function reads the plain builder it is handed,
+		// although a way around the loop leads through a `Sendable` one.
+		try await expectSameValuesAsOneModule(Self.app("loop-entered-plainly-with-sendable-way-around"), reversed: reversed)
+	}
+
+	@Test(arguments: labelsLikeGeneratedNames, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheLibrarysValue_whenItsLabelReadsLikeGeneratedName(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: innerPlaces, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheOuterLibrarysValue_whenLibraryBuildsLibraryOfItsModuleBeneathAnotherModulesLibrary(app: LibraryOwnTreeApp, reversed: Bool) async throws {
@@ -180,6 +200,21 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	private static let levelsInHand = [
 		app("levels-in-hand-plain-builder-beside-loop"),
 		app("levels-in-hand-sendable-builder-beside-plain-loop"),
+	]
+
+	/// Screens that lead to one another, with an open place on one of them: a list whose detail and editor both open a
+	/// summary that leads back to the list under another name, and a list and a detail that lead to each other, which the
+	/// library enters at both.
+	private static let loopsEnteredTwice = [
+		app("loop-closed-under-other-name"),
+		app("loop-with-two-entrances"),
+	]
+
+	/// A library declares a value and builds a holder, whose place the app fills with a type that receives the value beside
+	/// one the holder hands: the value’s label is, or starts, a name the app’s code takes the holder’s values under.
+	private static let labelsLikeGeneratedNames = [
+		app("library-value-label-starts-a-generated-name"),
+		app("library-value-label-is-a-generated-name"),
 	]
 
 	/// A library forwards or declares a value and builds a second library of its module, whose place the app fills with a

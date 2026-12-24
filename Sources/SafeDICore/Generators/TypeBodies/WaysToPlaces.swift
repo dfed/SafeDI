@@ -73,6 +73,7 @@ struct WaysToPlaces {
 		self.ways = ways
 		self.holdsPlace = holdsPlace
 		types = declarations.graph.nodes.map(\.scope.instantiable.concreteInstantiable)
+		declarationsByValue = declarations.declarationsByValue()
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		loopsWithSendableWay = Set(sendableEdges.lazy.filter { [loops] in loops[$0.parent] == loops[$0.child] }.map { [loops] in loops[$0.parent] })
 	}
@@ -96,6 +97,10 @@ struct WaysToPlaces {
 	/// The type each declaration builds.
 	private let types: [TypeDescription]
 
+	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
+	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
+	private let declarationsByValue: [Int]
+
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: Set<Property>] {
@@ -111,12 +116,24 @@ struct WaysToPlaces {
 		}
 		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
 		let dominators = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets)
-		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
+		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
+		// one closes at the other.
+		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
+		let byValue = declarations.map { firstByValue[declarationsByValue[$0], default: 0] }
+		var targetsByValue = [[Int]](repeating: [], count: declarations.count)
+		for (source, targets) in targets.enumerated() {
+			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
+		}
+		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
+		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
 			var current = declaration
 			while current != dominator, current != 0 {
 				current = dominators[current]
 			}
 			return current == dominator
+		}
+		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
+			isDominated(declaration, by: dominator, dominators) || isDominated(byValue[declaration], by: byValue[dominator], dominatorsByValue)
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		for (source, targets) in targets.enumerated() {

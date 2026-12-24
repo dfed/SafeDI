@@ -297,7 +297,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
 		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
 		// its own, so the closing call makes the group's function `@Sendable`
-		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:fillsAreBuiltApart:)`).
 		let fixture = [
 			"""
 			@Instantiable(isRoot: true)
