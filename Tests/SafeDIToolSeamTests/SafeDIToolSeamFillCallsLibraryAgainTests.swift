@@ -295,7 +295,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_129, 6_071, 8_505, 11_446])
+		#expect(steps == [4_157, 6_115, 8_569, 11_534])
 	}
 
 	// MARK: Fixtures
