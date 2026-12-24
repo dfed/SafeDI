@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:07:45Z.
-Apps judged 400 of 1000.
-2.4.6 refuses or fails: needs no look: 99
-equal: 226
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:08:17Z.
+Apps judged 417 of 1000.
+2.4.6 refuses or fails: needs no look: 103
+equal: 236
 head differs: 5
 head no-compile: 6
-head refused: 64
+head refused: 67
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -81,3 +81,6 @@ head refused: 64
 101180	refused	/reversed/101151/graphs/101180/mocks/Sources/Onboarding/Models/FakeOpaling.swift:206:1: error: SafeDI cannot yet generate code for `GlacierGateway`: mock built after records refused (sendable). Please file an issue with this graph.
 101189	refused	/reversed/101151/graphs/101189/mocks/Sources/App/Models/WillowBase.swift:8:1: error: SafeDI cannot yet generate code for `OpalService`: mock built after records refused (sendable). Please file an issue with this graph.
 101198	refused	/reversed/101151/graphs/101198/mocks/Sources/Messaging/VesperRouter.swift:4:1: error: SafeDI cannot yet generate code for `VesperRouter`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+101252	refused	/reversed/101251/graphs/101252/mocks/Sources/App/FlintRoot.swift:5:1: error: SafeDI cannot yet generate code for `FlintRoot`: mock built after records refused (publicMockCallFills). Please file an issue with this graph. /reversed/101251/graphs/101252/mocks/Sources/App/Models/TypesExtraExtra.swift:5:
+101267	refused	/reversed/101251/graphs/101267/mocks/Sources/Checkout/HarborWriter.swift:5:5: error: SafeDI cannot yet generate code for `HarborSpace.HarborWriter`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/101251/graphs/101267/mocks/Sources/Checkout/JuniperM
+101279	refused	/reversed/101251/graphs/101279/mocks/Sources/Mapping/AnyFlinting.swift:18:1: error: SafeDI cannot yet generate code for `ThistleScreen`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/101251/graphs/101279/mocks/Sources/Mapping/UplandToken.swift:9:1: e
