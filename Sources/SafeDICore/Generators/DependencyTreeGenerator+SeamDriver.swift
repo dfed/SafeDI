@@ -515,7 +515,7 @@ extension DependencyTreeGenerator {
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded.namingShortestWays(readFrom: placeWays)))
 			refused.insert(index)
 		}
-		let rootScopeGenerators = try rootTrees(
+		let rootScopeGenerators = try await rootTrees(
 			of: roots,
 			bodies: moduleBodies.bodies,
 			leavingOut: refused,
@@ -2507,8 +2507,8 @@ public enum SeamSignatureObservation {
 	/// (`DependencyTreeGenerator.confirmingPassFindsNothingNew`), after running that pass anyway as every second pass runs:
 	/// the two must find the same signature. The tool generates from the first pass's either way.
 	@TaskLocal public static var confirmsSkippedPasses: TaskLocalFunction<@Sendable (SkippedConfirmingPass) -> Void>?
-	/// When set, how many tasks settle one level of a module's seam components at once, in place of the processor
-	/// count, so that a test runs a level on one task or on several whatever machine runs it.
+	/// When set, how many tasks settle one level of a module's seam components, or write a module's roots, at once, in
+	/// place of the processor count, so that a test runs them on one task or on several whatever machine runs it.
 	@TaskLocal public static var width: Int?
 	/// Called, when set, for each level of a module's seam components, in level order, with how many tasks settle it.
 	@TaskLocal public static var observesLevels: TaskLocalFunction<@Sendable (SeamSignatureLevel) -> Void>?

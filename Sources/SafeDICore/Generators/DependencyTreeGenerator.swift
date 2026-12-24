@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 public actor DependencyTreeGenerator {
 	// MARK: Initialization
 
@@ -897,7 +899,7 @@ public actor DependencyTreeGenerator {
 					rootScopeGenerators = []
 				} else {
 					let drawing = drawsTrees ? TypeFactsDOT(declarations: declarations) : nil
-					rootScopeGenerators = try rootTrees(
+					rootScopeGenerators = try await rootTrees(
 						of: zip(rootScopesToGenerate.rootScopes, constructionScopes).map { RootToWrite(typeDescription: $0.typeDescription, scope: $1) },
 						bodies: bodies,
 						dotGraph: { index in drawing.map { $0.unfolded(from: declarations.roots[index]) } },
@@ -933,7 +935,8 @@ public actor DependencyTreeGenerator {
 
 	/// The code of each of `rootsToWrite`, a module's roots and the library types it generates, laid out from the bodies of the types they
 	/// build, which are made once for the module: a root adds what its own calls hand over (`RootReads`) and the text it
-	/// writes.
+	/// writes. The roots are written in as many tasks as there are processors, since each only reads the bodies, and of
+	/// the roots that fail, the error of the first in `rootsToWrite` is thrown.
 	/// - Parameters:
 	///   - bodies: The module's bodies, whose roots are `rootsToWrite`, in their order.
 	///   - refused: The positions of the roots whose fills' findings the run reports in place of their code.
@@ -944,63 +947,106 @@ public actor DependencyTreeGenerator {
 		leavingOut refused: Set<Int> = [],
 		dotGraph: (Int) -> String?,
 		seamTierOmissions: (RootToWrite) -> [ScopeGenerator.SeamTierOmission]? = { _ in nil },
-	) throws -> [RootScopeInfo] {
-		var roots = [RootScopeInfo]()
+	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
 			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
+		var jobs = [RootWritingJob]()
+		jobs.reserveCapacity(rootsToWrite.count)
 		for (index, root) in rootsToWrite.enumerated() where !refused.contains(index) {
-			let scope = root.scope
-			let reads = RootReads(root: bodies.roots[index], in: bodies)
-			let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
-			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, [])
-			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
-				throw mismatch
-			} else {
-				let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
-				let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
-					// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
-					try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
-						try .text(ScopeGenerator.seamRootCode(
-							of: scope.instantiable,
-							seamRoot: seamRoot,
-							narrowestTierStatements: rootCode.statements(),
-							unavailableProperties: [],
-							// What the library hands its caller is spelled as any type of its tree declares it.
-							typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
-						))
-					}
-				} else {
-					try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: rootCode.statements().map(Statement.verbatim))) ?? .empty
-				}
-				let omissions = seamTierOmissions(root)
-				var written = RootScopeInfo(
-					typeDescription: root.typeDescription,
-					instantiable: scope.instantiable,
-					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[root.typeDescription]?.sourceFilePath,
-					built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: omissions != nil)),
-					fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
-					rootScope: RootScopeInfo.kept(scope),
-					ownSeamRoot: root.ownSeamRoot,
-					// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
-					// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
-					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
-					seamTierOmissions: omissions,
-					unpassableCycleLabels: [],
-					dotGraph: dotGraph(index),
-				)
-				// In the order the root's calls reach them, which follows the order properties are declared in.
-				written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }
-				roots.append(written)
-			}
+			NodeRecordsObservation.treeForcersObserver?(root.scope.instantiable.concreteInstantiable.asSource, [])
+			jobs.append(RootWritingJob(
+				root: root,
+				body: bodies.roots[index],
+				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[root.typeDescription]?.sourceFilePath,
+				seamTierOmissions: seamTierOmissions(root),
+				dotGraph: dotGraph(index),
+			))
 		}
-		return roots
+		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
+		// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
+		let findsCaptures = namesNonSendableWrapperAndSendableBuilder
+		// A few runs of neighboring roots for each processor: a task for each root would cost a small library type more than
+		// writing it, and one run for each processor would leave the others waiting for the run with the largest roots.
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks write the roots at once; what they write depends on no completion order.
+		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
+		let runCount = min(jobs.count, width * 4)
+		let runs = (0..<runCount).map { run in
+			Array(jobs[(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)])
+		}
+		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { run, _ in
+			try WrittenRoots(roots: run.map { job in
+				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, findsCaptures: findsCaptures)
+			})
+		}.flatMap(\.roots)
+	}
+
+	/// The code of the root of `job`, one of those `rootTrees(of:bodies:leavingOut:dotGraph:seamTierOmissions:)` writes.
+	/// - Parameters:
+	///   - functionsDeclaredOnce: The functions the module's file declares once for all its roots, by name.
+	///   - findsCaptures: Whether the root's `@Sendable` functions can capture a wrapper that is not `Sendable`.
+	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], findsCaptures: Bool) throws -> RootScopeInfo {
+		let root = job.root
+		let scope = root.scope
+		let reads = RootReads(root: job.body, in: bodies)
+		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
+		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
+			throw mismatch
+		} else {
+			let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
+			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
+				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
+				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
+					try .text(ScopeGenerator.seamRootCode(
+						of: scope.instantiable,
+						seamRoot: seamRoot,
+						narrowestTierStatements: rootCode.statements(),
+						unavailableProperties: [],
+						// What the library hands its caller is spelled as any type of its tree declares it.
+						typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
+					))
+				}
+			} else {
+				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: rootCode.statements().map(Statement.verbatim))) ?? .empty
+			}
+			var written = RootScopeInfo(
+				typeDescription: root.typeDescription,
+				instantiable: scope.instantiable,
+				sourceFilePath: job.sourceFilePath,
+				built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: job.seamTierOmissions != nil)),
+				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
+				rootScope: RootScopeInfo.kept(scope),
+				ownSeamRoot: root.ownSeamRoot,
+				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
+				seamTierOmissions: job.seamTierOmissions,
+				unpassableCycleLabels: [],
+				dotGraph: job.dotGraph,
+			)
+			// In the order the root's calls reach them, which follows the order properties are declared in.
+			written.functionsDeclaredOncePerModule = rootCode.namesOfFunctionsDeclaredOncePerModule.compactMap { functionsDeclaredOnce[$0] }
+			return written
+		}
+	}
+
+	/// What the task that writes a root is handed: what only the generator can read, read before the tasks start.
+	private struct RootWritingJob: Sendable {
+		let root: RootToWrite
+		/// The position of the root's body in the module's bodies.
+		let body: Int
+		let sourceFilePath: String?
+		let seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
+		let dotGraph: String?
+	}
+
+	/// The roots one task wrote, in the order it was handed them.
+	private struct WrittenRoots: Sendable {
+		let roots: [RootScopeInfo]
 	}
 
 	/// A root `rootTrees(of:bodies:leavingOut:dotGraph:seamTierOmissions:)` writes.
-	struct RootToWrite {
+	struct RootToWrite: Sendable {
 		let typeDescription: TypeDescription
 		let scope: ConstructionScope
 		/// The signature of the library type whose initializer is written, or `nil` for an app's root.

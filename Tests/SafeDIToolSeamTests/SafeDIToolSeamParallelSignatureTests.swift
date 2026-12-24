@@ -25,8 +25,9 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A module's seam signatures are settled one level of seam components at a time, the components of a level on as many
-/// tasks as there are processors, each task in an ID space of its own; the results are merged in component order. So what
-/// a module generates is the same however many tasks settle a level.
+/// tasks as there are processors, each task in an ID space of its own; the results are merged in component order. Its
+/// roots and seams are then written on as many tasks, and collected in their order. So what a module generates is the
+/// same however many tasks there are.
 struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 	// MARK: Initialization
 
@@ -48,6 +49,7 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 		// Twenty-five seams in three levels: eighteen that reach no seam, six that each reach three of those, and one that
 		// reaches the six. Three and four tasks split the first level into runs of six and of four or five, and the second
 		// into runs of two or of one and two; the third level is one component, which the module's own task settles.
+		// The code of the seams and the root is written on the same number of tasks.
 		let serial = try await generated(taskCount: 1, verifiesCompilation: true)
 		for taskCount in [2, 3, 4] {
 			let parallel = try await generated(taskCount: taskCount, verifiesCompilation: false)
