@@ -60,6 +60,12 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 		for userIsDeclaredFirst in [false, true] {
 			#expect(draws.contains { $0.valuesBeside ?? 0 >= 8 && $0.userIsDeclaredFirst == userIsDeclaredFirst }, "more than eight values, the forwarded one first \(userIsDeclaredFirst)")
 		}
+		for isDrawn in [false, true] {
+			#expect(draws.contains { $0.passedOnFill?.cacheOpensBoardThroughEditor == isDrawn }, "a fill passed on, through an editor \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.forwardsAuthor == isDrawn }, "a fill passed on, a second value \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.boardBuildersAreSendable == isDrawn }, "a fill passed on, `Sendable` \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.labelsAreAlike == isDrawn }, "a fill passed on, one label \(isDrawn)")
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}

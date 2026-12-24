@@ -33,6 +33,11 @@ import Foundation
 /// two opened from it, or, without a loop, in the first and the second screen of one builder. Where `Screen` builds itself,
 /// also whether the type that fills its plain place `note` in the next screen holds that screen's user and the root's value.
 ///
+/// Two graphs in five also hold a loop that calls one library type inside what fills another of its places (`PassedOnFill`),
+/// beneath a root of its own: `Middle`'s `Cache`, which forwards `user`, and its `Window` each open a `Board`, whose places
+/// they fill, and `App`'s `Flag` fills the place `mark` of every `Board` and receives `user`. Its probes read whether the flag
+/// of a cache's own board, and of the board that board's window opens, hold the cache's user in three rounds.
+///
 /// The axes of the shape matrix the draw draws:
 /// - What opens the next screen, in whose code, and an app without a loop: drawn (`Opener`).
 /// - How the place is held: drawn, lazily and through an erased instantiator, both `Sendable`.
@@ -42,6 +47,7 @@ import Foundation
 /// - How many values `Screen` receives beside the one it forwards: drawn without a loop in another type, where `Screen` then
 ///   builds itself (`valuesBeside`). Declared before the forwarded one, they make what the next screen is handed no longer
 ///   the first of what `Screen` binds, and more than eight in all make the library hand them on in structs.
+/// - Whether a call inside a fill passes the enclosing call's fill on: drawn beside every opener (`PassedOnFill`).
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
@@ -79,6 +85,23 @@ enum GraphFuzzerLaterRoundValueDraw {
 		}
 	}
 
+	/// The loop in which a library type is called again inside what fills one of its places.
+	struct PassedOnFill: Equatable {
+		/// Whether `Cache` opens its `Board` through `Editor`, a type of its own tree.
+		let cacheOpensBoardThroughEditor: Bool
+		/// Whether `Cache` forwards a second value, `author`, which the place doesn't read.
+		let forwardsAuthor: Bool
+		/// Whether what opens a `Board` holds it through a `Sendable` instantiator.
+		let boardBuildersAreSendable: Bool
+		/// Whether `Window` holds its `Board` under the label that the others do, so that one function opens them all.
+		let labelsAreAlike: Bool
+
+		/// The label of the board that `Window` opens.
+		var windowsBoardLabel: String {
+			labelsAreAlike ? "boardBuilder" : "windowBoardBuilder"
+		}
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -92,6 +115,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 		let userIsDeclaredFirst: Bool
 		/// How many values `Screen` receives beside `user` where it builds itself, or `nil` where it doesn't.
 		let valuesBeside: Int?
+		let passedOnFill: PassedOnFill?
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -113,6 +137,13 @@ enum GraphFuzzerLaterRoundValueDraw {
 		// Drawn last, so that what the seeds drew before stays as it was.
 		let buildsItself = random.percentChance(50)
 		let valuesBeside = random.element(of: [7, 8, 16])
+		let passesFillOn = random.percentChance(40)
+		let passedOnFill = PassedOnFill(
+			cacheOpensBoardThroughEditor: random.percentChance(50),
+			forwardsAuthor: random.percentChance(50),
+			boardBuildersAreSendable: random.percentChance(75),
+			labelsAreAlike: random.percentChance(25),
+		)
 		return Draw(
 			seed: seed,
 			opener: opener,
@@ -122,6 +153,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 			holderReads: holderReads,
 			userIsDeclaredFirst: userIsDeclaredFirst,
 			valuesBeside: buildsItself && !opener.closesLoop ? valuesBeside : nil,
+			passedOnFill: passesFillOn ? passedOnFill : nil,
 			integration: integration,
 		)
 	}
@@ -189,6 +221,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 		case .typeOfTheScreensOwnTree, .libraryTypeOfTheRoot:
 			false
 		}
+		let passedOnFill = declarationsOfPassedOnFill(of: draw)
 		let app = [
 			"import Feature\nimport Middle\nimport SafeDI\n",
 			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: values("@Instantiated") + [draw.opener.closesLoop ? instantiated("screenBuilder", "Instantiator<\(prefix)Screen>") : shelf]),
@@ -205,10 +238,66 @@ enum GraphFuzzerLaterRoundValueDraw {
 			members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User"), Member(attribute: "@Received", label: "value1", type: "\(prefix)Value")],
 		)])
 		return [
-			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature.joined(separator: "\n")]),
-			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": middle.joined(separator: "\n")], dependencies: ["Feature"]),
-			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": app.joined(separator: "\n")], dependencies: ["Feature", "Middle"]),
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": (feature + passedOnFill.feature).joined(separator: "\n")]),
+			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": (middle + passedOnFill.middle).joined(separator: "\n")], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": (app + passedOnFill.app).joined(separator: "\n")], dependencies: ["Feature", "Middle"]),
 		]
+	}
+
+	/// What each module declares for `draw`'s `passedOnFill`: nothing where it has none.
+	private static func declarationsOfPassedOnFill(of draw: Draw) -> (feature: [String], middle: [String], app: [String]) {
+		guard let passedOnFill = draw.passedOnFill else { return ([], [], []) }
+		let prefix = draw.typePrefix
+		let seam = "@Instantiable(generateDependencyTree: true)"
+		func board(_ label: String) -> Member {
+			Member(attribute: "@Instantiated", label: label, type: "\(passedOnFill.boardBuildersAreSendable ? "SendableInstantiator" : "Instantiator")<\(prefix)Board>")
+		}
+		let forwarded = (passedOnFill.forwardsAuthor ? ["author"] : []) + ["user"]
+		let forwardedType = passedOnFill.forwardsAuthor ? "(\(forwarded.map { "\($0): \(prefix)User" }.joined(separator: ", ")))" : "\(prefix)User"
+		let forwardedMembers = forwarded.map { Member(attribute: "@Forwarded", label: $0, type: "\(prefix)User") }
+		let opener = passedOnFill.cacheOpensBoardThroughEditor ? Member(attribute: "@Instantiated", label: "editorBuilder", type: "SendableInstantiator<\(prefix)Editor>") : board("boardBuilder")
+		return (
+			feature: [
+				"public protocol \(prefix)Pane: Sendable {}\n",
+				"public protocol \(prefix)Caching: Sendable {}\n",
+				"public protocol \(prefix)Mark: Sendable {}\n",
+				declaration(of: "\(prefix)Board", macro: seam, members: [
+					Member(attribute: "@Instantiated", label: "gateBuilder", type: "Instantiator<\(prefix)Gate>"),
+					Member(attribute: "@Instantiated", label: "pane", type: "any \(prefix)Pane"),
+					Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "mark", type: "(any \(prefix)Mark)?"),
+				]),
+				declaration(of: "\(prefix)Gate", macro: seam, members: [
+					Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Cache\")", label: "cacheBuilder", type: "ErasedInstantiator<\(forwardedType), any \(prefix)Caching>"),
+				]),
+			],
+			middle: [
+				declaration(of: "\(prefix)Window", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Pane).self])", conformances: ", \(prefix)Pane", members: [board(passedOnFill.windowsBoardLabel)]),
+				declaration(of: "\(prefix)Cache", macro: seam, conformances: ", \(prefix)Caching", members: draw.userIsDeclaredFirst ? forwardedMembers + [opener] : [opener] + forwardedMembers),
+			] + (passedOnFill.cacheOpensBoardThroughEditor ? [declaration(of: "\(prefix)Editor", members: [board("boardBuilder")])] : []),
+			app: [
+				declaration(of: "\(prefix)Flag", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Mark).self])", conformances: ", \(prefix)Mark", members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User")]),
+				declaration(of: "\(prefix)CacheRoot", macro: "@Instantiable(isRoot: true)", members: [Member(attribute: "@Instantiated", label: "cacheBuilder", type: "Instantiator<\(prefix)Cache>")]),
+			],
+		)
+	}
+
+	/// The probes of `draw`'s `passedOnFill`: whether the flag of a cache's own board, and of the board that this board's
+	/// window opens, hold the cache's user.
+	private static func probePathsOfPassedOnFill(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		guard let passedOnFill = draw.passedOnFill else { return [] }
+		let prefix = draw.typePrefix
+		let user = "\(prefix)User()"
+		let cache = "cacheBuilder.instantiate(\(passedOnFill.forwardsAuthor ? "(author: \(user), user: \(user))" : user))"
+		let board = "cache.\(passedOnFill.cacheOpensBoardThroughEditor ? "editorBuilder.instantiate()." : "")boardBuilder.instantiate()"
+		return ["first", "second", "third"].enumerated().flatMap { roundsBefore, name in
+			[("board", board), ("window’s board", "(\(board).pane as! \(prefix)Window).\(passedOnFill.windowsBoardLabel).instantiate()")].map { place, board in
+				GraphFuzzerTemplateDraw.ProbePath(
+					name: "\(name) cache’s \(place)",
+					expression: "{ (root: \(prefix)CacheRoot) -> String in var cache = root.\(cache); for _ in 0..<\(roundsBefore) { cache = \(board).gateBuilder.instantiate().\(cache) as! \(prefix)Cache }; return (\(board).mark as? \(prefix)Flag)?.user === cache.user ? \"its screen’s user\" : \"another user or none\" }(\(prefix)CacheRoot())",
+					expected: "its screen’s user",
+				)
+			}
+		}
 	}
 
 	/// The probes of `draw`'s graph: whether the reader beneath a screen holds the screen's own user.
@@ -237,7 +326,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 				expression: "{ (root: \(prefix)Root) -> String in var screen = \(firstScreen); for _ in 0..<\(screensBefore) { screen = \(nextScreen) }; return \(reader)\(draw.holderReads ? ".holder" : "").user === screen.user ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
 				expected: "its screen’s user",
 			)
-		} + screenOpenedByItself
+		} + screenOpenedByItself + probePathsOfPassedOnFill(of: draw)
 	}
 
 	private struct Member {
