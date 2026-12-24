@@ -24,7 +24,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// What `query needs` reports of the parameters of a type’s `mock()`, over the shapes that decide their names, order and
-/// types. Each expected text is what SafeDI 2.4.6 reports, so a mock call written against 2.4.6 keeps compiling.
+/// types. Each expected text is what SafeDI 2.4.6 reports, so a mock call written against 2.4.6 keeps compiling, except
+/// where a test says that 2.4.6 reports another name than its own `mock()` declares.
 struct SafeDIToolQueryNeedsAnswerTests: ~Copyable {
 	// MARK: Initialization
 
@@ -180,6 +181,86 @@ struct SafeDIToolQueryNeedsAnswerTests: ~Copyable {
 		    No @Instantiable declaration fulfills `String`.
 		  value_Int: Int
 		    No @Instantiable declaration fulfills `Int`.
+
+		Defaulted parameters of `Screen.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_reportsTheNameMockDeclares_whenASiblingReadsAnotherFormOnlyIfAvailable() async throws {
+		// SafeDI 2.4.6 reports `parser` here, though its `mock()` declares `parser_Parsing` as this one does.
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Screen",
+			modules: [
+				QueryTestModule("Feature", [
+					"""
+					public protocol Parsing {}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(reader: Reader, editor: Editor) {
+					        self.reader = reader
+					        self.editor = editor
+					    }
+					    @Instantiated let reader: Reader
+					    @Instantiated let editor: Editor
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Reader: Instantiable {
+					    public init(parser: (any Parsing)?) {
+					        self.parser = parser
+					    }
+					    @Received let parser: (any Parsing)?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Editor: Instantiable {
+					    public init(parser: (any Parsing)?) {
+					        self.parser = parser
+					    }
+					    @Received(fulfilledByDependencyNamed: "parser", ofType: TextParser.self, onlyIfAvailable: true) let parser: (any Parsing)?
+					}
+					""",
+					"""
+					public final class TextParser: Parsing {}
+					""",
+				]),
+			],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.formatted == """
+		`Screen` is built from declarations in 1 module:
+
+		Feature
+		  @Instantiable Editor
+		  @Instantiable Reader
+		  @Instantiable Screen
+
+		@Forwarded parameters of `Screen`:
+		  (none)
+
+		Dependencies of `Screen` no @Instantiable declaration fulfills:
+		  parser: (any Parsing)?
+		    No @Instantiable declaration fulfills `Parsing`.
+
+		`Screen.mock()` is generated in Feature from the same declarations.
+
+		Required @Forwarded parameters of `Screen.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Screen.mock()`:
+		  (none)
+
+		Required parameters of `Screen.mock()` that no @Instantiable declaration removes:
+		  parser_Parsing: (any Parsing)?
+		    No @Instantiable declaration fulfills `Parsing`.
 
 		Defaulted parameters of `Screen.mock()` that no @Instantiable declaration removes:
 		  (none)
@@ -835,6 +916,57 @@ struct SafeDIToolQueryNeedsAnswerTests: ~Copyable {
 						        self.header = header
 						    }
 						    @Received let header: Header
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_throwsErrorOfTheFirstMismatch_whenALaterTypesErasedInstantiatorsNameAnotherForwardedType() async {
+		await assertThrowsQueryError(
+			diagnostics: { moduleFiles in
+				"""
+				\(moduleFiles["Feature"]![1].path):7:5: error: The first generic argument of `draftBuilder: ErasedInstantiator<Int, EditorBase>` on `Screen` must be the @Forwarded properties of `Editor`, which it builds. Declare it as `ErasedInstantiator<String, EditorBase>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolQuery(
+				typeName: "Badge",
+				additionalTypeNames: ["Screen"],
+				modules: [
+					QueryTestModule("Feature", [
+						"""
+						@Instantiable(generateMock: true)
+						public final class Badge: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Screen: Instantiable {
+						    public init(draftBuilder: ErasedInstantiator<Int, EditorBase>, editorBuilder: ErasedInstantiator<Int, EditorBase>) {
+						        self.draftBuilder = draftBuilder
+						        self.editorBuilder = editorBuilder
+						    }
+						    @Instantiated(fulfilledByType: "Editor") let draftBuilder: ErasedInstantiator<Int, EditorBase>
+						    @Instantiated(fulfilledByType: "Editor") let editorBuilder: ErasedInstantiator<Int, EditorBase>
+						}
+						""",
+						"""
+						open class EditorBase {}
+						""",
+						"""
+						@Instantiable
+						public final class Editor: EditorBase, Instantiable {
+						    public init(title: String) {
+						        self.title = title
+						    }
+						    @Forwarded let title: String
 						}
 						""",
 					]),

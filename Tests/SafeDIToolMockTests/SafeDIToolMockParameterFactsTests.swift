@@ -833,6 +833,33 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		}
 	}
 
+	/// The searches of one loop share their steps. Past them, a mock names every value it was still asking about apart, so its
+	/// names stay the same whichever type the loop is searched from first, and code that uses them compiles.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func mockParameterFacts_namesEveryOpenValueApart_whenALoopTakesMoreStepsThanItsSearchesShare() async throws {
+		let size = 28
+		let count = GenerationWorkCount(of: [.workingOutMockParameters])
+		let answers = try await GenerationWork.$observer.withValue(count.observer) {
+			try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: size))
+		}
+
+		#expect(count.elementCount > 1 << 22, "\(count.elementCount) steps")
+		// The names a complete search gives this shape at a size it finishes: a leaf's value takes the plain label where the
+		// mock's type stands past the label's declaration.
+		let expectedParameters = Dictionary((0..<size).map { type in
+			("Type\(type)", Set((0..<size).flatMap { label in
+				let value = "Value\((label + size - 1) % size)"
+				return if label >= 1, label < type {
+					["value\(label): \(value)", "value\(label)_Other: Other"]
+				} else {
+					["value\(label): Other", "value\(label)_\(value): \(value)"]
+				}
+			}))
+		}, uniquingKeysWith: { first, _ in first })
+		#expect(answers.parameters.mapValues(Set.init) == expectedParameters)
+	}
+
 	/// Each size doubles the last, and so may the work, give or take what does not grow, but where each type also declares a
 	/// label the module's other types read: the work grows with the types times the labels.
 	@Test(arguments: Shape.growing)

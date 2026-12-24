@@ -63,6 +63,17 @@ extension PublicMockParameterFacts {
 		return omittedParameters
 	}
 
+	/// What keeps the public mock of `instantiable`, the root at `index` of the facts' roots that takes `parameters`, from being
+	/// generated.
+	func findings(ofRoot index: Int, instantiable: Instantiable, parameters: MockRootParameters) -> [PublicMockFinding] {
+		if let enclosingTypeFindings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: context) {
+			return enclosingTypeFindings
+		} else {
+			let omittedParameters = omittedRequiredParameters(ofRoot: index, instantiable: instantiable, parameters: parameters)
+			return findings(ofRoot: index, instantiable: instantiable, omittedParameters: omittedParameters, receivers: receivers(ofLabels: Set(omittedParameters.map(\.property.label))))
+		}
+	}
+
 	/// The findings of the public mock of `instantiable`, the root at `index` of the facts' roots, that leaves
 	/// `omittedParameters` to no `public` tier, `receivers` holding who receives each.
 	func findings(ofRoot index: Int, instantiable: Instantiable, omittedParameters: [OmittedParameter], receivers: PublicMockReceivers) -> [PublicMockFinding] {

@@ -157,6 +157,11 @@ struct PublicMockParameterFacts {
 		return plan
 	}
 
+	/// Who receives each of `labels` in the tree of each public mock.
+	func receivers(ofLabels labels: Set<String>) -> PublicMockReceivers {
+		PublicMockReceivers(facts: facts, labels: labels)
+	}
+
 	private let facts: MockParameterFacts
 	let context: PublicMockContext
 	private let receivers: [Receiver]
