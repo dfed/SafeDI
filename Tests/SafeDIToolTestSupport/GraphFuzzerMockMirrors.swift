@@ -2480,12 +2480,14 @@ struct GraphFuzzerValueOracleRun {
 	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
 	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
 	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
-	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline. The
+	/// places a mock's loops enter are read as the mock alone would number them, for the module numbers them for all of its
+	/// mocks (`GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`).
 	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
 		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
 		return (
-			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
-			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
 		)
 	}
 }

@@ -153,7 +153,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		#expect(Set(countsByRoots.joined()).count == 1)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsSendableCapturesInWorkLinearInTheChain_whenMockedTypesEachMockingTheNextDouble() async throws {
 		// Ten, twenty and then forty mocked types in a chain, each mocking the next, the last above a lazy loop whose reader
