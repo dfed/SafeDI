@@ -1,10 +1,10 @@
-Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:22:50Z.
-Apps judged 917 of 1000.
-2.4.6 refuses or fails: needs no look: 254
-equal: 466
+Mock step 1, reversed property order: d8f5ec4d vs 2.4.6, numbered-openings comparison. running, 2026-12-24T09:23:51Z.
+Apps judged 967 of 1000.
+2.4.6 refuses or fails: needs no look: 273
+equal: 486
 head differs: 25
 head no-compile: 10
-head refused: 162
+head refused: 173
 -- head unequal where 2.4.6 works:
 100031	refused	
 100037	refused	/reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:53:1: error: SafeDI cannot yet generate code for `ThistleClient`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/100001/graphs/100037/mocks/Sources/Commons/EchoEditor.swift:235:1: erro
@@ -203,3 +203,14 @@ head refused: 162
 201262	refused	/reversed/201251/graphs/201262/mocks/Sources/Checkout/AmberVault.swift:39:1: error: SafeDI cannot yet generate code for `TimberIndex`: mock built after records refused (notLaidOut). Please file an issue with this graph.
 201301	refused	/reversed/201301/graphs/201301/mocks/Sources/Messaging/MeadowCourier.swift:4:1: error: SafeDI cannot yet generate code for `MeadowCourier`: mock built after records refused (publicMockForm). Please file an issue with this graph.
 201337	refused	/reversed/201301/graphs/201337/mocks/Sources/App/Models/RippleClient.swift:28:1: error: SafeDI cannot yet generate code for `AcornMixer`: mock built after records refused (builderLoop). Please file an issue with this graph. /reversed/201301/graphs/201337/mocks/Sources/App/Models/RippleClient.swift:4
+201358	refused	/reversed/201351/graphs/201358/mocks/Sources/Messaging/Views/SagePresenter.swift:4:1: error: SafeDI cannot yet generate code for `SagePresenter`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+201385	refused	/reversed/201351/graphs/201385/mocks/Sources/App/IndigoMain.swift:6:1: error: SafeDI cannot yet generate code for `IndigoMain`: mock built after records refused (sendable). Please file an issue with this graph. /reversed/201351/graphs/201385/mocks/Sources/App/MaplePanel.swift:16:1: error: SafeDI can
+201424	refused	/reversed/201401/graphs/201424/mocks/Sources/App/AcornClient.swift:6:1: error: SafeDI cannot yet generate code for `AcornClient`: mock built after records refused (notLaidOut). Please file an issue with this graph. /reversed/201401/graphs/201424/mocks/Sources/App/AcornClient.swift:24:5: error: SafeD
+201427	refused	/reversed/201401/graphs/201427/mocks/Sources/Support/Views/IndigoEditor.swift:4:1: error: SafeDI cannot yet generate code for `IndigoEditor`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201433	refused	/reversed/201401/graphs/201433/mocks/Sources/Mapping/Models/UplandParser.swift:22:1: error: SafeDI cannot yet generate code for `QuillTracker`: seam own root tree (not laid out). Please file an issue with this graph.
+201442	refused	/reversed/201401/graphs/201442/mocks/Sources/Support/Models/ZincApi.swift:52:1: error: SafeDI cannot yet generate code for `VesperStore`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201445	refused	/reversed/201401/graphs/201445/mocks/Sources/Billing/MapleBadge.swift:4:1: error: SafeDI cannot yet generate code for `MapleBadge`: mock built after records refused (publicMockForm). Please file an issue with this graph. /reversed/201401/graphs/201445/mocks/Sources/Billing/MapleBadge.swift:79:1: err
+201448	refused	/reversed/201401/graphs/201448/mocks/Sources/Foundry/Views/Types.swift:4:1: error: SafeDI cannot yet generate code for `EmberStore`: mock built after records refused (notLaidOut). Please file an issue with this graph.
+201451	refused	/reversed/201451/graphs/201451/mocks/Sources/Settings/FakeAcornGraniteProviding.swift:79:1: error: SafeDI cannot yet generate code for `ZephyrLoader`: seam own root tree (fill). Please file an issue with this graph.
+201457	refused	/reversed/201451/graphs/201457/mocks/Sources/Profile/Models/KestrelRouter.swift:4:1: error: SafeDI cannot yet generate code for `KestrelRouter`: mock built after records refused (publicMockForm). Please file an issue with this graph.
+201472	refused	/reversed/201451/graphs/201472/mocks/Sources/App/Models/AlderCourier.swift:38:1: error: SafeDI cannot yet generate code for `KestrelRoot`: mock built after records refused (cycle). Please file an issue with this graph. /reversed/201451/graphs/201472/mocks/Sources/App/Models/AlderCourier.swift:63:1: 
