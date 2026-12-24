@@ -303,7 +303,11 @@ struct SeamPlaceWays {
 			guard case .instantiated = dependency.source else { return nil }
 			let place = Place(owner: stop, property: dependency.property)
 			let isPlace = placesOfTree.contains(place)
-			let builderOfFulfilling = if !isPlace, let library, placesOfStop.contains(place) { library } else { stop.seamType }
+			let builderOfFulfilling = if !isPlace, let library, placesOfStop.contains(place) {
+				library
+			} else {
+				stop.seamType
+			}
 			let built = instantiable(fulfilling: dependency.asInstantiatedType).map { fulfilling in
 				Stop(type: fulfilling.concreteInstantiable, seamType: fulfilling.generatesDependencyTree ? fulfilling.concreteInstantiable : builderOfFulfilling)
 			}
