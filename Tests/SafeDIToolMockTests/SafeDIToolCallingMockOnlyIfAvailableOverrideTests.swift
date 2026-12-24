@@ -1799,7 +1799,6 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        session_Mark: Mark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let session_Mark: Mark? = if let session_Mark { session_Mark } else { if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() } }
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_D1CA4FC7F5515D8E.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Cache.__safeDI_mock(session: nil, safeDIOverrides: safeDIOverrides)
@@ -1811,6 +1810,7 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        let session_Session = if let session { session } else { LazilyInstantiated<Session> {
 		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Session)
 		        } }
+		        let session_Mark: Mark? = if let session_Mark { session_Mark } else { if let safeDIBuilder = safeDIOverrides.session_Mark { safeDIBuilder() } else { Mark() } }
 		        return Screen(session: session_Session, cache: cache)
 		    }
 		}

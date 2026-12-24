@@ -1735,14 +1735,14 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in #"""
+		program: { _ in #"""
 		func names(_ index: Index) -> String {
 		    let service = index.storeBuilder.instantiate().service
 		    let beneath = [service, service.storeBuilder.instantiate().service].map { $0.indexBuilder.instantiate() }
 		    return ([index.indexBuilder.instantiate().name] + beneath.map { "\($0.name)(\($0.indexBuilder.instantiate().name))" }).joined(separator: ", ")
 		}
 		let passed = SendableInstantiator<Index> { Index(indexBuilder: SendableInstantiator { fatalError() }, storeBuilder: SendableInstantiator { fatalError() }, name: "passed") }
-		let entries = Index.SafeDIOverrides(\#(order.arranged(#"storeBuilder: .init(service: .init(indexBuilder: .init(name: "beneath")))"#, #"indexBuilder: .init(name: "own")"#)))
+		let entries = Index.SafeDIOverrides(storeBuilder: .init(service: .init(indexBuilder: .init(name: "beneath"))), indexBuilder: .init(name: "own"))
 		print("Index.mock:", names(.mock()))
 		print("Index.mock, passed:", names(.mock(indexBuilder: passed)))
 		print("Index.mock, entries:", names(.mock(safeDIOverrides: entries)))
