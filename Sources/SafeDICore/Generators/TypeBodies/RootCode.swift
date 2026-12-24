@@ -908,34 +908,35 @@ struct RootCode {
 		let property = Property(label: body.name(of: declared), typeDescription: declared.typeDescription)
 		if let built = form.built(valueBuiltHere(at: spot, in: function), atPlace: spot, ofBody: reads.functions[function].body) {
 			return "let \(property.asSource) = \(built)"
-		}
-		switch body.items[spot].kind {
-		case .unavailable:
-			return "let \(property.asSource) = nil"
-		case .place:
-			let isSpelledByConstruction = !property.propertyType.isConstant && property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction
-			return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"
-		case let .alias(fulfilling, read, isErased, reference):
-			let answer = body.reads[Int(read)].answer
-			let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
-			let code = source.exists
-				? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
-				: "let \(property.asSource) = nil"
-			return ScopeGenerator.referencingDeclaration(of: code, by: reference)
-		case .evaluated:
-			return "let \(property.label) = \(value(at: spot, in: function))"
-		case let .built(built, call, isErased):
-			let instantiable = module.bodies[Int(built)].scope.instantiable
-			let isExtension = instantiable.declarationType == .extensionType
-			let rule: BindingDeclaration.AnnotationRule = if property.propertyType.isConstant {
-				.constant(isErased: isErased, constructedTypeIsPropertyType: property.typeDescription == instantiable.concreteInstantiable, hasBuilderFunction: !body.calls[Int(call)].isInPlace, isExtension: isExtension)
-			} else if property.propertyType.isAnyInstantiator {
-				.instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction)
-			} else {
-				.lazilyInstantiated
+		} else {
+			switch body.items[spot].kind {
+			case .unavailable:
+				return "let \(property.asSource) = nil"
+			case .place:
+				let isSpelledByConstruction = !property.propertyType.isConstant && property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction
+				return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"
+			case let .alias(fulfilling, read, isErased, reference):
+				let answer = body.reads[Int(read)].answer
+				let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
+				let code = source.exists
+					? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
+					: "let \(property.asSource) = nil"
+				return ScopeGenerator.referencingDeclaration(of: code, by: reference)
+			case .evaluated:
+				return "let \(property.label) = \(value(at: spot, in: function))"
+			case let .built(built, call, isErased):
+				let instantiable = module.bodies[Int(built)].scope.instantiable
+				let isExtension = instantiable.declarationType == .extensionType
+				let rule: BindingDeclaration.AnnotationRule = if property.propertyType.isConstant {
+					.constant(isErased: isErased, constructedTypeIsPropertyType: property.typeDescription == instantiable.concreteInstantiable, hasBuilderFunction: !body.calls[Int(call)].isInPlace, isExtension: isExtension)
+				} else if property.propertyType.isAnyInstantiator {
+					.instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction)
+				} else {
+					.lazilyInstantiated
+				}
+				let comment = body.calls[Int(call)].isInPlace ? Self.comment(onConstructionOf: module.bodies[Int(built)]) : ""
+				return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))\(comment)"
 			}
-			let comment = body.calls[Int(call)].isInPlace ? Self.comment(onConstructionOf: module.bodies[Int(built)]) : ""
-			return "\(BindingDeclaration(property: property, rule: rule).spelled) = \(value(at: spot, in: function))\(comment)"
 		}
 	}
 

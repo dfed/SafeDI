@@ -342,22 +342,22 @@ struct TypeBodies: Sendable {
 			if !call.takesOverrides {
 				mockConstruction.returnPropertyType(of: node)
 			}
-			return mockConstruction
-		}
-		mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
-		guard !isBuiltInFill else {
-			if NodeRecords.mockFieldArgumentsReadAfresh(of: node.scope.instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments).isEmpty {
-				mockConstruction.fieldArguments = []
+		} else {
+			mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
+			guard !isBuiltInFill else {
+				if NodeRecords.mockFieldArgumentsReadAfresh(of: node.scope.instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments).isEmpty {
+					mockConstruction.fieldArguments = []
+				}
+				return mockConstruction
 			}
-			return mockConstruction
-		}
-		let hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
-			let child = declarations.graph.nodes[Int(child)]
-			return child.key.leaf == .none && !child.scope.isUnavailableDependency
-		}
-		mockConstruction.override = hasConfiguration ? .configuration : .closure
-		if !hasConfiguration {
-			mockConstruction.returnPropertyType(of: node)
+			let hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
+				let child = declarations.graph.nodes[Int(child)]
+				return child.key.leaf == .none && !child.scope.isUnavailableDependency
+			}
+			mockConstruction.override = hasConfiguration ? .configuration : .closure
+			if !hasConfiguration {
+				mockConstruction.returnPropertyType(of: node)
+			}
 		}
 		return mockConstruction
 	}
