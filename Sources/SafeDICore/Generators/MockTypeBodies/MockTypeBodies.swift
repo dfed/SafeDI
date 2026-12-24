@@ -175,7 +175,7 @@ struct MockTypeBodies: Sendable {
 			case .instantiated, .received: break
 			}
 		}
-		return Dictionary(uniqueKeysWithValues: evaluated.map { ($0, closure(of: $0)) })
+		return evaluated.reduce(into: [:]) { closures, property in closures[property] = closure(of: property) }
 	}
 
 	/// The closures the mock of `signature` makes of the values it takes plainly and whose closure the functions of the
