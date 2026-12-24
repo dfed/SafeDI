@@ -347,18 +347,20 @@ public enum ReservedName: Hashable, Sendable {
 			rootName = name
 			seamType = parentType
 		}
+		// The prefixes and the suffix are ASCII and the stem between them is an identifier, so they are cut off by their bytes:
+		// cut off by their characters, each name decoded a grapheme for every letter of its prefix.
 		let stem: String
 		let isSendable: Bool
 		if rootName.hasPrefix(sendableSeamCarrierScopeTypeNamePrefix) {
-			stem = String(rootName.dropFirst(sendableSeamCarrierScopeTypeNamePrefix.count))
+			stem = String(Substring(rootName.utf8.dropFirst(sendableSeamCarrierScopeTypeNamePrefix.utf8.count)))
 			isSendable = true
 		} else if rootName.hasPrefix(seamCarrierScopeTypeNamePrefix) {
-			stem = String(rootName.dropFirst(seamCarrierScopeTypeNamePrefix.count))
+			stem = String(Substring(rootName.utf8.dropFirst(seamCarrierScopeTypeNamePrefix.utf8.count)))
 			isSendable = false
 		} else {
 			return nil
 		}
-		let describedTypeName = nestedName.map { $0.hasSuffix("_Scope") ? String($0.dropLast("_Scope".count)) : $0 }
+		let describedTypeName = nestedName.map { $0.hasSuffix("_Scope") ? String(Substring($0.utf8.dropLast("_Scope".utf8.count))) : $0 }
 		return ("\(builderFunctionNamePrefix)\(stem)\(isSendable ? "Sendable" : "")Carrier\(describedTypeName.map { "_\($0)" } ?? "")", seamType, isSendable, describedTypeName)
 	}
 
