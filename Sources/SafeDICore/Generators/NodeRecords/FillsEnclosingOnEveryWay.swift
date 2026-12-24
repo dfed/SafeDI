@@ -22,44 +22,55 @@
 /// own fills (`FillJudgeWorld.makesFillsAtEveryCall`): a fill a call passes is the call's own to judge where some way there
 /// lies outside the fills of that key.
 ///
-/// The fill of a key is a node of its own between the calls that pass it and the type that fills the place, so a fill
-/// encloses a declaration on every way exactly where its node dominates the declaration. So no declaration holds a set of
-/// keys, which each call would copy from the call around it: the answer is a look at two numbers in the tree of
-/// dominators. The dominators are found as Lengauer and Tarjan's "A Fast Algorithm for Finding Dominators in a Flowgraph"
-/// finds them, in steps that grow with the edges times the logarithm of the nodes, whatever the calls inside one another.
+/// A call makes all its fills where it is, so inside any of them each is made already. The inside of a call's fills is
+/// therefore a node of its own between the call and its fills, and the fill of a key one between the calls that pass it and
+/// the type that fills the place. A fill encloses a declaration on every way where its node dominates the declaration, or
+/// where the inside of one call that passes it does. A declaration that two calls lead to, each through other fills than
+/// the other's, is not found: its call is then judged for a fill made already, which reads more and finds the same.
+///
+/// So no declaration holds a set of keys, which each call would copy from the call around it: the answer is a search among
+/// the ranges of the calls that pass the key, in the tree of dominators. The dominators are found as Lengauer and Tarjan's
+/// "A Fast Algorithm for Finding Dominators in a Flowgraph" finds them, in steps that grow with the edges times the
+/// logarithm of the nodes, whatever the calls inside one another. It is held while the fills of one set of starts are
+/// judged, and grows with the declarations and the fills their calls pass.
 struct FillsEnclosingOnEveryWay {
-	/// Walks what `starts` reach in `world`, each declaration and each fill's key once.
+	/// Walks what `starts` reach in `world`, each declaration, the inside of each call's fills and each fill's key once.
 	init(from starts: [DeclarationID], in world: some FillJudgeWorld, work: inout Int) {
 		// The nodes are numbered as a depth-first walk first meets them, the entry above every start being node 0.
 		var numberByNode = [Node: Int]()
 		var parents = [0]
 		var predecessors = [[Int]()]
-		var declarations = [DeclarationID]()
+		// The nodes that enclose what is built in the fill of a key: the fill's own, and the inside of each call that passes it.
+		var enclosingNumbersByFill = [Fill: [Int]]()
 		var pending = starts.reversed().map { (node: Node.declaration($0), metFrom: 0) }
 		while let (node, metFrom) = pending.popLast() {
 			work += 1
 			if let number = numberByNode[node] {
 				predecessors[number].append(metFrom)
-				continue
+			} else {
+				let number = parents.count
+				numberByNode[node] = number
+				parents.append(metFrom)
+				predecessors.append([metFrom])
+				let targets: [Node]
+				switch node {
+				case let .declaration(declaration):
+					let fillCount = world.fillIndices(ofEdgesIn: world.edges(from: declaration).indices).count
+					targets = world.edges(from: declaration).dropLast(fillCount).filter { !world.isLeaf($0) }.map(Node.declaration)
+						+ (fillCount > 0 ? [.insideFills(of: declaration)] : [])
+				case let .insideFills(call):
+					let fills = world.reentryFillEdges(of: call).map { Fill(key: $0.key, target: $0.target) }
+					for fill in fills {
+						enclosingNumbersByFill[fill, default: []].append(number)
+					}
+					targets = fills.map(Node.fill)
+				case let .fill(fill):
+					enclosingNumbersByFill[fill, default: []].append(number)
+					targets = [.declaration(fill.target)]
+				}
+				pending += targets.reversed().map { ($0, number) }
 			}
-			let number = parents.count
-			numberByNode[node] = number
-			parents.append(metFrom)
-			predecessors.append([metFrom])
-			let targets: [Node]
-			switch node {
-			case let .declaration(declaration):
-				declarations.append(declaration)
-				let fillEdges = world.reentryFillEdges(of: declaration)
-				targets = world.edges(from: declaration).dropLast(fillEdges.count).filter { !world.isLeaf($0) }.map(Node.declaration)
-					+ fillEdges.map { Node.fill(key: $0.key, target: $0.target) }
-			case let .fill(_, target):
-				targets = [.declaration(target)]
-			}
-			pending += targets.reversed().map { ($0, number) }
 		}
-		self.declarations = declarations
-		self.numberByNode = numberByNode
 		let immediateDominators = Self.immediateDominators(parents: parents, predecessors: predecessors, work: &work)
 		// A node's dominator is numbered before it, so the nodes beneath each are counted from the last, and each node's run of
 		// places in the tree of dominators is dealt out from the first.
@@ -75,26 +86,59 @@ struct FillsEnclosingOnEveryWay {
 			nextPlaceBeneath[dominator] += countBeneath[number]
 			nextPlaceBeneath[number] = firstPlace[number] + 1
 		}
-		placesBeneath = zip(firstPlace, countBeneath).map { $0..<($0 + $1) }
+		placeByDeclaration = numberByNode.reduce(into: [:]) { places, numbered in
+			switch numbered.key {
+			case let .declaration(declaration):
+				places[declaration] = firstPlace[numbered.value]
+			case .insideFills, .fill:
+				break
+			}
+		}
+		// Two runs of places are apart or one holds the other, so those no other holds are apart, in the order they begin.
+		placesInsideFills = enclosingNumbersByFill.mapValues { numbers in
+			numbers.map { firstPlace[$0]..<(firstPlace[$0] + countBeneath[$0]) }
+				.sorted { $0.lowerBound < $1.lowerBound }
+				.reduce(into: [Range<Int>]()) { outermost, places in
+					if outermost.last.map({ $0.upperBound <= places.lowerBound }) ?? true {
+						outermost.append(places)
+					}
+				}
+		}
 	}
-
-	/// The declarations the starts reach, as the walk first meets them.
-	let declarations: [DeclarationID]
 
 	/// Whether the fill of `key` whose type is `target` encloses `declaration` on every way to it.
 	func fill(ofKey key: String, target: DeclarationID, encloses declaration: DeclarationID) -> Bool {
-		guard let fill = numberByNode[.fill(key: key, target: target)], let number = numberByNode[.declaration(declaration)] else { return false }
-		return placesBeneath[fill].contains(placesBeneath[number].lowerBound)
+		guard let places = placesInsideFills[Fill(key: key, target: target)], let place = placeByDeclaration[declaration] else { return false }
+		// The last run that begins no later than the declaration's place is the only one that can hold it.
+		var searched = places.startIndex..<places.endIndex
+		while !searched.isEmpty {
+			let middle = searched.lowerBound + searched.count / 2
+			if places[middle].lowerBound <= place {
+				searched = (middle + 1)..<searched.upperBound
+			} else {
+				searched = searched.lowerBound..<middle
+			}
+		}
+		return searched.lowerBound > places.startIndex && places[searched.lowerBound - 1].contains(place)
+	}
+
+	/// The fill of a place, by its key and the type that fills it.
+	private struct Fill: Hashable {
+		let key: String
+		let target: DeclarationID
 	}
 
 	private enum Node: Hashable {
 		case declaration(DeclarationID)
-		case fill(key: String, target: DeclarationID)
+		/// What the call `call` builds in any of the fills it passes.
+		case insideFills(of: DeclarationID)
+		case fill(Fill)
 	}
 
-	private let numberByNode: [Node: Int]
-	/// The places of the nodes each node dominates in a walk of the tree of dominators, its own first, by its number.
-	private let placesBeneath: [Range<Int>]
+	/// The place of each declaration the starts reach in a walk of the tree of dominators.
+	private let placeByDeclaration: [DeclarationID: Int]
+	/// The runs of places each fill encloses, each apart from the next, in the order they begin.
+	private let placesInsideFills: [Fill: [Range<Int>]]
 
 	/// The immediate dominator of each node, numbered as a depth-first walk from node 0 met them, node 0's being itself.
 	/// `parents` holds the node the walk met each from.
@@ -107,16 +151,15 @@ struct FillsEnclosingOnEveryWay {
 		var ancestors = [Int?](repeating: nil, count: parents.count)
 		var leastBelowRoot = Array(parents.indices)
 		func leastSemidominated(above node: Int) -> Int {
-			// The nodes on the way to the root of the node's tree, whose ancestors are then drawn up to it.
-			var way = [Int]()
+			// The nodes on the way to the root of the node's tree, each with its ancestor, which is then drawn up to the root.
+			var way = [(node: Int, ancestor: Int)]()
 			var current = node
 			while let ancestor = ancestors[current], ancestors[ancestor] != nil {
-				way.append(current)
+				way.append((node: current, ancestor: ancestor))
 				current = ancestor
 			}
 			work += 1 + way.count
-			for lower in way.reversed() {
-				guard let ancestor = ancestors[lower] else { continue }
+			for (lower, ancestor) in way.reversed() {
 				if semidominators[leastBelowRoot[ancestor]] < semidominators[leastBelowRoot[lower]] {
 					leastBelowRoot[lower] = leastBelowRoot[ancestor]
 				}

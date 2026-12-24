@@ -154,6 +154,7 @@ extension DependencyTreeGenerator {
 			worldRoot: MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			names: names,
 			rootLevelNodes: facts.rootLevelNodes[position],
+			children: facts.rootChildren[position],
 			receiverModulesByLabel: isPublicMock ? publicFacts?.receiverModulesByLabel(ofRoot: position) : nil,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 		)
@@ -175,25 +176,24 @@ extension UnbuiltMockRoot {
 	/// The root of `instantiable`, named from the facts of the module's mock roots, as the bodies of its types build it.
 	/// - Parameters:
 	///   - rootLevelNodes: What the mocked type builds itself, in build order.
+	///   - children: The same nodes that have a property, each with the loop of builders it is on.
 	///   - receiverModulesByLabel: For a public mock, the modules of the types that receive each label.
 	init(
 		_ instantiable: Instantiable,
 		worldRoot: MockWorldRoot,
 		names: MockParameterFacts.RootNames,
 		rootLevelNodes: [MockLowering.LevelNode],
+		children: [(property: Property, loop: Int32)],
 		receiverModulesByLabel: [String: Set<String?>]?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
-		var childrenInBuildOrder = [Property]()
-		for case let .property(property, isUnavailableDependency: false) in rootLevelNodes {
-			childrenInBuildOrder.append(property)
-		}
 		self = Self(
 			worldRoot: worldRoot,
 			namedFrom: nil,
 			treeNames: names.treeNames,
 			inputs: names.inputs,
-			childrenInBuildOrder: childrenInBuildOrder,
+			childrenInBuildOrder: children.map(\.property),
+			loopsOfChildren: children.map(\.loop),
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names.treeNames, inputs: names.inputs),
 			rootLevelNodes: rootLevelNodes,
 			loopMembersBoundNowhere: [],
