@@ -5040,6 +5040,200 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let office: Office
 	}
 	"""#,
+	"loop-made-again-holds-place-of-library-it-fills": #"""
+	// module: Winch package: shop
+
+	public protocol Winching: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Slip: Instantiable, @unchecked Sendable {
+	    public init(winching: any Winching) {
+	        self.winching = winching
+	    }
+
+	    @Instantiated public let winching: any Winching
+	}
+
+	// module: Harbor package: shop
+	import Winch
+
+	public protocol Powering: AnyObject, Sendable {}
+
+	public protocol Signaling: AnyObject, Sendable {}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Signaling).self])
+	public final class Beacon: Instantiable, Signaling, @unchecked Sendable {
+	    public init(quayBuilder: Instantiator<Quay>) {
+	        self.quayBuilder = quayBuilder
+	    }
+
+	    @Instantiated public let quayBuilder: Instantiator<Quay>
+	}
+
+	@Instantiable
+	public final class Seal: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Quay: Instantiable, @unchecked Sendable {
+	    public init(dock: Dock, craneBuilder: Instantiator<Crane>) {
+	        self.dock = dock
+	        self.craneBuilder = craneBuilder
+	    }
+
+	    @Instantiated public let dock: Dock
+	    @Instantiated public let craneBuilder: Instantiator<Crane>
+	}
+
+	@Instantiable
+	public final class Crane: Instantiable, @unchecked Sendable {
+	    public init(beacon: Beacon, hookBuilder: Instantiator<Hook>, seal: Seal) {
+	        self.beacon = beacon
+	        self.hookBuilder = hookBuilder
+	        self.seal = seal
+	    }
+
+	    @Instantiated public let beacon: Beacon
+	    @Instantiated public let hookBuilder: Instantiator<Hook>
+	    @Instantiated public let seal: Seal
+	}
+
+	@Instantiable
+	public final class Hook: Instantiable, @unchecked Sendable {
+	    public init(quayBuilder: SendableInstantiator<Quay>) {
+	        self.quayBuilder = quayBuilder
+	    }
+
+	    @Instantiated public let quayBuilder: SendableInstantiator<Quay>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Winching).self])
+	public final class LiveWinch: Instantiable, Winching, @unchecked Sendable {
+	    public init(powering: any Powering) {
+	        self.powering = powering
+	    }
+
+	    @Instantiated public let powering: any Powering
+	}
+
+	@Instantiable
+	public final class Dock: Instantiable, @unchecked Sendable {
+	    public init(slip: Slip) {
+	        self.slip = slip
+	    }
+
+	    @Instantiated public let slip: Slip
+	}
+
+	@Instantiable
+	public final class Pier: Instantiable, @unchecked Sendable {
+	    public init(signaling: any Signaling, quay: LazilyInstantiated<Quay>) {
+	        self.signaling = signaling
+	        self.quay = quay
+	    }
+
+	    @Instantiated public let signaling: any Signaling
+	    @Instantiated public let quay: LazilyInstantiated<Quay>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Port: Instantiable, @unchecked Sendable {
+	    public init(pierBuilder: Instantiator<Pier>) {
+	        self.pierBuilder = pierBuilder
+	    }
+
+	    @Instantiated public let pierBuilder: Instantiator<Pier>
+	}
+
+	// module: App package: shop
+	import Harbor
+	import Winch
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Powering).self])
+	public final class LivePowering: Instantiable, Powering, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(port: Port) {
+	        self.port = port
+	    }
+
+	    @Instantiated public let port: Port
+	}
+	"""#,
+	"loop-member-opens-library-whose-fill-reads-loop-mate": #"""
+	// module: Winch package: shop
+
+	public protocol Winching: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Slip: Instantiable, @unchecked Sendable {
+	    public init(winching: any Winching) {
+	        self.winching = winching
+	    }
+
+	    @Instantiated public let winching: any Winching
+	}
+
+	// module: Harbor package: shop
+	import Winch
+
+	public protocol Powering: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Anchor: Instantiable, @unchecked Sendable {
+	    public init(slipBuilder: Instantiator<Slip>) {
+	        self.slipBuilder = slipBuilder
+	    }
+
+	    @Received public let slipBuilder: Instantiator<Slip>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Winching).self])
+	public final class LiveWinch: Instantiable, Winching, @unchecked Sendable {
+	    public init(anchorBuilder: Instantiator<Anchor>, powering: any Powering) {
+	        self.anchorBuilder = anchorBuilder
+	        self.powering = powering
+	    }
+
+	    @Received public let anchorBuilder: Instantiator<Anchor>
+	    @Instantiated public let powering: any Powering
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Port: Instantiable, @unchecked Sendable {
+	    public init(anchorBuilder: Instantiator<Anchor>, slipBuilder: Instantiator<Slip>) {
+	        self.anchorBuilder = anchorBuilder
+	        self.slipBuilder = slipBuilder
+	    }
+
+	    @Instantiated public let anchorBuilder: Instantiator<Anchor>
+	    @Instantiated public let slipBuilder: Instantiator<Slip>
+	}
+
+	// module: App package: shop
+	import Harbor
+	import Winch
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Powering).self])
+	public final class LivePowering: Instantiable, Powering, @unchecked Sendable {
+	    public init() {
+	    }
+
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(port: Port) {
+	        self.port = port
+	    }
+
+	    @Instantiated public let port: Port
+	}
+	"""#,
 	"loop-entered-lazily-and-through-builder-holds-sendable-builder": #"""
 	// module: Harbor package: shop
 

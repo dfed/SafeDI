@@ -74,16 +74,11 @@ struct TypeBodies: Sendable {
 
 	/// Hands a level whose places all hold `nil` where nothing hands a library's own root the level of places built only if
 	/// available, as the library's initializer, which its caller's code relies on, asks for none.
+	/// Only a call hands such a level on: what the root reads of a level itself is a member of one its initializer takes.
 	private mutating func handNothingForOptionalLevels() {
 		for root in roots where bodies[root].library != nil {
 			let levels = bodies[root].rows.map { row in values[Int(row.value)].level.flatMap { $0.isOfLibraryPlacesBuiltOnlyIfAvailable ? $0 : nil } }
 			guard levels.contains(where: { $0 != nil }) else { continue }
-			for use in bodies[root].levelUses.indices {
-				if case let .row(row) = bodies[root].levelUses[use].answer, let level = levels[Int(row)] {
-					bodies[root].levelUses[use].levelMadeAround = level
-					bodies[root].levelUses[use].answer = .nothing
-				}
-			}
 			for call in bodies[root].calls.indices {
 				for (position, answer) in bodies[root].calls[call].answers.enumerated() {
 					if case let .row(row) = answer, let level = levels[Int(row)] {

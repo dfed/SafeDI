@@ -230,6 +230,8 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		app("lazy-row-builds-panel-and-screen-again"),
 		app("loop-value-declared-under-second-name", root: "Shop"),
 		app("loop-entered-lazily-and-through-builder-holds-sendable-builder"),
+		app("loop-made-again-holds-place-of-library-it-fills"),
+		app("loop-member-opens-library-whose-fill-reads-loop-mate"),
 		app("fill-in-sendable-loop-reads-library-value", openUntil: pieceThreeHeadThree),
 	]
 
