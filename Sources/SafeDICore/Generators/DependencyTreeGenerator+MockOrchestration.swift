@@ -122,9 +122,6 @@ extension DependencyTreeGenerator {
 		)
 		let typeDescriptionToScopeMap = mockScopes.typeDescriptionToScopeMap
 		let flatParameterMockDefaults = mockScopes.flatParameterMockDefaults
-		// The mock scopes the plans of the module's own public mocks are built from, as each module that calls one computes
-		// it, once built (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:)`).
-		var ownPublicMockPlanScopes: MockScopes?
 
 		// Create mock-root ScopeGenerators using the production Scope tree.
 		var seen = Set<TypeDescription>()
@@ -258,8 +255,6 @@ extension DependencyTreeGenerator {
 			promotedMockRoots,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			publicMockContext: publicMockContext,
-			ownPublicMockPlanScopes: &ownPublicMockPlanScopes,
-			foreignPublicMockPlans: &foreignPublicMockPlans,
 			recordFacts: &moduleRecordFacts,
 			worldAnswersFold: &worldAnswersFold,
 		) : nil
@@ -309,6 +304,7 @@ extension DependencyTreeGenerator {
 			}
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
+		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable))
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -390,12 +386,11 @@ extension DependencyTreeGenerator {
 					if instantiable.generateMock == .public, let publicMockContext {
 						let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: unbuilt.inputs.mockBuilders, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 						var findings = ofWorld.findings
-						if findings.isEmpty, let finding = try await callersViewFinding(
+						if findings.isEmpty, let callersPlans, let finding = try callersViewFinding(
 							of: instantiable,
-							publicMockContext: publicMockContext,
-							ownPlanScopes: &ownPublicMockPlanScopes,
-							foreignPublicMockPlans: &foreignPublicMockPlans,
-							recordFacts: &moduleRecordFacts,
+							ownPlan: ofWorld.ownPlan.plan,
+							callersPlans: callersPlans,
+							typesReceiving: { labels in labels.sorted().flatMap { ofWorld.ownPlan.receiversByLabel[$0, default: []].map(\.declaringType) } },
 						) {
 							findings.append(finding)
 						}
@@ -1645,8 +1640,8 @@ extension DependencyTreeGenerator {
 	/// tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:worldBuiltWhole:)`
 	/// builds where the root's world cannot name it. Every check that decides whether one mock root can be generated belongs
 	/// here, so that `generateMockCode`, `requirements(of:)` and the plans of public mocks
-	/// (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`) run the same ones; a
-	/// pass that needs every mock root at once goes after `generateMockCode`'s loop instead.
+	/// (`ownPublicMockPlans(ofTypes:)`) run the same ones; a pass that needs every mock root at once goes after
+	/// `generateMockCode`'s loop instead.
 	/// - Parameters:
 	///   - generatedMockReason: Why the project generates `mock()` for the type, or `nil` when it does not, so that a
 	///     hand-written method named `mock` is the type's mock rather than a collision.

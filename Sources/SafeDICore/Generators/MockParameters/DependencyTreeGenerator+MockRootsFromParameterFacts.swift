@@ -41,8 +41,6 @@ extension DependencyTreeGenerator {
 		_ promotedMockRoots: [(instantiable: Instantiable, promoted: PromotedMockRoot, isDeclaredInCurrentModule: Bool)],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext?,
-		ownPublicMockPlanScopes: inout MockScopes?,
-		foreignPublicMockPlans: inout PublicMockPlans,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
@@ -76,6 +74,8 @@ extension DependencyTreeGenerator {
 		}
 		let receivers = publicFacts?.receivers(ofLabels: labelsOfReceivers)
 
+		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable))
+
 		let foreignPublicMocks = seams.foreignPublicMocks
 		var roots = MockRootsFromParameterFacts(
 			foreignPublicMockTypesBuiltInline: foreignPublicMocks.isEmpty ? [] : Set(facts.graph.nodes.lazy.map(\.scope.instantiable.concreteInstantiable).filter { foreignPublicMocks[$0] != nil }),
@@ -84,14 +84,18 @@ extension DependencyTreeGenerator {
 			let instantiable = root.instantiable
 			do {
 				let named = try namedRoot.get()
-				if let publicMock = named.publicMock, let publicFacts, let publicMockContext, let receivers {
+				if let publicMock = named.publicMock, let publicFacts, let receivers {
 					var findings = publicMock.enclosingTypeFindings ?? publicFacts.findings(ofRoot: position, instantiable: instantiable, omittedParameters: publicMock.omittedParameters, receivers: receivers)
-					if findings.isEmpty, let finding = try await callersViewFinding(
+					if findings.isEmpty, let callersPlans, let finding = try callersViewFinding(
 						of: instantiable,
-						publicMockContext: publicMockContext,
-						ownPlanScopes: &ownPublicMockPlanScopes,
-						foreignPublicMockPlans: &foreignPublicMockPlans,
-						recordFacts: &recordFacts,
+						ownPlan: publicMock.plan,
+						callersPlans: callersPlans,
+						typesReceiving: { labels in
+							let receivers = publicFacts.receivers(ofLabels: labels)
+							return labels.sorted().flatMap { label in
+								receivers.receivers(ofRoot: position, instantiable: instantiable, label: label).filter { $0.dependency.property.label == label }.map(\.declaringType)
+							}
+						},
 					) {
 						findings.append(finding)
 					}

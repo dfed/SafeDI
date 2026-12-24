@@ -242,6 +242,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
   MH-public-mock-hole-at-every-screen
                                the same, with every screen also instantiating `any Tracker`, which only `LiveTracker`
                                in `App` fulfills, so every screen is a place of the mock's builder.
+  PP-plans-of-public-mocks-over-shared-chain
+                               module `Feature`: public mocks that each build the first of one chain of types; module
+                               `App`: one mock that calls them all, generated as the SwiftPM plugin generates it.
   DP-public-mock-over-dense-loop
                                one module: a public mock over a loop of types that each instantiate an `Engine` nothing
                                fulfills and hold an `Instantiator` of every other type of the loop.
@@ -940,6 +943,20 @@ def shape_public_mock_layers(layers, hole, width=4):
     if hole:
         app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Tracker).self])", "LiveTracker", [("@Received", "service", "Service")], conformances="Instantiable, Tracker")
     app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "home", "Screen0x0")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_public_mocks_over_shared_chain(mocks, chain=60):
+    """Module `Feature`: `mocks` public mocks `Panel0`…, each building `Link0`, the first of a chain of `chain` types that
+    are the same for all of them. Module `App`: `Home`, whose mock calls every one, since it can't call their internal
+    initializers. As the SwiftPM plugin generates, `App` computes the plan of each."""
+    feature = "import SafeDI\n\n"
+    for link in range(chain):
+        children = [("@Instantiated", f"link{link + 1}", f"Link{link + 1}")] if link + 1 < chain else []
+        feature += declaration("@Instantiable", f"Link{link}", children, initializer_access="")
+    for mock in range(mocks):
+        feature += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", [("@Instantiated", "link0", "Link0")], initializer_access="")
+    app = declaration("@Instantiable(generateMock: true)", "Home", [("@Instantiated", f"panel{mock}", f"Panel{mock}") for mock in range(mocks)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
@@ -1829,6 +1846,10 @@ GROWTH_ROWS = {
     "K-mock-at-every-screen": (lambda layers: shape_k(layers), 6, {"time": 6.5, "code": 10.5}),
     "M-public-mock-layers": (lambda layers: shape_public_mock_layers(layers, hole=False), 6, {"time": 5.0, "code": 9.0}),
     "MH-public-mock-hole-at-every-screen": (lambda layers: shape_public_mock_layers(layers, hole=True), 6, {"time": 12.5, "memory": 5.5, "size": 12.5, "code": 9.0}),
+    # PP is generated as the SwiftPM plugin generates `App`, which then computes the plans of `Feature`'s 100 and 200 public
+    # mocks, all over one chain of 60 types. Its limits are a doubling's, as CH's are: one more mock adds its call and its
+    # own type. The chain is walked again for each mock only to find what `App` can't construct (`publicMockCalls`).
+    "PP-plans-of-public-mocks-over-shared-chain": (lambda mocks: shape_public_mocks_over_shared_chain(mocks), (100, 200), {"time": 2.3, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
     # A public mock's builder holds a place for each route through a loop, in memory and in its `.safedi` file, so these two
     # grow by a factor with each type of the loop. DP 0.054 s and 0.424 s (7.83), 43.2 MB and 71.3 MB (1.65), 12,939 and
     # 556,491 bytes of `.safedi` (43.01), 35,671 and 71,936 bytes of code (2.02, which is each type's builders of every

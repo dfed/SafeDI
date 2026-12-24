@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+
 /// Plans of public mocks, each computed by a generator over the declarations of the module that generates the mock, as
 /// that module computes it: each type's plan, `nil` when its module could not generate it, or the error computing it
 /// threw. A value of the call that computes them, which keeps each plan once.
@@ -318,31 +319,12 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The finding that the modules calling the public mock of `instantiable` compute another signature for it, when
-	/// the declarations they see differ from this run's (`SeamResolution.callersVisibleInstantiables`), as a seam's
-	/// callers' view is checked: the mock is computed again over the callers' view, as they compute it, and a mock whose
-	/// guard – which hashes what every call depends on – they compute otherwise is reported, naming
-	/// a declaration they cannot see, in a seam's three tiers: the earliest by source location of those that declare a
-	/// receiver of a parameter the callers would not take as such, else of those that fulfill such a parameter's type,
-	/// else of those the mock's tree reaches. `nil` when the callers compute the same guard, or see every declaration
-	/// the tree reaches.
-	/// - Parameters:
-	///   - publicMockContext: The context the module's public mocks share.
-	///   - ownPlanScopes: The mock scopes the plans of the module's own public mocks are built from, once an earlier call
-	///     built them, which this call builds when none did.
-	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed.
-	///   - recordFacts: The caller's store of the facts of the records the worlds of the two plans are built from.
-	func callersViewFinding(
-		of instantiable: Instantiable,
-		publicMockContext: PublicMockContext,
-		ownPlanScopes: inout MockScopes?,
-		foreignPublicMockPlans: inout PublicMockPlans,
-		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) async throws -> PublicMockFinding? {
-		guard let callersVisibleInstantiables = seams.callersVisibleInstantiables else { return nil }
-		let type = instantiable.concreteInstantiable
-		guard let ownPlan = try await publicMockPlan(ofOwnType: type, mockScopes: &ownPlanScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &recordFacts) else { return nil }
-		let callersGenerator = DependencyTreeGenerator(
+	/// The plans of the public mocks of `types`, this run's own, as the modules that call them compute them, or `nil` where
+	/// those modules see every declaration this run sees (`SeamResolution.callersVisibleInstantiables`). One generator over
+	/// the callers' declarations computes them all.
+	func callersViewPlans(ofOwnTypes types: [TypeDescription]) async -> OwnPublicMockPlans? {
+		guard !types.isEmpty, let callersVisibleInstantiables = seams.callersVisibleInstantiables else { return nil }
+		return await DependencyTreeGenerator(
 			importStatements: [],
 			mockImportStatements: [],
 			typeDescriptionToFulfillingInstantiableMap: callersVisibleInstantiables,
@@ -350,18 +332,40 @@ extension DependencyTreeGenerator {
 			emittingModule: emittingModule,
 			seams: seams,
 			plainTypeDeclarations: seams.callersVisiblePlainTypeDeclarations,
-		)
+		).ownPublicMockPlans(ofTypes: types)
+	}
+
+	/// The finding that the modules calling the public mock of `instantiable` compute another signature for it, when
+	/// the declarations they see differ from this run's (`SeamResolution.callersVisibleInstantiables`), as a seam's
+	/// callers' view is checked: a mock whose guard – which hashes what every call depends on – they compute otherwise is
+	/// reported, naming a declaration they cannot see, in a seam's three tiers: the earliest by source location of those
+	/// that declare a receiver of a parameter the callers would not take as such, else of those that fulfill such a
+	/// parameter's type, else of those the mock's tree reaches. `nil` when the callers compute the same guard, or see every
+	/// declaration the tree reaches.
+	/// - Parameters:
+	///   - ownPlan: The plan this run computed of the mock.
+	///   - callersPlans: The plans the callers compute (`callersViewPlans(ofOwnTypes:)`).
+	///   - typesReceiving: The types of the mock's tree that receive one of the given labels, asked only where the plans
+	///     differ.
+	func callersViewFinding(
+		of instantiable: Instantiable,
+		ownPlan: PublicMockPlan,
+		callersPlans: OwnPublicMockPlans,
+		typesReceiving: (_ labels: Set<String>) -> [TypeDescription],
+	) throws -> PublicMockFinding? {
+		guard let callersVisibleInstantiables = seams.callersVisibleInstantiables else { return nil }
+		let type = instantiable.concreteInstantiable
 		// A computation over the callers' view that fails reports its own error, as the callers' generation would, but for a
 		// mock the callers' view binds a site of apart from its label (`requireNoHoleSiteBoundApart(of:labelsBoundApart:in:)`):
 		// the site is a hole only there, so the callers have no plan of it, and the module reports the declaration they cannot
 		// see, as for a plan that differs.
-		let callersPlan: OwnPublicMockPlan?
+		let callersPlan: PublicMockPlan?
 		do {
-			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+			callersPlan = try callersPlans.plan(of: type)?.plan
 		} catch DependencyTreeGeneratorError.publicMockCannotBeGenerated {
 			callersPlan = nil
 		}
-		guard callersPlan?.plan.guardTypeName != ownPlan.plan.guardTypeName else { return nil }
+		guard callersPlan?.guardTypeName != ownPlan.guardTypeName else { return nil }
 		struct ParameterShape: Hashable {
 			let name: String
 			let type: String
@@ -374,8 +378,8 @@ extension DependencyTreeGenerator {
 				defaultKind = parameter.defaultKind
 			}
 		}
-		let callersShapes = Set((callersPlan?.plan.parameters ?? []).map(ParameterShape.init))
-		let differingParameters = ownPlan.plan.parameters.filter { !callersShapes.contains(ParameterShape($0)) }
+		let callersShapes = Set((callersPlan?.parameters ?? []).map(ParameterShape.init))
+		let differingParameters = ownPlan.parameters.filter { !callersShapes.contains(ParameterShape($0)) }
 		let unseenTypes = Set(typeDescriptionToFulfillingInstantiableMap.values.map(\.concreteInstantiable))
 			.subtracting(callersVisibleInstantiables.values.map(\.concreteInstantiable))
 		func earliest(_ types: some Sequence<TypeDescription>) -> TypeDescription? {
@@ -385,7 +389,7 @@ extension DependencyTreeGenerator {
 				.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }?
 				.concreteInstantiable
 		}
-		let receivingTypes = differingParameters.flatMap { ownPlan.receiversByLabel[$0.name, default: []].map(\.declaringType) }
+		let receivingTypes = typesReceiving(Set(differingParameters.map(\.name)))
 		let fulfillingTypes = differingParameters.compactMap { typeDescriptionToFulfillingInstantiableMap[$0.type.unwrapped.asInstantiatedType]?.concreteInstantiable }
 		// A type the tree reaches is built as the declaration that fulfills it, which can be another type: a protocol's
 		// fulfiller, which builds a place of this mock's tree or of a public mock it calls.
@@ -400,137 +404,6 @@ extension DependencyTreeGenerator {
 				PublicMockFinding.callersCannotSeePlainDeclaration($0, of: instantiable)
 			}
 		}
-	}
-
-	/// The plan of the public mock of each of `types`, declared with `generateMock: .public` among this generator's
-	/// declarations, as its module computes it (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`),
-	/// each the plan or the error computing it threw. The mock world the plans are built from is built once, for all of
-	/// them, as is the context they share, and the facts of the records their worlds hold; nothing outlives the call.
-	func publicMockPlans(ofOwnTypes types: [TypeDescription]) async -> PublicMockPlans {
-		var plans = PublicMockPlans()
-		var mockScopes: MockScopes?
-		let publicMockContext = makePublicMockContext(proof: ownAccessProof().proof)
-		var foreignPublicMockPlans = PublicMockPlans()
-		// The facts of the records every plan's world is built from, made once for this generator's run, as
-		// `generateMockCode` makes a module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record,
-		// which the mock scopes every plan is built from hold.
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
-		for type in types {
-			do {
-				let plan = try await publicMockPlan(ofOwnType: type, mockScopes: &mockScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &recordFacts)
-				plans.add(plan: plan.map(StoredPublicMockPlan.init), of: type)
-			} catch {
-				plans.add(error: error, of: type)
-			}
-		}
-		return plans
-	}
-
-	/// The plan of the public mock of `type`, declared with `generateMock: .public` among this generator's
-	/// declarations, as its module computes it: the type's mock root is promoted as `generateMockCode` promotes it, and its
-	/// plan is read from its world (`publicMockOfWorld(of:unbuilt:builders:mockDefaults:publicMockContext:recordFacts:)`), as
-	/// `generateMockCode` reads the plan of a public mock it leaves with no tree, with the builders its facts shape for the
-	/// holes its tree holds (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). `nil` where
-	/// its world does not name the root, which only a view of fewer declarations than the module's own run reads can find
-	/// (below). The checks of the module's mock roots together
-	/// (fills, `@Sendable` captures, cycle labels) are the declaring module's run's, which reports them, so no tree is kept
-	/// for them here. The module's own run reports what keeps its public mock from being generated.
-	/// - Parameters:
-	///   - builtMockScopes: The mock scopes the plans are built from, once an earlier call of the same caller built them;
-	///     this call builds them when none did, and hands them back.
-	///   - publicMockContext: The context the module's public mocks share.
-	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed.
-	///   - recordFacts: The store of the facts of the records the plan's world is built from, which the caller shares
-	///     across every plan it computes.
-	func publicMockPlan(
-		ofOwnType type: TypeDescription,
-		mockScopes builtMockScopes: inout MockScopes?,
-		publicMockContext: PublicMockContext,
-		foreignPublicMockPlans: inout PublicMockPlans,
-		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) async throws -> OwnPublicMockPlan? {
-		guard let declaredInstantiable = typeDescriptionToFulfillingInstantiableMap[type],
-		      declaredInstantiable.generateMock == .public
-		else { return nil }
-		var receivedPropertiesCache = ReceivedPropertiesCache()
-		let mockScopes: MockScopes
-		if let builtMockScopes {
-			mockScopes = builtMockScopes
-		} else {
-			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
-			builtMockScopes = mockScopes
-		}
-		let rootMockScopes = mockScopes.forMockRoot(declaredInstantiable)
-		guard let scope = rootMockScopes.typeDescriptionToScopeMap[declaredInstantiable.concreteInstantiable], let rootRecord = rootMockScopes.frozenScopeMap.record(of: scope) else { return nil }
-		let instantiable = mockRootInstantiable(for: declaredInstantiable, scope: scope)
-		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedTreesValidation = PromotedTreesValidation()
-		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
-		let promoted = try await promoteMockRoot(
-			for: instantiable,
-			scope: scope,
-			rootRecord: rootRecord,
-			generatedMockReason: .generateMock,
-			mockScopes: rootMockScopes,
-			publicMockContext: publicMockContext,
-			// The mock promotes what the declaring module can construct, as that module's own run decided it, so the plan
-			// is of the mock that run generates. That run checked its constructions.
-			emittingModule: emittingModuleToCheck,
-			checksConstructions: false,
-			receivedPropertiesCache: &receivedPropertiesCache,
-			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedTreesValidation: &promotedTreesValidation,
-			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
-		)
-		let mockDefaults = mockScopes.flatParameterMockDefaults
-		// The root is named from its world, with the builders its facts shape. The world is built whole where the root's tree
-		// holds a hole, a call or a fill (`callsThatNeedTree`), for the builders' facts.
-		let builtWorld = promoted.scopeTreeChecks.callsThatNeedTree ? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts) : nil
-		var worldsBuiltWhole = 0
-		// The module's own run names the root from its world as this does, also asking its world for its fills, and ends with
-		// an error where its world refuses it (`generateMockCode`'s `.keepsTree`), so its world names the root here, in
-		// whichever run computes the plan: one that compiles its mocks otherwise differs only in the fills, which this does not
-		// ask. Only the callers' view (`callersViewFinding`), which reads fewer declarations, can find a root its world does not
-		// name; the callers then have no plan, and the module reports the declaration they cannot see, as for a plan that
-		// differs.
-		guard case var .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(
-			promoted,
-			flatParameterMockDefaults: mockDefaults,
-			declaredTypeNames: declaredTypeNames,
-			scansForErasedInstantiators: true,
-			foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-			join: nil,
-			answersPublicMockRoot: true,
-			worldBuiltWhole: builtWorld,
-			worldsBuiltWhole: &worldsBuiltWhole,
-			recordFacts: &recordFacts,
-		) else { return nil }
-		// A root whose scopes hold a call omitting a parameter has its world asked which calls omit what, as the module's own
-		// run asks it, so the plan's parameters on no tier name the omissions callers report.
-		if promoted.scopeTreeChecks.holdsCallOmittingParameter {
-			named.omittingPublicMockCalls = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted)).omittingCalls
-		}
-		guard promoted.scopeTreeChecks.callsThatNeedTree else {
-			return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-		}
-		let builders = try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
-		return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
-	}
-
-	/// The whole plan of the public mock of one of this generator's own types, which the callers' view compares with the
-	/// module's own: the plan of `publicMockPlans(ofOwnTypes:)` before it is reduced to what a calling module reads.
-	/// `recordFacts` is the caller's store (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
-	private func publicMockPlan(ofOwnType type: TypeDescription, recordFacts: inout TypeFactsRecordFacts.ByRecord) async throws -> OwnPublicMockPlan? {
-		var mockScopes: MockScopes?
-		var foreignPublicMockPlans = PublicMockPlans()
-		return try await publicMockPlan(
-			ofOwnType: type,
-			mockScopes: &mockScopes,
-			publicMockContext: makePublicMockContext(proof: ownAccessProof().proof),
-			foreignPublicMockPlans: &foreignPublicMockPlans,
-			recordFacts: &recordFacts,
-		)
 	}
 
 	/// The findings of the public mock of `instantiable`, a root left unbuilt as `unbuilt`, and the plan its module stores

@@ -28,7 +28,7 @@
 // (`DependencyTreeGenerator.ownHolesFromFacts`), with the public mock's root level in place of a seam's parameters, and shaped
 // over the facts' nodes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). This reader gives the
 // builders of the plan another module computes of the public mock
-// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`). A
+// (`DependencyTreeGenerator.ownPublicMockPlans(ofTypes:)`). A
 // call of another module's public mock or of a seam adds the places it passes up beside the public mock's own sites
 // (`holdsCallPassingUpPlaces(_:)`); a call that passes none adds nothing. A fill a call passes adds nothing either: its own
 // places are own sites of the public mock, which the site walk enters, and a call inside it is read as any other call.
