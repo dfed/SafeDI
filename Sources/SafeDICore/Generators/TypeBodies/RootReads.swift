@@ -377,7 +377,7 @@ struct RootReads {
 				let value = Int(rows[row].rootValue)
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
-				let name = root.name(of: property)
+				let name = root.nameHandedOn(of: property)
 				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}

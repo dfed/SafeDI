@@ -167,6 +167,11 @@ struct TypeBody: Sendable {
 		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
 		var declaredByType = Set<Property>()
 		var namesApart = [Property: String]()
+		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
+		/// hands on an override that stands in front of a value its type is forwarded.
+		var namesHandedOn = [Property: String]()
+		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
+		var handedOnFirst = Set<Property>()
 	}
 
 	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
@@ -259,6 +264,8 @@ struct TypeBody: Sendable {
 		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
+		namesHandedOn = boundByRoot.namesHandedOn
+		valuesHandedOnFirst = boundByRoot.handedOnFirst
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		let dependencies = scope.instantiable.dependencies
@@ -309,6 +316,9 @@ struct TypeBody: Sendable {
 	let valuesDeclaredByType: Set<Property>
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
+	private let namesHandedOn: [Property: String]
+	/// The values that what a mock root builds reads before any other of their label (`RootBindings`).
+	let valuesHandedOnFirst: Set<Property>
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -396,6 +406,11 @@ struct TypeBody: Sendable {
 	/// The name the body binds `property` under.
 	func name(of property: Property) -> String {
 		namesApart[property] ?? property.label
+	}
+
+	/// The name what the body builds reads `property` under.
+	func nameHandedOn(of property: Property) -> String {
+		namesHandedOn[property] ?? name(of: property)
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
