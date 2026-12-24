@@ -72,4 +72,7 @@ struct MockContext {
 	/// The answers for the loops of types built two ways that the module's public mocks hold, made once for each way a loop
 	/// is written and entered, whatever the number of mocks that hold it so (`LoopReentryPlan`).
 	let loopReentries: LoopReentryAnswers
+	/// The bodies of the types the module's mocks build, which every mock root is written from; `nil` where the module
+	/// holds something they do not build yet, and each root is laid out from its node records.
+	let typeBodies: MockTypeBodies?
 }
