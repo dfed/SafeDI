@@ -230,6 +230,18 @@ enum SiblingOrder {
 		let onlyIfAvailableAliasFulfilling: Int32
 		/// Whether the child holds a place of the world's holes, and so starts after its siblings that hold none.
 		let isCarrier: Bool
+
+		/// The child that the edge to `target` of `graph` builds, from the world's columns.
+		init(of target: Int, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
+			let key = graph.nodes[target].key
+			property = nodeProperties[target]
+			instance = childProperties[target].instance
+			node = Int32(target)
+			isAlias = key.leaf == .alias
+			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
+			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling
+			self.isCarrier = isCarrier
+		}
 	}
 
 	struct Result {

@@ -59,7 +59,7 @@ extension NodeRecords {
 			guard let property = world.property(of: world.declaration(of: VariantID(callee))) else { continue }
 			var typeBySource = [String: TypeDescription]()
 			var namesByType = [String: Set<String>]()
-			for binding in callsOfCallee.joined() where binding.formsRunAfter == nil {
+			for binding in callsOfCallee.joined() {
 				namesByType[binding.boundType.asSource, default: []].insert(binding.bindingName)
 				typeBySource[binding.boundType.asSource] = binding.boundType
 			}

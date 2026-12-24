@@ -426,8 +426,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 188, names: 278), Cost(steps: 492, names: 566), Cost(steps: 1_060, names: 1_142)])
-		#expect(valueCosts == [Cost(steps: 718, names: 554), Cost(steps: 1_214, names: 739), Cost(steps: 2_206, names: 1_099)])
+		#expect(levelCosts == [Cost(steps: 182, names: 278), Cost(steps: 470, names: 566), Cost(steps: 1_006, names: 1_142)])
+		#expect(valueCosts == [Cost(steps: 662, names: 554), Cost(steps: 1_102, names: 739), Cost(steps: 1_982, names: 1_099)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
@@ -462,7 +462,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 	// MARK: Fixtures
 
-	/// What an app's module costs: the steps its bodies and roots take, and the names its file holds.
+	/// What an app’s module costs beyond the libraries beneath it: the steps its bodies and roots take, and the names its
+	/// file holds.
 	private struct Cost: Equatable {
 		let steps: Int
 		let names: Int
@@ -471,30 +472,40 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func cost(levels: Int, values: Int) async throws -> Cost {
 		let labels = (0..<values).map { "mark0\($0 == 0 ? "" : "x\($0)")" }
-		let modules = Self.libraries(levels: levels, places: 2, valuesOfFirst: values) + [Self.app(
+		let libraries = Self.libraries(levels: levels, places: 2, valuesOfFirst: values)
+		let app = Self.app(
 			levels: levels,
 			places: 2,
 			reads: labels.map { "@Received let \($0): Mark0" },
 			types: [],
 			roots: [Self.root("Root", ["@Instantiated let page\(levels - 1): Page\(levels - 1)"])],
-		)]
-		return try await cost(of: modules).cost
+		)
+		return try await cost(of: libraries + [app]).cost
 	}
 
-	/// The cost of the module `App` of `modules`, with the file it is the cost of.
+	/// The cost of the module `App`, the last of `modules`, with the file it is the cost of. Its steps are those of every
+	/// module less those of the libraries by themselves, whose own initializers take steps of the same names.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func cost(of modules: [ModuleFixture], steps: Set<GenerationWork.Step> = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .settlingReadsOfRoot]) async throws -> (cost: Cost, file: String) {
+		let ofLibraries = try await countedSteps(of: modules.dropLast(), steps: steps)
+		let whole = try await countedSteps(of: modules, steps: steps)
+		let file = try #require(whole.output.modules["App"]?.generatedFiles["App.swift"])
+		return (Cost(
+			steps: whole.count - ofLibraries.count,
+			names: file.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
+		), file)
+	}
+
+	/// The elements `steps` count while `modules` are built, and what the build generates.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedSteps(of modules: [ModuleFixture], steps: Set<GenerationWork.Step>) async throws -> (count: Int, output: MultiModuleTestOutput) {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let output = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
-		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
-		return (Cost(
-			steps: work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount },
-			names: file.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.count,
-		), file)
+		return (work.recorded.filter { steps.contains($0.step) }.reduce(0) { $0 + $1.elementCount }, output)
 	}
 
 	/// The files generated for an app of one place on each of two libraries, whose `roots` each build `Page1` where they are

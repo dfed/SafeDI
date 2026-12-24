@@ -21,18 +21,23 @@
 import SafeDICore
 import Testing
 
-/// The oracle of a seam's own root answered after its build: the world each layout builds with the seam's parameters
-/// must equal, column for column, the world built with none and answered with them
-/// (`SeamRootAnswersObservation.comparesAnsweredWorld`).
-enum SeamRootAnswersChecks {
-	/// An observer that records an issue for each seam whose answered world differs, then hands the comparison to
-	/// `enclosingObserver`.
-	static func recordingDifferences(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamRootAnswersComparison) -> Void>?) -> TaskLocalFunction<@Sendable (SeamRootAnswersComparison) -> Void> {
-		TaskLocalFunction { comparison in
-			if !comparison.differences.isEmpty {
-				Issue.record(Comment(rawValue: "The own root of \(comparison.seamType), answered after its build, differs from the world built with its parameters: \(comparison.differences.joined(separator: "; "))"))
-			}
-			enclosingObserver?(comparison)
+/// Lays every mock out from node records while a test runs, as `generate` does in a module that holds a public mock or a
+/// library type, rather than writing it from its types' bodies. The tests of what node records observe, share and place
+/// carry it, and they go with that layout in 2.4.7.
+struct MocksFromNodeRecordsTrait: SuiteTrait, TestTrait, TestScoping {
+	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+		try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+			try await function()
 		}
+	}
+
+	var isRecursive: Bool {
+		true
+	}
+}
+
+extension Trait where Self == MocksFromNodeRecordsTrait {
+	static var mocksFromNodeRecords: Self {
+		Self()
 	}
 }

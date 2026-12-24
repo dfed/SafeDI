@@ -87,21 +87,20 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder.screenBuilder()
+		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let token = Token()
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder_screenBuilder.detailBuilder(id, token)
+		            let up_detailBuilder = up.detailBuilder(id, token)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_apiSendableBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, token: token, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = SendableInstantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiSendableBuilder.screenBuilder())
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
@@ -224,21 +223,20 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiSendableBuilder_detailBuilder.api()
+		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder.screenBuilder()
+		        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let token = Token()
-		            let __safeDI_apiSendableBuilder_detailBuilder = __safeDI_apiSendableBuilder_screenBuilder.detailBuilder(id, token)
+		            let up_detailBuilder = up.detailBuilder(id, token)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiSendableBuilder_detailBuilder: __safeDI_apiSendableBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, token: token, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = SendableInstantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiSendableBuilder.screenBuilder())
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }

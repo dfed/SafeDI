@@ -83,30 +83,44 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    ) -> Ring0 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_ring1Builder(__safeDI_entered: __safeDI_Entered<Ring1.SafeDIMockConfiguration>) -> Ring1 {
-		            let ring2Builder = Instantiator<Ring2> { __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder)) }
+		            let ring2Builder = Instantiator<Ring2> {
+		                __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring2Builder) } else { Ring1(ring2Builder: ring2Builder) }
 		        }
 		        func __safeDI_ring2Builder(__safeDI_entered: __safeDI_Entered<Ring2.SafeDIMockConfiguration>) -> Ring2 {
-		            let ring3Builder = Instantiator<Ring3> { __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder)) }
+		            let ring3Builder = Instantiator<Ring3> {
+		                __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring3Builder) } else { Ring2(ring3Builder: ring3Builder) }
 		        }
 		        func __safeDI_ring3Builder(__safeDI_entered: __safeDI_Entered<Ring3.SafeDIMockConfiguration>) -> Ring3 {
-		            let ring4Builder = Instantiator<Ring4> { __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder)) }
+		            let ring4Builder = Instantiator<Ring4> {
+		                __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring4Builder) } else { Ring3(ring4Builder: ring4Builder) }
 		        }
 		        func __safeDI_ring4Builder(__safeDI_entered: __safeDI_Entered<Ring4.SafeDIMockConfiguration>) -> Ring4 {
-		            let ring5Builder = Instantiator<Ring5> { __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder)) }
+		            let ring5Builder = Instantiator<Ring5> {
+		                __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring5Builder) } else { Ring4(ring5Builder: ring5Builder) }
 		        }
 		        func __safeDI_ring5Builder(__safeDI_entered: __safeDI_Entered<Ring5.SafeDIMockConfiguration>) -> Ring5 {
-		            let ring0Builder = Instantiator<Ring0> { __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration())) }
+		            let ring0Builder = Instantiator<Ring0> {
+		                __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring0Builder) } else { Ring5(ring0Builder: ring0Builder) }
 		        }
 		        func __safeDI_ring0Builder(__safeDI_entered: __safeDI_Entered<Ring0.SafeDIMockConfiguration>) -> Ring0 {
-		            let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder)) }
-		            return Ring0(ring1Builder: ring1Builder)
+		            let ring1Builder = Instantiator<Ring1> {
+		                __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring1Builder) } else { Ring0(ring1Builder: ring1Builder) }
 		        }
-		        let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder)) }
+		        let ring1Builder = Instantiator<Ring1> {
+		            __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder))
+		        }
 		        return Ring0(ring1Builder: ring1Builder)
 		    }
 		}

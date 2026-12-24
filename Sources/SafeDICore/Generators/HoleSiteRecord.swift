@@ -27,7 +27,6 @@ enum HoleSitePlaces {
 	/// them (`loopBindsPayloads`), then the site's own place.
 	/// - Parameters:
 	///   - routeMembers: The member call each step of the site's route makes (`SeamHoles.routeMembers(at:)`).
-	///   - valuesBindings: The payloads the tree binds just before the site (`SeamHoles.CarrierSite.formations`).
 	///   - functionName: The name of the function the site builds a wrapper around, where it is renamed.
 	///   - lazilyInstantiatedInstanceProperties: The by-value properties whose labels the site's owner holds only as a
 	///     `LazilyInstantiated` property.
@@ -40,10 +39,7 @@ enum HoleSitePlaces {
 		at site: SeamSignature.Hole?,
 		routeMembers: [SeamSignature.Hole.RouteStep.Member?],
 		functionName: String?,
-		valuesBindings: [SeamHoles.ValuesBinding],
-		carrierUse: SeamCarrierValues.Use?,
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
-		loopBindsPayloads: Bool,
 	) -> GeneratedCode {
 		// A tree built only to compute the seam's signature has no site, and generates nothing. Nor has a root's tree,
 		// where only a property instantiated only if available is a hole, since validation reports any other: no builder
@@ -52,23 +48,14 @@ enum HoleSitePlaces {
 			guard property.typeDescription.isOptional else { return .empty }
 			return .place(PlacePlan(code: .text("let \(property.asSource) = nil"), record: .alias(recordOfPropertyBoundToNil(property))))
 		}
-		// The payloads bound at the site's path are places of their own, as a scope's are (`valuesBindingPlaces`), so the
-		// site's place binds only its property and the function it declares; where a loop's box holds them, the site's
-		// text holds them too.
-		let bindingPlaces = loopBindsPayloads ? nil : valuesBindingPlaces(of: valuesBindings, readingInstancesOf: lazilyInstantiatedInstanceProperties)
-		let bindingLines = bindingPlaces == nil ? valuesBindings.map { "\($0.line(readingInstancesOf: lazilyInstantiatedInstanceProperties))\n" }.joined() : ""
-		let sitePlace = holeSitePlace(
-			text: bindingLines + buildSiteCode(of: property, at: site, routeMembers: routeMembers, functionName: functionName, readingInstancesOf: lazilyInstantiatedInstanceProperties, carrierUse: carrierUse),
+		return holeSitePlace(
+			text: buildSiteCode(of: property, at: site, routeMembers: routeMembers, functionName: functionName, readingInstancesOf: lazilyInstantiatedInstanceProperties),
 			of: property,
 			at: site,
 			routeMembers: routeMembers,
 			functionName: functionName,
-			valuesBindings: valuesBindings,
 			readingInstancesOf: lazilyInstantiatedInstanceProperties,
-			carrierUse: carrierUse,
 		)
-		guard let bindingPlaces else { return sitePlace }
-		return .sequence(bindingPlaces + [sitePlace])
 	}
 
 	/// The payloads `valuesBindings` binds, each a place of its own written as its text, which lists what its line reads, so
@@ -87,7 +74,7 @@ enum HoleSitePlaces {
 				reads: binding.reads(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed),
 			)
 			if bindsForLoopFunctions {
-				record.loopFunctionValue = binding.formsRunAfter == nil ? .madeWhereRead(binding.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed)) : .run
+				record.loopFunctionValue = .madeWhereRead(binding.expression(readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: namesPassed))
 			}
 			return .place(PlacePlan(code: .text("\(line)\n"), record: .alias(record)))
 		}
@@ -114,7 +101,7 @@ enum HoleSitePlaces {
 	///     (`SeamHoles.valuesArguments(of:readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)`).
 	// Kept out of `generatePropertyCode`'s async frame, as the functions that write a property's scope are.
 	@inline(never)
-	static func buildSiteCode(of property: Property, at site: SeamSignature.Hole, routeMembers: [SeamSignature.Hole.RouteStep.Member?], functionName: String?, readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property> = [], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:], carrierUse: SeamCarrierValues.Use? = nil) -> String {
+	static func buildSiteCode(of property: Property, at site: SeamSignature.Hole, routeMembers: [SeamSignature.Hole.RouteStep.Member?], functionName: String?, readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property> = [], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
 		// A place nested by type is handed what its owner binds before it; the cases that lead to it carry what each type on
 		// the way binds, which the tree bound before building the next. A place in a `@Sendable` enum held in a `Sendable`
 		// wrapper carries nothing.
@@ -132,12 +119,7 @@ enum HoleSitePlaces {
 		let lastStep = enumPlace.route.last
 		let lastMember = routeMembers.last ?? nil
 		let parentName = (lastMember == nil ? nil : lastStep?.innerScope?.name) ?? lastMember?.bindingName ?? site.internalName
-		let buildExpression = if ReservedName.seamCarrier(ofEnum: enumPlace.enumType(qualifiedBy: nil)) != nil {
-			// A seam's carrier takes the place's values as its member's arguments.
-			"\(parentName).\(enumPlace.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-		} else {
-			"\(parentName).\(enumPlace.caseName)(\(valuesType.asSource)(\(arguments)))"
-		}
+		let buildExpression = "\(parentName).\(enumPlace.caseName)(\(valuesType.asSource)(\(arguments)))"
 		let propertyType = property.propertyType
 		guard !propertyType.isConstant else {
 			return "let \(property.asSource) = \(buildExpression)"
@@ -158,10 +140,7 @@ enum HoleSitePlaces {
 		"""
 	}
 
-	/// The place of a hole's site in a seam's tree, written as `text`: `buildSiteCode`'s code. The payloads bound at its path
-	/// (`valuesBindings`) are places of their own, before it, which type the names it reads; where a loop's box holds them
-	/// instead, the text binds them too, and the record lists none of them, since a body a loop's levels are bound in is
-	/// one the type key does not plan (`isPlannedByTypeKey`), so it is written per path whatever the site records. It is
+	/// The place of a hole's site in a seam's tree, written as `text`: `buildSiteCode`'s code. It is
 	/// recorded as a place the type key copies as written (`AliasPlaceRecord`): it binds the hole's property, declares the
 	/// function it builds a wrapper around, and reads the builder struct or level it calls a member of and each value it
 	/// hands that member, as the path key resolves them.
@@ -176,14 +155,9 @@ enum HoleSitePlaces {
 		at site: SeamSignature.Hole,
 		routeMembers: [SeamSignature.Hole.RouteStep.Member?],
 		functionName: String?,
-		valuesBindings: [SeamHoles.ValuesBinding],
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
-		carrierUse: SeamCarrierValues.Use?,
 	) -> GeneratedCode {
-		var recorder = HoleSiteReads(site: site, routeMembers: routeMembers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, carrierUse: carrierUse)
-		for binding in valuesBindings {
-			recorder.type(binding)
-		}
+		var recorder = HoleSiteReads(site: site, routeMembers: routeMembers, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties)
 		let wrapperFunction = recorder.recordSite(of: property, functionName: functionName)
 		let record = AliasPlaceRecord(
 			property: property,
@@ -202,11 +176,10 @@ enum HoleSitePlaces {
 
 /// The reads a hole's site makes, as `holeSitePlace` records them, in the order its text makes them, each name once.
 private struct HoleSiteReads {
-	init(site: SeamSignature.Hole, routeMembers: [SeamSignature.Hole.RouteStep.Member?], lazilyInstantiatedInstanceProperties: Set<Property>, carrierUse: SeamCarrierValues.Use?) {
+	init(site: SeamSignature.Hole, routeMembers: [SeamSignature.Hole.RouteStep.Member?], lazilyInstantiatedInstanceProperties: Set<Property>) {
 		self.site = site
 		lastMember = routeMembers.last ?? nil
 		self.lazilyInstantiatedInstanceProperties = lazilyInstantiatedInstanceProperties
-		self.carrierUse = carrierUse
 		// The type of each struct a member call is made on by name: the root builder's, and each level its route binds. A
 		// level's type is spelled over the type the builder builds, which is the root's too.
 		guard let enumPlace = site.enumPlace else { return }
@@ -223,10 +196,6 @@ private struct HoleSiteReads {
 
 	/// What the site reads, or `nil` once a read is of a value no binding of the seam's tree types.
 	private(set) var reads: [PlaceRead]? = []
-	/// Types `binding`'s name, bound by a place before the site's.
-	mutating func type(_ binding: SeamHoles.ValuesBinding) {
-		levelTypesByName[binding.bindingName] = binding.boundType
-	}
 
 	/// Records the site's own code, as `HoleSitePlaces.buildSiteCode` writes it, and returns the name of the function it
 	/// declares to build the wrapper the property is held in, where it declares one.
@@ -244,11 +213,7 @@ private struct HoleSiteReads {
 			let parentName = lastMember?.bindingName ?? site.internalName
 			readStruct(named: parentName, ofType: levelTypesByName[parentName])
 		}
-		if ReservedName.seamCarrier(ofEnum: enumPlace.enumType(qualifiedBy: nil)) != nil {
-			readCarrierArguments(of: fields, use: carrierUse)
-		} else {
-			readFields(fields)
-		}
+		readFields(fields)
 		let propertyType = property.propertyType
 		guard !propertyType.isConstant, !propertyType.isAnyInstantiator else { return nil }
 		return functionName ?? site.wrapperFunctionName ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
@@ -260,7 +225,6 @@ private struct HoleSiteReads {
 	/// The member call the last step of the site's route makes, whose result the site's own member is called on.
 	private let lastMember: SeamSignature.Hole.RouteStep.Member?
 	private let lazilyInstantiatedInstanceProperties: Set<Property>
-	private let carrierUse: SeamCarrierValues.Use?
 	private var levelTypesByName = [String: TypeDescription]()
 	private var structStaysOutsideSendableFunctions = true
 	private var readNames = Set<String>()
@@ -298,15 +262,6 @@ private struct HoleSiteReads {
 				staysOutsideSendableFunctions: true,
 			))
 		}
-	}
-
-	/// The reads `SeamHoles.carrierArguments(of:use:readingInstancesOf:)` makes: the struct of the run the values end, then
-	/// each value after it.
-	private mutating func readCarrierArguments(of fields: [SeamSignature.Hole.Field], use: SeamCarrierValues.Use?) {
-		if let use, let name = use.structBindingName {
-			readStruct(named: name, ofType: use.structType(qualifiedBy: nil))
-		}
-		readFields(fields[(use?.extras ?? 0..<fields.count).clamped(to: 0..<fields.count)])
 	}
 }
 

@@ -1335,8 +1335,8 @@ public struct SeamSignature: Sendable {
 			public let enumTypeName: String
 			/// The case's name, spelled as Swift requires.
 			public let caseName: String
-			/// The name of the case's payload struct, or `nil` for a case of a `@Sendable` enum, which carries no values: a place
-			/// held in a `Sendable` wrapper.
+			/// The name of the case's payload struct, or `nil` for a case that carries no values, as a place held in a `Sendable`
+			/// wrapper does (`ScopeEnum.Case.values`).
 			public let valuesTypeName: String?
 			/// The name of the struct the place's member takes where its enum declares a builder struct: the payload struct's,
 			/// or the empty `Sendable` struct of a case of a `@Sendable` enum (`ScopeEnum.Case.memberValuesTypeName`); `nil`
@@ -1379,8 +1379,9 @@ public struct SeamSignature: Sendable {
 			}
 
 			public let caseName: String
-			/// The case's payload, or `nil` for a case of a `@Sendable` enum, which carries no values: a place is handed only
-			/// what the innermost `@Sendable` function that builds it binds.
+			/// The case's payload, or `nil` for a case of a `@Sendable` enum: a place is handed only what the innermost
+			/// `@Sendable` function that builds it binds. A case of such an enum that leads into another seam's call carries what
+			/// that seam is forwarded, which the call hands on each time.
 			public let values: Values?
 			/// For a case of a call whose fill builds a type that leads to the place (`ScopeEnum.Case.Kind.fill`), the scope value
 			/// the inner seam handed the fill, which the case carries after its payload; `nil` for every other case, and for such
@@ -1398,7 +1399,7 @@ public struct SeamSignature: Sendable {
 			/// which that function could not capture. The next step's call, or the place's, is made on its result.
 			/// Only the generation of the seam's own tree reads a member call, never a call of the seam, so it is no field of a
 			/// step, which a module info file stores: the root of the seam's tree holds each route's member calls beside the
-			/// route (`ScopeGenerator.SeamRoot.routeMembersBySite`, `CallRoute.routeMembers`), one per step, `nil` for a step
+			/// route (`ShapedBuilders.routeMembersBySite`, `CallRoute.routeMembers`), one per step, `nil` for a step
 			/// that makes none.
 			public struct Member: Sendable {
 				public init(bindingName: String, valuesType: TypeDescription, fields: [Field], levelType: TypeDescription, bindingPathLength: Int, isCalledInsideFunction: Bool) {
@@ -1604,7 +1605,7 @@ public struct SeamSignature: Sendable {
 	/// the inner enum, the cases that lead from the root enum to the call's case, and the values the call's owner binds
 	/// before it, which the closure the call passes builds. Only the seam's own generation reads a route, never a call, so
 	/// it is no field of a signature, which a module info file stores: the root of the seam's tree holds the seam's routes
-	/// (`ScopeGenerator.SeamRoot.callRoutes`), and neither the call shape nor the guard covers them.
+	/// (`ShapedBuilders.callRoutes`), and neither the call shape nor the guard covers them.
 	public struct CallRoute: Sendable {
 		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false) {
 			self.sitePath = sitePath
@@ -1890,6 +1891,14 @@ public struct SeamSignature: Sendable {
 				self.memberValuesTypeName = memberValuesTypeName
 			}
 
+			/// The property is the module's own, so nothing encodes it.
+			enum CodingKeys: String, CodingKey {
+				case name
+				case kind
+				case values
+				case memberValuesTypeName
+			}
+
 			public enum Kind: Codable, Sendable {
 				/// A place of the enum's seam: every site at which the type the enum describes builds the property, in the order
 				/// the builders reach them.
@@ -1938,12 +1947,15 @@ public struct SeamSignature: Sendable {
 
 			public let name: String
 			public internal(set) var kind: Kind
-			/// What the type the enum describes binds before the case's property; `nil` for a case of a `@Sendable` enum.
+			/// What the type the enum describes binds before the case's property; for a case of a `@Sendable` enum, what the seam
+			/// that its call builds is forwarded, or `nil`.
 			public let values: Values?
 			/// The name of the struct the member of the case in the enum's builder struct takes: the payload struct's, or, for a
-			/// case of a `@Sendable` enum, which carries no values, an empty `Sendable` struct's, named apart as a payload struct
+			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
+			/// The label of the property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
+			var propertyLabel: String?
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {

@@ -206,12 +206,6 @@ public enum ReservedName: Hashable, Sendable {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
-	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
-	/// named `functionName` of the loop's first member (see `ScopeGenerator.boxedLoops`).
-	static func loopLevelsName(of functionName: String) -> String {
-		"\(functionName)_loopLevels".spelledAsJoinedIdentifier
-	}
-
 	/// The name of the function a fill of a seam call that reads nothing of the code around the call calls with what it binds
 	/// (`ScopeGenerator.generateFillCode`), after the hash of the function's text: every fill whose tree writes that text
 	/// calls one function, which the root declares once (`RootFunctionHoisting`).
@@ -222,9 +216,6 @@ public enum ReservedName: Hashable, Sendable {
 	/// What every `fillBodyFunctionName(hash:)` starts with.
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
-	/// The start of the name of each private final class a seam declares beside its initializers when its tree holds a
-	/// loop's levels in one box, which the hash of what the class holds follows (`LoopLevelsType`).
-	static let loopLevelsTypeName = "\(builderFunctionNamePrefix)LoopLevels"
 	/// The name of the class a generated `mock()` whose tree holds a cycle declares: a place a function on a path has
 	/// entered, which points at the one above it (`MockEnteredSlot.mockEnteredPlacesDeclaration`).
 	static let mockEnteredPlaceTypeName = "\(builderFunctionNamePrefix)Place"
@@ -263,6 +254,13 @@ public enum ReservedName: Hashable, Sendable {
 	/// (`MockLowering.cycleNodeKey(of:builtAs:)`): a place of one of them entered above makes the node one that repeats a
 	/// node around it, which reads the nearest configuration of its type.
 	static let mockEnteringSharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	/// The label under which that function is handed a configuration with no overrides, for a call that repeats one above it
+	/// and finds no nearest configuration of its type.
+	static let mockEnteringWithoutOverridesArgumentLabel = "withoutOverrides"
+	/// The label under which that function is handed the slots that build the type the way the call does, with its initializer
+	/// or with its hand-written mock method, where loops build it both ways: only a place of one of them is a nearest place
+	/// of the type.
+	static let mockEnteringBuiltAlikeArgumentLabel = "builtAlikeIn"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"
@@ -305,6 +303,9 @@ public enum ReservedName: Hashable, Sendable {
 			return .simple(name: carrier.name, generics: [builtType])
 		}
 	}
+
+	/// What a function of a library type's own tree takes the level that holds the places beneath its type as.
+	static let levelParameterName = "up"
 
 	/// The name of the parameter through which the function that forms a level of a library another library calls takes what
 	/// the level's places hold, a closure of the function's caller.

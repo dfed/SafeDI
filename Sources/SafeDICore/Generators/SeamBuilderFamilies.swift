@@ -355,7 +355,8 @@ extension DependencyTreeGenerator {
 					levels: &levels,
 				)
 				// Every hole type of a seam and of a public mock takes a builder struct, whatever places it reaches: the seam's tree
-				// calls a member per level, bound under names of their own, and binds no payload. A seam's own internal mock takes
+				// calls a member per level, bound under names of their own, and binds no payload. Only a public mock's body reads the
+				// member calls of its routes; a seam's is written from its type's bodies (`TypeBodies`). A seam's own internal mock takes
 				// builders of its own (`ScopeGenerator.seamMockBuilders`), whatever this gives the seam's builder.
 				for isSendable in [false, true] {
 					memberBindingNodesByLabel[label(of: holeType, isSendable: isSendable), default: [:]].merge(byType.memberBindingKeysByFamily[isSendable, default: [:]]) { $0.union($1) }
@@ -1154,9 +1155,7 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
-			return marked
+			return ScopeGenerator.SeamRoot(signature: signature, unreadTypeComment: seamRoot.unreadTypeComment)
 		}
 	}
 
