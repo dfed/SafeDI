@@ -82,6 +82,7 @@ struct MockInlinePlaces: Sendable {
 			GenerationWork.record(visits, by: .findingInlinePlacesOfMockTypes)
 		}
 		guard !holeTypesByBody.isEmpty else { return }
+		self.isBeneathHanded = isBeneathHanded
 		isBuiltInline = publicMocks.map { $0 != nil }
 		let isBeneath = Self.reached(from: isBuiltInline.indices.filter { isBuiltInline[$0] }, in: module, stoppingAt: isBuiltInline)
 		let isElsewhere = Self.reached(from: module.roots, in: module, stoppingAt: isBuiltInline)
@@ -175,8 +176,14 @@ struct MockInlinePlaces: Sendable {
 	/// By body: what each item that is such a place builds, by the item's index.
 	private var holeTypesByBody = [Int: [Int: SeamSignature.HoleType]]()
 	private var isBuiltInline = [Bool]()
+	private var isBeneathHanded = [Bool]()
 	/// Empty where the module's mocks build no such place.
 	private var reachByBody = [Reach]()
+
+	/// Whether a builder that the mocks hand a public mock they call, in a loop with the call, leads to the body.
+	func isBeneathHandedBuilder(body index: Int) -> Bool {
+		!isBeneathHanded.isEmpty && isBeneathHanded[index]
+	}
 
 	func reach(ofBody index: Int) -> Reach {
 		reachByBody.isEmpty ? .elsewhere : reachByBody[index]
@@ -209,9 +216,9 @@ extension MockTypeCodeForm {
 		let body = bodies[index]
 		let item = body.items[spot]
 		let reach = types.inlinePlaces.reach(ofBody: index)
-		// Outside a call's fills, a public mock builds a place that holds the value itself, and hands its builder only to a
-		// wrapper.
-		guard publicMock == nil || body.isBuiltInFill || !item.property.propertyType.isConstant, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
+		// Outside a call's fills and beneath no builder that a called mock is handed, a public mock builds a place that holds
+		// the value itself, and hands its builder only to a wrapper.
+		guard publicMock == nil || body.isBuiltInFill || types.inlinePlaces.isBeneathHandedBuilder(body: index) || !item.property.propertyType.isConstant, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
 		let isInLoopWithSendableWay: Bool
 		let isNotOverridden: String?
 		switch item.kind {
