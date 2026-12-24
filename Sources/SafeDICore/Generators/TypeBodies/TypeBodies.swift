@@ -43,6 +43,7 @@ struct TypeBodies: Sendable {
 		}
 		settleReads()
 		if declarations.forMockGeneration {
+			readParametersOfItemsBoundLater()
 			hideValuesOfOtherForms()
 		}
 		listUsesOfHandedValues()
@@ -793,6 +794,42 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
+	}
+
+	/// Hands what a mock root builds before an item it also takes a parameter for that parameter, where a type beneath reads
+	/// the item's value only if available: the caller passes in what production builds above the mocked type, which such a
+	/// type reads. So does what the mocked type instantiates. A type the root builds for one above it, which itself reads the
+	/// value, still gets `nil`: production builds the two side by side, and binds the item later.
+	///
+	/// The work grows with what each such root's own calls hand, and with the reads of the types it calls.
+	private mutating func readParametersOfItemsBoundLater() {
+		var steps = 0
+		for root in roots where !bodies[root].parametersOfItems.isEmpty {
+			let parameters = bodies[root].forwarded.enumerated().filter { bodies[root].parametersOfItems.contains($0.element) }
+			let positionsByLabel = [String: [Int]](grouping: parameters.map(\.offset)) { bodies[root].forwarded[$0].label }
+			let dependencies = bodies[root].scope.instantiable.dependencies
+			for (position, call) in bodies[root].calls.enumerated() {
+				let called = bodies[Int(call.body)]
+				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
+				let dependency = Int(bodies[root].items[Int(call.spot)].dependency)
+				let isInstantiatedByType = dependencies.indices.contains(dependency) && dependencies[dependency].isInstantiated
+				let rowsReadByType = isInstantiatedByType ? [] : Set(called.reads.map(\.answer))
+				steps += called.reads.count + call.answers.count
+				for (row, answer) in call.answers.enumerated() where answer == .nothing && !rowsReadByType.contains(.row(Int32(row))) {
+					let value = values[Int(called.rows[row].value)]
+					for parameter in positionsByLabel[value.property.label, default: []] {
+						// An item is built only where its own parameter is `nil`.
+						guard bodies[root].forwarded[parameter] != ownParameter,
+						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
+						else { continue }
+						bodies[root].calls[position].answers[row] = .forwarded(Int32(parameter))
+						bodies[root].calls[position].forms[row] = form
+						break
+					}
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Hands a type `nil` for what it, or a type beneath it, reads only if available, where the app that builds it could not

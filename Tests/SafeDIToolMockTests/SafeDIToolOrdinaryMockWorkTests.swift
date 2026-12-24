@@ -60,8 +60,11 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 		}
 		#expect(stepsThatGrowFaster == [])
-		// The mocks were generated: without this, a run that counts nothing would pass.
-		#expect(costs.map { $0.work[.promotingMockRoot, default: 0] > 0 } == [true, true, true])
+		// The mocks were generated, and from the types' bodies: without this, a run that counts nothing would pass. Only a
+		// loop has places to enter.
+		let stepsOfOrdinaryMocks: [GenerationWork.Step] = [.promotingMockRoot, .findingHomesOfMockTypes, .recordingConfigurationsOfMockTypes]
+			+ (closesLoop ? [.findingPlacesOfMockTypes] : [])
+		#expect(stepsOfOrdinaryMocks.filter { step in costs.contains { $0.work[step, default: 0] == 0 } } == [])
 	}
 
 	@Test(arguments: [false, true])
@@ -114,6 +117,50 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				Self.type("Leaf"),
 			]
 			try await steps.append(cost(ofFiles: ["Chain.swift": Self.file(chain + loop)]).work[.findingCapturesOfRoot, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
+	/// loops its functions are in.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsLoopsInWorkThatGrowsWithTheMocks_whenLoopOfEachMockBuildsTypeAsTwoTypes() async throws {
+		var steps = [Int]()
+		for mockCount in [5, 10, 20] {
+			let types = (0..<mockCount).flatMap { mock in
+				[
+					"public protocol Pairing\(mock) {}\n",
+					Self.type("Hall\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"], hasMock: true),
+					Self.type("Pair\(mock)", ["@Instantiated sideBuilder: Instantiator<Side\(mock)>"], fulfilling: "Pairing\(mock)"),
+					Self.type("Side\(mock)", [
+						"@Instantiated pairBuilder: Instantiator<Pair\(mock)>",
+						"@Instantiated pairingBuilder: Instantiator<any Pairing\(mock)>",
+					]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Halls.swift": Self.file(types)]).work[.findingLoopsOfMock, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// Each pair of mocks takes a value that nothing builds, one plainly and one as a `@Sendable` autoclosure, so each mock
+	/// that takes it plainly asks which closures its functions evaluate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheMocks_whenOneOfEachPairOfMocksTakesValueAsSendableAutoclosure() async throws {
+		var steps = [Int]()
+		for pairCount in [5, 10, 20] {
+			let types = ["public final class Outside {}\n"] + (0..<pairCount).flatMap { pair in
+				[
+					Self.type("Plain\(pair)", ["@Instantiated leaf: Leaf\(pair)"], hasMock: true),
+					Self.type("ThreadSafe\(pair)", ["@Instantiated leafBuilder: SendableInstantiator<Leaf\(pair)>"], hasMock: true),
+					Self.type("Leaf\(pair)", ["@Instantiated outside: Outside"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Pairs.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
 		}
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
@@ -250,17 +297,24 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// A class with `properties`, each spelled `@Macro label: Type`, and `defaults`, each an initializer parameter with its
-	/// default value.
-	private static func type(_ name: String, _ properties: [String] = [], defaults: [String] = [], hasMock: Bool = false) -> String {
+	/// default value. `fulfilling` is a protocol that the type is declared to fulfill.
+	private static func type(
+		_ name: String,
+		_ properties: [String] = [],
+		defaults: [String] = [],
+		hasMock: Bool = false,
+		fulfilling additionalType: String? = nil,
+	) -> String {
 		let declared = properties.map { property in
 			let words = property.split(separator: " ", maxSplits: 1)
 			return (macro: words[0], declaration: words[1])
 		}
 		let parameters = declared.map { String($0.declaration) } + defaults
 		let labels = parameters.map { $0.prefix { $0 != ":" } }
+		let arguments = (additionalType.map { ["fulfillingAdditionalTypes: [\($0).self]"] } ?? []) + (hasMock ? ["generateMock: true"] : [])
 		return """
-		@Instantiable\(hasMock ? "(generateMock: true)" : "")
-		public final class \(name): Instantiable {
+		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))")
+		public final class \(name): Instantiable\(additionalType.map { ", " + $0 } ?? "") {
 			public init(\(parameters.joined(separator: ", "))) {
 		\(labels.map { "\t\tself.\($0) = \($0)\n" }.joined())\t}
 

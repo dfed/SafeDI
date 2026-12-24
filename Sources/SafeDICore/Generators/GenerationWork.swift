@@ -596,6 +596,9 @@ public struct GenerationWork: Sendable {
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
 		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
 		case findingLoopsOfMock
+		/// Finding the closures one mock makes of values it takes plainly, in a module where another mock takes such a value as
+		/// a `@Sendable` autoclosure (`MockTypeBodies.closuresOfValues(readBy:ofRoot:)`): each function the mock writes or calls.
+		case findingClosuresOfValues
 		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
 		case recordingConfigurationsOfMockTypes
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the

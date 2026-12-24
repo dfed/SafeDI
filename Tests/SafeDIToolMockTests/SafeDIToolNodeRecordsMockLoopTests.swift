@@ -1992,7 +1992,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// builds `A` outside every `@Sendable` function, but the cycle that closes on `A` from inside `B`'s `@Sendable` function
 	/// makes `A`'s one builder function `@Sendable` on every path, so `token` is bound to `nil` inside it and `mock()` takes
 	/// no override of it, as 2.4.5's does.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsUnfulfilledOnlyIfAvailableDependencyToNilWithoutOverride_whenTypeOnMixedSendableCycleIsMadeSendableByClosingCallOnEveryPath() async throws {
 		let fixture = [
 			"Token.swift": """
@@ -2071,40 +2075,99 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
-		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+		            let token: Token? = nil
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, token) } else { A(bBuilder: bBuilder, token: token) }
+		        }
+		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder_(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
-		            let cBuilder = Instantiator<C> {
-		                __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.cBuilder))
-		            }
+		            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.cBuilder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, cBuilder) } else { B(aBuilder: aBuilder, cBuilder: cBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder_(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
-		            let __safeDI_bBuilder__overrides = __safeDI_entered.configuration.bBuilder
-		            let bBuilder = SendableInstantiator<B> {
-		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_bBuilder__overrides, nearestOfType: true))
-		            }
-		            let token: Token? = nil
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, token) } else { A(bBuilder: bBuilder, token: token) }
-		        }
-		        @Sendable nonisolated func __safeDI_cBuilder(__safeDI_entered: __safeDI_SendableEntered<C.SafeDIMockConfiguration>) -> C {
-		            let bBuilder = Instantiator<B> {
-		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(3, B.SafeDIMockConfiguration(), nearestOfType: true))
-		            }
+		        @Sendable nonisolated func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(3, B.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder) } else { C(bBuilder: bBuilder) }
 		        }
-		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
-		            let __safeDI_bBuilder__overrides = __safeDI_entered.configuration.bBuilder
-		            let bBuilder = SendableInstantiator<B> {
-		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_bBuilder__overrides, nearestOfType: true))
-		            }
-		            let token: Token? = nil
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, token) } else { A(bBuilder: bBuilder, token: token) }
-		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.aBuilder))
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
 		        }
 		        return Root(aBuilder: aBuilder)
 		    }
@@ -2310,7 +2373,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// `A` first and `S` second, outside every `@Sendable` function, and the world cannot tell whether a path builds `A`
 	/// outside one, so its names take an override of `token`. The layout builds every `A` in `A`’s `@Sendable` builder
 	/// function, which binds `token` to `nil`, so no body reads the override and `mock()` takes none, as 2.4.5’s does.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["A", "S"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2449,7 +2516,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	}
 
 	/// The graph above, with the mock root building `S` first and `A` second: `mock()` takes no override of `token` either.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeThatClosesCycleBeforeTypeOfMixedSendableCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["S", "A"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2591,7 +2662,11 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// `mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle`,
 	/// with `A` instantiating a `Gadget` only if available too, which nothing fulfills either. The world’s names take an
 	/// override of each, no body reads either, and `mock()` takes neither.
-	@Test
+	///
+	/// A mock written from its types’ bodies takes the override, which
+	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
+	/// from node records.
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfEitherUnavailableDependency_whenTypeOfMixedSendableCycleBindsTwoThatNoBodyReads() async throws {
 		var fixture = Self.mixedSendableCycleFixture(rootChildren: ["A", "S"])
 		fixture["Gadget.swift"] = "public final class Gadget {}"
@@ -2818,7 +2893,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// joined the root’s `B` with `D`’s and bound both to `nil`. The layout reads its views again keyed by whether each is
 	/// inside a decorated function: the root’s `B` reads the override `mock()` takes of `token`, and `D`’s binds `nil`, as
 	/// 2.4.5’s do.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3021,7 +3096,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The graph of
 	/// `mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo`, with the
 	/// root’s children in reverse order, so the root’s `B` is laid out before the cycle.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsTooBeforeCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeBeforeCycleLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3225,7 +3300,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// if available, which nothing fulfills; `B` builds `A` too, on a cycle through `C`’s and `E`’s `SendableInstantiator`s.
 	/// `D`’s `A` reads the override `mock()` takes of `token`, and every `A` inside a `@Sendable` function binds `nil`, as
 	/// 2.4.5’s do.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootReachesTypeOutsideSendableFunctionsBeforeCycleBuildsItInside() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.typeRootReachesOutsideSendableFunctionFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3508,7 +3583,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 				line.components(separatedBy: ": error: ").last ?? String(line)
 			}
 		}
-		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `sBuilder: Instantiator<S>` on `Root` in a `@Sendable` function (a `@Sendable` builder function in the tree of `S` builds it again), which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
+		#expect(messages == ["@Received property `items: Instantiator<Value>` cannot be received inside a `@Sendable` function in chain: Root -> S -> B. SafeDI builds `bBuilder: SendableInstantiator<B>` on `S` in a `@Sendable` function, which cannot capture `items: Instantiator<Value>`, which the tree of `Root` receives from outside it, because `Instantiator<Value>` is not `Sendable`. Declare `items` as `SendableInstantiator<Value>` where it is declared and where it is received as `Instantiator<Value>` to fix. `SendableInstantiator<Value>` builds `Value` in a `@Sendable` function, so what the tree of `Value` receives from outside that function must be `Sendable` too."])
 	}
 
 	/// `Two`, on the cycle of `One`, `Two` and `Three`, declares `engine` as a `Toolbox`, and `One` instantiates an `Engine`

@@ -611,6 +611,23 @@ enum MockTreeNamesFromWorld {
 		}
 		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
+		if reach.holdsSendableWrapperOnCycle, !unavailableLabels.isEmpty {
+			// Whether every variant of a declaration on a mixed cycle is inside a `@Sendable` function hangs on the order the
+			// types declare in, so these are found by the wrappers alone.
+			func outsideWrappers(_ children: Children) -> [DeclarationID] {
+				children.built.filter { !$0.property.propertyType.isSendable && !reach.isInSendableCycle[Int($0.declaration)] }.map(\.declaration)
+			}
+			var visitedOutsideWrappers = [Bool](repeating: false, count: declarationCount)
+			var visitsOutsideWrappers = outsideWrappers(rootChildren)
+			while let declaration = visitsOutsideWrappers.popLast() {
+				guard !visitedOutsideWrappers[Int(declaration)] else { continue }
+				visitedOutsideWrappers[Int(declaration)] = true
+				generationOrderVisits += 1
+				names.unavailableDependencyPropertiesOutsideSendableWrappers.formUnion(childrenOf(declaration).unavailable)
+				visitsOutsideWrappers += outsideWrappers(childrenOf(declaration))
+			}
+			names.unavailableDependencyPropertiesOutsideSendableWrappers.subtract(unavailableProperties)
+		}
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {

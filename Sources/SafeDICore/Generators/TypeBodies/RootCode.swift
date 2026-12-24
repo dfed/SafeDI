@@ -29,7 +29,9 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		var allocator = GeneratedNameAllocator(reserving: [])
+		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
+		let root = reads.functions.first.map { module.bodies[$0.body] }
+		var allocator = GeneratedNameAllocator(reserving: Set(root.map { root in root.forwarded.map(root.name(of:)) } ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {

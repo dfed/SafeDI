@@ -1279,10 +1279,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child, retries: retries())
 			    }
 			}
@@ -1568,12 +1568,13 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        let __safeDI_childBuilder__childBuilder_limit = safeDIOverrides.childBuilder.limit
-			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
-			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-			            Child.__safeDI_init(limit: __safeDI_childBuilder__childBuilder_limit(), safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(limit: safeDIOverrides.limit(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+			        let childBuilder = SendableInstantiator<Child> {
+			            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+			        }
 			        return Service(childBuilder: childBuilder)
 			    }
 			}
@@ -2554,10 +2555,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child, retries: retries())
 			    }
 			}
@@ -2845,10 +2846,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Host {
-			        func __safeDI_screen() -> Screen {
-			            return Screen.__safeDI_init(tag: safeDIOverrides.screen.tag, safeDIBuilder: safeDIOverrides.screen.safeDIBuilder)
+			        func __safeDI_screen(safeDIOverrides: __safeDI_Screen_MockConfiguration) -> Screen {
+			            Screen.__safeDI_init(tag: safeDIOverrides.tag, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let screen: Screen = __safeDI_screen()
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Host(screen: screen)
 			    }
 			}

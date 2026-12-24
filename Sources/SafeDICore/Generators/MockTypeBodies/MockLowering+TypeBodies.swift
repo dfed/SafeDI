@@ -30,14 +30,14 @@ extension MockLowering {
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types, publicMock: publicMock)
-		var lines = [String]()
+		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.name) = { \($0.valueName) }" }
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		if !formsOfPlaces.isEmpty {
 			var use = types.places.use(in: module)
 			use.forms = formsOfPlaces
 			moduleEnteredPlacesUse = use
-			lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
+			lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		}
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
@@ -83,10 +83,11 @@ extension RootReads {
 	///   reads them. A value that a function further in needs and no caller has is one the mock's own body reads from above.
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
 		let needed = module.bodies[functions[0].body].rows
-		guard let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) else { return }
-		throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
-			.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
-			root: root,
-		)
+		if let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) {
+			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
+				.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
+				root: root,
+			)
+		}
 	}
 }

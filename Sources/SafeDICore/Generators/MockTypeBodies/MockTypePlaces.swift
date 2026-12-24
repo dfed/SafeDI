@@ -355,11 +355,6 @@ struct MockTypePlaces: Sendable {
 		takesPlaces[caller] && !takesSendablePlaces[caller] && takesSendablePlaces[Int(module.bodies[caller].calls[call].body)]
 	}
 
-	/// Whether each configuration handed with `Sendable` places is `Sendable`.
-	func canBeHanded(in module: TypeBodies, sendableConfigurationTypeNames: Set<String>) -> Bool {
-		module.bodies.indices.allSatisfy { !takesSendablePlaces[$0] || sendableConfigurationTypeNames.contains(module.bodies[$0].scope.instantiable.concreteInstantiable.asSource) }
-	}
-
 	/// What a path closes on: the property a call builds, as cycle validation reads it, and the type.
 	private struct Identity: Hashable {
 		init(of call: TypeBody.Call, in body: TypeBody, module: TypeBodies) {
