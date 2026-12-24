@@ -30,10 +30,9 @@ struct MockTypeBodies: Sendable {
 	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		var boundByRoots = [TypeBody.RootBindings]()
 		var closuresOfValuesByRoot = [[ClosureOfValue]]()
-		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
 		var typeFacts = TypeFactsModuleSet()
 		let declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-		guard declarations.graph.nodes.allSatisfy(Self.supports) else { return nil }
+		guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
 		let closuresOfTakenValues = Self.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
 		let buildersOfFillPlaces = Self.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 		for (instantiable, unbuilt) in roots {
@@ -146,17 +145,6 @@ struct MockTypeBodies: Sendable {
 	}
 
 	// MARK: What the bodies build
-
-	private static func supports(_ root: UnbuiltMockRoot) -> Bool {
-		let signature = root.signature
-		return true
-	}
-
-	private static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
-		let scope = declaration.scope
-		return true
-			&& scope.seamCall == nil
-	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
 	/// clash binds it.
