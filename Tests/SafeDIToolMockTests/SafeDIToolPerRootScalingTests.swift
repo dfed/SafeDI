@@ -467,6 +467,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		// The list is worked out once for the module, and each library or public mock reads its own row of it.
+		.listingPlacesBeneathTypes: Unit(of: .world, asserting: .noInteraction),
 		// The functions that mocks share, the places of their loops and their configurations are the module's.
 		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
