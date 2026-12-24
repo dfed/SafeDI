@@ -68,6 +68,8 @@ struct TypeBody: Sendable {
 		let loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
+		/// Where the item comes from: a mock root also makes values for types beneath its own.
+		var origin = ValueOrigin.declaredByType
 	}
 
 	/// What a read finds where it is made.
@@ -169,16 +171,12 @@ struct TypeBody: Sendable {
 	/// do, and the names it binds a value or an item under where that is not its label. A production root binds none.
 	struct RootBindings: Sendable {
 		var values = [Property]()
-		/// Those of `values` that are overrides of what every reader beneath a mock receives only if available.
-		var overridesOfOnlyIfAvailable = Set<Property>()
-		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
-		var declaredByType = Set<Property>()
+		/// Where each of `values` comes from, by its position.
+		var origins = [ValueOrigin]()
 		var namesApart = [Property: String]()
 		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
 		/// hands on an override that stands in front of a value its type is forwarded.
 		var namesHandedOn = [Property: String]()
-		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
-		var handedOnFirst = Set<Property>()
 		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
 		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
 		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
@@ -283,9 +281,7 @@ struct TypeBody: Sendable {
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
 		namesHandedOn = boundByRoot.namesHandedOn
-		valuesHandedOnFirst = boundByRoot.handedOnFirst
-		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
-		valuesDeclaredByType = boundByRoot.declaredByType
+		originsOfValuesOfRoot = boundByRoot.origins
 		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
@@ -329,17 +325,13 @@ struct TypeBody: Sendable {
 	let forwarded: [Property]
 	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
-	/// The values a mock root takes as overrides of what is received only if available (`RootBindings`).
-	let overridesOfOnlyIfAvailable: Set<Property>
-	/// The values a mock root takes that its type declares itself (`RootBindings`).
-	let valuesDeclaredByType: Set<Property>
+	/// Where each of `forwarded` comes from, for a mock root (`RootBindings.origins`); empty for every other body.
+	let originsOfValuesOfRoot: [ValueOrigin]
 	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
 	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	private let namesHandedOn: [Property: String]
-	/// The values that what a mock root builds reads before any other of their label (`RootBindings`).
-	let valuesHandedOnFirst: Set<Property>
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()

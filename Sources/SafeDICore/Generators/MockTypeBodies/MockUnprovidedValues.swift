@@ -66,7 +66,7 @@ struct MockUnprovidedValues: Sendable {
 	/// override of what is received only if available.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
 	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
-		guard !module.bodies[root].overridesOfOnlyIfAvailable.isEmpty, !rootsBuildingActorBesideField.contains(root) else { return false }
+		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root) else { return false }
 		func built(by call: TypeBody.Call, of body: Int) -> Built {
 			Built(record: ObjectIdentifier(module.bodies[Int(call.body)].scope.identity), property: module.bodies[body].items[Int(call.spot)].property)
 		}
