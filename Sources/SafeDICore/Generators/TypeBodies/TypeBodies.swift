@@ -2157,11 +2157,13 @@ struct TypeBodies: Sendable {
 			mark(.row(Int32(row)), in: reader)
 		}
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
+		var steps = 0
 		for index in actors {
 			for read in bodies[index].reads where Int(read.spot) == bodies[index].items.count {
 				mark(read.answer, in: index)
 			}
 			for call in bodies[index].calls {
+				steps += 1 + call.answers.count
 				for answer in call.answers {
 					markLevel(answer, for: call.spot, closuresReadMembers: false, in: index)
 					if case .libraryCall = bodies[index].kind {
@@ -2184,7 +2186,6 @@ struct TypeBodies: Sendable {
 					callers[Int(called.body)].append((index, call))
 				}
 			}
-			var steps = 0
 			while let (body, row) = toVisit.popLast() {
 				steps += 1 + callers[body].count
 				for (caller, call) in callers[body] {
@@ -2193,9 +2194,9 @@ struct TypeBodies: Sendable {
 					markLevel(made.answers[row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
 				}
 			}
-			GenerationWork.record(steps, by: .answeringReadsFromAbove)
 			for index in bodies.indices {
 				for call in bodies[index].calls {
+					steps += 1 + call.answers.count
 					for (row, answer) in call.answers.enumerated() {
 						if case let .level(use) = answer, bodies[Int(call.body)].rows[row].isSentToActor {
 							bodies[index].levelUses[Int(use)].isSentToActor = true
@@ -2204,6 +2205,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Whether `value` is a level that isn't `Sendable`. One that is can be handed to any initializer, and so can the `@Sendable`
