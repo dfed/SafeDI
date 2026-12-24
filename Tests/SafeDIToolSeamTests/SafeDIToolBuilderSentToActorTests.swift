@@ -2208,33 +2208,6 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 		#expect(failure.standardError.contains("sending 'crewBuilder' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
-	// MARK: Private
-
-	private var filesToDelete: [URL]
-
-	private static func harborWithActorThatRenamesSignal(onlyIfAvailable: Bool) -> [ModuleFixture] {
-		let rename = "@Received(fulfilledByDependencyNamed: \"signal\", ofType: (any Signal).self, erasedToConcreteExistential: true\(onlyIfAvailable ? ", onlyIfAvailable: true" : "")) public let signal: AnySignal\(onlyIfAvailable ? "?" : "")"
-		return [ModuleFixture(
-			name: "Library",
-			packageName: "shop",
-			swiftFileContent: [
-				"public protocol Signal: Sendable {}",
-				"""
-				public final class AnySignal: Signal {
-				    public init(_ signal: any Signal) {
-				        self.signal = signal
-				    }
-
-				    let signal: any Signal
-				}
-				""",
-				seamFixtureType(named: "Harbor", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let pilot: Pilot"]),
-				actor(named: "Pilot", declarations: ["@Instantiated public let crewBuilder: Instantiator<Crew>", rename]),
-				seamFixtureType(named: "Crew", isFinalClass: true, declarations: ["@Instantiated public let harborBuilder: Instantiator<Harbor>"]),
-			],
-		)]
-	}
-
 	/// `Library` declares `Holder` `Sendable`, which its module info file tells the app’s run.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2409,5 +2382,28 @@ struct SafeDIToolBuilderSentToActorTests: ~Copyable {
 	private static func actor(named name: String, isSeam: Bool = false, declarations: [String]) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations)
 			.replacingOccurrences(of: "public final class \(name)", with: "public actor \(name)")
+	}
+
+	private static func harborWithActorThatRenamesSignal(onlyIfAvailable: Bool) -> [ModuleFixture] {
+		let rename = "@Received(fulfilledByDependencyNamed: \"signal\", ofType: (any Signal).self, erasedToConcreteExistential: true\(onlyIfAvailable ? ", onlyIfAvailable: true" : "")) public let signal: AnySignal\(onlyIfAvailable ? "?" : "")"
+		return [ModuleFixture(
+			name: "Library",
+			packageName: "shop",
+			swiftFileContent: [
+				"public protocol Signal: Sendable {}",
+				"""
+				public final class AnySignal: Signal {
+				    public init(_ signal: any Signal) {
+				        self.signal = signal
+				    }
+
+				    let signal: any Signal
+				}
+				""",
+				seamFixtureType(named: "Harbor", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let pilot: Pilot"]),
+				actor(named: "Pilot", declarations: ["@Instantiated public let crewBuilder: Instantiator<Crew>", rename]),
+				seamFixtureType(named: "Crew", isFinalClass: true, declarations: ["@Instantiated public let harborBuilder: Instantiator<Harbor>"]),
+			],
+		)]
 	}
 }
