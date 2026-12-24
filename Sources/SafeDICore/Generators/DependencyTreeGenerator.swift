@@ -433,7 +433,6 @@ public actor DependencyTreeGenerator {
 		_ = consume trees
 		// What the trees' work freed goes back to the system before the mocks' work, beside it, allocates more
 		// (`FreedMemory`).
-		FreedMemory.returnToSystem()
 		// The roots' plans are spelled in a child task while the mocks are made. No `TaskLocal.withValue` scope opens in
 		// this frame while it runs: Swift 6.2 (Xcode 26) miscompiles that, and the task allocator aborts with "freed pointer
 		// was not the last allocation" (`generateMocks(of:publicMockContext:listsMockRoots:)`).
