@@ -2082,7 +2082,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	/// `Gauge` instantiates `radio` only if available, which nothing fulfills, and is built both by `A`, on a cycle that
 	/// `B` closes in a `@Sendable` function, and by the root outside every `@Sendable` function: the records bind `radio`
 	/// to `nil` in each `@Sendable` function and to `mock()`'s override in the `Gauge` the root builds, as 2.4.5 does.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNilInsideSendableFunctionAndOverrideOutside_whenTypeReadingValueNothingFulfillsIsBuiltOnSendableCycleAndByRoot() async throws {
 		let fixture = [

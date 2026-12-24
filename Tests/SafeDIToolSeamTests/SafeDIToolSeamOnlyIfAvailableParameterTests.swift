@@ -324,9 +324,9 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 		        user: User? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let database = if let database { database } else if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		        let database = if let database { database } else { if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() } }
 		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(database, logger) } else { Cache(database: database, logger: logger) }
-		        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        let user = if let user { user } else { if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() } }
 		        return Screen(user: user, cache: cache)
 		    }
 		}
