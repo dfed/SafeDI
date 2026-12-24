@@ -219,23 +219,22 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 
 	/// Which library types one task settles together follows the number of tasks, so what one says must not reach another.
 	/// Each module holds, beside its own library types, five on each of the first four levels.
-	@Test(arguments: [false, true])
+	@Test(arguments: ["200102", "200116", "200605"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesTheSameCodeOnEveryTaskCount_whenLibraryTypesOfFrozenAppsSettleBesideOthers(reversed: Bool) async throws {
-		for app in FrozenApp.all {
-			let modules = app.modules(reversed: reversed, addedFiles: { ["LibrariesBeside.swift": Self.librariesOnFourLevels(of: $0)] })
-			var generatedByTaskCount = [Int: [String: [String: String]]]()
-			for taskCount in [1, 2, 4, 18] {
-				let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-				}
-				generatedByTaskCount[taskCount] = output.modules.mapValues(\.generatedFiles)
+	mutating func generate_generatesTheSameCodeOnEveryTaskCount_whenLibraryTypesOfFrozenAppSettleBesideOthers(app: String, reversed: Bool) async throws {
+		let modules = FrozenApp(seed: app, from: libraryOwnTreeFrozenApps.merging(libraryOwnTreeFrozenBlockers) { production, _ in production })
+			.modules(reversed: reversed, addedFiles: { ["LibrariesBeside.swift": Self.librariesOnFourLevels(of: $0)] })
+		var generatedByTaskCount = [Int: [String: [String: String]]]()
+		for taskCount in [1, 2, 4, 18] {
+			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			let generatedOnOneTask = try #require(generatedByTaskCount[1])
-			#expect(generatedOnOneTask.values.contains { !$0.isEmpty }, "\(app.seed) generates nothing, so its comparison shows nothing.")
-			for (taskCount, generated) in generatedByTaskCount.sorted(by: { $0.key < $1.key }) {
-				#expect(generated == generatedOnOneTask, "\(app.seed) generates other code on \(taskCount) tasks than on one.")
-			}
+			generatedByTaskCount[taskCount] = output.modules.mapValues(\.generatedFiles)
+		}
+		let generatedOnOneTask = try #require(generatedByTaskCount[1])
+		#expect(generatedOnOneTask.values.contains { !$0.isEmpty }, "The app generates nothing, so its comparison shows nothing.")
+		for (taskCount, generated) in generatedByTaskCount.sorted(by: { $0.key < $1.key }) {
+			#expect(generated == generatedOnOneTask, "The app generates other code on \(taskCount) tasks than on one.")
 		}
 	}
 

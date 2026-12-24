@@ -533,11 +533,6 @@ struct FrozenApp {
 		frozenModules = apps[seed]!
 	}
 
-	/// Every frozen app, in the seeds' order.
-	static let all = [libraryOwnTreeFrozenApps, libraryOwnTreeFrozenBlockers].flatMap { apps in
-		apps.keys.sorted().map { FrozenApp(seed: $0, from: apps) }
-	}
-
 	let seed: String
 
 	/// What `Root()` is in this app: the type `isRoot: true` marks.
