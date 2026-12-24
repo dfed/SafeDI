@@ -817,7 +817,8 @@ struct TypeBodies: Sendable {
 	/// the mock's caller passes, but for two values. One is what the type declares itself under the label, as a rename that
 	/// keeps its label does: that declaration is the nearest to what the type builds. The other is an override that the type
 	/// hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round. Where only a type beneath the reader needs the other form,
-	/// the reader still gets an override that the mock offers for reads that are made only if available. A type that
+	/// the reader still gets an override that the mock offers for reads that are made only if available, unless the reader is
+	/// built in a `@Sendable` function that cannot capture it. A type that
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
 	/// its form.
 	///
@@ -842,6 +843,7 @@ struct TypeBodies: Sendable {
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
 				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
+					let isCaptured = isCapturedNonSendableWrapper(values[Int(bodies[Int(called.body)].rows[row].value)], readBy: bodies[Int(called.body)])
 					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
 						true
 					} else if isHiddenByCalledBody {
@@ -849,10 +851,10 @@ struct TypeBodies: Sendable {
 						case .item, .made:
 							body.isRoot
 						case let .forwarded(position):
-							body.isRoot && !body.overridesOfOnlyIfAvailable.contains(body.forwarded[Int(position)])
+							body.isRoot && (isCaptured || !body.overridesOfOnlyIfAvailable.contains(body.forwarded[Int(position)]))
 						case let .row(above):
 							// What another type beneath the caller needs is no override.
-							body.rows[Int(above)].isRequired
+							isCaptured || body.rows[Int(above)].isRequired
 						case .field, .handed, .nothing, .notBoundYet:
 							false
 						}
