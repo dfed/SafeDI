@@ -596,6 +596,9 @@ public struct GenerationWork: Sendable {
 		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
 		/// module.
 		case findingHomesOfMockTypes
+		/// Finding the places of other modules' public mocks that a module's mocks build inline (`MockInlinePlaces`): each
+		/// body, and each it calls, once for each module that declares a public mock built inline above it.
+		case findingInlinePlacesOfMockTypes
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types

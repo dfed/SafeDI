@@ -200,7 +200,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
-	private func override(at call: TypeCodeCall) -> String {
+	func override(at call: TypeCodeCall) -> String {
 		if types.places.calls[call.caller][Int(call.call)].isCut {
 			noOverrides(at: call)
 		} else {
