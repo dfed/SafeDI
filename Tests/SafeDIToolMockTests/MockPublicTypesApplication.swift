@@ -1110,4 +1110,62 @@ extension MockLibraryTypesApplication {
 		describe("Page.mock, tag red", Page.mock(safeDIOverrides: .init(tag: Ribbon(color: "red"))))
 		"""# },
 	)
+
+	/// A public mock builds `lamp` as a builder and as a value, and passes `nil` for the value to `Probe`, since `Gauge` above
+	/// it requires the builder. So only `dial` asks for the value to be built before it.
+	static let publicMockPassesNilToTypeBuiltBeforeValue = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(gauge: Gauge, dial: Dial) {
+			        self.gauge = gauge
+			        self.dial = dial
+			    }
+			    @Instantiated let gauge: Gauge
+			    @Instantiated let dial: Dial
+			}
+
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init(lamp: Instantiator<Lamp>, probe: Probe, name: String = "gauge") {
+			        self.lamp = lamp
+			        self.probe = probe
+			        self.name = name
+			    }
+			    @Received let lamp: Instantiator<Lamp>
+			    @Instantiated let probe: Probe
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Probe: Instantiable {
+			    public init(lamp: Lamp?) {
+			        self.lamp = lamp
+			    }
+			    @Received(onlyIfAvailable: true) let lamp: Lamp?
+			}
+
+			@Instantiable
+			public final class Dial: Instantiable {
+			    public init(lamp: Lamp) {
+			        self.lamp = lamp
+			    }
+			    @Received let lamp: Lamp
+			}
+
+			@Instantiable
+			public final class Lamp: Instantiable {
+			    public init(watts: Int = 1) {
+			        self.watts = watts
+			    }
+			    let watts: Int
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Screen.mock", Screen.mock())
+		describe("Screen.mock, gauge G, lamp 5", Screen.mock(safeDIOverrides: .init(\#(order.arranged(#"gauge: .init(name: "G")"#, #"lamp_Lamp: .init(watts: 5)"#)))))
+		"""# },
+	)
 }

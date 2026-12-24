@@ -684,6 +684,30 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `SafeDIOverrides.init` takes a value's override right before that of the first child that takes the value. A child that is passed `nil` for it stands before both, and the calls here compile only in that order.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenPublicMockPassesNilToTypeBuiltBeforeValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockPassesNilToTypeBuiltBeforeValue,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  dial: Dial 2
+			    lamp: Lamp 3 watts=1
+			  gauge: Gauge 4 name=gauge
+			    lamp(): Lamp 5 watts=1
+			    probe: Probe 6 lamp=nil
+			Screen.mock, gauge G, lamp 5: Screen 1
+			  dial: Dial 2
+			    lamp: Lamp 3 watts=5
+			  gauge: Gauge 4 name=G
+			    lamp(): Lamp 5 watts=1
+			    probe: Probe 6 lamp=nil
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
