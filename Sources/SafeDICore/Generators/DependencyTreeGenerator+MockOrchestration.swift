@@ -602,9 +602,22 @@ extension DependencyTreeGenerator {
 		}
 		// The bodies of the types the module's mocks build, made once for all of them; where the module holds something they
 		// do not build, its roots are laid out from their node records.
-		let typeBodies: MockTypeBodies? = if let rootsFromFacts {
+		let namesRootsFromWorlds = rootsFromFacts == nil && NodeRecordsObservation.writesMocksFromTypeBodies
+		let rootsNamedFromWorlds = namesRootsFromWorlds ? unbuiltMockRoots.map { root in
+			(instantiable: root.instantiable, unbuilt: root.unbuilt.offeringOverridesOutsideSendableWrappers(of: root.instantiable, flatParameterMockDefaults: flatParameterMockDefaults), promoted: root.promoted)
+		} : []
+		// In type order, which numbers the places their loops enter whatever order the roots were promoted in.
+		let boundRoots = rootsFromFacts?.bound ?? (namesRootsFromWorlds ? MockTypeBodies.BoundRoots(
+			rootsNamedFromWorlds
+				.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
+				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable },
+		) : nil)
+		if namesRootsFromWorlds, boundRoots != nil {
+			unbuiltMockRoots = rootsNamedFromWorlds
+		}
+		let typeBodies: MockTypeBodies? = if let boundRoots {
 			try MockTypeBodies(
-				of: rootsFromFacts.bound,
+				of: boundRoots,
 				cycleEdges: cycleEdges,
 				handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
 				sendableConfigurationTypeNames: sendableConfigurationTypeNames,

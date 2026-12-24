@@ -1061,6 +1061,192 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// What fills the place of another module’s `Shelf` calls the public mock of `Crate`, whose place nothing in the module
+	/// fills, so the mock of `Home` and the public mock of `Yard` take a builder for it.
+	static let callInsideFillPassesPlaceUp = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, width: Int = 1) {
+			        self.label = label
+			        self.width = width
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let label: any Labeled
+			    let width: Int
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Crate: Instantiable {
+			    init(gem: any Shiny, lid: Lid) {
+			        self.gem = gem
+			        self.lid = lid
+			    }
+			    @Instantiated(fulfilledByType: "Gem") let gem: any Shiny
+			    @Instantiated let lid: Lid
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    init(color: String = "black") {
+			        self.color = color
+			    }
+			    let color: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(crate: Crate, text: String = "tag") {
+			        self.crate = crate
+			        self.text = text
+			    }
+			    @Instantiated let crate: Crate
+			    let text: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Yard: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(gem_ShinyBuilder: { Wax(text: "wax") }), rounds: 1)
+		describe("Yard.mock", Yard.mock(gem_ShinyBuilder: { Wax(text: "wax") }), rounds: 1)
+		"""# },
+	)
+
+	/// `Tag` fills the place of the `Shelf` it calls the public mock of, in a loop, and beneath the shelf a place stands open
+	/// that is built only if available, which the public mock of `Home` hands on on each way round.
+	static let loopThroughCalledMockHoldsOpenPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(badge: Badge, labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.badge = badge
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated let badge: Badge
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(gem: (any Shiny)?, size: Int = 1) {
+			        self.gem = gem
+			        self.size = size
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gem: (any Shiny)?
+			    let size: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(badge: Badge, shelfBuilder: Instantiator<Shelf>) {
+			        self.badge = badge
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let badge: Badge
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(tag: Tag) {
+			        self.tag = tag
+			    }
+			    @Instantiated let tag: Tag
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 4)
+		describe("Home.mock, gem", Home.mock(shinyOptionalBuilder: { Wax(text: "wax") }), rounds: 4)
+		"""# },
+	)
+
+	/// The same loop, closed by the lazy value a `Tag` holds: the types inside the fill of the shelf’s place are built without
+	/// what the mock takes for the place, which is built only if available.
+	static let lazyLoopThroughCalledMockHoldsOpenPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(labelBuilder: ErasedInstantiator<(), any Labeled>) {
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(lid: LazilyInstantiated<Lid>) {
+			        self.lid = lid
+			    }
+			    @Instantiated let lid: LazilyInstantiated<Lid>
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    public init(gem: (any Shiny)?, shelfBuilder: Instantiator<Shelf>) {
+			        self.gem = gem
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gem: (any Shiny)?
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(tag: Tag) {
+			        self.tag = tag
+			    }
+			    @Instantiated let tag: Tag
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 4)
+		describe("Home.mock, gem", Home.mock(shinyOptionalBuilder: { Wax(text: "wax") }), rounds: 4)
+		"""# },
+	)
+
 	/// A called public mock’s place takes a plain builder and a `Sendable` one apart, and what fills the place calls the
 	/// public mock again both ways.
 	static let fillCallsPublicMockPlainlyAndSendably = Self(

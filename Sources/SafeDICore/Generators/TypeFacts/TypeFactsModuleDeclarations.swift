@@ -61,7 +61,7 @@ struct TypeFactsModuleDeclarations {
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: forMockGeneration,
 			seeds: nil,
-			readsEveryRoot: !forMockGeneration,
+			readsEveryRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receives.childProperties,
@@ -74,7 +74,7 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
-		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree } ? OrderColumns(
+		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public } ? OrderColumns(
 			nodeProperties: nodeProperties,
 			childProperties: receives.childProperties,
 			receives: receives.siblingOrderReceives,
@@ -101,8 +101,9 @@ struct TypeFactsModuleDeclarations {
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
+		// The closure captures the positions alone: one that captured `self` would copy the whole table for each declaration.
 		graph.edgeIndices(from: declaration)
-			.sorted { (positions[$0], $0) < (positions[$1], $1) }
+			.sorted { [positions] in (positions[$0], $0) < (positions[$1], $1) }
 			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
@@ -154,7 +155,7 @@ struct TypeFactsModuleDeclarations {
 		let facts: TypeFactsPropertyFacts
 	}
 
-	/// `nil` where no root is a library's.
+	/// `nil` where no root is a library's or a public mock's.
 	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]

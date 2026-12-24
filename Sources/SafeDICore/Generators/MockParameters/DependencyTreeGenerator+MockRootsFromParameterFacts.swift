@@ -46,6 +46,9 @@ extension DependencyTreeGenerator {
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 		guard facts.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
+		// The facts work out no builder a public mock publishes, so its module's roots are named from their worlds.
+		let publicMocks = zip(facts.roots, promotedMockRoots).filter { $1.instantiable.generateMock == .public }.map(\.0)
+		guard !MockTypeBodies.holdsCallPassingUpBuilders(beneath: publicMocks, in: facts.graph) else { return nil }
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
@@ -140,6 +143,15 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// Throws the error of the first of `nodes`, the nodes a mock's tree builds in order, that `errors` holds one for.
+	static func validateErasedInstantiators(
+		amongNodes nodes: @autoclosure () -> [MockParameterFacts.BuiltNode],
+		errors: [MockParameterFacts.Edge: ErasedInstantiatorForwardedPropertiesMismatchError],
+	) throws {
+		guard !errors.isEmpty, let error = nodes().lazy.compactMap({ errors[$0.edge] }).first else { return }
+		throw error
+	}
+
 	/// The root `promoted`, the one at `position` of the roots of `facts`, named from them, or the first error of its tree.
 	private func namedMockRoot(
 		_ promoted: PromotedMockRoot,
@@ -155,9 +167,7 @@ extension DependencyTreeGenerator {
 		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
-		if !erasedInstantiatorErrors.isEmpty, let error = facts.builtNodes(ofRoot: position).lazy.compactMap({ erasedInstantiatorErrors[$0.edge] }).first {
-			throw error
-		}
+		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
 		let isPublicMock = instantiable.generateMock == .public
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: isPublicMock ? [] : promoted.surfacedByPublicMockCalls)
 		let unbuilt = UnbuiltMockRoot(

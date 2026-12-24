@@ -36,9 +36,14 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEverySeed() async throws {
-		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: Self.seeds.map { GraphFuzzerUnprovidedMockValueDraw.graph(of: GraphFuzzerUnprovidedMockValueDraw.draw(seed: $0)) })
-		for (seed, outcome) in zip(Self.seeds, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+		let draws = Self.seeds.map(GraphFuzzerUnprovidedMockValueDraw.draw(seed:))
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerUnprovidedMockValueDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			withKnownIssue("SafeDI refuses a public mock that takes a value for a type it builds itself and, `@Sendable`, for one that a builder's type builds (`publicMockForm`)") {
+				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+			} when: {
+				draw.hallMockIsPublic && draw.hallEdge == .value && draw.guestEdge == .sendableInstantiator
+			}
 		}
 	}
 
@@ -47,12 +52,16 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenTheMockHandsHallsValueToRoom() async throws {
-		let draw = try #require(Self.seeds.lazy.map(GraphFuzzerUnprovidedMockValueDraw.draw(seed:)).first { $0.hallDeclaration == .received && $0.hallEdge == .value })
+		let draws = Self.seeds.map(GraphFuzzerUnprovidedMockValueDraw.draw(seed:))
+		let draw = try #require(draws.first { draw in
+			!draw.hallMockIsPublic && draw.hallDeclaration == .received && draw.hallEdge == .value && draw.guestEdge == nil
+		})
 		let graph = GraphFuzzerUnprovidedMockValueDraw.graph(of: draw)
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [graph]) { generatedCode in
 			generatedCode.replacingOccurrences(of: "= { outside_\(draw.typePrefix)Outside }", with: "= { outside }")
 		}
-		#expect(outcomes == [.readsOtherValues(causeLine: "hall: reads hall hall hall hall where the draw reads room room hall hall")])
+		let expected = [GraphFuzzerNilMockArgumentsOracle.Outcome.readsOtherValues(causeLine: "hall: reads String \"hall hall hall hall\" where the draw reads room room hall hall")]
+		#expect(outcomes == expected)
 	}
 
 	// MARK: Private

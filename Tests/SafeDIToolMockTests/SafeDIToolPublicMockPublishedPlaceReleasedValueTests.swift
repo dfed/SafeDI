@@ -26,9 +26,9 @@ import Testing
 /// What a public mock that publishes a place holds: a value its module can't build, which the caller of `mock()` builds. Each
 /// mock is compared with what published SafeDI 2.4.6 built from the same app, for the mock code of 2.4.7. Each app is
 /// compiled in Swift 6 mode with its generated code and a program that goes through what each mock built, and the print is
-/// compared with 2.4.6's, which is written in the test and is the same in both orders of each type's properties. No test
-/// reads the generator's own text. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without
-/// judging.
+/// compared with 2.4.6's, which is written in the test and is the same in both orders of each type's properties, but where a
+/// test says that it differs. No test reads the generator's own text. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled
+/// and every test passes without judging.
 struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -48,7 +48,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenPlaceIsBeneathThreadSafeLoopOfMockedType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .publishedPlaceInThreadSafeLoop,
 			order: order,
 			printed: #"""
@@ -76,7 +76,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenLoopOfPlainAndThreadSafeBuildersHoldsPlaceInEachType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .publishedPlacesInPlainAndThreadSafeLoop,
 			order: order,
 			printed: #"""
@@ -101,7 +101,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenModulesOtherMockOverridesValueNothingProvides(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .overrideOfUnprovidedValueBesidePublishedPlace,
 			order: order,
 			printed: #"""
@@ -133,7 +133,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenItTakesValueOfThePlacesLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .publishedPlaceBesideValueOfItsLabel,
 			order: order,
 			printed: #"""
@@ -167,7 +167,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenTypeThatHoldsPlaceIsBuiltTwice(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .publishedPlaceInTypeBuiltTwice,
 			order: order,
 			printed: #"""
@@ -189,45 +189,71 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A loop holds a place in both of its types, beside another loop. A later round keeps the builder the first round opened.
+	/// A loop holds a place in both of its types, beside another loop.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenLoopHoldsPlaceTwiceBesideAnotherLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		// The generator refuses this mock until modules with places are generated from type bodies.
-		try await withKnownIssue {
-			try await expectReleasedPrint(
-				of: .publishedPlaceTwiceInLoopBesideLoop,
-				order: order,
-				printed: #"""
-				Lobby.mock, a new height each time: Lobby 1
-				  crewBuilder(): Crew 2
-				    listBuilder(): SailorList 3
-				      sailorBuilder(): Sailor 4 id=forwarded
-				        signaling: Flag 5 height=2
-				      signaling: Flag 6 height=1
-				  memosBuilder(): Memos 7
-				    listBuilder(): MemoList 8
-				      detailBuilder(): MemoDetail 9
-				      editorBuilder(): MemoEditor 10
-				the list a sailor of the list leads back to: SailorList 1
-				  sailorBuilder(): Sailor 2 id=forwarded
-				    backBuilder(): SailorList 3
-				      sailorBuilder(): Sailor 4 id=forwarded
-				        signaling: Flag 5 height=8
-				      signaling: Flag 6 height=7
-				    signaling: Flag 7 height=6
-				  signaling: Flag 8 height=5
-				three rounds open 4 builders of a list and 1 of a sailor
-				"""#,
-			)
-		}
+		try await expectPrint(
+			of: .publishedPlaceTwiceInLoopBesideLoop,
+			order: order,
+			printed: #"""
+			Lobby.mock, a new height each time: Lobby 1
+			  crewBuilder(): Crew 2
+			    listBuilder(): SailorList 3
+			      sailorBuilder(): Sailor 4 id=forwarded
+			        signaling: Flag 5 height=2
+			      signaling: Flag 6 height=1
+			  memosBuilder(): Memos 7
+			    listBuilder(): MemoList 8
+			      detailBuilder(): MemoDetail 9
+			      editorBuilder(): MemoEditor 10
+			the list a sailor of the list leads back to: SailorList 1
+			  sailorBuilder(): Sailor 2 id=forwarded
+			    backBuilder(): SailorList 3
+			      sailorBuilder(): Sailor 4 id=forwarded
+			        signaling: Flag 5 height=8
+			      signaling: Flag 6 height=7
+			    signaling: Flag 7 height=6
+			  signaling: Flag 8 height=5
+			"""#,
+		)
+	}
+
+	/// Each round of a loop takes the value of its own round's builder, where another module's mock hands a builder per
+	/// position. 2.4.6 kept the builder a sailor opened in the first round, so every later sailor took the first one's value:
+	/// this print differs from 2.4.6's on purpose.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsValueOfEachRoundsBuilder_whenLoopHoldsPlaceTwice(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceTwiceInLoopWithBuilderPerRound,
+			order: order,
+			printed: #"""
+			the list of the first round: SailorList 1
+			  sailorBuilder(): Sailor 2 id=forwarded
+			    backBuilder(): SailorList 3
+			      sailorBuilder(): Sailor 4 id=forwarded
+			        signaling: Flag 5 height=102
+			      signaling: Flag 6 height=2
+			    signaling: Flag 7 height=101
+			  signaling: Flag 8 height=1
+			the list of the third round: SailorList 1
+			  sailorBuilder(): Sailor 2 id=forwarded
+			    backBuilder(): SailorList 3
+			      sailorBuilder(): Sailor 4 id=forwarded
+			        signaling: Flag 5 height=104
+			      signaling: Flag 6 height=4
+			    signaling: Flag 7 height=103
+			  signaling: Flag 8 height=3
+			"""#,
+		)
 	}
 
 	/// Another module fills a place that receives a builder of the loop, whichever of two public mocks sorts first.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, ["Album", "Zine"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenAnotherPublicMockReachesPlaceBesideLoopClosingBuilder(order: MockLibraryTypesApplication.PropertyOrder, otherMock: String) async throws {
-		try await expectReleasedPrint(
+		try await expectPrint(
 			of: .publishedPlaceBesideLoopClosingBuilder(otherMock: otherMock),
 			order: order,
 			printed: #"""
@@ -242,12 +268,442 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A child of the mocked type holds a place of both builders. The mock's own child takes what the plain builder builds,
+	/// and what the thread-safe one builds where the caller hands in no plain one. 2.4.6 reads the thread-safe builder alone
+	/// there, so it hands the plain builder's value to nothing.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenCallerHandsNoPlainBuilderForPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfBothBuildersInChildOfMockedType,
+			order: order,
+			printed: #"""
+			Garden.mock, gnome 1 in a plain builder: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 gnome=nil seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 gnome=nil seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 gnome=nil seats=2
+			              shedBuilder(): Shed 12 shelves=3
+			                garden: Garden 13
+			                  bench: Bench 14 gnome=nil seats=2
+			        shedBuilder(): Shed 15 shelves=3
+			          garden: Garden 16
+			            bench: Bench 17 gnome=nil seats=2
+			              annexBuilder(): Shed 18 shelves=3
+			                garden: Garden 19
+			                  bench: Bench 20 gnome=nil seats=2
+			            shedBuilder(): Shed 21 shelves=3
+			              garden: Garden 22
+			                bench: Bench 23 gnome=nil seats=2
+			    gnome: Statue 24 height=1
+			  shedBuilder(): Shed 25 shelves=3
+			    garden: Garden 26
+			      bench: Bench 27 gnome=nil seats=2
+			        annexBuilder(): Shed 28 shelves=3
+			          garden: Garden 29
+			            bench: Bench 30 gnome=nil seats=2
+			              annexBuilder(): Shed 31 shelves=3
+			                garden: Garden 32
+			                  bench: Bench 33 gnome=nil seats=2
+			            shedBuilder(): Shed 34 shelves=3
+			              garden: Garden 35
+			                bench: Bench 36 gnome=nil seats=2
+			      shedBuilder(): Shed 37 shelves=3
+			        garden: Garden 38
+			          bench: Bench 39 gnome=nil seats=2
+			            annexBuilder(): Shed 40 shelves=3
+			              garden: Garden 41
+			                bench: Bench 42 gnome=nil seats=2
+			          shedBuilder(): Shed 43 shelves=3
+			            garden: Garden 44
+			              bench: Bench 45 gnome=nil seats=2
+			Garden.mock, gnome 2 in a thread-safe builder: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 seats=2
+			                      gnome: Statue 12 height=2
+			                gnome: Statue 13 height=2
+			              shedBuilder(): Shed 14 shelves=3
+			                garden: Garden 15
+			                  bench: Bench 16 seats=2
+			                    gnome: Statue 17 height=2
+			          gnome: Statue 18 height=2
+			        shedBuilder(): Shed 19 shelves=3
+			          garden: Garden 20
+			            bench: Bench 21 seats=2
+			              annexBuilder(): Shed 22 shelves=3
+			                garden: Garden 23
+			                  bench: Bench 24 seats=2
+			                    gnome: Statue 25 height=2
+			              gnome: Statue 26 height=2
+			            shedBuilder(): Shed 27 shelves=3
+			              garden: Garden 28
+			                bench: Bench 29 seats=2
+			                  gnome: Statue 30 height=2
+			    gnome: Statue 31 height=2
+			  shedBuilder(): Shed 32 shelves=3
+			    garden: Garden 33
+			      bench: Bench 34 seats=2
+			        annexBuilder(): Shed 35 shelves=3
+			          garden: Garden 36
+			            bench: Bench 37 seats=2
+			              annexBuilder(): Shed 38 shelves=3
+			                garden: Garden 39
+			                  bench: Bench 40 seats=2
+			                    gnome: Statue 41 height=2
+			              gnome: Statue 42 height=2
+			            shedBuilder(): Shed 43 shelves=3
+			              garden: Garden 44
+			                bench: Bench 45 seats=2
+			                  gnome: Statue 46 height=2
+			        gnome: Statue 47 height=2
+			      shedBuilder(): Shed 48 shelves=3
+			        garden: Garden 49
+			          bench: Bench 50 seats=2
+			            annexBuilder(): Shed 51 shelves=3
+			              garden: Garden 52
+			                bench: Bench 53 seats=2
+			                  gnome: Statue 54 height=2
+			            gnome: Statue 55 height=2
+			          shedBuilder(): Shed 56 shelves=3
+			            garden: Garden 57
+			              bench: Bench 58 seats=2
+			                gnome: Statue 59 height=2
+			Garden.mock, gnome 1 in a plain builder, 2 in a thread-safe one: Garden 1
+			  bench: Bench 2 seats=2
+			    annexBuilder(): Shed 3 shelves=3
+			      garden: Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Shed 6 shelves=3
+			            garden: Garden 7
+			              bench: Bench 8 seats=2
+			                annexBuilder(): Shed 9 shelves=3
+			                  garden: Garden 10
+			                    bench: Bench 11 seats=2
+			                      gnome: Statue 12 height=2
+			                gnome: Statue 13 height=2
+			              shedBuilder(): Shed 14 shelves=3
+			                garden: Garden 15
+			                  bench: Bench 16 seats=2
+			                    gnome: Statue 17 height=2
+			          gnome: Statue 18 height=2
+			        shedBuilder(): Shed 19 shelves=3
+			          garden: Garden 20
+			            bench: Bench 21 seats=2
+			              annexBuilder(): Shed 22 shelves=3
+			                garden: Garden 23
+			                  bench: Bench 24 seats=2
+			                    gnome: Statue 25 height=2
+			              gnome: Statue 26 height=2
+			            shedBuilder(): Shed 27 shelves=3
+			              garden: Garden 28
+			                bench: Bench 29 seats=2
+			                  gnome: Statue 30 height=2
+			    gnome: Statue 31 height=1
+			  shedBuilder(): Shed 32 shelves=3
+			    garden: Garden 33
+			      bench: Bench 34 seats=2
+			        annexBuilder(): Shed 35 shelves=3
+			          garden: Garden 36
+			            bench: Bench 37 seats=2
+			              annexBuilder(): Shed 38 shelves=3
+			                garden: Garden 39
+			                  bench: Bench 40 seats=2
+			                    gnome: Statue 41 height=2
+			              gnome: Statue 42 height=2
+			            shedBuilder(): Shed 43 shelves=3
+			              garden: Garden 44
+			                bench: Bench 45 seats=2
+			                  gnome: Statue 46 height=2
+			        gnome: Statue 47 height=2
+			      shedBuilder(): Shed 48 shelves=3
+			        garden: Garden 49
+			          bench: Bench 50 seats=2
+			            annexBuilder(): Shed 51 shelves=3
+			              garden: Garden 52
+			                bench: Bench 53 seats=2
+			                  gnome: Statue 54 height=2
+			            gnome: Statue 55 height=2
+			          shedBuilder(): Shed 56 shelves=3
+			            garden: Garden 57
+			              bench: Bench 58 seats=2
+			                gnome: Statue 59 height=2
+			"""#,
+		)
+	}
+
+	/// A child of the mocked type holds a place of both builders, in a loop the mocked type itself isn't in. Where the caller
+	/// hands in no plain builder, the thread-safe one builds the place outside the loop's thread-safe functions too. 2.4.6
+	/// does so only with the properties declared in this order, and only from the loop's second round on.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenPlaceOfBothIsBeneathChildOfMockedType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfBothBuildersBeneathChildOfMockedType,
+			order: order,
+			printed: #"""
+			Estate.mock, gnome in a thread-safe builder: Estate 1
+			  garden: Garden 2
+			    bench: Bench 3 seats=2
+			      annexBuilder(): Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Garden 6
+			            bench: Bench 7 seats=2
+			              annexBuilder(): Garden 8
+			                bench: Bench 9 seats=2
+			                gnome: Statue 10 height=2
+			            gardenBuilder(): Garden 11
+			              bench: Bench 12 seats=2
+			              gnome: Statue 13 height=2
+			            gnome: Statue 14 height=2
+			        gardenBuilder(): Garden 15
+			          bench: Bench 16 seats=2
+			            annexBuilder(): Garden 17
+			              bench: Bench 18 seats=2
+			              gnome: Statue 19 height=2
+			          gardenBuilder(): Garden 20
+			            bench: Bench 21 seats=2
+			            gnome: Statue 22 height=2
+			          gnome: Statue 23 height=2
+			        gnome: Statue 24 height=2
+			    gardenBuilder(): Garden 25
+			      bench: Bench 26 seats=2
+			        annexBuilder(): Garden 27
+			          bench: Bench 28 seats=2
+			            annexBuilder(): Garden 29
+			              bench: Bench 30 seats=2
+			              gnome: Statue 31 height=2
+			          gardenBuilder(): Garden 32
+			            bench: Bench 33 seats=2
+			            gnome: Statue 34 height=2
+			          gnome: Statue 35 height=2
+			      gardenBuilder(): Garden 36
+			        bench: Bench 37 seats=2
+			          annexBuilder(): Garden 38
+			            bench: Bench 39 seats=2
+			            gnome: Statue 40 height=2
+			        gardenBuilder(): Garden 41
+			          bench: Bench 42 seats=2
+			          gnome: Statue 43 height=2
+			        gnome: Statue 44 height=2
+			      gnome: Statue 45 height=2
+			    gnome: Statue 46 height=2
+			"""#,
+		)
+	}
+
+	/// The mocked type receives a thread-safe builder of itself, which a type beside the place instantiates under the same
+	/// label. The mock takes both builders of the place.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLoopTypeInstantiatesBuilderMockedTypeReceivesBesidePlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideReceivedBuilderOfMockedType,
+			order: order,
+			printed: #"""
+			Field.mock, cloud 1, 2 in a plain builder, 3 in a thread-safe one: Field 1 name=own
+			  cloud: Fog 2 height=1
+			  nextFieldBuilder(): Field 3 name=forwarded
+			    cloud: Fog 2 again
+			    nextFieldBuilder(): Field 4 name=forwarded
+			      cloud: Fog 2 again
+			      nextFieldBuilder(): Field 5 name=forwarded
+			        cloud: Fog 2 again
+			      tractorBuilder(): Tractor 6 gears=6
+			        cloud: Fog 7 height=3
+			    tractorBuilder(): Tractor 8 gears=6
+			      cloud: Fog 9 height=3
+			      nextFieldBuilder(): Field 10 name=forwarded
+			        cloud: Fog 9 again
+			  tractorBuilder(): Tractor 11 gears=6
+			    cloud: Fog 12 height=3
+			    nextFieldBuilder(): Field 13 name=forwarded
+			      cloud: Fog 12 again
+			      nextFieldBuilder(): Field 14 name=forwarded
+			        cloud: Fog 12 again
+			      tractorBuilder(): Tractor 15 gears=6
+			        cloud: Fog 16 height=3
+			"""#,
+		)
+	}
+
+	/// A library type leaves open a value, a value beneath a thread-safe builder and a builder, in the mock of its own module
+	/// and in a public mock of another.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLibraryTypeLeavesOpenPlaceInEachForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlacesOfLibraryTypeInEachForm,
+			order: order,
+			printed: #"""
+			Room.mock, rug 1, lamp 2: Room 1 name=room
+			  clock: Clock 2 hour=12
+			  lamp: Bulb 3 watts=2
+			  rugBuilder(): Mat 4 width=1
+			  shelfBuilder(): Shelf 5 boards=3
+			    clock: Clock 2 again
+			    lamp: Bulb 6 watts=2
+			Room.mock, clock 3, boards 4: Room 1 name=den
+			  clock: Clock 2 hour=3
+			  lamp: Bulb 3 watts=2
+			  rugBuilder(): Mat 4 width=1
+			  shelfBuilder(): Shelf 5 boards=4
+			    clock: Clock 2 again
+			    lamp: Bulb 6 watts=2
+			House.mock, rug 5, lamp 6, 7 in a thread-safe builder: House 1
+			  clock: Clock 2 hour=12
+			  room: Room 3 name=room
+			    clock: Clock 4 hour=12
+			    lamp: Bulb 5 watts=6
+			    rugBuilder(): Mat 6 width=5
+			    shelfBuilder(): Shelf 7 boards=3
+			      clock: Clock 4 again
+			      lamp: Bulb 8 watts=7
+			  spareRoomBuilder(): Room 9 name=room
+			    clock: Clock 10 hour=12
+			    lamp: Bulb 11 watts=6
+			    rugBuilder(): Mat 12 width=5
+			    shelfBuilder(): Shelf 13 boards=3
+			      clock: Clock 10 again
+			      lamp: Bulb 14 watts=7
+			"""#,
+		)
+	}
+
+	/// The types that fill a library type's places build it again, beside a value read only if available.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenFillsBuildLibraryTypeAgainBesidePlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfLibraryTypeItsFillsBuildAgain,
+			order: order,
+			printed: #"""
+			Cabinet.mock: Cabinet 1 doors=1
+			  shelfBuilder(): Shelf 2 ribbon=nil
+			    board: Board 3 width=2
+			    cover: LiveCover 4
+			      shelfBuilder(): AnyShelf 5
+			        value: Shelf 6 ribbon=nil
+			          board: Board 7 width=2
+			          cover: LiveCover 8
+			            shelfBuilder(): AnyShelf 9
+			              value: Shelf 10 ribbon=nil
+			                board: Board 11 width=2
+			                cover: LiveCover 12
+			          liningBuilder(): LiveLining 13
+			    liningBuilder(): LiveLining 14
+			      innerShelfBuilder(): Shelf 15 ribbon=nil
+			        board: Board 16 width=2
+			        cover: LiveCover 17
+			Cabinet.mock, ribbon 4, 5 in a thread-safe builder, doors 2: Cabinet 1 doors=2
+			  shelfBuilder(): Shelf 2
+			    board: Board 3 width=2
+			    cover: LiveCover 4
+			      shelfBuilder(): AnyShelf 5
+			        value: Shelf 6
+			          board: Board 7 width=2
+			          cover: LiveCover 8
+			            shelfBuilder(): AnyShelf 9
+			              value: Shelf 10
+			                board: Board 11 width=2
+			                cover: LiveCover 12
+			                ribbon: Silk 13 length=5
+			          liningBuilder(): LiveLining 14
+			          ribbon: Silk 15 length=5
+			    liningBuilder(): LiveLining 16
+			      innerShelfBuilder(): Shelf 17
+			        board: Board 18 width=2
+			        cover: LiveCover 19
+			        ribbon: Silk 20 length=5
+			    ribbon: Silk 21 length=4
+			"""#,
+		)
+	}
+
+	/// The mock builds a value its type reads only if available where the caller passes none, and hands it to the types that
+	/// hold a place.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenMockBuildsValueNoCallerPasses(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideValueMockBuildsWhereNonePassed,
+			order: order,
+			printed: #"""
+			Bench.mock, glue 1: Bench 1
+			  drawerBuilder(): Drawer 2
+			    glue: Paste 3 grams=1
+			    ruler: Ruler 4 length=30
+			    tray: Tray 5 slots=5
+			      glue: Paste 6 grams=1
+			      ruler: Ruler 4 again
+			  ruler: Ruler 4 again
+			  tray: Tray 5 again
+			Bench.mock, glue 2, ruler 40 passed: Bench 1
+			  drawerBuilder(): Drawer 2
+			    glue: Paste 3 grams=2
+			    ruler: Ruler 4 length=40
+			    tray: Tray 5 slots=5
+			      glue: Paste 6 grams=2
+			      ruler: Ruler 4 again
+			  ruler: Ruler 4 again
+			  tray: Tray 5 again
+			"""#,
+		)
+	}
+
+	/// The mock enters one loop at two of its types, and the way in at the plain builder makes the loop's plain levels too. The
+	/// loop's levels are those of both ways in, whichever is declared first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLoopThatHoldsPlaceIsEnteredAtTwoTypes(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopEnteredAtTwoTypes,
+			order: order,
+			printed: #"""
+			Garden.mock, moss 1 in a plain builder, 2 in a thread-safe one: Garden 1
+			  lakeBuilder(): Pond 2
+			    fernBuilder(): Fern 3
+			      pondBuilder(): Pond 4
+			        moss: Tuft 5 height=2
+			    moss: Tuft 6 height=1
+			  pathBuilder(): Path 7
+			    benchBuilder(): Bench 8
+			      fern: Fern 9
+			        pondBuilder(): Pond 10
+			          moss: Tuft 11 height=2
+			Garden.mock, moss 3 from the levels a caller hands: Garden 1
+			  lakeBuilder(): Pond 2 moss=nil
+			    fernBuilder(): Fern 3
+			      pondBuilder(): Pond 4
+			        moss: Tuft 5 height=3
+			  pathBuilder(): Path 6
+			    benchBuilder(): Bench 7
+			      fern: Fern 8
+			        pondBuilder(): Pond 9
+			          moss: Tuft 10 height=3
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// Expects `application`, with each type's properties in `order`, to print `expected`.
-	private mutating func expectReleasedPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = application.moduleFixtures(order: order)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		let printed = try await DifferentialValueOracle.output(

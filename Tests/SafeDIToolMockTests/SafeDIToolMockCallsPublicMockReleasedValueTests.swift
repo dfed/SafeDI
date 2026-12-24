@@ -596,6 +596,94 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// What a type inside a fill calls gets the builder the mock takes for a place nothing fulfills, in a mock and in a public mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsItsBuilderToCallInsideFill_whenNothingFulfillsPlaceOfCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .callInsideFillPassesPlaceUp,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2 width=1
+			    label: Tag 3 text=tag
+			      crate: Crate 4
+			        gem: Wax 5 text=wax
+			        lid: Lid 6 color=black
+			Yard.mock: Yard 1
+			  shelfBuilder(): Shelf 2 width=1
+			    label: Tag 3 text=tag
+			      crate: Crate 4
+			        gem: Wax 5 text=wax
+			        lid: Lid 6 color=black
+			"""#,
+		)
+	}
+
+	/// In a loop through a called public mock, each way round builds an open place with the builder the mock takes for it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsOpenPlaceOnEachWayRoundLoop_whenItIsBuiltOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .loopThroughCalledMockHoldsOpenPlace,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  tag: Tag 2
+			    badge: Badge 3 gem=nil size=1
+			    shelfBuilder(): Shelf 4
+			      badge: Badge 5 gem=nil size=1
+			      labelBuilder(): Tag 6
+			        badge: Badge 7 gem=nil size=1
+			        shelfBuilder(): Shelf 8
+			          badge: Badge 9 gem=nil size=1
+			          labelBuilder(): Tag 10
+			            badge: Badge 11 gem=nil size=1
+			Home.mock, gem: Home 1
+			  tag: Tag 2
+			    badge: Badge 3 size=1
+			      gem: Wax 4 text=wax
+			    shelfBuilder(): Shelf 5
+			      badge: Badge 6 size=1
+			        gem: Wax 7 text=wax
+			      labelBuilder(): Tag 8
+			        badge: Badge 9 size=1
+			          gem: Wax 10 text=wax
+			        shelfBuilder(): Shelf 11
+			          badge: Badge 12 size=1
+			            gem: Wax 13 text=wax
+			          labelBuilder(): Tag 14
+			            badge: Badge 15 size=1
+			              gem: Wax 16 text=wax
+			"""#,
+		)
+	}
+
+	/// A loop that a lazy value closes hands what the mock takes for an open place to its first way round alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsOpenPlaceOnFirstWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .lazyLoopThroughCalledMockHoldsOpenPlace,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  tag: Tag 2
+			    lid(): Lid 3 gem=nil
+			      shelfBuilder(): Shelf 4
+			        labelBuilder(): Tag 5
+			          lid(): Lid 6 gem=nil
+			Home.mock, gem: Home 1
+			  tag: Tag 2
+			    lid(): Lid 3
+			      gem: Wax 4 text=wax
+			      shelfBuilder(): Shelf 5
+			        labelBuilder(): Tag 6
+			          lid(): Lid 7 gem=nil
+			"""#,
+		)
+	}
+
 	/// A call inside a fill takes the `Sendable` builder a test passes, also where it is not made in a `@Sendable` function.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

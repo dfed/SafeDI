@@ -54,6 +54,20 @@ struct GeneratedNameAllocator: Sendable {
 		return name
 	}
 
+	/// Claims the first free one of the spellings of `base` that `spelling` gives for each number of spellings taken, and
+	/// returns it. As in `claim(_:)`, the search starts at the spelling last claimed for `base`.
+	mutating func claim(_ base: String, spelling: (Int) -> String) -> String {
+		var attempt = lastAttemptByBase[base] ?? 0
+		var name = spelling(attempt)
+		while taken.contains(name) || consulted.contains(name) {
+			attempt += 1
+			name = spelling(attempt)
+		}
+		taken.insert(name)
+		lastAttemptByBase[base] = attempt
+		return name
+	}
+
 	/// Takes `names` without claiming them: names a scope declares by rules of their own, which nothing claimed later may share.
 	mutating func reserve(_ names: some Sequence<String>) {
 		taken.formUnion(names)
@@ -65,6 +79,8 @@ struct GeneratedNameAllocator: Sendable {
 	private let consulted: NamesConsultedInTurn
 	/// The name each base was last claimed as by `claim(_:)`, where its next claim's search starts.
 	private var lastClaimedByBase = [String: String]()
+	/// The number of the spelling each base was last claimed as by `claim(_:spelling:)`.
+	private var lastAttemptByBase = [String: Int]()
 }
 
 // MARK: - Shaping a seam's builders

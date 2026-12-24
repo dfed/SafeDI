@@ -24,7 +24,8 @@ extension MockTypeConfigurations {
 	/// - Parameter tellingWhetherSet: What the mock builds with its own override first, where the members are its overrides.
 	static func publicMembers(of index: Int, in module: TypeBodies, places: MockTypePlaces, tellingWhetherSet: MockOverridesBeforePassedValues? = nil) -> [MockLowering.PublicConstructionRecord.ChildMember] {
 		let body = module.bodies[index]
-		return body.calls.enumerated().compactMap { call, called in
+		return body.callsInConfigurationOrder.compactMap { call in
+			let called = body.calls[call]
 			guard !places.calls[index][call].isCut else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let instantiable = built.scope.instantiable

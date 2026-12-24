@@ -460,10 +460,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each type's body is bound, its reads are answered, and its rows ordered, once per module. What each production root adds grows with
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// The list is worked out once for the module, and each library or public mock reads its own row of it.
 		.listingPlacesBeneathTypes: Unit(of: .world, asserting: .noInteraction),
+		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
+		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
+		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
+		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		// The functions that mocks share, the places of their loops and their configurations are the module's.
 		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
@@ -481,6 +486,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
 		// its dirty declarations'.
 		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
+		// A world spells a key only for the declarations its own places reorder.
+		.keyingRowsReorderedByPlaces: Unit(of: .world, asserting: .noInteraction),
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
