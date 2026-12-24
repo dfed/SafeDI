@@ -1,0 +1,331 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// What a mock holds that calls another module’s public mock (`generateMock: .public`), compared with what published SafeDI
+/// 2.4.6 built from the same app, for the mock code of 2.4.7. Each app is compiled in Swift 6 mode with its generated code
+/// and a program that goes through what each mock built, and the print is compared with 2.4.6’s, which is written in the
+/// test and is the same in both orders of each type’s properties. No test reads the generator’s own text. Under
+/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and the values aren’t compared.
+struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// An override of a type reaches the instance its owner builds and what that builds through the loop, and nothing beneath the place of a called public mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachPlaceItsOverrides_whenTypeOfLoopIsBuiltForItselfAndForPlaceOfCalledPublicMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockBuildsTypeItAlsoFillsPlaceWith,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1 name=home
+			  gardenBuilder(): Garden 2 name=garden
+			    shelf: Shelf 3 width=1
+			      label: Tag 4 text=tag
+			        gardenBuilder(): Garden 5 name=garden
+			          shelf: Shelf 6 width=1
+			            label: Tag 7 text=tag
+			              ink: Ink 8 color=black
+			          tag: Tag 9 text=tag
+			            ink: Ink 10 color=black
+			        ink: Ink 11 color=black
+			    tag: Tag 12 text=tag
+			      gardenBuilder(): Garden 13 name=garden
+			        shelf: Shelf 14 width=1
+			          label: Tag 15 text=tag
+			            ink: Ink 16 color=black
+			        tag: Tag 17 text=tag
+			          ink: Ink 18 color=black
+			      ink: Ink 19 color=black
+			Home.mock, garden G, tag T, its ink red, shelf 5: Home 1 name=home
+			  gardenBuilder(): Garden 2 name=G
+			    shelf: Shelf 3 width=5
+			      label: Tag 4 text=tag
+			        gardenBuilder(): Garden 5 name=garden
+			          shelf: Shelf 6 width=1
+			            label: Tag 7 text=tag
+			              ink: Ink 8 color=black
+			          tag: Tag 9 text=tag
+			            ink: Ink 10 color=black
+			        ink: Ink 11 color=black
+			    tag: Tag 12 text=T
+			      gardenBuilder(): Garden 13 name=G
+			        shelf: Shelf 14 width=5
+			          label: Tag 15 text=tag
+			            ink: Ink 16 color=black
+			        tag: Tag 17 text=T
+			          ink: Ink 18 color=red
+			      ink: Ink 19 color=red
+			Home.mock, custom tag: Home 1 name=home
+			  gardenBuilder(): Garden 2 name=garden
+			    shelf: Shelf 3 width=1
+			      label: Tag 4 text=tag
+			        gardenBuilder(): Garden 5 name=garden
+			          shelf: Shelf 6 width=1
+			            label: Tag 7 text=tag
+			              ink: Ink 8 color=black
+			          tag: Tag 9 text=tag
+			            ink: Ink 10 color=black
+			        ink: Ink 11 color=black
+			    tag: Tag 12 text=tag custom
+			      gardenBuilder(): Garden 13 name=garden
+			        shelf: Shelf 14 width=1
+			          label: Tag 15 text=tag
+			            ink: Ink 16 color=black
+			        tag: Tag 17 text=tag custom
+			          ink: Ink 18 color=black
+			      ink: Ink 19 color=black
+			"""#,
+		)
+	}
+
+	/// A value nothing provides keeps its entry in `SafeDIOverrides` where only a called public mock reads it, and an engine that a type builds itself wins over it beneath that type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersOverrideOfValue_whenOnlyCalledPublicMockReadsIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .onlyCalledPublicMockReadsValueNobodyProvides,
+			order: order,
+			printed: #"""
+			Office.mock: Office 1
+			  panel: Panel 2
+			    engine(): Engine 3 power=1
+			    readerBuilder(): Reader 4 name=reader
+			      ledgerBuilder(): Ledger 5 title=ledger
+			        engine(): Engine 3 again
+			        page: Page 6 number=1
+			  plannerBuilder(): Planner 7
+			    ledger: Ledger 8 engine=nil title=ledger
+			      page: Page 9 number=1
+			    plannerBuilder(): Planner 10
+			      ledger: Ledger 11 engine=nil title=ledger
+			        page: Page 12 number=1
+			      plannerBuilder(): Planner 13
+			        ledger: Ledger 14 engine=nil title=ledger
+			          page: Page 15 number=1
+			      readerBuilder(): Reader 16 name=reader
+			    readerBuilder(): Reader 17 name=reader
+			      ledgerBuilder(): Ledger 18 engine=nil title=ledger
+			        page: Page 19 number=1
+			Office.mock, engine 8: Office 1
+			  panel: Panel 2
+			    engine(): Engine 3 power=1
+			    readerBuilder(): Reader 4 name=reader
+			      ledgerBuilder(): Ledger 5 title=ledger
+			        engine(): Engine 3 again
+			        page: Page 6 number=1
+			  plannerBuilder(): Planner 7
+			    ledger: Ledger 8 title=ledger
+			      engine(): Engine 9 power=8
+			      page: Page 10 number=1
+			    plannerBuilder(): Planner 11
+			      ledger: Ledger 12 title=ledger
+			        engine(): Engine 9 again
+			        page: Page 13 number=1
+			      plannerBuilder(): Planner 14
+			        ledger: Ledger 15 title=ledger
+			          page: Page 16 number=1
+			      readerBuilder(): Reader 17 name=reader
+			    readerBuilder(): Reader 18 name=reader
+			      ledgerBuilder(): Ledger 19 title=ledger
+			        page: Page 20 number=1
+			Office.mock, planner’s page 7: Office 1
+			  panel: Panel 2
+			    engine(): Engine 3 power=1
+			    readerBuilder(): Reader 4 name=reader
+			      ledgerBuilder(): Ledger 5 title=ledger
+			        engine(): Engine 3 again
+			        page: Page 6 number=1
+			  plannerBuilder(): Planner 7
+			    ledger: Ledger 8 engine=nil title=ledger
+			      page: Page 9 number=7
+			    plannerBuilder(): Planner 10
+			      ledger: Ledger 11 engine=nil title=ledger
+			        page: Page 12 number=7
+			      plannerBuilder(): Planner 13
+			        ledger: Ledger 14 engine=nil title=ledger
+			          page: Page 15 number=7
+			      readerBuilder(): Reader 16 name=reader
+			    readerBuilder(): Reader 17 name=reader
+			      ledgerBuilder(): Ledger 18 engine=nil title=ledger
+			        page: Page 19 number=1
+			Office.mock, panel’s engine 9, reader R, its page 6: Office 1
+			  panel: Panel 2
+			    engine(): Engine 3 power=9
+			    readerBuilder(): Reader 4 name=R
+			      ledgerBuilder(): Ledger 5 title=ledger
+			        engine(): Engine 3 again
+			        page: Page 6 number=6
+			  plannerBuilder(): Planner 7
+			    ledger: Ledger 8 engine=nil title=ledger
+			      page: Page 9 number=1
+			    plannerBuilder(): Planner 10
+			      ledger: Ledger 11 engine=nil title=ledger
+			        page: Page 12 number=1
+			      plannerBuilder(): Planner 13
+			        ledger: Ledger 14 engine=nil title=ledger
+			          page: Page 15 number=1
+			      readerBuilder(): Reader 16 name=reader
+			    readerBuilder(): Reader 17 name=reader
+			      ledgerBuilder(): Ledger 18 engine=nil title=ledger
+			        page: Page 19 number=1
+			"""#,
+		)
+	}
+
+	/// A builder passed to a public mock fills the place of the public mock it calls, alone and beside overrides.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_usesPassedBuilder_whenItStandsInPlaceOfWhatMockWouldBuild(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockTakesBuilderInPlaceOfFill,
+			order: order,
+			printed: #"""
+			Lobby.mock: Lobby 1
+			  lamp: Lamp 2 watts=40
+			  screen: Screen 3
+			    frame: Frame 4 size=1
+			    lamp: Lamp 2 again
+			    writerBuilder(): Quill 5 tip=fine
+			      quillBuilder(): Quill 6 tip=fine
+			        quillBuilder(): Quill 7 tip=fine
+			Lobby.mock, pencil passed: Lobby 1
+			  lamp: Lamp 2 watts=40
+			  screen: Screen 3
+			    frame: Frame 4 size=1
+			    lamp: Lamp 2 again
+			    writerBuilder(): Pencil 5
+			Lobby.mock, pencil passed, frame 7, lamp 60: Lobby 1
+			  lamp: Lamp 2 watts=60
+			  screen: Screen 3
+			    frame: Frame 4 size=7
+			    lamp: Lamp 2 again
+			    writerBuilder(): Pencil 5
+			"""#,
+		)
+	}
+
+	/// A builder passed to a public mock reaches the place of the public mock it calls beneath two types, in both rounds of the loop.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsBuilderOn_whenCalledPublicMockHoldsPlaceItCannotFill(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockHandsOnPlaceOfCalledPublicMock,
+			order: order,
+			printed: #"""
+			Station.mock: station track take ["left 5 nil", "right 5 nil"]
+			Station.mock, tone passed: station track take ["left 5 Tone", "right 5 Tone"]
+			Station.mock, tone passed, track T, note N: S T N ["left 5 Tone", "right 5 Tone"]
+			"""#,
+		)
+	}
+
+	/// A called public mock keeps its entry in `SafeDIOverrides` where a loop comes back to it, and the entry holds in the first round alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersOverrideOfCalledPublicMock_whenItStandsInLoopThroughTwoModules(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockBuildsPublicMockThatStandsInLoop,
+			order: order,
+			printed: #"""
+			Desk.mock: Desk 1
+			  mark: Mark 2 color=blue
+			  noteBuilder(): Note 3 text=note
+			    binder: Ring 4
+			      clipBuilder(): Clip 5 size=1
+			        pageBuilder(): Page 6 number=1
+			          printer: Press 7 speed=1
+			            noteBuilder(): Note 8 text=note
+			              binder: Ring 9
+			                clipBuilder(): Clip 10 size=1
+			Desk.mock, mark red, note N: Desk 1
+			  mark: Mark 2 color=red
+			  noteBuilder(): Note 3 text=N
+			    binder: Ring 4
+			      clipBuilder(): Clip 5 size=1
+			        pageBuilder(): Page 6 number=1
+			          printer: Press 7 speed=1
+			            noteBuilder(): Note 8 text=note
+			              binder: Ring 9
+			                clipBuilder(): Clip 10 size=1
+			"""#,
+		)
+	}
+
+	/// A closure that a public mock’s fill keeps is an escaping parameter of the mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsClosureToFill_whenOnlyFillOfCalledPublicMockReadsIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsClosure,
+			order: order,
+			printed: #"""
+			House.mock, refreshes: 1
+			"""#,
+		)
+	}
+
+	/// The same in a loop, under another name.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsClosureToFill_whenFillInLoopReadsItUnderAnotherName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsRenamedClosureInLoop,
+			order: order,
+			printed: #"""
+			House.mock, taps: 2
+			"""#,
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects `application`, with each type’s properties in `order`, to print `expected`.
+	private mutating func expectReleasedPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let modules = application.moduleFixtures(order: order)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: application.program(order: order),
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
+	}
+}
