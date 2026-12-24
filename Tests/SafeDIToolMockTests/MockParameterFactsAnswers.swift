@@ -19,34 +19,98 @@
 // SOFTWARE.
 
 import SwiftParser
+import SwiftSyntax
 @testable import SafeDICore
 
 /// What `MockParameterFacts` gives the `mock()` of each mocked type of one module, without generating the module.
-public enum MockParameterFactsAnswers {
-	/// The parameters of each mock of `source`, a line each as the generated code spells them, by the name of the mocked
-	/// type; of a public mock, those of its `public` tier.
-	public static func parameters(ofMocksIn source: String) async throws -> [String: [String]] {
-		let visitor = FileVisitor()
-		visitor.walk(Parser.parse(source: source))
-		var instantiables = [TypeDescription: Instantiable]()
-		for instantiable in visitor.instantiables {
-			for type in instantiable.instantiableTypes {
-				instantiables[type] = instantiable
-			}
+public struct MockParameterFactsAnswers: Sendable {
+	/// The answers for the mocks of `source`, the module `App`, which imports the module `Library` of `librarySource`.
+	public init(ofMocksIn source: String, importing librarySource: String = "") async throws {
+		let library = Module(name: "Library", source: librarySource)
+		let app = Module(name: "App", source: source)
+		let visible = SeamResolution.VisibleDeclarations(instantiables: library.instantiableByType, plainTypeDeclarations: library.plainTypeDeclarations)
+		var foreignPublicMocks = [TypeDescription: SeamResolution.ForeignPublicMock]()
+		for instantiable in library.instantiables where instantiable.generateMock == .public {
+			foreignPublicMocks[instantiable.concreteInstantiable] = SeamResolution.ForeignPublicMock(
+				declaringModule: library.identity,
+				visibleDeclarations: { visible },
+				callComment: .plugin,
+				declaringModuleMockCondition: MockCondition("DEBUG"),
+			)
 		}
 		let generator = DependencyTreeGenerator(
 			importStatements: [],
 			mockImportStatements: [],
-			typeDescriptionToFulfillingInstantiableMap: instantiables,
+			typeDescriptionToFulfillingInstantiableMap: library.instantiableByType.merging(app.instantiableByType) { _, own in own },
 			compilesGeneratedMocks: true,
+			emittingModule: DependencyTreeGenerator.EmittingModule(
+				identity: app.identity,
+				isOwnFile: { $0 == app.filePath },
+				isReadableFile: { _ in true },
+				additionalMocksToGenerateLocation: nil,
+				modulesReadByRunOfModule: nil,
+			),
+			seams: SeamResolution(currentModule: app.identity, generatedSeams: [], foreignSeams: [:], foreignPublicMocks: foreignPublicMocks),
+			plainTypeDeclarations: library.plainTypeDeclarations + app.plainTypeDeclarations,
 		)
-		return try await generator.parametersFromMockParameterFacts(ofMocksOf: visitor.instantiables)
+		self = try await generator.answersFromMockParameterFacts(ofMocksOf: app.instantiables)
+	}
+
+	fileprivate init() {}
+
+	/// The parameters of each mock, a line each as the generated code spells them, by the name of the mocked type; of a
+	/// public mock, those of its narrowest tier.
+	public fileprivate(set) var parameters = [String: [String]]()
+	/// The messages of what keeps each public mock from being generated, by the name of the mocked type.
+	public fileprivate(set) var findings = [String: [String]]()
+	/// The receivers each public mock's stored plan lists, by the name of the mocked type.
+	public fileprivate(set) var storedReceivers = [String: [String]]()
+	/// The parameters on no tier each public mock's stored plan lists, by the name of the mocked type.
+	public fileprivate(set) var storedParametersOnNoTier = [String: [String]]()
+
+	/// A module of one file.
+	private struct Module {
+		init(name: String, source: String) {
+			let filePath = "\(name).swift"
+			let tree = Parser.parse(source: source)
+			let visitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: filePath, tree: tree), sourceFilePath: filePath)
+			visitor.walk(tree)
+			identity = ModuleIdentity(moduleName: name, packageName: name)
+			self.filePath = filePath
+			instantiables = visitor.instantiables.map { instantiable in
+				var instantiable = instantiable
+				instantiable.moduleName = name
+				instantiable.packageName = name
+				return instantiable
+			}
+			plainTypeDeclarations = visitor.plainTypeDeclarations.map { declaration in
+				var declaration = declaration
+				declaration.moduleName = name
+				declaration.packageName = name
+				return declaration
+			}
+		}
+
+		let identity: ModuleIdentity
+		let filePath: String
+		let instantiables: [Instantiable]
+		let plainTypeDeclarations: [PlainTypeDeclaration]
+
+		var instantiableByType: [TypeDescription: Instantiable] {
+			var instantiableByType = [TypeDescription: Instantiable]()
+			for instantiable in instantiables {
+				for type in instantiable.instantiableTypes {
+					instantiableByType[type] = instantiable
+				}
+			}
+			return instantiableByType
+		}
 	}
 }
 
 extension DependencyTreeGenerator {
-	/// The parameters of the mocks of `declarations`, this generator's, whose roots it promotes as `generateMockCode` does.
-	fileprivate func parametersFromMockParameterFacts(ofMocksOf declarations: [Instantiable]) async throws -> [String: [String]] {
+	/// The answers for the mocks of `declarations`, this generator's, whose roots it promotes as `generateMockCode` does.
+	fileprivate func answersFromMockParameterFacts(ofMocksOf declarations: [Instantiable]) async throws -> MockParameterFactsAnswers {
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		var foreignPublicMockPlans = PublicMockPlans()
 		let mockScopes = try await mockScopes(
@@ -81,25 +145,37 @@ extension DependencyTreeGenerator {
 		}
 
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		var parameters = [String: [String]]()
+		var answers = MockParameterFactsAnswers()
 		for isPublic in [false, true] {
 			let group = roots.filter { ($0.instantiable.generateMock == .public) == isPublic }
 			guard !group.isEmpty else { continue }
 			let facts = MockParameterFacts(roots: group.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 			let publicFacts = isPublic ? PublicMockParameterFacts(facts: facts, context: context) : nil
 			for (index, root) in group.enumerated() {
-				let names = facts.names(ofRoot: index, instantiable: root.instantiable, spelledAs: root.promoted.allReceived, surfacedByPublicMockCalls: root.promoted.surfacedByPublicMockCalls)
+				let instantiable = root.instantiable
+				let typeName = instantiable.concreteInstantiable.asSource
+				let names = facts.names(ofRoot: index, instantiable: instantiable, spelledAs: root.promoted.allReceived, surfacedByPublicMockCalls: root.promoted.surfacedByPublicMockCalls)
 				let mockDefaults = root.promoted.flatParameterMockDefaults
-				parameters[root.instantiable.concreteInstantiable.asSource] = if let publicFacts {
-					publicFacts.plan(ofRoot: index, instantiable: root.instantiable, names: names, builders: nil, mockDefaults: mockDefaults)
-						.parameters
-						.map { "\($0.name.spelledAsArgumentLabel): \($0.typeSource)\($0.defaultSource.map { " = \($0)" } ?? "")" }
-				} else {
-					ScopeGenerator.lowerRootSignature(of: root.instantiable, flatParameterMockDefaults: mockDefaults, tree: names.treeNames, inputs: names.inputs)
+				guard let publicFacts else {
+					answers.parameters[typeName] = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: mockDefaults, tree: names.treeNames, inputs: names.inputs)
 						.parameterLines(indent: "")
+					continue
 				}
+				let parameters = PublicMockParameterFacts.parameters(of: instantiable, names: names, builders: nil, mockDefaults: mockDefaults)
+				let plan = publicFacts.plan(ofRoot: index, instantiable: instantiable, names: names, parameters: parameters)
+				let omittedParameters = publicFacts.omittedRequiredParameters(ofRoot: index, instantiable: instantiable, parameters: parameters)
+				let receivers = PublicMockReceivers(
+					facts: facts,
+					labels: PublicMockParameterFacts.labelsATierOmits(of: plan).union(omittedParameters.map(\.property.label)),
+				)
+				let stored = StoredPublicMockPlan(publicFacts.ownPlan(ofRoot: index, instantiable: instantiable, plan: plan, parameters: parameters, receivers: receivers))
+				answers.parameters[typeName] = plan.parameters.map { "\($0.name.spelledAsArgumentLabel): \($0.typeSource)\($0.defaultSource.map { " = \($0)" } ?? "")" }
+				answers.findings[typeName] = publicFacts.findings(ofRoot: index, instantiable: instantiable, omittedParameters: omittedParameters, receivers: receivers)
+					.flatMap { $0.sourceDiagnostics.map(\.message) }
+				answers.storedReceivers[typeName] = stored.receivers.map { "\($0.declaringType.asSource) \($0.dependency.property.asSource)" }
+				answers.storedParametersOnNoTier[typeName] = stored.noTierParameters.map(\.name)
 			}
 		}
-		return parameters
+		return answers
 	}
 }

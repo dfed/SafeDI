@@ -117,11 +117,16 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 
 	/// What the trees of `states` list, in the order a walk of them first meets it.
 	func items(from states: [Int32]) -> [Item] {
-		itemsWithStates(from: states).map(\.item)
+		walk(from: states, needsStates: false).map(\.item)
 	}
 
 	/// The same, each with the state that first lists it.
 	func itemsWithStates(from states: [Int32]) -> [(item: Item, state: Int32)] {
+		walk(from: states, needsStates: true)
+	}
+
+	/// The same: where no caller needs the states, a lone item left beneath a state is listed with that state, unwalked.
+	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
 		var listed = Set<Int32>()
 		var listedInOrder = [(item: Item, state: Int32)]()
 		var visited = Set<Int32>()
@@ -131,7 +136,14 @@ struct MockParameterLists<Item: Hashable & Sendable> {
 		while let entered = pending.popLast() {
 			enteredCount += 1
 			let state = next[Int(entered)]
-			guard !visited.contains(state), rows.columns(of: state).contains(where: { !listed.contains($0) }) else { continue }
+			guard !visited.contains(state) else { continue }
+			let unlisted = rows.columns(of: state).filter { !listed.contains($0) }
+			guard let item = unlisted.first else { continue }
+			if unlisted.count == 1, !needsStates {
+				listed.insert(item)
+				listedInOrder.append((items[Int(item)], state))
+				continue
+			}
 			visited.insert(state)
 			for item in ownItems[Int(state)] where listed.insert(item).inserted {
 				listedInOrder.append((items[Int(item)], state))

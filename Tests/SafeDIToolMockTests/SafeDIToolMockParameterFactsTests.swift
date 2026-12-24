@@ -29,7 +29,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_namesOneParameterAfterItsLabel_whenRequiredReceiverAboveNeedsAnotherFormThanAnAlias() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		public protocol Parsing {}
 
 		@Instantiable(generateMock: true)
@@ -51,7 +51,7 @@ struct SafeDIToolMockParameterFactsTests {
 		}
 
 		public final class TextParser: Parsing {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -62,7 +62,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_namesParameterApart_whenASiblingReadsAnotherFormOnlyIfAvailable() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		public protocol Parsing {}
 
 		@Instantiable(generateMock: true)
@@ -92,7 +92,7 @@ struct SafeDIToolMockParameterFactsTests {
 		}
 
 		public final class TextParser: Parsing {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -103,7 +103,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_namesParametersApart_whenSiblingsInstantiateOneLabelInTwoTypes() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(title: Title, price: Price) {
@@ -129,7 +129,7 @@ struct SafeDIToolMockParameterFactsTests {
 		    }
 		    @Instantiated let value: Int
 		}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -141,7 +141,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesPlainValue_whenAnInstantiatorClosesACycle() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(pageBuilder: Instantiator<Page>) {
@@ -173,7 +173,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public struct Theme {}
 
 		public struct Locale {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -185,7 +185,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesSendableClosure_whenASendableInstantiatorClosesACycle() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(pageBuilder: SendableInstantiator<Page>) {
@@ -217,7 +217,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public struct Theme {}
 
 		public struct Locale {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -229,7 +229,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_namesParameterApart_whenATypeOnACycleDeclaresItsLabel() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(pageBuilder: Instantiator<Page>) {
@@ -265,7 +265,7 @@ struct SafeDIToolMockParameterFactsTests {
 		    public init() {
 		    }
 		}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -276,7 +276,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_listsDefaultedArgumentsOfMockedTypeFirst_whenItDeclaresThem() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(header: Header, retries: Int = 3) {
@@ -294,7 +294,7 @@ struct SafeDIToolMockParameterFactsTests {
 		}
 
 		public struct Theme {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -306,7 +306,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesValueARenameReads_whenNothingDeclaresIt() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(header: Header) {
@@ -326,7 +326,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public protocol Theming {}
 
 		public struct Theme: Theming {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -337,7 +337,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesInstance_whenLazyValueIsReceivedBesideIt() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(store: LazilyInstantiated<Store>, header: Header) {
@@ -357,7 +357,7 @@ struct SafeDIToolMockParameterFactsTests {
 		}
 
 		public final class Store {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -368,7 +368,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesForwardedValueOnce_whenATypeBeneathForwardsItsLabel() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(user: User, profileBuilder: Instantiator<Profile>) {
@@ -392,7 +392,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public struct User {}
 
 		public final class Picture {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -404,7 +404,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesValuesInBuildOrder_whenAReceivedDependencyReceivesAnother() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(session: Session) {
@@ -434,7 +434,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public struct Token {}
 
 		public struct Endpoint {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -446,7 +446,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_namesParameterApart_whenALoopAlsoInstantiatesItOnlyIfAvailable() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: true)
 		public final class Screen: Instantiable {
 		    public init(pageBuilder: Instantiator<Page>) {
@@ -476,7 +476,7 @@ struct SafeDIToolMockParameterFactsTests {
 		}
 
 		public struct Badge {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Screen": [
@@ -490,7 +490,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesOptionalValueLast_whenAPublicMockReceivesItOnlyIfAvailable() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		@Instantiable(generateMock: .public)
 		public final class Store: Instantiable {
 		    public init(locale: Locale, theme: Theme?, disk: Disk) {
@@ -516,7 +516,7 @@ struct SafeDIToolMockParameterFactsTests {
 		public struct Locale {}
 
 		public struct Theme {}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Store": [
@@ -530,7 +530,7 @@ struct SafeDIToolMockParameterFactsTests {
 
 	@Test
 	func mockParameterFacts_takesNoParameterForARename_whenAChildRequiresItsLabelInAnotherForm() async throws {
-		let parameters = try await MockParameterFactsAnswers.parameters(ofMocksIn: """
+		let parameters = try await MockParameterFactsAnswers(ofMocksIn: """
 		public protocol Parsing {}
 
 		public final class TextParser: Parsing {}
@@ -552,7 +552,7 @@ struct SafeDIToolMockParameterFactsTests {
 		    }
 		    @Received let parser: (any Parsing)?
 		}
-		""")
+		""").parameters
 
 		#expect(parameters == [
 			"Cache": [
@@ -561,22 +561,165 @@ struct SafeDIToolMockParameterFactsTests {
 		])
 	}
 
-	/// Each size doubles the last, and so may the work, give or take what does not grow.
+	@Test
+	func mockParameterFacts_reportsWhoReceivesEachParameter_whenAPublicMockRequiresValuesOfInternalTypes() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		@Instantiable(generateMock: .public)
+		public final class Store: Instantiable {
+		    init(token: Token, disk: Disk, folder: Folder) {
+		        self.token = token
+		        self.disk = disk
+		        self.folder = folder
+		    }
+		    @Forwarded let token: Token
+		    @Instantiated let disk: Disk
+		    @Instantiated let folder: Folder
+		}
+
+		@Instantiable
+		public final class Disk: Instantiable {
+		    init(session: Session) {
+		        self.session = session
+		    }
+		    @Received let session: Session
+		}
+
+		@Instantiable
+		public final class Folder: Instantiable {
+		    init(owner: Session, disk: Disk) {
+		        self.owner = owner
+		        self.disk = disk
+		    }
+		    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self) let owner: Session
+		    @Received let disk: Disk
+		}
+
+		struct Token {}
+
+		struct Session {}
+		""")
+
+		#expect(answers.findings == [
+			"Store": [
+				"SafeDI cannot generate the public mock of `Store`: its `public` tier, which `generateMock: .public` requires, cannot take `token: Token`, which `Store` forwards, and cannot pass `nil` for it, since it is required. `Token` is declared `internal`. Declare `Token` `public`; give `Token` a `mockOnly` mock; or use `generateMock: .internal`.",
+				"`Token` is declared `internal` here.",
+				"SafeDI cannot generate the public mock of `Store`: its `public` tier, which `generateMock: .public` requires, cannot take `session: Session`, which the initializers of `Disk` and `Folder` receive, and cannot pass `nil` for it, since it is required. `Session` is declared `internal`. Declare `Session` `public`; receive it with `onlyIfAvailable: true` and an optional type; or use `generateMock: .internal`.",
+				"`Session` is declared `internal` here.",
+				"`Disk` receives `session: Session` here.",
+				"`Folder` receives `owner: Session` here.",
+			],
+		])
+	}
+
+	@Test
+	func mockParameterFacts_storesReceiversInTreeOrder_whenAPublicMockOmitsAValueOfAnInternalType() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		@Instantiable(generateMock: .public)
+		public final class Store: Instantiable {
+		    init(disk: Disk, folder: Folder) {
+		        self.disk = disk
+		        self.folder = folder
+		    }
+		    @Instantiated let disk: Disk
+		    @Instantiated let folder: Folder
+		}
+
+		@Instantiable
+		public final class Disk: Instantiable {
+		    init(cache: Cache?) {
+		        self.cache = cache
+		    }
+		    @Received(onlyIfAvailable: true) let cache: Cache?
+		}
+
+		@Instantiable
+		public final class Folder: Instantiable {
+		    init(cache: Cache?, disk: Disk) {
+		        self.cache = cache
+		        self.disk = disk
+		    }
+		    @Received(onlyIfAvailable: true) let cache: Cache?
+		    @Received let disk: Disk
+		}
+
+		struct Cache {}
+		""")
+
+		#expect(answers.parameters == [
+			"Store": [
+				"cache: Cache? = nil",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+		#expect(answers.findings == ["Store": []])
+		#expect(answers.storedReceivers == ["Store": ["Disk cache: Cache?", "Folder cache: Cache?"]])
+	}
+
+	@Test
+	func mockParameterFacts_storesValueOnNoTier_whenALibrarysPublicMockOmitsIt() async throws {
+		let answers = try await MockParameterFactsAnswers(ofMocksIn: """
+		import Library
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(player: Player, title: Title) {
+		        self.player = player
+		        self.title = title
+		    }
+		    @Instantiated let player: Player
+		    @Instantiated let title: Title
+		}
+
+		@Instantiable
+		public final class Title: Instantiable {
+		    init(track: Track) {
+		        self.track = track
+		    }
+		    @Received let track: Track
+		}
+		""", importing: """
+		@Instantiable(generateMock: .public)
+		public final class Player: Instantiable {
+		    init(track: Track, volume: Volume?) {
+		        self.track = track
+		        self.volume = volume
+		    }
+		    @Received let track: Track
+		    @Received(onlyIfAvailable: true) let volume: Volume?
+		}
+
+		public struct Track {}
+
+		struct Volume {}
+		""")
+
+		#expect(answers.parameters == [
+			"Screen": [
+				"track: Track",
+				"safeDIOverrides: SafeDIOverrides = .init()",
+			],
+		])
+		#expect(answers.findings == ["Screen": []])
+		#expect(answers.storedParametersOnNoTier == ["Screen": ["volume"]])
+	}
+
+	/// Each size doubles the last, and so may the work, give or take what does not grow, but where each type also declares a
+	/// label the module's other types read: the work grows with the types times the labels.
 	@Test(arguments: Shape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func mockParameterFacts_workGrowsNoFasterThanTheModule_whenTheModuleDoubles(shape: Shape) async throws {
 		var counts = [Int]()
-		for size in [32, 64, 128] {
+		for size in shape.sizes {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			let parameters = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterFactsAnswers.parameters(ofMocksIn: shape.source(size: size))
+				try await MockParameterFactsAnswers(ofMocksIn: shape.source(size: size)).parameters
 			}
 			#expect(parameters.count == shape.mockCount(size: size))
 			counts.append(count.elementCount)
 		}
 		#expect(counts[0] > 0)
-		#expect(counts[1] * 10 <= counts[0] * 21, "\(counts)")
-		#expect(counts[2] * 10 <= counts[1] * 21, "\(counts)")
+		#expect(counts[1] * 10 <= counts[0] * shape.tenfoldGrowthAllowed, "\(counts)")
+		#expect(counts[2] * 10 <= counts[1] * shape.tenfoldGrowthAllowed, "\(counts)")
 	}
 
 	/// A module that grows in one dimension.
@@ -587,6 +730,34 @@ struct SafeDIToolMockParameterFactsTests {
 		case mocksOverOneTree
 		/// A cycle of types that each mock, one of which leaves a value to every mock.
 		case cycleOfMockedTypes
+		/// A cycle of types that each mock, every second of which declares the label of a value the others leave to every mock.
+		case cycleThatDeclaresOneLabel
+		/// A cycle of types that each mock, with ways past every type, each of which declares a label the next leaves to every
+		/// mock.
+		case cycleWithShortcutsThatDeclaresEveryLabel
+
+		var sizes: [Int] {
+			switch self {
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes:
+				[32, 64, 128]
+			case .cycleThatDeclaresOneLabel:
+				[16, 32, 64]
+			case .cycleWithShortcutsThatDeclaresEveryLabel:
+				[64, 128, 256]
+			}
+		}
+
+		/// Ten times what the work may grow by where the size doubles.
+		var tenfoldGrowthAllowed: Int {
+			switch self {
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes:
+				21
+			case .cycleThatDeclaresOneLabel:
+				21
+			case .cycleWithShortcutsThatDeclaresEveryLabel:
+				41
+			}
+		}
 
 		func mockCount(size: Int) -> Int {
 			size
@@ -602,6 +773,18 @@ struct SafeDIToolMockParameterFactsTests {
 				    public init(\(parameters.joined(separator: ", "))) {}
 				    @Received let theme: Theme
 				    @Instantiated let \(parameters[1])
+				}
+				"""
+			}
+			func cycleType(_ index: Int, of size: Int, declaring declarations: [String]) -> String {
+				let next = index + 1 < size ? "@Instantiated let child: Type\(index + 1)" : "@Instantiated let firstBuilder: Instantiator<Type0>"
+				let all = [next] + declarations
+				let parameters = all.map { $0.split(separator: " ").suffix(2).joined(separator: " ") }
+				return """
+				@Instantiable(generateMock: true)
+				public final class Type\(index): Instantiable {
+				    public init(\(parameters.joined(separator: ", "))) {}
+				    \(all.joined(separator: "\n    "))
 				}
 				"""
 			}
@@ -627,6 +810,29 @@ struct SafeDIToolMockParameterFactsTests {
 				}
 				"""
 				return ([leaf] + (0..<size).map { type($0, building: $0 + 1 < size ? "Type\($0 + 1)" : "Leaf") }).joined(separator: "\n")
+			case .cycleThatDeclaresOneLabel:
+				let leaf = """
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(value: Value) {}
+				    @Instantiated let value: Value
+				}
+				"""
+				return ([leaf] + (0..<size).map { index in
+					cycleType(index, of: size, declaring: [index.isMultiple(of: 2) ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
+				}).joined(separator: "\n")
+			case .cycleWithShortcutsThatDeclaresEveryLabel:
+				return (0..<size).map { index in
+					let shortcut = index + 2 < size ? ["@Instantiated let shortcut: Type\(index + 2)"] : []
+					let label = "value\((index + 1) % size)"
+					return """
+					@Instantiable
+					public final class Leaf\(index): Instantiable {
+					    public init(\(label): Value\(index)) {}
+					    @Instantiated let \(label): Value\(index)
+					}
+					""" + "\n" + cycleType(index, of: size, declaring: shortcut + ["@Received let value\(index): Other", "@Instantiated let leaf\(index): Leaf\(index)"])
+				}.joined(separator: "\n")
 			}
 		}
 	}

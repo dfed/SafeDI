@@ -25,7 +25,7 @@
 /// A tree builds no declaration again beneath itself. So beneath a type on no loop, every type its tree holds is beneath
 /// it, and a row folded once for the module answers for every root. A loop is different: which of its types stands above
 /// which depends on the one the root's tree enters it by, so each loop that both declares the label of a value and leads to
-/// a type that instantiates it is judged once for each of its types a type outside the loop builds.
+/// a type that instantiates it is judged for each of its types a tree can enter it by, all of them together.
 struct MockParameterHiding {
 	/// - Parameters:
 	///   - instantiated: What each state's type instantiates that nothing fulfills, by the column of the value.
@@ -74,9 +74,9 @@ struct MockParameterHiding {
 					return entry
 				}
 			}
-			for loop in self.loops {
-				for member in loop.members where entered.contains(member) {
-					own[Int(entryByState[member] ?? member)] = loop.hidden(enteredBy: member)
+			for loop in self.loops where loop.members.contains(where: entered.contains) {
+				for (member, hidden) in zip(loop.members, loop.hiddenByEntry()) {
+					own[Int(entryByState[member] ?? member)] = hidden
 				}
 			}
 		}
@@ -125,7 +125,6 @@ struct MockParameterHiding {
 				}
 			}
 			self.contested = contested
-			indexOfMember = indexByState
 		}
 
 		/// Where one value whose label the loop declares is instantiated in it or beneath it.
@@ -138,110 +137,203 @@ struct MockParameterHiding {
 		let members: [Int32]
 		let contested: [Int32: Contested]
 		private let targets: [[Int32]]
-		private let indexOfMember: [Int32: Int32]
 
-		/// The columns of the values a tree that enters the loop by `entry` instantiates beneath a declaration of their label.
-		func hidden(enteredBy entry: Int32) -> [Int32] {
-			guard let start = indexOfMember[entry] else { return [] }
-			GenerationWork.record(members.count, by: .workingOutMockParameters)
-			let graph = OrderedGraph<Int32>(roots: [start]) { targets[Int($0)] }
-			let routes = Routes(graph: graph, dominators: TypeFactsGraph.immediateDominators(of: graph, followsEdge: { _ in true }))
-			var hidden = [Int32]()
+		/// By member, the columns of the values a tree that enters the loop there instantiates beneath a declaration of their
+		/// label.
+		func hiddenByEntry() -> [[Int32]] {
+			var hidden = [[Int32]](repeating: [], count: members.count)
+			let ways = LoopWays(targets: targets, searchLimit: LoopWays.searchLimit(questionCount: contested.count * members.count))
 			for (column, value) in contested.sorted(by: { $0.key < $1.key }) {
 				// A declarer the tree leaves the loop from hides what it leads to: the way in reaches every type of the loop.
 				let isHidden = value.declarers.contains(where: value.exits.contains)
-					|| value.declarers.contains { declarer in
-						value.creators.union(value.exits).contains { $0 != declarer && routes.repeatNothing(through: declarer, to: $0) }
-					}
-				if isHidden {
-					hidden.append(column)
+					? [Bool](repeating: true, count: members.count)
+					: ways.repeatingNothing(through: value.declarers, to: value.creators.union(value.exits).sorted())
+				for entry in members.indices where isHidden[entry] {
+					hidden[entry].append(column)
 				}
 			}
 			return hidden
 		}
 	}
 
-	/// The ways round one loop from the type a tree enters it by.
-	private struct Routes {
-		init(graph: OrderedGraph<Int32>, dominators: [Int]) {
-			self.graph = graph
-			self.dominators = dominators
-			var nodeByMember = [Int32: Int]()
-			for (node, member) in graph.nodes.enumerated() {
-				nodeByMember[member] = node
-			}
-			self.nodeByMember = nodeByMember
-		}
-
-		/// The most steps a search for one way round takes, a constant, before it counts what no bound rules out as a way.
-		private static let searchLimit = 4_096
-
-		/// Whether some way from the entry passes `declarer` and goes on to `end` with no type twice.
-		func repeatNothing(through declarer: Int32, to end: Int32) -> Bool {
-			guard let declarer = nodeByMember[declarer], let end = nodeByMember[end] else { return false }
-			// Every way to the declarer passes what dominates it, so none goes on through one of those.
-			var above = Set<Int>()
-			var node = declarer
-			while node != 0 {
-				node = dominators[node]
-				above.insert(node)
-			}
-			guard !above.contains(end), let wayOn = way(from: declarer, to: end, avoiding: above) else { return false }
-			let firstWay = Set(graph.firstRoute(to: declarer).dropLast())
-			guard way(from: declarer, to: end, avoiding: firstWay) == nil, way(from: 0, to: declarer, avoiding: wayOn) == nil else { return true }
-			return searchFindsWay(through: declarer, to: end)
-		}
-
-		/// The types after `start` on some way from it to `end` that takes none of `avoided`.
-		private func way(from start: Int, to end: Int, avoiding avoided: Set<Int>) -> Set<Int>? {
-			guard !avoided.contains(end) else { return nil }
-			var previous = [Int: Int]()
-			var pending = [start]
-			while previous[end] == nil, let node = pending.popLast() {
-				for target in graph.edges(from: node) where Int(target) != start && !avoided.contains(Int(target)) && previous[Int(target)] == nil {
-					previous[Int(target)] = node
-					pending.append(Int(target))
+	/// The ways round one loop, asked of all its types at once.
+	///
+	/// Whether some way from one type through a second to a third repeats no type has no answer in fewer steps than a search
+	/// of the ways in every loop, but most types are told apart by one way on from the second, and by the types that every way
+	/// to the second and every way on from it pass. Each costs one walk of the loop, for all the types the ways start from,
+	/// so the walks grow with the loop's size times the labels it contests; only what they leave open is searched.
+	private struct LoopWays {
+		/// - Parameters:
+		///   - targets: The types of the loop each builds, by position.
+		///   - searchLimit: The most steps one search takes.
+		init(targets: [[Int32]], searchLimit: Int) {
+			self.targets = targets
+			self.searchLimit = searchLimit
+			var sources = [[Int32]](repeating: [], count: targets.count)
+			for (source, sourceTargets) in targets.enumerated() {
+				for target in sourceTargets {
+					sources[Int(target)].append(Int32(source))
 				}
 			}
-			var way = Set<Int>()
-			var node = end
-			while node != start {
-				guard let before = previous[node] else { return nil }
-				way.insert(node)
-				node = before
-			}
-			return way
+			self.sources = sources
 		}
 
-		/// The same, asked of every way in turn, deepest first.
-		private func searchFindsWay(through declarer: Int, to end: Int) -> Bool {
+		/// The most steps a search takes in a loop that asks at most `questionCount`: together, a constant for a loop of few
+		/// questions and `leastSearchLimit` each for one of many. It counts what no search ends in time as a way.
+		static func searchLimit(questionCount: Int) -> Int {
+			max(leastSearchLimit, stepsOfAllSearches / max(questionCount, 1))
+		}
+
+		private static let leastSearchLimit = 64
+		private static let stepsOfAllSearches = 1 << 18
+
+		/// By type, whether some way from it passes one of `declarers` and goes on to another type, one of `ends`, with no type
+		/// twice.
+		func repeatingNothing(through declarers: [Int32], to ends: [Int32]) -> [Bool] {
+			var hasWay = [Bool](repeating: false, count: targets.count)
+			var openCount = targets.count
+			// The types a way from which some declarer may still have.
+			var mayHaveWay = [Bool](repeating: false, count: targets.count)
+			for declarer in declarers.map(Int.init) where openCount > 0 {
+				var isEnd = [Bool](repeating: false, count: targets.count)
+				for end in ends where end != declarer {
+					isEnd[Int(end)] = true
+				}
+				let wayOn = nearestWay(from: declarer, toAnyOf: isEnd)
+				guard !wayOn.isEmpty else { continue }
+				var isTaken = [Bool](repeating: false, count: targets.count)
+				for type in wayOn {
+					isTaken[type] = true
+				}
+				for type in walk(from: declarer, along: sources, avoiding: isTaken) where !hasWay[type] {
+					hasWay[type] = true
+					openCount -= 1
+				}
+				guard openCount > 0 else { break }
+				for type in typesWithNoSharedPass(through: declarer, toAnyOf: isEnd) {
+					mayHaveWay[type] = true
+				}
+			}
+			guard openCount > 0 else { return hasWay }
+			var isDeclarer = [Bool](repeating: false, count: targets.count)
+			for declarer in declarers {
+				isDeclarer[Int(declarer)] = true
+			}
+			var isEnd = [Bool](repeating: false, count: targets.count)
+			for end in ends {
+				isEnd[Int(end)] = true
+			}
+			for entry in targets.indices where !hasWay[entry] && mayHaveWay[entry] {
+				hasWay[entry] = searchFindsWay(from: entry, throughAnyOf: isDeclarer, toAnyOf: isEnd)
+			}
+			return hasWay
+		}
+
+		/// The types after `start` on a shortest way from it to one of `ends`: none where there is none.
+		private func nearestWay(from start: Int, toAnyOf isEnd: [Bool]) -> [Int] {
+			var previous = [Int](repeating: -1, count: targets.count)
+			var entered = [start]
+			var position = 0
+			defer { GenerationWork.record(position, by: .workingOutMockParameters) }
+			while position < entered.count {
+				let type = entered[position]
+				position += 1
+				if isEnd[type] {
+					var way = [Int]()
+					var passed = type
+					while passed != start {
+						way.append(passed)
+						passed = previous[passed]
+					}
+					return way
+				}
+				for target in targets[type].map(Int.init) where target != start && previous[target] < 0 {
+					previous[target] = type
+					entered.append(target)
+				}
+			}
+			return []
+		}
+
+		/// The types a walk from `start` along `edges` enters, itself included, that enters none of `isAvoided`.
+		private func walk(from start: Int, along edges: [[Int32]], avoiding isAvoided: [Bool]) -> [Int] {
+			var isEntered = isAvoided
+			isEntered[start] = true
+			var entered = [start]
+			var position = 0
+			while position < entered.count {
+				for next in edges[entered[position]].map(Int.init) where !isEntered[next] {
+					isEntered[next] = true
+					entered.append(next)
+				}
+				position += 1
+			}
+			GenerationWork.record(position, by: .workingOutMockParameters)
+			return entered
+		}
+
+		/// The types from which no type is on every way to `declarer` and on every way on from it to one of `ends` too: every
+		/// other type's ways through `declarer` pass that type twice.
+		private func typesWithNoSharedPass(through declarer: Int, toAnyOf isEnd: [Bool]) -> [Int] {
+			// Every way on ends at one more node, after the ends, so what every way on passes is above it.
+			let afterEnds = Int32(targets.count)
+			let waysOn = OrderedGraph<Int32>(root: Int32(declarer)) { type in
+				type == afterEnds ? [] : targets[Int(type)] + (isEnd[Int(type)] ? [afterEnds] : [])
+			}
+			var isOnEveryWayOn = [Bool](repeating: false, count: targets.count)
+			let aboveOnWaysOn = TypeFactsGraph.immediateDominators(of: waysOn) { _ in true }
+			var passed = waysOn.index(of: afterEnds).map { aboveOnWaysOn[$0] } ?? 0
+			while passed != 0 {
+				isOnEveryWayOn[Int(waysOn.nodes[passed])] = true
+				passed = aboveOnWaysOn[passed]
+			}
+			let waysTo = OrderedGraph<Int32>(root: Int32(declarer)) { sources[Int($0)] }
+			let aboveOnWaysTo = TypeFactsGraph.immediateDominators(of: waysTo) { _ in true }
+			GenerationWork.record(waysOn.nodes.count + waysTo.nodes.count, by: .workingOutMockParameters)
+			// Each type under what is above it in the ways to the declarer, from the declarer down.
+			var beneath = [[Int]](repeating: [], count: waysTo.nodes.count)
+			for (node, above) in aboveOnWaysTo.enumerated() where node != 0 {
+				beneath[above].append(node)
+			}
+			var types = [Int]()
+			var pending = [0]
+			while let node = pending.popLast() {
+				let type = Int(waysTo.nodes[node])
+				guard !isOnEveryWayOn[type] else { continue }
+				types.append(type)
+				pending.append(contentsOf: beneath[node])
+			}
+			return types
+		}
+
+		/// Whether some way from `entry` passes one of `isDeclarer` and goes on to another type, one of `isEnd`, with no type
+		/// twice, asked of every way in turn, deepest first.
+		private func searchFindsWay(from entry: Int, throughAnyOf isDeclarer: [Bool], toAnyOf isEnd: [Bool]) -> Bool {
 			var steps = 0
-			var taken: Set = [0]
-			var way = [(node: 0, nextTarget: 0)]
-			while let (node, nextTarget) = way.last {
-				if node == end, taken.contains(declarer) {
+			defer { GenerationWork.record(steps, by: .workingOutMockParameters) }
+			var taken: Set = [entry]
+			var way = [(type: entry, nextTarget: 0, hasPassedDeclarer: isDeclarer[entry])]
+			while let (type, nextTarget, hasPassedDeclarer) = way.last {
+				steps += 1
+				guard steps < searchLimit else { return true }
+				guard nextTarget < targets[type].count else {
+					taken.remove(type)
+					way.removeLast()
+					continue
+				}
+				way[way.count - 1].nextTarget += 1
+				let target = Int(targets[type][nextTarget])
+				guard taken.insert(target).inserted else { continue }
+				if hasPassedDeclarer, isEnd[target] {
 					return true
 				}
-				steps += 1
-				guard steps < Self.searchLimit else { return true }
-				let onward = graph.edges(from: node)
-				let position = onward.index(onward.startIndex, offsetBy: nextTarget, limitedBy: onward.endIndex) ?? onward.endIndex
-				if position < onward.endIndex {
-					way[way.count - 1].nextTarget += 1
-					let target = Int(onward[position])
-					if taken.insert(target).inserted {
-						way.append((target, 0))
-					}
-				} else {
-					taken.remove(node)
-					way.removeLast()
-				}
+				way.append((target, 0, hasPassedDeclarer || isDeclarer[target]))
 			}
 			return false
 		}
 
-		private let graph: OrderedGraph<Int32>
-		private let dominators: [Int]
-		private let nodeByMember: [Int32: Int]
+		private let targets: [[Int32]]
+		private let sources: [[Int32]]
+		private let searchLimit: Int
 	}
 }

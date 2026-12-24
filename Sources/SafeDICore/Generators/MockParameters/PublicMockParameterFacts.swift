@@ -90,26 +90,40 @@ struct PublicMockParameterFacts {
 		self.context = context
 	}
 
+	/// The parameters of the public mock of `instantiable`, whose tree has the names `names` and which takes `builders` for
+	/// its own places.
+	static func parameters(
+		of instantiable: Instantiable,
+		names: MockParameterFacts.RootNames,
+		builders: DependencyTreeGenerator.ShapedBuilders?,
+		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+	) -> MockRootParameters {
+		var inputs = names.inputs
+		inputs.mockBuilders = builders
+		return ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: names.treeNames.names, inputs: inputs)
+	}
+
+	/// The modules of the types that receive each label in the tree of the root at `index` of the facts' roots.
+	func receiverModulesByLabel(ofRoot index: Int) -> [String: Set<String?>] {
+		var receiverModulesByLabel = [String: Set<String?>]()
+		for column in receiverRows.columns(of: Int32(facts.roots[index])) {
+			let receiver = receivers[Int(column)]
+			receiverModulesByLabel[receiver.label, default: []].insert(receiver.moduleName)
+		}
+		return receiverModulesByLabel
+	}
+
 	/// The plan of the public mock of `instantiable`, the root at `index` of the facts' roots, whose tree has the names `names`
-	/// and which takes `builders` for its own places.
+	/// and which takes `parameters`.
 	func plan(
 		ofRoot index: Int,
 		instantiable: Instantiable,
 		names: MockParameterFacts.RootNames,
-		builders: DependencyTreeGenerator.ShapedBuilders?,
-		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		parameters: MockRootParameters,
 	) -> PublicMockPlan {
-		var inputs = names.inputs
-		inputs.mockBuilders = builders
-		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: names.treeNames.names, inputs: inputs)
 		let parameterNames = ScopeGenerator.mockRootParameterNames(of: parameters)
 		let root = facts.roots[index]
 		let rootLevelProperties = facts.children[root].built.map(\.property)
-		var receiverModulesByLabel = [String: Set<String?>]()
-		for column in receiverRows.columns(of: Int32(root)) {
-			let receiver = receivers[Int(column)]
-			receiverModulesByLabel[receiver.label, default: []].insert(receiver.moduleName)
-		}
 		// The first call that omits each property, and the first that builds each when passed `nil`, answer as every call does.
 		var calls = [PublicMockCall]()
 		var isListed = Set<Int32>()
@@ -135,7 +149,7 @@ struct PublicMockParameterFacts {
 			builders: parameters.mockBuilders,
 			hasOverrides: !rootLevelProperties.isEmpty,
 			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			receiverModulesByLabel: receiverModulesByLabel,
+			receiverModulesByLabel: receiverModulesByLabel(ofRoot: index),
 			filledFamilies: ScopeGenerator.publicMockFilledFamilies(ofWorldNames: names.treeNames.names),
 			context: context,
 		)
@@ -144,7 +158,7 @@ struct PublicMockParameterFacts {
 	}
 
 	private let facts: MockParameterFacts
-	private let context: PublicMockContext
+	let context: PublicMockContext
 	private let receivers: [Receiver]
 	private let receiverRows: MockParameterStates.Rows
 	private let callItems: MockParameterLists<CallItem>
