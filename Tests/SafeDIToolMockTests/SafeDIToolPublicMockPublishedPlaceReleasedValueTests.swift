@@ -445,6 +445,66 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A child of the mocked type holds a place of both builders, in a loop the mocked type itself isn't in. Where the caller
+	/// hands in no plain builder, the thread-safe one builds the place outside the loop's thread-safe functions too. 2.4.6
+	/// does so only with the properties declared in this order, and only from the loop's second round on.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenPlaceOfBothIsBeneathChildOfMockedType(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceOfBothBuildersBeneathChildOfMockedType,
+			order: order,
+			printed: #"""
+			Estate.mock, gnome in a thread-safe builder: Estate 1
+			  garden: Garden 2
+			    bench: Bench 3 seats=2
+			      annexBuilder(): Garden 4
+			        bench: Bench 5 seats=2
+			          annexBuilder(): Garden 6
+			            bench: Bench 7 seats=2
+			              annexBuilder(): Garden 8
+			                bench: Bench 9 seats=2
+			                gnome: Statue 10 height=2
+			            gardenBuilder(): Garden 11
+			              bench: Bench 12 seats=2
+			              gnome: Statue 13 height=2
+			            gnome: Statue 14 height=2
+			        gardenBuilder(): Garden 15
+			          bench: Bench 16 seats=2
+			            annexBuilder(): Garden 17
+			              bench: Bench 18 seats=2
+			              gnome: Statue 19 height=2
+			          gardenBuilder(): Garden 20
+			            bench: Bench 21 seats=2
+			            gnome: Statue 22 height=2
+			          gnome: Statue 23 height=2
+			        gnome: Statue 24 height=2
+			    gardenBuilder(): Garden 25
+			      bench: Bench 26 seats=2
+			        annexBuilder(): Garden 27
+			          bench: Bench 28 seats=2
+			            annexBuilder(): Garden 29
+			              bench: Bench 30 seats=2
+			              gnome: Statue 31 height=2
+			          gardenBuilder(): Garden 32
+			            bench: Bench 33 seats=2
+			            gnome: Statue 34 height=2
+			          gnome: Statue 35 height=2
+			      gardenBuilder(): Garden 36
+			        bench: Bench 37 seats=2
+			          annexBuilder(): Garden 38
+			            bench: Bench 39 seats=2
+			            gnome: Statue 40 height=2
+			        gardenBuilder(): Garden 41
+			          bench: Bench 42 seats=2
+			          gnome: Statue 43 height=2
+			        gnome: Statue 44 height=2
+			      gnome: Statue 45 height=2
+			    gnome: Statue 46 height=2
+			"""#,
+		)
+	}
+
 	/// The mocked type receives a thread-safe builder of itself, which a type beside the place instantiates under the same
 	/// label. The mock takes both builders of the place.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
