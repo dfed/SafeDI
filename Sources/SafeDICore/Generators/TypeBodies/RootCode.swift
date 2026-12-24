@@ -320,7 +320,7 @@ struct RootCode {
 	private static func nameDeclaredOncePerModule(of body: TypeBody) -> String {
 		guard case let .level(key) = body.kind else { return "" }
 		var hash = SeamSignatureHash()
-		for type in [body.scope.instantiable.concreteInstantiable, key.seamType, key.holeType.instantiatedType, key.holeType.builtType] + (key.describedType.map { [$0] } ?? []) {
+		for type in [body.namingType, key.seamType, key.holeType.instantiatedType, key.holeType.builtType] + (key.describedType.map { [$0] } ?? []) {
 			hash.combine(type.asSource)
 		}
 		hash.combine("\(key.isSendable) \(body.isSendable)")
@@ -603,7 +603,7 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
-			if case let .place(sites) = enumCase.kind, sites.first?.path.last?.propertyType.isAnyInstantiator == true, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
+			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
 				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
