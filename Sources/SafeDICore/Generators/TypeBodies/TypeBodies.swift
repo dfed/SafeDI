@@ -1260,22 +1260,16 @@ struct TypeBodies: Sendable {
 		body.members.indices.contains(Int(spot)) && body.members[Int(spot)].labelsPassingWrappers.contains(label)
 	}
 
-	/// Whether `value`, read at a member of a level's body that fills `place`, is a read only if available of the place's
-	/// own property, which inline finds still being built and is handed `nil`, unless the place is a builder.
-	private static func readsPlaceBeingBuilt(_ value: TypeBody.ReadValue, isRequired: Bool, place: SeamSignature.Hole) -> Bool {
-		guard !isRequired, !ScopeGenerator.isBuilder(place.property) else { return false }
-		return [place.property, place.property.asLazilyInstantiatedInstanceProperty]
-			.compactMap(\.self)
-			.contains { $0 == value.property || $0 == value.property.asUnwrappedProperty }
-	}
-
-	/// Whether `value`, read at the member `spot` of a level's body, reads the place the member fills while it is built: the
-	/// place's own declaration hides every one further out, so the read finds nothing.
+	/// Whether `value`, read at the member `spot` of a level's body, is a read only if available of the place the member fills,
+	/// which finds nothing. The place's type declares the place nearer to the fill than any other declaration of its label,
+	/// and builds it for as long as anything beneath the fill reads it, also what a builder there opens later. So it is asked
+	/// whether it gives the value as every other declaration is (`form(of:givenBy:)`), whatever its type declares first. A
+	/// place that is a builder is there for what it builds.
 	private static func readsPlaceBeingBuilt(_ value: TypeBody.ReadValue, isRequired: Bool, at spot: Int32, inLevel body: TypeBody) -> Bool {
-		guard body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place,
-		      !place.fields.contains(where: { $0.property.label == value.property.label })
+		guard !isRequired, body.members.indices.contains(Int(spot)), let place = body.members[Int(spot)].place,
+		      !ScopeGenerator.isBuilder(place.property), !place.fields.contains(where: { $0.property.label == value.property.label })
 		else { return false }
-		return readsPlaceBeingBuilt(value, isRequired: isRequired, place: place)
+		return form(of: value, givenBy: place.property) != nil
 	}
 
 	/// The form `declared` gives `value` in, or `nil` where it does not give it.
