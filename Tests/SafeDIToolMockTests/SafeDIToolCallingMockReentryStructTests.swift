@@ -1099,10 +1099,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
 			        }
 			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
-			        }
-			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(service: { _ in __safeDI_service() })
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
 			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
@@ -1171,27 +1168,21 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            return Book.__safeDI_mock(loggerBuilder: loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder(), serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
 			        }
 			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
-			        }
-			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(service: { _ in __safeDI_service() })
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_loggerBuilder() -> Book.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder_() })
+			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
 			        }
-			        func __safeDI_pageBuilder_() -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
 			            .init(logger: { values in __safeDI_logger() })
 			        }
 			        func __safeDI_logger() -> DefaultLogger {
 			            let analytics = analyticsBuilder()
 			            return DefaultLogger(analytics: analytics)
 			        }
-			        func __safeDI_loggerBuilder_() -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-			            .init(logger: { values in __safeDI_logger() })
-			        }
 			        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Logger, @escaping () -> any Service) -> Page)?) -> Page {
 			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return if let safeDIBuilder { safeDIBuilder({ if let loggerBuilder { loggerBuilder() } else { __safeDI_logger() } }, { if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(loggerBuilder: loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_(), serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+			            return if let safeDIBuilder { safeDIBuilder({ if let loggerBuilder { loggerBuilder() } else { __safeDI_logger() } }, { if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Page.__safeDI_mock(loggerBuilder: loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_pageBuilder(), serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
 			        }
 			        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 			        return Screen(page: page)
@@ -1256,10 +1247,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(), storeBuilder: storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder())
 			        }
 			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
-			        }
-			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(service: { _ in __safeDI_service() })
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_storeBuilder() -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
 			            .init(store: { values in __safeDI_store() })
@@ -1347,10 +1335,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
 			        }
 			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
-			        }
-			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(service: { _ in __safeDI_service() })
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
 			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
@@ -1431,10 +1416,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
 			        }
 			        func __safeDI_serviceBuilder_() -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(pageBuilder: { _ in __safeDI_pageBuilder() })
-			        }
-			        func __safeDI_pageBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			            .init(service: { _ in __safeDI_service() })
+			            .init(pageBuilder: { _ in __safeDI_serviceBuilder() })
 			        }
 			        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
 			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
@@ -4253,22 +4235,22 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_analyticsBuilder() -> Screen.SafeDIMockScope_Analytics.__safeDI_Builder<any Analytics> {
-		            .init(page_loggerBuilder: { _ in __safeDI_page_loggerBuilder(__safeDI_placeBuilder: { __safeDI_page_loggerBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
-		        }
-		        func __safeDI_page_loggerBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
-		            .init(logger: { values in __safeDI_placeBuilder() })
-		        }
-		        func __safeDI_page_loggerBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
-		            .init(analytics: { _ in LiveAnalytics() })
+		            .init(page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
 		        func __safeDI_page_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_placeBuilder() })
 		        }
 		        func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
-		            .init(book_loggerBuilder: { _ in __safeDI_book_loggerBuilder(__safeDI_placeBuilder: { __safeDI_page_loggerBuilder_() }) }, book_serviceBuilder: { _ in __safeDI_book_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(book_loggerBuilder: { _ in __safeDI_book_loggerBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) }, book_serviceBuilder: { _ in __safeDI_book_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
 		        func __safeDI_book_loggerBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_page_loggerBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		        }
+		        func __safeDI_pageBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
+		            .init(logger: { values in __safeDI_placeBuilder() })
+		        }
+		        func __safeDI_book_loggerBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
+		            .init(analytics: { _ in LiveAnalytics() })
 		        }
 		        func __safeDI_book_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
@@ -4646,22 +4628,22 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        @Sendable nonisolated func __safeDI_analyticsSendableBuilder() -> Screen.SafeDISendableMockScope_Analytics.__safeDI_Builder<any Analytics> {
-		            .init(page_loggerBuilder: { _ in __safeDI_page_loggerBuilder(__safeDI_placeBuilder: { __safeDI_page_loggerBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
-		        }
-		        @Sendable nonisolated func __safeDI_page_loggerBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
-		            .init(logger: { values in __safeDI_placeBuilder() })
-		        }
-		        @Sendable nonisolated func __safeDI_page_loggerBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
-		            .init(analytics: { _ in LiveAnalytics() })
+		            .init(page_loggerBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) }, page_serviceBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
 		        @Sendable nonisolated func __safeDI_page_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(service: { _ in __safeDI_placeBuilder() })
 		        }
 		        @Sendable nonisolated func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
-		            .init(book_loggerSendableBuilder: { _ in __safeDI_book_loggerSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_loggerBuilder_() }) }, book_serviceSendableBuilder: { _ in __safeDI_book_serviceSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
+		            .init(book_loggerSendableBuilder: { _ in __safeDI_book_loggerSendableBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) }, book_serviceSendableBuilder: { _ in __safeDI_book_serviceSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
 		        @Sendable nonisolated func __safeDI_book_loggerSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_page_loggerBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
+		            .init(logger: { values in __safeDI_placeBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_book_loggerSendableBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
+		            .init(analytics: { _ in LiveAnalytics() })
 		        }
 		        @Sendable nonisolated func __safeDI_book_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })

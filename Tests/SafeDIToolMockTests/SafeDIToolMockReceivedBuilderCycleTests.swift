@@ -2888,6 +2888,14 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            let bBuilder: ((Instantiator<A>) -> B)?
 			            let aBuilder: ((Instantiator<B>) -> A)?
 			        }
+
+			        /// These overrides without those of what a test passes to `mock()` itself, which comes first.
+			        fileprivate func __safeDI_leavingOut(bBuilder: Bool) -> Self {
+			            Self(
+			                bBuilder: bBuilder ? nil : self.bBuilder,
+			                aBuilder: aBuilder
+			            )
+			        }
 			    }
 
 			    public static func mock(
@@ -2895,7 +2903,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			        bBuilder: Instantiator<B>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        A.__safeDI_mock(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: safeDIOverrides)
+			        A.__safeDI_mock(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: safeDIOverrides.__safeDI_leavingOut(bBuilder: bBuilder != nil))
 			    }
 
 			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
@@ -2911,7 +2919,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 			        }
 			        func __safeDI_make_bBuilder() -> Instantiator<B> {
-			            if let bBuilder { bBuilder } else { Instantiator<B> {
+			            if let bBuilder, safeDIOverrides.bBuilder == nil { bBuilder } else { Instantiator<B> {
 			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIBuilder: safeDIOverrides.bBuilder)
 			            } }
 			        }
@@ -5103,19 +5111,17 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_apiBuilder = apiBuilder
-		        _ = Node.__safeDI_Node_mock_836E5FB7AC49A953.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_nodeBuilder() -> Node {
-		            let nodeBuilder = Instantiator<Node>(__safeDI_nodeBuilder)
-		            let apiBuilder: () -> any Api = __safeDI_apiBuilder
-		            return Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides.nodeBuilder)
+		        func __safeDI_nodeBuilder(nodeBuilder: Instantiator<Node>?, safeDIOverrides: Node.SafeDIOverrides) -> Node {
+		            _ = Node.__safeDI_Node_mock_836E5FB7AC49A953.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiBuilder), nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides)
 		        }
-		        let nodeBuilder = Instantiator<Node>(__safeDI_nodeBuilder)
-		        _ = Node.__safeDI_Node_mock_836E5FB7AC49A953.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_node() -> Node {
-		            let apiBuilder: () -> any Api = __safeDI_apiBuilder
-		            return Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides.node)
+		        func __safeDI_make_nodeBuilder() -> Instantiator<Node>? {
+		            Instantiator<Node> {
+		                __safeDI_nodeBuilder(nodeBuilder: __safeDI_make_nodeBuilder(), safeDIOverrides: safeDIOverrides.nodeBuilder)
+		            }
 		        }
-		        let node: Node = __safeDI_node()
+		        let nodeBuilder = __safeDI_make_nodeBuilder()
+		        let node: Node = __safeDI_nodeBuilder(nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides.node)
 		        return Screen(node: node)
 		    }
 		}
@@ -5254,6 +5260,15 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            let bBuilder: ((Instantiator<A>, Instantiator<C>) -> B)?
 			            let aBuilder: __safeDI_A_MockConfiguration
 			        }
+
+			        /// These overrides without those of what a test passes to `mock()` itself, which comes first.
+			        fileprivate func __safeDI_leavingOut(bBuilder: Bool) -> Self {
+			            Self(
+			                cBuilder: cBuilder,
+			                bBuilder: bBuilder ? nil : self.bBuilder,
+			                aBuilder: aBuilder
+			            )
+			        }
 			    }
 
 			    public static func mock(
@@ -5261,7 +5276,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			        bBuilder: Instantiator<B>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
-			        A.__safeDI_mock(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: safeDIOverrides)
+			        A.__safeDI_mock(aBuilder: aBuilder, bBuilder: bBuilder, safeDIOverrides: safeDIOverrides.__safeDI_leavingOut(bBuilder: bBuilder != nil))
 			    }
 
 			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
@@ -5288,7 +5303,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            }
 			        }
 			        func __safeDI_make_bBuilder() -> Instantiator<B> {
-			            if let bBuilder { bBuilder } else { Instantiator<B> {
+			            if let bBuilder, safeDIOverrides.bBuilder == nil { bBuilder } else { Instantiator<B> {
 			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), cBuilder: __safeDI_make_cBuilder(), safeDIBuilder: safeDIOverrides.bBuilder)
 			            } }
 			        }

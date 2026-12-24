@@ -80,6 +80,124 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		)])
 	}
 
+	/// The two homes open `G`, then `F`, which opens `G` too, and the other way round, so each leads to as many levels as the
+	/// other, and to the values the fill reads in another order. The roots that open them stand in one file.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameDeclarationsButForTheNames_whenLibraryTypesAndRootsAreRenamed(opensEachInARootOfItsOwn: Bool) async throws {
+		var files = Set<[String]>()
+		for names in Self.namesInEveryOrder {
+			let homes = names.prefix(2).map { "@Instantiated let page\($0): Home\($0)" }
+			let roots = opensEachInARootOfItsOwn ? zip(names, homes).map { Self.root("Root\($0)", [$1]) } : [Self.root("Root\(names[2])", homes)]
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.module("Lib0", [
+					"public protocol PlaceOfG: AnyObject {}",
+					Self.type("Y"),
+					seamFixtureType(named: "G", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let y: Y", "@Instantiated public let placeOfG: any PlaceOfG"]),
+				], importing: []),
+				Self.module("Lib1", [
+					"public protocol PlaceOfF: AnyObject {}",
+					Self.type("X"),
+					LibraryAppType("PartOfG", .fulfilling("PlaceOfG"), ["@Instantiated public let placeOfF: any PlaceOfF"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "F", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let x: X", "@Instantiated public let g: G"]),
+				], importing: ["Lib0"]),
+				Self.module("Lib2", [
+					"public protocol PlaceOfHome: AnyObject {}",
+					LibraryAppType("PartOfF", .fulfilling("PlaceOfF"), ["@Instantiated public let placeOfHome: any PlaceOfHome"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "Home\(names[0])", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let g: G", "@Instantiated public let f: F"]),
+					seamFixtureType(named: "Home\(names[1])", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
+				], importing: ["Lib0", "Lib1"]),
+				Self.module("App", [([
+					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				] + roots).joined(separator: "\n\n")], importing: ["Lib0", "Lib1", "Lib2"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.insert(Self.declarations(of: file, withRolesForNames: names, hidingHashes: true))
+		}
+		#expect(files.count == 1)
+	}
+
+	/// `Desk` holds two places whose fills open `HomeA` and `HomeB`, which open `F` and `G` in either order, and the module
+	/// that declares it keeps it. The app declares a `Desk` of its own, so the app's run knows where the library's type
+	/// declares its places only where it has the other name, and takes them as the library's file lists them otherwise. Only
+	/// the name that holds the hash of the library's signature differs.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenAppDeclaresTypeOfTheNameOfOneTheLibraryKeeps() async throws {
+		var files = [String]()
+		for nameInLibrary in ["Desk", "Shelf"] {
+			let keptType = Self.keptType(nameInLibrary, ["@Instantiated let first: any PlaceAlpha", "@Instantiated let second: any PlaceBeta"])
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + [
+				Self.module("Lib3", [
+					"public protocol PlaceAlpha: AnyObject {}",
+					"public protocol PlaceBeta: AnyObject {}",
+					keptType,
+					seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let desk: \(nameInLibrary)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: []),
+				Self.module("App", [
+					Self.type("Desk"),
+					LibraryAppType("Fill", .fulfilling("PlaceOfHome"), ["@Received(onlyIfAvailable: true) let x: X?", "@Received(onlyIfAvailable: true) let y: Y?"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					LibraryAppType("FirstFill", .fulfilling("PlaceAlpha"), ["@Instantiated let homeA: HomeA"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					LibraryAppType("SecondFill", .fulfilling("PlaceBeta"), ["@Instantiated let homeB: HomeB"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					Self.root("Root", ["@Instantiated let desk: Desk", "@Instantiated let outer: Outer"]),
+				], importing: ["Lib0", "Lib1", "Lib2", "Lib3"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try files.append(#require(output.modules["App"]?.generatedFiles["App.swift"]).replacing(#/__safeDI_Outer_[0-9A-F]{16}/#, with: "__safeDI_Outer").replacing(nameInLibrary, with: "Desk"))
+		}
+		#expect(files[0] == files[1])
+	}
+
+	/// The roots of a module are generated beside one another and end in any order. Each of these calls a library type of its
+	/// own, whose level is a function that the file declares once for all roots.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresSharedFunctionsInTheOrderOfTheRootsThatCallThem_whenOneFileHoldsManyRoots() async throws {
+		let numbers = 10..<34
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			Self.module("Lib0", numbers.flatMap { number in [
+				"public protocol PlaceOfPage\(number): AnyObject {}",
+				seamFixtureType(named: "Page\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let place: any PlaceOfPage\(number)"]),
+			] }, importing: []),
+			Self.module("Lib1", ["public protocol Detail: AnyObject {}"] + numbers.flatMap { number in [
+				LibraryAppType("PartOfPage\(number)", .fulfilling("PlaceOfPage\(number)"), ["@Instantiated public let detail: any Detail"]).source(reversed: false, isInOneModule: false, isSendable: false),
+				seamFixtureType(named: "Hall\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let page: Page\(number)"]),
+			] }, importing: ["Lib0"]),
+			Self.module("App", [([
+				LibraryAppType("LiveDetail", .fulfilling("Detail"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+			] + numbers.map { Self.root("Root\($0)", ["@Instantiated let hall: Hall\($0)"]) }).joined(separator: "\n\n")], importing: ["Lib0", "Lib1"]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+		#expect(file.matches(of: #/func __safeDI_level_Page([0-9]+)_/#).map { String($0.1) } == numbers.map(String.init))
+	}
+
+	/// `Screen` spells its place `Detail` and `Home`, which holds `Screen` too, spells its own `any Detail`. One function forms
+	/// the level of `Screen`'s place for both, whichever root the generator meets first.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameDeclarationsButForTheNames_whenRootsAreRenamedAndLibrariesSpellOneTypeWithAndWithoutAny() async throws {
+		var files = Set<[String]>()
+		for names in Self.namesInEveryOrder {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.module("Lib0", [
+					"public protocol Detail: AnyObject {}",
+					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let detail: Detail"]),
+				], importing: []),
+				Self.module("Lib1", [
+					seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let other: any Detail", "@Instantiated public let screen: Screen"]),
+				], importing: ["Lib0"]),
+				Self.module("App", [[
+					LibraryAppType("LiveDetail", .fulfilling("Detail"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					Self.root("Root\(names[0])", ["@Instantiated let screen: Screen"]),
+					Self.root("Root\(names[1])", ["@Instantiated let home: Home"]),
+					Self.root("Root\(names[2])", ["@Instantiated let screen: Screen", "@Instantiated let home: Home"]),
+				].joined(separator: "\n\n")], importing: ["Lib0", "Lib1"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.insert(Self.declarations(of: file, withRolesForNames: names, hidingHashes: false))
+		}
+		#expect(files.count == 1)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresLevelFunctionInFirstFileWhoseRootCallsIt_whenSeveralRootsDo() async throws {
@@ -432,7 +550,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
 	/// through every feature above it. Before one function formed a level for every library call that gives it the same facts,
-	/// each call wrote its own.
+	/// each call wrote its own. The steps leave out `comparingLibraryLevels`, which grows faster and is held to its count in
+	/// `generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack`.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheFeatures_whenRootOpensEachFeatureOfAStack() async throws {
@@ -443,13 +562,22 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 208, names: 495), Cost(steps: 428, names: 955), Cost(steps: 868, names: 1_875), Cost(steps: 1_748, names: 3_715)])
+		#expect(costs == [Cost(steps: 231, names: 495), Cost(steps: 471, names: 955), Cost(steps: 951, names: 1_875), Cost(steps: 1_911, names: 3_715)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
 	}
 
-	/// The levels a library's file lists grow with the libraries beneath it, and each call looks at each of them once.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenRootOpensEachFeatureOfAStack() async throws {
+		try await expectInlineValues(of: Self.stackedFeatures(4))
+	}
+
+	/// Counted is a look at each level, case and value that a called library's file lists, once for each call. Each file repeats
+	/// the levels of the libraries beneath it, so the text of a stack's files grows with the square of the stack, and the count
+	/// with it: linear in the text, fourfold for twice the features. A file that only refers to the levels of the libraries
+	/// beneath it removes this.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesEachLevelALibrarysFileListsOnce_whenRootOpensEachFeatureOfAStack() async throws {
@@ -457,10 +585,27 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for features in [4, 8, 16, 32] {
 			try await steps.append(cost(of: Self.stackedFeatures(features), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		#expect(steps == [64, 266, 1_102, 4_502])
+		#expect(steps == [74, 302, 1_238, 5_030])
 	}
 
 	// MARK: Fixtures
+
+	/// Three names in each of their six orders.
+	private static let namesInEveryOrder = [["Ant", "Bee", "Cat"], ["Ant", "Cat", "Bee"], ["Bee", "Ant", "Cat"], ["Bee", "Cat", "Ant"], ["Cat", "Ant", "Bee"], ["Cat", "Bee", "Ant"]]
+
+	/// The declarations of `file` with each of `names` replaced by its position among them, so that two files that differ in the
+	/// names alone read the same. A file declares its roots in the order of their names, and before each the functions it is
+	/// the first to call, so the declarations are sorted.
+	/// - Parameter hidingHashes: Whether the hashes, which follow the names of the library types a name is made from, read as
+	///   one word.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func declarations(of file: String, withRolesForNames names: [String], hidingHashes: Bool) -> [String] {
+		let file = names.enumerated().reduce(file) { $0.replacing($1.element, with: "\($1.offset)") }
+		return (hidingHashes ? file.replacing(#/_[0-9A-F]{16}/#, with: "_hash") : file)
+			.components(separatedBy: "\n\n")
+			.map { $0.trimmingCharacters(in: .newlines) }
+			.sorted()
+	}
 
 	/// What an app’s module costs beyond the libraries beneath it: the steps its bodies and roots take, and the names its
 	/// file holds.
@@ -551,6 +696,32 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		let fills = (0..<places).map { LibraryAppType("Fill\($0)", .fulfilling("Place\(levels - 1)x\($0)"), reads).source(reversed: false, isInOneModule: false, isSendable: isSendable) }
 		return module("App", fills + types + roots, importing: (0..<levels).map { "Lib\($0)" })
 	}
+
+	/// A type that only its own module names, with its initializer.
+	private static func keptType(_ name: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations).replacingOccurrences(of: "public ", with: "")
+	}
+
+	/// `HomeA` opens `G`, then `F`, which opens `G` too, and `HomeB` opens them the other way round.
+	private static let homesOpeningEachOther = [
+		module("Lib0", [
+			"public protocol PlaceOfG: AnyObject {}",
+			type("Y"),
+			seamFixtureType(named: "G", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let y: Y", "@Instantiated public let placeOfG: any PlaceOfG"]),
+		], importing: []),
+		module("Lib1", [
+			"public protocol PlaceOfF: AnyObject {}",
+			type("X"),
+			LibraryAppType("PartOfG", .fulfilling("PlaceOfG"), ["@Instantiated public let placeOfF: any PlaceOfF"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			seamFixtureType(named: "F", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let x: X", "@Instantiated public let g: G"]),
+		], importing: ["Lib0"]),
+		module("Lib2", [
+			"public protocol PlaceOfHome: AnyObject {}",
+			LibraryAppType("PartOfF", .fulfilling("PlaceOfF"), ["@Instantiated public let placeOfHome: any PlaceOfHome"]).source(reversed: false, isInOneModule: false, isSendable: false),
+			seamFixtureType(named: "HomeA", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let g: G", "@Instantiated public let f: F"]),
+			seamFixtureType(named: "HomeB", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let f: F", "@Instantiated public let g: G"]),
+		], importing: ["Lib0", "Lib1"]),
+	]
 
 	/// Libraries `Lib0`, `Lib1` and so on, each of a type `Feature<number>` that opens the feature below it and the one three
 	/// below, and a screen that keeps a place, and an app whose root opens each of `count` features and fills every place with

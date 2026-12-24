@@ -50,6 +50,7 @@ extension MockParameterFacts {
 		}
 		var unavailable = rootChildren.unavailable
 		var filledCalls = [MockParameterFills.FilledCall]()
+		var buildersOfFirstCall: SharedFilledCallBuilders?
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		var namesDeclaredInFills = Set<String>()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
@@ -75,6 +76,9 @@ extension MockParameterFacts {
 				let isInside = state % 2 == 1
 				if fills.fillsBuilders(atCall: node), let filledCall = fills.filledCall(at: node, isInsideSendableFunction: isInside) {
 					let contents = fills.contents(ofCallAt: node, isInsideSendableFunction: isInside, numberedFrom: fillPlaces.count)
+					if filledCalls.isEmpty {
+						buildersOfFirstCall = fills.sharedBuilders(ofCallAt: node, isInsideSendableFunction: isInside)
+					}
 					filledCalls.append(filledCall)
 					filledCalls += contents.filledCalls
 					fillPlaces += contents.places
@@ -129,7 +133,12 @@ extension MockParameterFacts {
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
 			names.fillPlaces = fillPlaces
-			names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+			if filledCalls.count == 1, let buildersOfFirstCall {
+				names.filledFamiliesOfWorld = buildersOfFirstCall.families
+				names.sharedFilledCallBuilders = buildersOfFirstCall
+			} else {
+				names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+			}
 		}
 		return RootNames(
 			treeNames: ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))),
@@ -157,17 +166,23 @@ extension MockParameterFacts {
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
 		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
 		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
+		// An alias received only if available reads the optional form that the mocked type forwards, so promotion binds nothing
+		// for the property it names. The mock still offers an override of it, unless only such calls receive it.
+		let propertiesReceivedOnlyByCalls = forwarded.isEmpty ? [] : Set(receivedOnlyByCalls.map { properties[Int($0)] })
+		func isReadAsForwardedOptional(_ property: Property) -> Bool {
+			forwarded.contains(property.asOptionalProperty) && !propertiesReceivedOnlyByCalls.contains(property)
+		}
 		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
 			} else {
 				received.insert(property)
-				if !readByFills.contains(property) || omittedInFills.contains(property.asUnwrappedProperty), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
+				if !readByFills.contains(property) || omittedInFills.contains(property.asUnwrappedProperty), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty), !isReadAsForwardedOptional(property) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
 		}
-		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: node, receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
 		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []

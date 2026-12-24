@@ -1003,7 +1003,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 extension DependencyTreeGenerator {
 	/// What a root's fills are judged from: the findings its world answers
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`).
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 	enum FillFindingsSource {
 		case facts(FillFindingsFromFacts.Recorded)
 	}

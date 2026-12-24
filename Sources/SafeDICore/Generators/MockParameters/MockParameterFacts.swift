@@ -78,15 +78,18 @@ struct MockParameterFacts {
 			return node.property == nil ? recordFacts.declaredAtRoot : recordFacts.declaredBeneathRoot
 		}
 		var positions = buildOrder.positions
+		var loops = buildOrder.loops
 		for (root, level) in pins.rootLevels where !level.passedNilByChild.isEmpty {
 			let order = Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: buildOrder.carrierEdges, passedNil: level.passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
-			for (position, edge) in order.enumerated() {
-				positions[edge] = Int32(position)
+			for (position, child) in order.enumerated() {
+				positions[child.edge] = Int32(position)
+				loops[child.edge] = child.loop
 			}
 		}
 		let children = graph.nodes.indices.map { Children(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
 		self.children = children
 		rootLevelNodes = self.roots.map { Self.levelNodes(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
+		rootChildren = self.roots.map { Self.rootChildren(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions, loops: loops) }
 		reach = MockParameterReach(graph: graph, children: children)
 		fills = MockParameterFills(walk: walk)
 
@@ -132,9 +135,9 @@ struct MockParameterFacts {
 				hidden: BitRows(rowCount: graph.nodes.count, columnCount: omittedProperties.values.count) { _, _ in },
 			).rowsCountedForMockParameters
 		}
-		self.omittedProperties = omittedProperties.values
-		omittedPropertyRows = foldedOverEveryEdge { omittedByCall[$0] }
+		omittedReads = OmittedReads(properties: omittedProperties.values, columns: idByOmittedProperty, rows: foldedOverEveryEdge { omittedByCall[$0] })
 		readPropertyRows = foldedOverEveryEdge(ownPropertiesRead(of:))
+		rootsThatMayOmitProvidedValues = Self.rootsThatMayOmitProvidedValues(self.roots, in: graph, edgeIsFill: edgeIsFill, fillHoles: walk.fillHoles, omittedReads: omittedReads)
 
 		// The names each declaration's tree declares `@escaping`, in its fills too.
 		var typeIndices = TypeFactsInterner<TypeDescription>()
@@ -152,9 +155,9 @@ struct MockParameterFacts {
 	}
 
 	/// The edges from the root at `root` to its children, no fills, in the order the root builds them, where the tree of
-	/// each child waits on no sibling for what it is passed `nil` for (`passedNil`, by child). Reads the rows of the
-	/// root's children alone.
-	private static func childrenInBuildOrder(of root: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], carrierEdges: Set<Int>, passedNil: [Int: Set<Int32>], nodeProperties: [Int32], receiveColumns: TypeFactsGraph.ReceiveColumns) -> [Int] {
+	/// each child waits on no sibling for what it is passed `nil` for (`passedNil`, by child), each with the position of the
+	/// first member of the loop of builders it is on, or -1. Reads the rows of the root's children alone.
+	private static func childrenInBuildOrder(of root: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], carrierEdges: Set<Int>, passedNil: [Int: Set<Int32>], nodeProperties: [Int32], receiveColumns: TypeFactsGraph.ReceiveColumns) -> [(edge: Int, loop: Int32)] {
 		let edges = graph.edgeIndices(from: root).filter { !edgeIsFill[$0] }
 		let targets = edges.map { Int(graph.edgeTargets[$0]) }
 		let facts = receiveColumns.propertyFactsOfNodes
@@ -185,9 +188,16 @@ struct MockParameterFacts {
 			},
 			receives: childReceives,
 			facts: facts,
-		).orderedIndices
+		)
+		var positionByChild = [Int32](repeating: -1, count: edges.count)
+		for (position, child) in order.orderedIndices.enumerated() {
+			positionByChild[child] = Int32(position)
+		}
 		// A child that lists a property a sibling before it lists is never built: it follows the children built.
-		return order.map { edges[$0] } + edges.indices.filter(Set(edges.indices).subtracting(order).contains).map { edges[$0] }
+		return (order.orderedIndices + edges.indices.filter { positionByChild[$0] < 0 }).map { child in
+			let firstMember = order.loopByChild[child]
+			return (edge: edges[child], loop: firstMember < 0 ? -1 : positionByChild[firstMember])
+		}
 	}
 
 	/// What the mocked type of each root builds or renames itself, in the order it does.
@@ -205,6 +215,21 @@ struct MockParameterFacts {
 			case .alias: .alias(property)
 			case .none: .property(property, isUnavailableDependency: child.scope.isUnavailableDependency)
 			}
+		}
+	}
+
+	/// What the mocked type of each root builds or renames itself, in the order it does, each with the loop of builders it is
+	/// on, or -1.
+	let rootChildren: [[(property: Property, loop: Int32)]]
+
+	/// What the mocked type of the root at `node` builds or renames itself, as
+	/// `MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)` lists it.
+	private static func rootChildren(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32], loops: [Int32]) -> [(property: Property, loop: Int32)] {
+		// A child that lists a property a sibling before it lists is never built.
+		var listed = Set<Property>()
+		return graph.edgeIndices(from: node).filter { !edgeIsFill[$0] }.sorted { (positions[$0], $0) < (positions[$1], $1) }.compactMap { edge in
+			guard let property = graph.nodes[Int(graph.edgeTargets[edge])].property, listed.insert(property).inserted else { return nil }
+			return (property: property, loop: loops[edge])
 		}
 	}
 
@@ -255,8 +280,9 @@ struct MockParameterFacts {
 	let fills: MockParameterFills
 	/// What a mock passes `nil` because a required receive of the same label needs another form.
 	let pins: MockParameterPins
-	private let omittedProperties: [Property]
-	private let omittedPropertyRows: BitRows
+	/// The positions of the roots that may leave out of a call a value their trees provide.
+	let rootsThatMayOmitProvidedValues: Set<Int>
+	private let omittedReads: OmittedReads
 	private let readPropertyRows: BitRows
 	private let typesDeclaredEscaping: [TypeDescription]
 	private let typesDeclaredEscapingRows: BitRows
@@ -269,6 +295,6 @@ struct MockParameterFacts {
 	/// What only calls of other modules' public mocks receive beneath `node`, each of which omits it, unwrapped. A type of
 	/// the module may read another value of the same label there.
 	func propertiesOmittedByEveryPublicMockCall(beneath node: Int) -> Set<Property> {
-		Set(omittedPropertyRows.columns(inRow: node)).subtracting(readPropertyRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedProperties[Int($1)]) }
+		Set(omittedReads.rows.columns(inRow: node)).subtracting(readPropertyRows.columns(inRow: node)).reduce(into: []) { $0.insert(omittedReads.properties[Int($1)]) }
 	}
 }

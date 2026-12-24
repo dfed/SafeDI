@@ -29,6 +29,8 @@ extension DependencyTreeGenerator {
 		var ownPublicMockPlans = [TypeDescription: OwnPublicMockPlan]()
 		/// The types another module declares a public mock of that the module's mocks build inline.
 		let foreignPublicMockTypesBuiltInline: Set<TypeDescription>
+		/// The values each mocked type's tree provides that a call of another module's public mock leaves out.
+		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 	}
 
 	/// The module's mock roots and what the bodies of its types bind for each (`MockTypeBodies`), or `nil` where the module
@@ -54,7 +56,7 @@ extension DependencyTreeGenerator {
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
-		let mayHoldFillFindings = facts.rootsThatMayHoldFillFindings(callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+		let fillFindings = facts.fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
 		// once for all of them.
@@ -63,7 +65,7 @@ extension DependencyTreeGenerator {
 		for (position, root) in promotedMockRoots.enumerated() {
 			do {
 				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
-				if mayHoldFillFindings.contains(position) {
+				if fillFindings[position] != nil {
 					try validateFills(ofMockRoot: root.promoted, recordFacts: &recordFacts)
 				}
 				if let publicMock = named.publicMock {
@@ -106,6 +108,10 @@ extension DependencyTreeGenerator {
 						roots.ownPublicMockPlans[instantiable.concreteInstantiable] = publicFacts.ownPlan(ofRoot: position, instantiable: instantiable, plan: publicMock.plan, parameters: publicMock.parameters, receivers: receivers)
 					}
 				}
+				if facts.rootsThatMayOmitProvidedValues.contains(position) {
+					// Which value a call would be handed depends on the route to it, so the root's own world is asked.
+					roots.publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: UnbuiltMockRoot.worldBuiltWhole(of: root.promoted.worldRoot, recordFacts: &recordFacts)).omissions
+				}
 				roots.roots.append((instantiable: instantiable, unbuilt: named.unbuilt, promoted: root.promoted))
 			} catch let error as DependencyTreeGeneratorError {
 				roots.errors.append(error)
@@ -118,10 +124,17 @@ extension DependencyTreeGenerator {
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
 	/// caller answers a fill's read depends on the route to the call. Asked only of a root the module's declarations find
-	/// something of (`MockParameterFacts.rootsThatMayHoldFillFindings(callerModule:declaredTypeNames:)`).
+	/// something of (`MockParameterFacts.fillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`). A world
+	/// that declines to judge its fills leaves them to the declarations of this root alone, whose routes are all its own.
 	private func validateFills(ofMockRoot promoted: PromotedMockRoot, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
 		let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
-		if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+		let recorded: FillFindingsFromFacts.Recorded? = switch FillFindingsFromFacts.answer(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks) {
+		case .findings:
+			FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+		case .declined:
+			MockParameterFacts(roots: [promoted.worldRoot], recordFacts: &recordFacts).fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)[0]
+		}
+		if let recorded {
 			try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule)
 		}
 	}
@@ -171,6 +184,7 @@ extension DependencyTreeGenerator {
 			worldRoot: MockWorldRoot(scope: promoted.worldRoot, receivesPassedNil: promoted.receivesPassedNil),
 			names: names,
 			rootLevelNodes: facts.rootLevelNodes[position],
+			children: facts.rootChildren[position],
 			receiverModulesByLabel: isPublicMock ? publicFacts?.receiverModulesByLabel(ofRoot: position) : nil,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 		)
@@ -192,25 +206,24 @@ extension UnbuiltMockRoot {
 	/// The root of `instantiable`, named from the facts of the module's mock roots, as the bodies of its types build it.
 	/// - Parameters:
 	///   - rootLevelNodes: What the mocked type builds itself, in build order.
+	///   - children: The same nodes that have a property, each with the loop of builders it is on.
 	///   - receiverModulesByLabel: For a public mock, the modules of the types that receive each label.
 	init(
 		_ instantiable: Instantiable,
 		worldRoot: MockWorldRoot,
 		names: MockParameterFacts.RootNames,
 		rootLevelNodes: [MockLowering.LevelNode],
+		children: [(property: Property, loop: Int32)],
 		receiverModulesByLabel: [String: Set<String?>]?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 	) {
-		var childrenInBuildOrder = [Property]()
-		for case let .property(property, isUnavailableDependency: false) in rootLevelNodes {
-			childrenInBuildOrder.append(property)
-		}
 		self = Self(
 			worldRoot: worldRoot,
 			namedFrom: nil,
 			treeNames: names.treeNames,
 			inputs: names.inputs,
-			childrenInBuildOrder: childrenInBuildOrder,
+			childrenInBuildOrder: children.map(\.property),
+			loopsOfChildren: children.map(\.loop),
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names.treeNames, inputs: names.inputs),
 			rootLevelNodes: rootLevelNodes,
 			loopMembersBoundNowhere: [],

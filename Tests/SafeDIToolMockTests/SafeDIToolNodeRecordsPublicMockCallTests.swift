@@ -247,7 +247,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { Token(stamp: safeDIOverrides.stamp) }
 		        }
 		        let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
-		        func __safeDI_serviceBuilder() -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		        func __safeDI_serviceBuilder(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
 		            .init(service: { _ in __safeDI_service(token: token) })
 		        }
 		        func __safeDI_service(token: Token) -> DefaultService {
@@ -264,14 +264,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            return Book.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(token: token))
 		        }
 		        func __safeDI_serviceBuilder_(token: Token) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		            .init(pageBuilder: { _ in __safeDI_pageBuilder(token: token) })
-		        }
-		        func __safeDI_pageBuilder(token: Token) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		            .init(service: { _ in __safeDI_service(token: token) })
+		            .init(pageBuilder: { _ in __safeDI_serviceBuilder(token: token) })
 		        }
 		        func __safeDI_page(safeDIBuilder: ((@escaping () -> any Service) -> Page)?) -> Page {
 		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(token: token) } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(token: token) } }) } else { Page.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(token: token)) }
 		        }
 		        let page: Page = __safeDI_page(safeDIBuilder: safeDIOverrides.page)
 		        return Root(token: token, page: page)
@@ -17531,11 +17528,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let router: Router = __safeDI_router(safeDIOverrides: safeDIOverrides.router)
 		        func __safeDI_dial_(__safeDI_entered: __safeDI_Entered<Dial.SafeDIMockConfiguration>) -> Dial {
 		            let navigatorBuilder = Instantiator<LiveNavigator> {
-		                __safeDI_navigatorBuilder__(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.navigatorBuilder))
+		                __safeDI_navigatorBuilder_3(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.navigatorBuilder))
 		            }
 		            return if __safeDI_entered.isLeftOut { Dial(navigatorBuilder: navigatorBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(navigatorBuilder, __safeDI_entered.configuration.tag) } else { Dial(navigatorBuilder: navigatorBuilder, tag: __safeDI_entered.configuration.tag) }
 		        }
-		        func __safeDI_navigatorBuilder__(__safeDI_entered: __safeDI_Entered<LiveNavigator.SafeDIMockConfiguration>) -> LiveNavigator {
+		        func __safeDI_navigatorBuilder_3(__safeDI_entered: __safeDI_Entered<LiveNavigator.SafeDIMockConfiguration>) -> LiveNavigator {
 		            let dial: Dial = __safeDI_dial_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
 		            return if __safeDI_entered.isLeftOut { LiveNavigator(dial: dial) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(dial, __safeDI_entered.configuration.tag) } else { LiveNavigator(dial: dial, tag: __safeDI_entered.configuration.tag) }
 		        }
@@ -18942,9 +18939,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let card: Card = __safeDI_card(safeDIBuilder: safeDIOverrides.card)
 		        @Sendable nonisolated func __safeDI_card_(safeDIBuilder: ((@escaping () -> any Source) -> Card)?) -> Card {
 		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceSendableBuilder { __safeDI_sourceSendableBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder__()) }
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceSendableBuilder { __safeDI_sourceSendableBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_3()) }
 		        }
-		        @Sendable nonisolated func __safeDI_sourceBuilder__() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		        @Sendable nonisolated func __safeDI_sourceBuilder_3() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
 		            .init(source: { _ in DefaultSource() })
 		        }
 		        @Sendable nonisolated func __safeDI_midBuilder(safeDIOverrides: __safeDI_App_Mid_MockConfiguration) -> Mid {
@@ -19137,9 +19134,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        }
 		        func __safeDI_card_(safeDIBuilder: ((@escaping () -> any Source) -> Card)?) -> Card {
 		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder__()) }
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_3()) }
 		        }
-		        func __safeDI_sourceBuilder__() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		        func __safeDI_sourceBuilder_3() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
 		            .init(source: { _ in DefaultSource() })
 		        }
 		        func __safeDI_otherBuilder(safeDIOverrides: __safeDI_App_Other_MockConfiguration) -> Other {
@@ -19360,12 +19357,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        let kidBuilder = SendableInstantiator<Kid> {
 		            __safeDI_kidBuilder(safeDIOverrides: __safeDI_kidBuilder__overrides)
 		        }
-		        func __safeDI_sourceBuilder__() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		        func __safeDI_sourceBuilder_3() -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
 		            .init(source: { _ in DefaultSource() })
 		        }
 		        func __safeDI_card_(safeDIBuilder: ((@escaping () -> any Source) -> Card)?) -> Card {
 		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder__()) }
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_sourceBuilder { __safeDI_sourceBuilder() } else { DefaultSource() } }) } else { Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_3()) }
 		        }
 		        let card: Card = if let card { card } else { __safeDI_card_(safeDIBuilder: safeDIOverrides.card) }
 		        return Root(card: card, kidBuilder: kidBuilder)
