@@ -248,6 +248,16 @@ struct ModuleFillJudgeWorld {
 	private let parentSources: [DeclarationID]
 }
 
+extension [TypeDescription: Instantiable] {
+	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
+	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
+	func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
+		let named = self[type.type]
+		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
+		return type.type.qualified(byModuleNamed: moduleName).flatMap { self[$0] }
+	}
+}
+
 extension ModuleFillJudgeWorld: FillJudgeWorld {
 	var declarationCount: Int {
 		graph.nodes.count
