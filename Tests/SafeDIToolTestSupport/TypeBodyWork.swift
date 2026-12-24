@@ -59,14 +59,18 @@ enum TypeBodyWork {
 			let content = fixture(size)
 			let error = await GenerationWork.$observer.withValue(workTotals.observer) {
 				do {
-					_ = try await executeSafeDIToolTest(
-						swiftFileContent: content,
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &files,
-						// Only the counted work is checked.
-						skipCompileVerification: true,
-						moduleMembershipArguments: moduleName.map { ["--module-name", $0] } ?? [],
-					)
+					// The walk of every route, which tests compare the fold of the routes with, grows with the routes of a fixture’s
+					// cycles, and a run no test observes doesn’t make it.
+					_ = try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: content,
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &files,
+							// Only the counted work is checked.
+							skipCompileVerification: true,
+							moduleMembershipArguments: moduleName.map { ["--module-name", $0] } ?? [],
+						)
+					}
 					return (any Error)?.none
 				} catch {
 					return error
