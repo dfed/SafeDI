@@ -22,8 +22,9 @@
 ///
 /// A public mock takes a builder for each builder that its type receives, and builds what it is passed none for, reading
 /// the override that its `SafeDIOverrides` hold. The builder that a caller passes comes before that override. One of a
-/// builder that is in a loop with the mocked type’s own builder is the exception: a caller builds both and always has
-/// one to pass, so the override would never be read.
+/// builder that can be in a loop with the mocked type’s own builder where a caller builds both is the exception: such a
+/// caller always has one to pass, so the override would never be read. The mock builds such a loop itself where a type
+/// requires the mocked type’s builder, and takes that builder as a value where types only receive it if available.
 ///
 /// Made once per module, from the items of the bodies of its public mocks’ roots.
 struct MockOverridesBeforePassedValues: Sendable {
@@ -34,10 +35,14 @@ struct MockOverridesBeforePassedValues: Sendable {
 			func builtType(at call: TypeBody.Call) -> TypeDescription {
 				module.bodies[Int(call.body)].scope.instantiable.concreteInstantiable
 			}
+			let typesOfMockedType = Set(body.scope.instantiable.instantiableTypes)
+			let takesOwnBuilder = body.forwarded.contains { value in
+				!value.propertyType.isConstant && typesOfMockedType.contains(value.typeDescription.builtTypeOfWrapper)
+			}
 			let loopsOfMockedType = Set(body.calls.filter { builtType(at: $0) == mockedType }.map { body.items[Int($0.spot)].loop })
 			for (index, call) in body.calls.enumerated() {
 				let loop = body.items[Int(call.spot)].loop
-				guard loop >= 0, loopsOfMockedType.contains(loop), builtType(at: call) != mockedType else { continue }
+				guard loop >= 0, takesOwnBuilder || loopsOfMockedType.contains(loop), builtType(at: call) != mockedType else { continue }
 				callsByRoot[root, default: []].insert(index)
 				if module.bodies[Int(call.body)].mockConstruction.hasConfiguration {
 					configuredTypes.insert(builtType(at: call))

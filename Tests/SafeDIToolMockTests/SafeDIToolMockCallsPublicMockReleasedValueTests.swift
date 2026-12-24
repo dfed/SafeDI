@@ -611,6 +611,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The entry of a called public mock’s own builder also counts there where the called type receives its own builder only if available. 2.4.6 followed only one of the two entries there too, by the order of the properties.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEntryOfCalledPublicMock_whenItsTypeReceivesItselfOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingBuilderReachesPublicMockThatReceivesItselfIfAvailable,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=sorter
+			    sorterBuilder(): Sorter 6 name=sorter
+			      innerFeedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=sorter
+			    innerFeedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=sorter
+			Cache.mock, entry of Cache: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=cache
+			    sorterBuilder(): Sorter 6 name=cache
+			      innerFeedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=cache
+			    innerFeedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=cache
+			Cache.mock, entry of Feed: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=feed
+			    sorterBuilder(): Sorter 6 name=feed
+			      innerFeedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=sorter
+			    innerFeedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=sorter
+			Cache.mock, both entries: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=feed
+			    sorterBuilder(): Sorter 6 name=feed
+			      innerFeedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=cache
+			    innerFeedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=cache
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
