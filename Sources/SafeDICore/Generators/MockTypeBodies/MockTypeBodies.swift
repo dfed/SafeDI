@@ -61,7 +61,8 @@ struct MockTypeBodies: Sendable {
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
+		configurations = MockTypeConfigurations(of: module, places: places, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
 	let module: TypeBodies
@@ -71,6 +72,7 @@ struct MockTypeBodies: Sendable {
 	/// The places of the module's other mocks, where some mock may build a type of its loops as two types.
 	private let placesOfMocksBuildingEachTypeAsOne: MockTypePlaces?
 	private let typesBuiltAsTwo: TypesBuiltAsTwo
+	let overridesBeforePassedValues: MockOverridesBeforePassedValues
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let inlinePlaces: MockInlinePlaces

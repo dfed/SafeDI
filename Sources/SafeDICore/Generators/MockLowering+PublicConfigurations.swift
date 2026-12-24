@@ -145,6 +145,19 @@ extension MockLowering {
 		let isSendable = requiresSendable && members.allSatisfy(\.isProvenSendable)
 		lines.append("nonisolated public struct \(configurationTypeName)\(isSendable ? ": Sendable" : "") {")
 		lines.append(contentsOf: ScopeGenerator.publicStructBody(members: members, indent: ScopeGenerator.standardIndent))
+		if constructionRecords.contains(where: \.tellsWhetherSet) {
+			let indent = ScopeGenerator.standardIndent
+			let isUnset = ReservedName.mockConfigurationIsUnsetPropertyName
+			lines.append("")
+			lines.append("\(indent)/// What a mock’s overrides hold where none is set.")
+			lines.append("\(indent)public static func \(ReservedName.mockConfigurationUnsetFunctionName)() -> Self {")
+			lines.append("\(indent)\(indent)var configuration = Self()")
+			lines.append("\(indent)\(indent)configuration.\(isUnset) = true")
+			lines.append("\(indent)\(indent)return configuration")
+			lines.append("\(indent)}")
+			lines.append("")
+			lines.append("\(indent)private(set) var \(isUnset) = false")
+		}
 		lines.append("}")
 		lines.append("")
 		lines.append("extension \(concreteType.asSource) {")
@@ -237,13 +250,14 @@ extension MockLowering {
 			)
 		case let .built(isConfigured, builderClosureType, childRequiresSendable, accessTypes):
 			if isConfigured, let configurationTypeName = context.configurationTypeNameByType[member.concreteType] {
+				let defaultValue = member.tellsWhetherSet ? ".\(ReservedName.mockConfigurationUnsetFunctionName)()" : ".init()"
 				return PublicStructMember(
 					name: member.name,
 					typeSource: configurationTypeName,
 					parameterTypeSource: configurationTypeName,
 					access: .public,
-					defaultExpression: ".init()",
-					omittedValue: ".init()",
+					defaultExpression: defaultValue,
+					omittedValue: defaultValue,
 					isUnlabeled: false,
 					documentation: nil,
 					isProvenSendable: sendableConfigurationTypeNames.contains(member.concreteType.asSource),

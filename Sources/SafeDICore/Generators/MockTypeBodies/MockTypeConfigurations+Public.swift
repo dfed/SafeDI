@@ -21,7 +21,8 @@
 extension MockTypeConfigurations {
 	/// The members of a public configuration, or of a public mock's `SafeDIOverrides`, for what the body at `index` builds,
 	/// in build order.
-	static func publicMembers(of index: Int, in module: TypeBodies, places: MockTypePlaces) -> [MockLowering.PublicConstructionRecord.ChildMember] {
+	/// - Parameter tellingWhetherSet: What the mock builds with its own override first, where the members are its overrides.
+	static func publicMembers(of index: Int, in module: TypeBodies, places: MockTypePlaces, tellingWhetherSet: MockOverridesBeforePassedValues? = nil) -> [MockLowering.PublicConstructionRecord.ChildMember] {
 		let body = module.bodies[index]
 		return body.calls.enumerated().compactMap { call, called in
 			guard !places.calls[index][call].isCut else { return nil }
@@ -43,6 +44,7 @@ extension MockTypeConfigurations {
 			}
 			return MockLowering.PublicConstructionRecord.ChildMember(
 				name: body.name(of: property),
+				tellsWhetherSet: tellingWhetherSet?.contains(call, ofBody: index) == true,
 				concreteType: instantiable.concreteInstantiable,
 				source: .built(
 					isConfigured: built.mockConstruction.hasConfiguration,
@@ -59,9 +61,10 @@ extension MockTypeConfigurations {
 	///
 	/// A type is recorded wherever a public mock builds it, also where nothing overrides it: the mock calls the function
 	/// there too.
+	/// - Parameter tellsWhetherSet: Whether the type's configuration tells whether a test set it.
 	/// - Parameter describesConfiguration: Whether the type's configuration is declared from this construction, since a mock's
 	///   overrides reach it.
-	static func publicConstruction(recordedBy record: MockLowering.ConfigurationRecord, ofBody index: Int, describesConfiguration: Bool, in module: TypeBodies, places: MockTypePlaces) -> MockLowering.PublicConstructionRecord {
+	static func publicConstruction(recordedBy record: MockLowering.ConfigurationRecord, ofBody index: Int, describesConfiguration: Bool, in module: TypeBodies, places: MockTypePlaces, tellsWhetherSet: Bool) -> MockLowering.PublicConstructionRecord {
 		let body = module.bodies[index]
 		var construction = MockLowering.PublicConstructionRecord(
 			building: body.scope.instantiable,
@@ -70,6 +73,7 @@ extension MockTypeConfigurations {
 			defaultFields: record.defaultFields,
 		)
 		construction.describesConfiguration = describesConfiguration
+		construction.tellsWhetherSet = tellsWhetherSet
 		construction.fulfillers = record.fulfillers
 		return construction
 	}
