@@ -723,12 +723,12 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		            let t1Builder = Instantiator<T1> {
 		                __safeDI_t1Builder_(__safeDI_entered: __safeDI_entered.entering(0, T1.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            func __safeDI_make_t0Builder__() -> Instantiator<T0> {
+		            func __safeDI_make_t0Builder_3() -> Instantiator<T0> {
 		                Instantiator<T0> {
-		                    __safeDI_t0Builder_(t0Builder: __safeDI_make_t0Builder__(), __safeDI_entered: __safeDI_entered.entering(1, T0.SafeDIMockConfiguration()))
+		                    __safeDI_t0Builder_(t0Builder: __safeDI_make_t0Builder_3(), __safeDI_entered: __safeDI_entered.entering(1, T0.SafeDIMockConfiguration()))
 		                }
 		            }
-		            let t0Builder = __safeDI_make_t0Builder__()
+		            let t0Builder = __safeDI_make_t0Builder_3()
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, t0Builder) } else { T1(t1Builder: t1Builder, t0Builder: t0Builder) }
 		        }
 		        @Sendable nonisolated func __safeDI_t0Builder_(t0Builder: Instantiator<T0>, __safeDI_entered: __safeDI_SendableEntered<T0.SafeDIMockConfiguration>) -> T0 {
