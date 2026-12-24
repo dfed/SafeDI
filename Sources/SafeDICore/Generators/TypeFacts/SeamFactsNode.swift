@@ -237,7 +237,9 @@ final class SeamFactsNode: SeamShapingNode {
 				// A fill's own scope holds what the fill builds only where the walk enters it; any other scope one child per
 				// edge, by edge index, though `children(of:)` hands them in build order.
 				let child = frames[top].routeChildren[frames[top].nextChild]
-				if !child.isHole, child.leadsOn, let childKey = child.childKey {
+				// Where the walk goes down only some routes, a scope no visit of it has the key of is read as another visit builds it,
+				// and as closed where that leads back to a scope whose children are being found.
+				if !child.isHole, child.leadsOn, let childKey = child.childKey.map(walk.keyVisited(for:)), childrenByKey[childKey] != nil || !frames.contains(where: { $0.key == childKey }) {
 					guard let childChildren = childrenByKey[childKey] else {
 						// The child's children first; the child's node follows when its frame is done.
 						frames.append(enterChildren(of: childKey))
@@ -245,7 +247,7 @@ final class SeamFactsNode: SeamShapingNode {
 					}
 					frames[top].childByEdge[child.edgeIndex] = node(of: childKey, step: child.step, children: childChildren)
 				} else if frames[top].key.fillEdge < 0 {
-					frames[top].childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: frames[top].key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
+					frames[top].childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: frames[top].key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle || child.childKey != nil && child.leadsOn), in: world, walk: walk)
 				}
 				frames[top].nextChild += 1
 			}

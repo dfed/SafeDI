@@ -178,7 +178,7 @@ enum SeamSiteWalkEvent: Equatable, Sendable {
 	/// The route's last step is popped right after this event.
 	case leave
 	/// A scope beneath the route's last step that the walk does not enter again, as every label reaches it in a form an entry
-	/// before brought (`SeamSiteWalk.entersScopesAgainOnlyWhereALabelDiffers(in:)`): the step to it, not pushed, and its first
+	/// before brought (`SeamSiteWalk.init(view:foldedBuildsInLine:enteringScopesAgainOnlyWhereALabelDiffersIn:)`): the step to it, not pushed, and its first
 	/// visit (`SeamSiteWalk.visit`).
 	case visitedBefore(step: SeamSiteWalkStep, firstVisit: Int)
 }
@@ -188,7 +188,11 @@ enum SeamSiteWalkEvent: Equatable, Sendable {
 struct SeamSiteWalk {
 	/// - Parameter foldedBuildsInLine: Whether some route builds each call in line, where the seam's drafts folded it already
 	///   (`SeamPlacesDrafts.buildsInLine`): the fold is one per seam.
-	init(view: SeamFactsView, foldedBuildsInLine: TypeFactsTreeColumn<Bool>? = nil) {
+	/// - Parameter places: The seam's place graph, where the walk is to enter each scope on its first route, and again only on a
+	///   route that brings some label in a form no visit before did, as `places` binds the labels, or lacks a type of a loop
+	///   that stands above the scope on every route before: the walk then meets each place a few times, however many routes lead
+	///   to it. `nil` for a walk down every route.
+	init(view: SeamFactsView, foldedBuildsInLine: TypeFactsTreeColumn<Bool>? = nil, enteringScopesAgainOnlyWhereALabelDiffersIn places: SeamAssembledPlaces? = nil) {
 		let world = view.world
 		tree = view.tree
 		self.world = world
@@ -205,8 +209,15 @@ struct SeamSiteWalk {
 		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
-		routeView = routeViewFromRoot()
-		frames = [Frame(key: rootKey, children: routeView.childrenByKey[rootKey] ?? [], next: 0)]
+		if let places {
+			let graph = routeGraph()
+			if graph.callerCounts.contains(where: { $0 > 1 }) {
+				ways = SeamSiteWays(of: graph, walk: &self, in: places)
+			}
+		} else {
+			findRoutesFromRoot()
+		}
+		frames = [Frame(key: rootKey, children: children(of: rootKey), next: 0)]
 	}
 
 	/// The key of the seam's root scope.
@@ -223,65 +234,51 @@ struct SeamSiteWalk {
 	/// The visit of the scope at the end of `route`, where the walk goes down only the routes of `ways`.
 	private(set) var visit = 0
 
-	/// Has the walk, not yet stepped, enter each scope on its first route, and again only on a route that brings it some label
-	/// in a form no visit before did, as `places`, the seam's place graph, binds the labels: the walk then meets each place a
-	/// few times, however many routes lead to it. Where one route leads to each scope, the walk stays as it is.
-	mutating func entersScopesAgainOnlyWhereALabelDiffers(in places: SeamAssembledPlaces) {
-		let graph = routeGraph()
-		guard graph.callerCounts.contains(where: { $0 > 1 }) else { return }
-		ways = SeamSiteWays(of: graph, in: places)
-	}
-
-	/// The scopes the walk enters, each once.
-	private func routeGraph() -> SeamRouteGraph {
-		struct ScopeID: Hashable {
-			let key: SeamRouteKey
-			let isInSendableFunction: Bool
-		}
+	/// The scopes the walk enters, each once, as its first route builds it.
+	private mutating func routeGraph() -> SeamRouteGraph {
 		struct Entered {
 			let scope: Int
-			var next: Int
+			let children: [SeamRouteChild]
+			var next = 0
 		}
 		var scopes = [SeamRouteGraph.Scope]()
 		var firstReachedThrough = [(scope: Int, child: Int)?]()
 		var callerCounts = [Int]()
-		var numberByID = [ScopeID: Int]()
+		var numberByScope = [SeamRouteScope: Int]()
 		var fromTheLeavesUp = [Int]()
-		func add(_ id: ScopeID, reachedThrough: (scope: Int, child: Int)?) -> Int {
-			numberByID[id] = scopes.count
-			scopes.append(SeamRouteGraph.Scope(key: id.key, isInSendableFunction: id.isInSendableFunction))
+		func add(_ key: SeamRouteKey, as scope: SeamRouteScope, reachedThrough: (scope: Int, child: Int)?) -> Int {
+			numberByScope[scope] = scopes.count
+			scopes.append(SeamRouteGraph.Scope(key: key, isInSendableFunction: scope.isInSendableFunction))
 			firstReachedThrough.append(reachedThrough)
 			callerCounts.append(0)
 			return scopes.count - 1
 		}
-		var entered = [Entered(scope: add(ScopeID(key: rootKey, isInSendableFunction: false), reachedThrough: nil), next: 0)]
+		var entered = [Entered(scope: add(rootKey, as: SeamRouteScope(rootKey, isInSendableFunction: false), reachedThrough: nil), children: children(of: rootKey))]
 		while let top = entered.last {
-			let scope = scopes[top.scope]
-			let children = routeView.childrenByKey[scope.key] ?? []
-			guard top.next < children.count else {
+			guard top.next < top.children.count else {
 				fromTheLeavesUp.append(top.scope)
 				entered.removeLast()
 				continue
 			}
 			entered[entered.count - 1].next += 1
-			let child = children[top.next]
+			let child = top.children[top.next]
 			guard let childKey = keyEntered(by: child) else { continue }
-			let id = ScopeID(key: childKey, isInSendableFunction: scope.isInSendableFunction || child.step.opensSendableFunction)
-			let known = numberByID[id]
-			let number = known ?? add(id, reachedThrough: (top.scope, scope.children.count))
-			scopes[top.scope].children.append(SeamRouteGraph.Child(index: top.next, step: child.step, scope: number))
+			let scope = SeamRouteScope(childKey, isInSendableFunction: scopes[top.scope].isInSendableFunction || child.step.opensSendableFunction)
+			let known = numberByScope[scope]
+			let number = known ?? add(childKey, as: scope, reachedThrough: (top.scope, scopes[top.scope].children.count))
+			scopes[top.scope].children.append(SeamRouteGraph.Child(index: top.next, step: child.step, key: childKey, scope: number))
 			callerCounts[number] += 1
 			if known == nil {
-				entered.append(Entered(scope: number, next: 0))
+				entered.append(Entered(scope: number, children: children(of: childKey)))
 			}
 		}
-		return SeamRouteGraph(scopes: scopes, firstReachedThrough: firstReachedThrough, fromTheRootDown: fromTheLeavesUp.reversed(), callerCounts: callerCounts)
+		return SeamRouteGraph(scopes: scopes, numberByScope: numberByScope, firstReachedThrough: firstReachedThrough, fromTheRootDown: fromTheLeavesUp.reversed(), callerCounts: callerCounts)
 	}
 
 	/// The key of the scope the walk enters through `child`, or `nil` where it enters none: it leads to nothing a reader of
 	/// the walk keeps.
-	private func keyEntered(by child: SeamRouteChild) -> SeamRouteKey? {
-		guard !child.isHole, let childKey = child.childKey, child.leadsOn, routeView.isSilentByKey[childKey] != true else { return nil }
+	func keyEntered(by child: SeamRouteChild) -> SeamRouteKey? {
+		guard !child.isHole, let childKey = child.childKey, child.leadsOn, isSilentByKey[childKey] != true else { return nil }
 		return childKey
 	}
 
@@ -325,7 +322,7 @@ struct SeamSiteWalk {
 				return .visitedBefore(step: child.step.step(after: route.last), firstVisit: firstVisit)
 			case let .entering(childVisit):
 				route.append(child.step.step(after: route.last))
-				frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0, visit: childVisit))
+				frames.append(Frame(key: childKey, children: children(of: childKey), next: 0, visit: childVisit))
 				visit = childVisit
 				return .enter
 			}
@@ -333,42 +330,53 @@ struct SeamSiteWalk {
 		return nil
 	}
 
-	/// The route keys the walk can reach from the root, each with its children and whether the walk beneath it is silent:
-	/// it meets no place, no call that passes builders up and no call that enters a fill again, only scopes, which no
-	/// reader of the walk keeps anything of, so the walk passes it by. Built once per seam, before the walk, in one pass
+	/// Finds, for a walk down every route, the route keys it can reach from the root, and whether the walk beneath each is
+	/// silent: it meets no place, no call that passes builders up and no call that enters a fill again, only scopes, which no
+	/// reader of the walk keeps anything of, so the walk passes it by. Done once per seam, before the walk, in one pass
 	/// over the keys; every route to a key builds the same subtree, so a walk through layers of builders that lead on only
 	/// to the call that closes their cycle enters none of their routes.
-	private mutating func routeViewFromRoot() -> RouteView {
-		var view = RouteView()
-		// Each key's children are found when it is first reached and its silence once every key beneath it has its own,
-		// deepest first: no key is beneath itself, as the walk ends.
+	private mutating func findRoutesFromRoot() {
+		// Each key's silence is found once every key beneath it has its own, deepest first: no key is beneath itself, as the
+		// walk ends.
 		var pending = [(key: rootKey, isExpanded: false)]
+		var expanded = Set<SeamRouteKey>()
 		while let (top, isExpanded) = pending.popLast() {
+			let children = children(of: top)
 			if isExpanded {
-				let children = view.childrenByKey[top] ?? []
-				let declaration = world.declaration(of: top.variant)
-				view.isSilentByKey[top] = !children.contains(where: \.isHole)
-					&& !(top.fillEdge < 0 && passesUpBuilders(declaration))
+				isSilentByKey[top] = !children.contains(where: \.isHole)
+					&& !(top.fillEdge < 0 && passesUpBuilders(world.declaration(of: top.variant)))
 					&& reenteredFills(of: top).isEmpty
-					&& children.allSatisfy { child in !child.leadsOn || child.childKey.map { view.isSilentByKey[$0] == true } ?? true }
-			} else if view.childrenByKey[top] == nil {
-				let children = children(of: top)
-				view.childrenByKey[top] = children
+					&& children.allSatisfy { child in !child.leadsOn || child.childKey.map { isSilentByKey[$0] == true } ?? true }
+			} else if expanded.insert(top).inserted {
 				pending.append((top, true))
 				for child in children where child.leadsOn {
-					if let childKey = child.childKey, view.childrenByKey[childKey] == nil {
+					if let childKey = child.childKey, !expanded.contains(childKey) {
 						pending.append((childKey, false))
 					}
 				}
 			}
 		}
-		return view
 	}
 
 	/// Each edge of `key`'s scope in build order, as the seam's tree takes it: the step down it, and the key of the scope
 	/// it builds where it builds one. A fill's own scope has one child, what the fill builds. A walk that reads only per type
 	/// or per declaration can visit each key once, as every route to a key builds the same subtree.
 	mutating func children(of key: SeamRouteKey) -> [SeamRouteChild] {
+		if let known = childrenByKey[key] {
+			return known
+		}
+		let children = childrenAfresh(of: key)
+		childrenByKey[key] = children
+		return children
+	}
+
+	/// The key whose children a reader that asks per type reads for the scope a child with `key` builds
+	/// (`SeamSiteWays.keyVisited(for:)`): `key` itself where the walk goes down each route.
+	func keyVisited(for key: SeamRouteKey) -> SeamRouteKey {
+		ways?.keyVisited(for: key) ?? key
+	}
+
+	private mutating func childrenAfresh(of key: SeamRouteKey) -> [SeamRouteChild] {
 		let declaration = world.declaration(of: key.variant)
 		let targets = world.edges(from: declaration)
 		let facts = tree.edgeFacts(from: declaration, in: world)
@@ -896,17 +904,11 @@ struct SeamSiteWalk {
 	private var fillHolesByCall = [DeclarationID: [SeamSignature.Hole]]()
 	/// Events still to hand, last first.
 	private var pendingEvents = [SeamSiteWalkEvent]()
-	/// The seam's route keys with their children and silence (`routeViewFromRoot()`), built once before the walk and only
-	/// read by it.
-	private var routeView = RouteView()
-
-	/// Each route key the walk of one seam can reach from its root along children that lead on: its children in build order
-	/// (`children(of:)`) and whether the walk beneath it is silent. It holds one entry per such key, is built once when the
-	/// walk is made, before its first event, and is freed with the walk.
-	private struct RouteView {
-		var childrenByKey = [SeamRouteKey: [SeamRouteChild]]()
-		var isSilentByKey = [SeamRouteKey: Bool]()
-	}
+	/// The children found so far of each route key (`children(of:)`): one entry per key the walk or a reader of its copy goes
+	/// through, freed with the walk.
+	private var childrenByKey = [SeamRouteKey: [SeamRouteChild]]()
+	/// Whether the walk beneath each key is silent, where it goes down every route (`findRoutesFromRoot()`).
+	private var isSilentByKey = [SeamRouteKey: Bool]()
 
 	private mutating func leave() -> SeamSiteWalkEvent? {
 		let frame = frames.removeLast()

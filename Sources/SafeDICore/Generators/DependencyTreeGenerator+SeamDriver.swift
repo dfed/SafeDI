@@ -1283,9 +1283,7 @@ extension DependencyTreeGenerator {
 		// Made once for the holes of the seam's own sites and its builders.
 		step { reading in
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces else { return }
-			var walk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine)
-			walk.entersScopesAgainOnlyWhereALabelDiffers(in: assembledPlaces)
-			reading.siteWalk = walk
+			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
 		step { reading in
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
