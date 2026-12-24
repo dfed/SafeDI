@@ -480,6 +480,105 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// An override of a called public mock’s own builder counts there, and where a test sets none, the called mock gets the sibling’s builder with its owner’s override. 2.4.6 followed only one of the two, by the order of the properties, so the print is not 2.4.6’s where the two differ.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSiblingBuilderToCalledPublicMockUnlessItsEntryIsSet_whenBothAreInLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingBuilderReachesPublicMockInLoop,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=sorter
+			    sorterBuilder(): Sorter 6 name=sorter
+			      feedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=sorter
+			    feedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=sorter
+			Cache.mock, entry of Cache: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=cache
+			    sorterBuilder(): Sorter 6 name=cache
+			      feedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=cache
+			    feedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=cache
+			Cache.mock, entry of Feed: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=feed
+			    sorterBuilder(): Sorter 6 name=feed
+			      feedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=sorter
+			    feedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=feed
+			Cache.mock, both entries: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5 name=feed
+			    sorterBuilder(): Sorter 6 name=feed
+			      feedBuilder(): Feed 7
+			  sorterBuilder(): Sorter 8 name=cache
+			    feedBuilder(): Feed 9
+			      feedBuilder(): Feed 10
+			      sorterBuilder(): Sorter 11 name=feed
+			"""#,
+		)
+	}
+
+	/// A type that fills a place of a called public mock is built with its hand-written mock.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsFillWithHandWrittenMock_whenTypeOfFillHasOne(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillHasHandWrittenMock,
+			order: order,
+			printed: #"""
+			Town.mock: Town 1
+			  screen: Screen 2
+			    port: Harbor 3 hint=custom
+			      pier: Pier 4 length=3
+			    widget: Widget 5
+			      port: Harbor 6 hint=custom
+			        pier: Pier 7 length=3
+			"""#,
+		)
+	}
+
+	/// The entry that stands in for a called public mock stays in a public mock that takes a builder for a place of its own.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_offersClosureInPlaceOfCall_whenItAlsoTakesBuilderOfPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockWithPlaceCallsMockItFills,
+			order: order,
+			printed: #"""
+			Tag.mock: Tag 1
+			  badgeBuilder(): Badge 2
+			    gemBuilder(): Wax 3 text=wax
+			  crateBuilder(): Crate 4 width=1
+			    tag(): Tag 5
+			      badgeBuilder(): Badge 6
+			      crateBuilder(): Crate 7 width=1
+			Tag.mock, custom crate: Tag 1
+			  badgeBuilder(): Badge 2
+			    gemBuilder(): Wax 3 text=wax
+			  crateBuilder(): Crate 4 width=1
+			    tag(): Note 5 text=custom
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

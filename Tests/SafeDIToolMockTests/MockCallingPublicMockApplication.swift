@@ -850,4 +850,161 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock", Home.mock(gloss_ShinyBuilder: { Wax(text: "g") }, shinyBuilder: { Wax(text: "w") }), rounds: 2)
 		"""# },
 	)
+
+	/// A module’s mock hands a public mock of another module a sibling’s builder, in a loop, and both have an entry for it.
+	static let siblingBuilderReachesPublicMockInLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Feed: Instantiable {
+			    init(feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable
+			public final class Sorter: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, name: String = "sorter") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: Instantiator<Feed>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(feedBuilder: Instantiator<Feed>, sorterBuilder: Instantiator<Sorter>) {
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let feedBuilder: Instantiator<Feed>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		describe("Cache.mock", Cache.mock(), rounds: 3)
+		describe("Cache.mock, entry of Cache", Cache.mock(safeDIOverrides: .init(sorterBuilder: .init(name: "cache"))), rounds: 3)
+		describe("Cache.mock, entry of Feed", Cache.mock(safeDIOverrides: .init(feedBuilder: .init(sorterBuilder: .init(name: "feed")))), rounds: 3)
+		describe("Cache.mock, both entries", Cache.mock(safeDIOverrides: .init(\#(order.arranged(#"feedBuilder: .init(sorterBuilder: .init(name: "feed"))"#, #"sorterBuilder: .init(name: "cache")"#)))), rounds: 3)
+		"""# },
+	)
+
+	/// `Harbor`, which fills places of another module’s `Screen`, has a hand-written mock with a value of its own.
+	static let fillHasHandWrittenMock = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Port: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(port: any Port, widget: Widget) {
+			        self.port = port
+			        self.widget = widget
+			    }
+			    @Instantiated(fulfilledByType: "Harbor") let port: any Port
+			    @Instantiated let widget: Widget
+			}
+
+			@Instantiable
+			final class Widget: Instantiable {
+			    init(port: any Port) {
+			        self.port = port
+			    }
+			    @Instantiated(fulfilledByType: "Harbor") let port: any Port
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Port).self], generateMock: true, customMockName: "customMock")
+			public final class Harbor: Port, Instantiable {
+			    public init(pier: Pier, hint: String? = nil) {
+			        self.hint = hint
+			        self.pier = pier
+			    }
+			    @Instantiated let pier: Pier
+			    let hint: String?
+			    public static func customMock(pier: Pier, hint: String? = nil) -> Harbor {
+			        Harbor(pier: pier, hint: hint ?? "custom")
+			    }
+			}
+
+			@Instantiable
+			public final class Pier: Instantiable {
+			    public init(length: Int = 3) {
+			        self.length = length
+			    }
+			    let length: Int
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Town: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+			    @Instantiated let screen: Screen
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Town.mock", Town.mock())
+		"""# },
+	)
+
+	/// `Tag`, whose public mock takes a builder for what nothing builds, fills the place of the `Crate` it
+	/// calls the public mock of, so the entry that stands in for `Crate` stays although the mock hands a place on.
+	static let publicMockWithPlaceCallsMockItFills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny: Sendable {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Crate: Instantiable {
+			    init(tag: LazilyInstantiated<any Labeled>, width: Int = 1) {
+			        self.tag = tag
+			        self.width = width
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let tag: LazilyInstantiated<any Labeled>
+			    let width: Int
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Labeled { public let text: String; public init(text: String) { self.text = text } }
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(gemBuilder: SendableErasedInstantiator<(), any Shiny>) {
+			        self.gemBuilder = gemBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Gem") let gemBuilder: SendableErasedInstantiator<(), any Shiny>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self], generateMock: .public)
+			public final class Tag: Instantiable, Labeled {
+			    public init(badgeBuilder: SendableInstantiator<Badge>, crateBuilder: Instantiator<Crate>) {
+			        self.badgeBuilder = badgeBuilder
+			        self.crateBuilder = crateBuilder
+			    }
+			    @Instantiated let badgeBuilder: SendableInstantiator<Badge>
+			    @Instantiated let crateBuilder: Instantiator<Crate>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Tag.mock", Tag.mock(gem_ShinySendableBuilder: { Wax(text: "wax") }), rounds: 3)
+		describe("Tag.mock, custom crate", Tag.mock(gem_ShinySendableBuilder: { Wax(text: "wax") }, safeDIOverrides: .init(crateBuilder: { _ in Crate.mock(tag_LabeledBuilder: { Note(text: "custom") }) })), rounds: 2)
+		"""# },
+	)
 }
