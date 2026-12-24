@@ -20432,7 +20432,8 @@ enum GraphFuzzerOracle {
 	/// combined output's header and imports: each type's extensions, `<Type>+SafeDI.swift`; each type's mock, the
 	/// conditional block declaring `mock()`, `<Type>+SafeDIMock.swift`; and the mock configurations, the conditional block
 	/// declaring none, `SafeDIMockConfiguration.swift`, which a public mock's module-level configurations open with their
-	/// documentation. A combined output declares its files' extensions in the files' path order, which a file-name
+	/// documentation. The functions a module's roots share, which its combined output declares before every extension, go
+	/// in one file of their own, `SafeDISharedFunctions.swift`, since a copy in each root's file declares them twice. A combined output declares its files' extensions in the files' path order, which a file-name
 	/// reversal reverses; one file per type compares, compiles, and is probed as the per-file outputs of a graph in one
 	/// module are.
 	static func decomposingCombinedOutput(_ contents: String) -> [String: String] {
@@ -20441,6 +20442,7 @@ enum GraphFuzzerOracle {
 		/// public mock's module-level configuration.
 		func beginsBlock(at index: Int) -> Bool {
 			lines[index].hasPrefix("extension ")
+				|| declaresFunctionOfItsModule(lines[index])
 				|| beginsPublicConfigurationDeclaration(at: index)
 				|| declaresTypeOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
@@ -20452,6 +20454,10 @@ enum GraphFuzzerOracle {
 		/// file, whether or not the module has a configuration of its own to declare before it.
 		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
 			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
+		}
+		/// Whether `line` declares a function at file scope, which every root of the module calls.
+		func declaresFunctionOfItsModule(_ line: Substring) -> Bool {
+			sharedFunctionDeclarationStarts.contains { line.hasPrefix($0) }
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -20473,6 +20479,8 @@ enum GraphFuzzerOracle {
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
 			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
+			} else if declaresFunctionOfItsModule(lines[index]) {
+				"SafeDISharedFunctions.swift"
 			} else if !isConditional {
 				"\(extendedType)+SafeDI.swift"
 			} else if block.contains(where: { $0.contains("static func mock(") }) {
@@ -20584,7 +20592,10 @@ enum GraphFuzzerOracle {
 
 	/// How each line that begins a block `integrationComparedBlocks(of:)` compares begins: an extension, a conditional
 	/// block, a public mock's module-level configuration or a forwarder of a default, or an import.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "]
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + sharedFunctionDeclarationStarts
+
+	/// The ways a function that a module's roots share begins, at file scope.
+	private static let sharedFunctionDeclarationStarts = ["func __safeDI_", "nonisolated func __safeDI_", "@Sendable nonisolated func __safeDI_"]
 
 	/// The lines every generated file opens with, in order.
 	static let generatedFileHeaderLines = [

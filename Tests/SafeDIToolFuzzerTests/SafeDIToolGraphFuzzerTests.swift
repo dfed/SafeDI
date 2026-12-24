@@ -4378,6 +4378,61 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(Self.renamedGraphDifferences(betweenCode: "\(PublicConfiguration.first)\n\n\(GeneratedExtension.second)", and: "\(GeneratedExtension.second)\n\(PublicConfiguration.first)\n") == [])
 	}
 
+	/// The combined output of a module whose two roots share functions: a copy of them in each root's file would declare them
+	/// twice.
+	@Test
+	func decomposingCombinedOutput_putsSharedFunctionsInOneFile_whenTwoRootsFollowThem() {
+		let combinedOutput = """
+		import Feature
+
+		nonisolated func __safeDI_level_Holder_0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Built {
+		    __safeDI_placeBuilder()
+		}
+
+		@Sendable nonisolated func __safeDI_level_Holder_1() -> Holder {
+		    Holder()
+		}
+
+		extension First {
+		    public convenience init() {}
+		}
+
+		extension Second {
+		    public convenience init() {}
+		}
+		"""
+		#expect(GraphFuzzerOracle.decomposingCombinedOutput(combinedOutput) == [
+			"SafeDISharedFunctions.swift": """
+			import Feature
+
+			nonisolated func __safeDI_level_Holder_0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Built {
+			    __safeDI_placeBuilder()
+			}
+
+			@Sendable nonisolated func __safeDI_level_Holder_1() -> Holder {
+			    Holder()
+			}
+
+			""",
+			"First+SafeDI.swift": """
+			import Feature
+
+			extension First {
+			    public convenience init() {}
+			}
+
+			""",
+			"Second+SafeDI.swift": """
+			import Feature
+
+			extension Second {
+			    public convenience init() {}
+			}
+
+			""",
+		])
+	}
+
 	@Test
 	func renamedGraphFailures_isEmpty_whenStructsOfPublicConfigurationsWithoutTheirExtensionsDifferOnlyInTheirOrder() {
 		// A module's combined output is decomposed into one file per type, which leaves each struct in the configurations' file.
