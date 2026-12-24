@@ -430,12 +430,12 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
+		        func __safeDI_screen(session: Session?) -> Screen {
+		            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
+		            return Screen(__safeDI_session: session)
+		        }
 		        func __safeDI_featureBuilder(session: Session?) -> Feature {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-		                return Screen(__safeDI_session: session)
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(session: session)
 		            return Feature(session: session, screen: screen)
 		        }
 		        let featureBuilder = Instantiator<Feature> {
@@ -1377,12 +1377,12 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
+		        func __safeDI_screen(session: Session?) -> Screen {
+		            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
+		            return Screen(__safeDI_session: session)
+		        }
 		        func __safeDI_featureBuilder(session: Session?) -> Feature {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-		                return Screen(__safeDI_session: session)
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(session: session)
 		            return Feature(session: session, screen: screen)
 		        }
 		        let featureBuilder = Instantiator<Feature> {
@@ -1476,11 +1476,11 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let session = Session()
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
+		            return Screen(__safeDI_session: session)
+		        }
 		        func __safeDI_feature() -> Feature {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-		                return Screen(__safeDI_session: session)
-		            }
 		            let screen: Screen = __safeDI_screen()
 		            return Feature(session: session, screen: screen)
 		        }
@@ -4269,11 +4269,11 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_B61C3DC8DD996187.self
+		            return Screen(__safeDI_user: nil)
+		        }
 		        func __safeDI_featureBuilder(user: LazilyInstantiated<User>?) -> Feature {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_B61C3DC8DD996187.self
-		                return Screen(__safeDI_user: nil)
-		            }
 		            let screen: Screen = __safeDI_screen()
 		            return Feature(user: user, screen: screen)
 		        }
@@ -4309,11 +4309,11 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_B61C3DC8DD996187.self
+		            return Screen(__safeDI_user: nil)
+		        }
 		        func __safeDI_user() -> User {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_B61C3DC8DD996187.self
-		                return Screen(__safeDI_user: nil)
-		            }
 		            let screen: Screen = __safeDI_screen()
 		            return User(screen: screen)
 		        }
@@ -9081,12 +9081,12 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public init() {
+		        func __safeDI_screen(token: Token?) -> Screen {
+		            _ = Screen.__safeDI_Screen_F046DCFB1718557F.self
+		            return Screen(__safeDI_token: token)
+		        }
 		        func __safeDI_featureBuilder(token: Token?) -> Feature {
-		            func __safeDI_screen() -> Screen {
-		                _ = Screen.__safeDI_Screen_F046DCFB1718557F.self
-		                return Screen(__safeDI_token: token)
-		            }
-		            let screen: Screen = __safeDI_screen()
+		            let screen: Screen = __safeDI_screen(token: token)
 		            return Feature(token: token, screen: screen)
 		        }
 		        let featureBuilder = Instantiator<Feature> {
