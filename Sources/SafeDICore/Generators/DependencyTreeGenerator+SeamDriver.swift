@@ -510,9 +510,10 @@ extension DependencyTreeGenerator {
 		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
+		var closedWays = DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index] else { continue }
-			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded.namingShortestWays(readFrom: placeWays)))
+			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded.namingShortestWays(readFrom: &closedWays)))
 			refused.insert(index)
 		}
 		let rootScopeGenerators = try rootTrees(

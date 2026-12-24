@@ -2142,20 +2142,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// Of `findings`, each cycle a fill closes on the way to its place named by the shortest way there through the
-		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:among:)`): the
-		/// library's file tells one way alone. Two that differ only in how far above the place that declaration stands are then
-		/// one finding.
-		static func namingShortestWays(in findings: [FillFinding], readFrom placeWays: SeamPlaceWays) -> [FillFinding] {
-			var named = Set<Closer>()
-			var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
-			return findings.compactMap { finding in
+		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:among:)`):
+		/// the library's file tells one way alone. Two that differ only in how far above the place that declaration stands then
+		/// have equal closers, and are one finding once merged. `closedWays` holds the ways of the module's roots before. The
+		/// findings are named in source order, so which of many are searched never follows the order they were found in.
+		static func namingShortestWays(in findings: [FillFinding], readFrom closedWays: inout ClosedWays) -> [FillFinding] {
+			findings.sorted { $0.precedesInSourceOrder($1) }.map { finding in
 				guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = finding.kind,
 				      let closer = finding.closer
 				else { return finding }
-				let library = finding.hole.scopeSeamType
-				let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
-				waysByLibrary[library] = ways
-				guard let way = placeWays.closedWay(to: finding.hole, through: closer.closedOnDeclaration, among: ways) else { return finding }
 				let namedCloser = Closer(
 					caseKey: closer.caseKey,
 					closingProperty: closer.closingProperty,
@@ -2164,7 +2159,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					closedOnDeclaration: closer.closedOnDeclaration.identity,
 					declarationsBeneath: nil,
 				)
-				guard named.insert(namedCloser).inserted else { return nil }
+				guard let way = closedWays.way(to: finding.hole, closedBy: namedCloser) else { return finding }
 				return FillFinding(
 					hole: finding.hole,
 					kind: .closesCycleInSeamTree(
@@ -2179,6 +2174,31 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					closer: namedCloser,
 				)
 			}
+		}
+
+		/// The ways that the module's errors name for the cycles its fills close, each found once for all the roots that fill
+		/// the place.
+		struct ClosedWays {
+			init(placeWays: SeamPlaceWays) {
+				self.placeWays = placeWays
+			}
+
+			mutating func way(to hole: SeamSignature.Hole, closedBy closer: Closer) -> SeamPlaceWays.ClosedWay? {
+				if let way = wayByCloser[closer] {
+					return way
+				} else {
+					let library = hole.scopeSeamType
+					let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
+					waysByLibrary[library] = ways
+					let way = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways)
+					wayByCloser[closer] = way
+					return way
+				}
+			}
+
+			private let placeWays: SeamPlaceWays
+			private var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
+			private var wayByCloser = [Closer: SeamPlaceWays.ClosedWay]()
 		}
 
 		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.

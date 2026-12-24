@@ -94,8 +94,8 @@ enum FillFindingsFromFacts {
 
 		/// These with each cycle a fill closes named by the shortest way to its place (`FillFinding.namingShortestWays`), before
 		/// they are merged with other roots'.
-		func namingShortestWays(readFrom placeWays: SeamPlaceWays) -> Self {
-			Self(findings: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.namingShortestWays(in: findings, readFrom: placeWays), seamTreeReceives: seamTreeReceives)
+		func namingShortestWays(readFrom closedWays: inout DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays) -> Self {
+			Self(findings: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.namingShortestWays(in: findings, readFrom: &closedWays), seamTreeReceives: seamTreeReceives)
 		}
 	}
 
