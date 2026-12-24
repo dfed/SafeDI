@@ -1,5 +1,0 @@
-kind matrix
-set held-b4
-texts 38
-limit 5400
-asked 2026-12-24T14:32:04Z
