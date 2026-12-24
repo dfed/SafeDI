@@ -107,6 +107,50 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock of a type outside the loop its child is in: the child holds a place, a thread-safe builder of itself and
+	/// a type whose plain builder builds the child again, so the place is one of both builders `mock()` takes.
+	static let publishedPlaceOfBothBuildersBeneathChildOfMockedType = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Gnome: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Estate: Instantiable {
+			    public init(garden: Garden) {
+			        self.garden = garden
+			    }
+			    @Instantiated let garden: Garden
+			}
+
+			@Instantiable
+			public final class Garden: Instantiable {
+			    public init(gnome: (any Gnome)?, bench: Bench, gardenBuilder: SendableInstantiator<Garden>) {
+			        self.gnome = gnome
+			        self.bench = bench
+			        self.gardenBuilder = gardenBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gnome: (any Gnome)?
+			    @Instantiated let bench: Bench
+			    @Instantiated let gardenBuilder: SendableInstantiator<Garden>
+			}
+
+			@Instantiable
+			public final class Bench: Instantiable {
+			    public init(annexBuilder: Instantiator<Garden>, seats: Int = 2) {
+			        self.annexBuilder = annexBuilder
+			        self.seats = seats
+			    }
+			    @Instantiated let annexBuilder: Instantiator<Garden>
+			    let seats: Int
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Statue: Gnome { init(_ height: Int) { self.height = height }; let height: Int }
+		describe("Estate.mock, gnome in a thread-safe builder", Estate.mock(gnomeOptionalSendableBuilder: { Statue(2) }))
+		"""# },
+	)
+
 	/// A library type that leaves open a value, a value beneath a thread-safe builder, a builder and a lazy value, mocked in
 	/// its own module and built by a public mock and an ordinary mock of another module, which reads one of its values.
 	static let publishedPlacesOfLibraryTypeInEachForm = Self(

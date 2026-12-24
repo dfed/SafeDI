@@ -422,11 +422,11 @@ struct PublicMockPlan: Sendable {
 	/// The names of the `Sendable` builders among a tier's `parameters` that step in for a plain one, by the plain builder's
 	/// key: each builds the plain one's places where a test hands `mock()` no plain builder, so that it returns `nil`.
 	///
-	/// A loop can build the mocked type again beneath a `@Sendable` function, and then both builders lead by the same child
-	/// of the mocked type to places outside such a function. The mock's own child reads the plain builder there, as the app's
-	/// code does, and SafeDI 2.4.6 read the `Sendable` one where the child holds a `Sendable` builder of the loop, so a test
-	/// may have set only that one. A place of the mocked type itself reads the plain builder in 2.4.6 too, so it alone lets
-	/// no builder step in.
+	/// A loop can build a type of the mock's tree again beneath a `@Sendable` function, and then both builders can lead by
+	/// the same child of that type to places outside such a function. The child reads the plain builder where no `@Sendable`
+	/// function stands above it, as the app's code does. SafeDI 2.4.6 could read the `Sendable` one there, depending on the
+	/// order of the type's properties, so a test may have set only that one. A place such a type builds itself reads the
+	/// plain builder in 2.4.6 too, so it alone lets no builder step in.
 	///
 	/// The work grows with the parameters and with the members of the enums the mock declares.
 	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter]) -> [SeamSignature.ScopeEnum.Key: String] {
@@ -440,15 +440,22 @@ struct PublicMockPlan: Sendable {
 			}
 		}
 		let enumByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		// The plain builders whose family shares such a child with the `Sendable` one, each by the key of its root enum.
+		var plainKeysSharingChild = Set<SeamSignature.ScopeEnum.Key>()
+		for sendableEnum in scopeEnums where sendableEnum.key.isSendable {
+			let key = sendableEnum.key
+			let plainKey = SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: false, describedType: key.describedType)
+			guard let plainEnum = enumByKey[plainKey],
+			      !plainEnum.membersLeadingToPlainEnum.isDisjoint(with: sendableEnum.membersLeadingToPlainEnum)
+			else { continue }
+			plainKeysSharingChild.insert(SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: false))
+		}
 		return parametersByHoleType.values.reduce(into: [:]) { names, builders in
-			guard let plain = builders.plain?.builder?.enumKey,
+			guard let plainKey = builders.plain?.builder?.enumKey,
 			      let sendable = builders.sendable,
-			      let sendableKey = sendable.builder?.enumKey,
-			      let plainMembers = enumByKey[plain]?.membersLeadingToPlainEnum,
-			      let sendableMembers = enumByKey[sendableKey]?.membersLeadingToPlainEnum,
-			      !plainMembers.isDisjoint(with: sendableMembers)
+			      plainKeysSharingChild.contains(plainKey)
 			else { return }
-			names[plain] = sendable.name
+			names[plainKey] = sendable.name
 		}
 	}
 }

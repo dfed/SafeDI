@@ -308,6 +308,7 @@ extension TypeFactsGraph {
 		kinds: [TypeFactsKind],
 		constructions: [TypeFactsConstruction],
 		edgeFacts: [TypeFactsEdge],
+		nodesReorderedByPlaces: Set<Int>,
 		isCleanNode: [Bool],
 		moduleDeclarationIDs: [Int32],
 		isNodeWorldBound: (_ node: Int) -> Bool,
@@ -339,12 +340,9 @@ extension TypeFactsGraph {
 		// holds a place moved, which is the world's and not the declaration's. A child that closes a cycle in one world leads
 		// to a place in another, so two worlds build one declaration's children in two orders.
 		func orderedDeclaration(of node: Int) -> TypeFactsModuleEdges.OrderedDeclaration {
-			let edges = graph.edgeIndices(from: node)
-			let isMovedByPlace = edges.contains { edgeFacts[$0].buildPosition != edgeFacts[$0].inlinePosition }
-			return TypeFactsModuleEdges.OrderedDeclaration(
-				declaration: moduleDeclarationIDs[node],
-				buildPositionsMovedByPlace: isMovedByPlace ? edges.map { edgeFacts[$0].buildPosition } : [],
-			)
+			let buildPositionsMovedByPlace = nodesReorderedByPlaces.contains(node) ? graph.edgeIndices(from: node).map { edgeFacts[$0].buildPosition } : []
+			GenerationWork.record(buildPositionsMovedByPlace.count, by: .keyingRowsReorderedByPlaces)
+			return TypeFactsModuleEdges.OrderedDeclaration(declaration: moduleDeclarationIDs[node], buildPositionsMovedByPlace: buildPositionsMovedByPlace)
 		}
 		for node in nodes.indices {
 			if isCleanNode[node] {

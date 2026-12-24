@@ -155,6 +155,22 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 		#expect(rowCounts == [9 * 50 + 6, 9 * 100 + 6, 9 * 200 + 6, 18 * 50 + 12])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_spellsKeyOfTheTypesItsOwnPlacesReorder_whenManyMocksReachThem() async throws {
+		// Each mock spells the order of the writers its own places reorder, so twice the mocks or twice the writers beneath
+		// each mock take twice the work.
+		var elementCounts = [Int]()
+		for (mockCount, writerCount) in [(50, 2), (100, 2), (200, 2), (50, 4)] {
+			let keyCount = GenerationWorkCount(of: [.keyingRowsReorderedByPlaces])
+			_ = try await GenerationWork.$observer.withValue(keyCount.observer) {
+				try await heldWriterRowCount(mockCount: mockCount, writerCount: writerCount)
+			}
+			elementCounts.append(keyCount.elementCount)
+		}
+		#expect(elementCounts == [300, 600, 1_200, 600])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
