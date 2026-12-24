@@ -27,14 +27,14 @@
 ///
 /// Made once per module. The work grows with the module's bodies and their calls.
 struct MockTypeHomes: Sendable {
-	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, isDeclaredInModule: (Instantiable) -> Bool) {
+	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, inlinePlaces: MockInlinePlaces, isDeclaredInModule: (Instantiable) -> Bool) {
 		// A single mock shares nothing.
 		guard roots.count >= 2 else { return }
 		let shared = Self.recordsBuiltByOtherTypes(among: roots)
 		guard !shared.isEmpty else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		let callers = Self.callers(in: module)
-		let staysLocal = Self.bodiesEachMockWrites(in: module, callers: callers)
+		let staysLocal = Self.bodiesEachMockWrites(in: module, inlinePlaces: inlinePlaces, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
 		let mockedTypes = Set(roots.map(\.mockedType))
 		let homes = module.bodies.indices.filter { index in
@@ -95,9 +95,9 @@ struct MockTypeHomes: Sendable {
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
-	/// nothing fulfills, takes two values of one label from above, or hands another module's public mock a builder, which
-	/// `mock()` may take in place of the call's fills.
-	private static func bodiesEachMockWrites(in module: TypeBodies, callers: [[Int]]) -> [Bool] {
+	/// nothing fulfills, takes two values of one label from above, or hands another module's public mock a builder, or builds
+	/// a place, which `mock()` may take a builder for.
+	private static func bodiesEachMockWrites(in module: TypeBodies, inlinePlaces: MockInlinePlaces, callers: [[Int]]) -> [Bool] {
 		reaching(module.bodies.indices.filter { index in
 			let body = module.bodies[index]
 			let builtLabels = Set(body.calls.map { body.items[Int($0.spot)].property.label })
@@ -113,7 +113,7 @@ struct MockTypeHomes: Sendable {
 					false
 				}
 			}
-		}, callers: callers)
+		} + inlinePlaces.bodies, callers: callers)
 	}
 
 	/// A type that a root builds again beneath it has a function that calls lead back to: a loop of calls.

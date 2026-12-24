@@ -27,7 +27,7 @@ struct MockTypeBodies: Sendable {
 	/// - Parameter roots: The module's mock roots, in type order.
 	/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
 	///   records, all of them, since the mocks of a module share its types' configurations.
-	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], isDeclaredInModule: (Instantiable) -> Bool) throws {
+	init?(of roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		var boundByRoots = [TypeBody.RootBindings]()
 		var closuresOfValuesByRoot = [[ClosureOfValue]]()
 		guard roots.allSatisfy({ Self.supports($0.unbuilt) }) else { return nil }
@@ -50,7 +50,9 @@ struct MockTypeBodies: Sendable {
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
+		let holeTypesOfBuilders = Set(roots.filter { $0.instantiable.generateMock != .public }.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
+		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
+		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
@@ -64,6 +66,7 @@ struct MockTypeBodies: Sendable {
 	private let typesBuiltAsTwo: TypesBuiltAsTwo
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
+	let inlinePlaces: MockInlinePlaces
 	let unprovidedValues: MockUnprovidedValues
 	/// The types whose configurations store their members as `@Sendable` closures
 	/// (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`).

@@ -599,6 +599,7 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			declaredTypeNames: declaredTypeNames,
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
+			foreignPublicMocks: foreignPublicMocks,
 			isDeclaredInModule: isDeclaredInModule,
 		) : nil
 		if typeBodies != nil {

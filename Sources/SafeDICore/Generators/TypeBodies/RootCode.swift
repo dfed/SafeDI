@@ -910,6 +910,9 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		let item = body.items[spot]
 		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
+		if let built = form.built(valueBuiltHere(at: spot, in: function), atPlace: spot, ofBody: reads.functions[function].body) {
+			return "let \(property.asSource) = \(built)"
+		}
 		switch item.kind {
 		case .unavailable:
 			return "let \(property.asSource) = nil"
@@ -944,6 +947,12 @@ struct RootCode {
 
 	/// The value of the item at `spot`.
 	private func value(at spot: Int, in function: Int) -> String {
+		let value = valueBuiltHere(at: spot, in: function)
+		return form.built(value, atPlace: spot, ofBody: reads.functions[function].body) ?? value
+	}
+
+	/// The value of the item at `spot`, where no builder of the root's builds it.
+	private func valueBuiltHere(at spot: Int, in function: Int) -> String {
 		let caller = reads.functions[function].body
 		guard case let .built(_, call, _) = module.bodies[caller].items[spot].kind else { return builtValue(at: spot, in: function) }
 		return form.bound(builtValue(at: spot, in: function), at: TypeCodeCall(caller: caller, call: call))
