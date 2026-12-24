@@ -2857,7 +2857,7 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let thing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
+			        let thing: AnyThing = if let safeDIBuilder = safeDIOverrides.thing { safeDIBuilder() } else { AnyThing(DefaultThing()) }
 			        return Screen(thing: thing)
 			    }
 			}
