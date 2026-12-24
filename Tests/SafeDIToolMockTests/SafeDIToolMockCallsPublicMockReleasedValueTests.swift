@@ -752,6 +752,63 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A public mock does the same for a place that holds the value itself, which it otherwise hands no builder. 2.4.6 gave the value of its own sibling builder no builder, and followed the order of the properties for the rest.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsValueOfPlaceBeneathBuilderHandedToPublicMockWithItsOwnBuilder_whenBothAreInLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingHandedToPublicMockHoldsValueOfPlace,
+			order: order,
+			printed: #"""
+			Cache.mock: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			        tag: Tag 6 name=tag
+			    sorterBuilder(): Sorter 7
+			      feedBuilder(): Feed 8
+			      tag: Tag 9 name=tag
+			  sorterBuilder(): Sorter 10
+			    feedBuilder(): Feed 11
+			      feedBuilder(): Feed 12
+			      sorterBuilder(): Sorter 13
+			        tag: Tag 14 name=tag
+			    tag: Tag 15 name=tag
+			Cache.mock, tag: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			        tag: Note 6 text=note
+			    sorterBuilder(): Sorter 7
+			      feedBuilder(): Feed 8
+			      tag: Note 9 text=note
+			  sorterBuilder(): Sorter 10
+			    feedBuilder(): Feed 11
+			      feedBuilder(): Feed 12
+			      sorterBuilder(): Sorter 13
+			        tag: Note 14 text=note
+			    tag: Note 15 text=note
+			Cache.mock, entry: Cache 1
+			  feedBuilder(): Feed 2
+			    feedBuilder(): Feed 3
+			      feedBuilder(): Feed 4
+			      sorterBuilder(): Sorter 5
+			        tag: Tag 6 name=entry
+			    sorterBuilder(): Sorter 7
+			      feedBuilder(): Feed 8
+			      tag: Tag 9 name=entry
+			  sorterBuilder(): Sorter 10
+			    feedBuilder(): Feed 11
+			      feedBuilder(): Feed 12
+			      sorterBuilder(): Sorter 13
+			        tag: Tag 14 name=entry
+			    tag: Tag 15 name=entry
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
