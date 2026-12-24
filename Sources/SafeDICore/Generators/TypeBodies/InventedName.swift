@@ -75,7 +75,12 @@ struct InventedName {
 
 	/// Whether `name` is one of the names that begin with `values`, a spelling of the kind `values`: that name, or that name,
 	/// the number of a run of values and `Instance`, where it has them, and a label after an underscore.
+	///
+	/// Two whole names are the same where their spellings are, since every label and every invented name is spelled as
+	/// `spelledAsIdentifier` spells it. A part of a name is read here alone, without the backticks a raw identifier such as
+	/// `` `values_my leaf` `` begins with.
 	static func isName(_ name: String, amongThoseOf values: String) -> Bool {
+		let name = name.spelledWithoutBackticks
 		guard name.hasPrefix(values) else { return false }
 		var rest = name.dropFirst(values.count).drop(while: \.isNumber)
 		if rest.hasPrefix("Instance") {

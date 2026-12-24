@@ -28,7 +28,7 @@ import Testing
 /// where the code would invent it. The types match, so code that takes such a name twice hands on the wrong instance or
 /// does not compile.
 ///
-/// `app(spelling:of:reversed:)` has an app for each kind and no `default`, so a new kind doesn't compile without one.
+/// `app(_:reversed:)` has an app for each kind and no `default`, so a new kind doesn't compile without one.
 struct SafeDIToolInventedNameTests: ~Copyable {
 	// MARK: Initialization
 
@@ -47,12 +47,26 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	@Test(arguments: InventedLabel.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
-		let app = Self.app(spelling: label.spelling, of: label.kind, reversed: reversed)
+		try await expectChecksHold(for: Self.app(label, reversed: reversed), named: label.testDescription)
+	}
+
+	/// The app of `fromAbove` has no mock: a mock refuses a lazy receive of a label that a type above it declares unwrapped.
+	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEachTypeOfAMockItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
+		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
+	}
+
+	// MARK: Private
+
+	/// Expects each of the checks of `app` to hold in the code generated for it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectChecksHold(for app: App, named name: String) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		guard compileVerificationIsEnabled else { return }
 		// What `checks()` lists holds for the tree a person would write by hand.
 		let graph = try DifferentialValueGraph(
-			name: label.testDescription,
+			name: name,
 			path: DifferentialValuePath(output: output, modules: app.modules),
 			probePairs: [DifferentialValueProbePair(name: "checks", featureExpression: "checks()", knownRightExpression: "[\(app.checks.map { _ in "true" }.joined(separator: ", "))]")],
 		)
@@ -60,43 +74,45 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		#expect(comparison.differences == [])
 	}
 
-	// MARK: Private
-
 	private var filesToDelete: [URL]
 
-	/// A label spelled like a name of the kind `kind`.
+	/// A label spelled like a name of the kind `kind` that the code invents for the value labeled `inventedFor`.
 	struct InventedLabel: CustomTestStringConvertible {
 		let kind: InventedName.Kind
+		let inventedFor: String
 		let spelling: String
 
 		var testDescription: String {
-			spelling
+			"\(spelling), invented for \(inventedFor)"
 		}
 
-		/// For each kind, the name the code invents first and the one it takes where that is a label.
+		/// For each kind, the name the code invents first and the one it takes where that is a label: for a label of letters,
+		/// for a raw identifier and, where one can end up in the invented name, for a keyword.
 		static let all = InventedName.Kind.allCases.flatMap { kind in
-			let spellings = (0...1).map { InventedName(kind, of: inventedFor(kind)).spelling($0) }
-			let labels = switch kind {
-			case .function, .maker:
-				// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
-				spellings.map { String($0.dropFirst(ReservedName.builderFunctionNamePrefix.count)) } + spellings.suffix(1).map { "\($0.dropFirst(ReservedName.builderFunctionNamePrefix.count))_" }
-			case .fromAbove, .handed:
-				spellings
-			case .values:
-				spellings + spellings.flatMap { ["\($0)_token", "\($0)Instance_token", "\($0)1_token"] }
+			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
+				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
+				let labels = switch kind {
+				case .function, .maker:
+					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
+					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
+				case .fromAbove, .handed:
+					spellings
+				case .values:
+					spellings + spellings.flatMap { values in ["", "Instance", "1"].map { "\(values)\($0)_\(inventedFor)".spelledAsJoinedIdentifier } }
+				}
+				return labels.filter { $0 != inventedFor }.map { InventedLabel(kind: kind, inventedFor: inventedFor, spelling: $0) }
 			}
-			return labels.filter { $0 != inventedFor(kind) }.map { InventedLabel(kind: kind, spelling: $0) }
 		}
 	}
 
-	/// The label the apps of `app(spelling:of:reversed:)` make the code invent a name of the kind `kind` for.
-	private static func inventedFor(_ kind: InventedName.Kind) -> String {
+	/// The labels the apps of `app(_:reversed:)` make the code invent a name of the kind `kind` for.
+	private static func labelsNamesAreInventedFor(_ kind: InventedName.Kind) -> [String] {
 		switch kind {
-		case .function: "leafBuilder"
-		case .maker: "firstBuilder"
-		case .fromAbove: "theme"
-		case .handed: "session"
-		case .values: ""
+		case .function: ["leafBuilder", "`leaf builder`"]
+		case .maker: ["firstBuilder", "`first builder`"]
+		case .fromAbove: ["theme", "`my theme`", "`default`"]
+		case .handed: ["session", "`my session`", "`default`"]
+		case .values: ["token", "`my token`", "`default`"]
 		}
 	}
 
@@ -127,15 +143,37 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 
 		let modules: [ModuleFixture]
 		let checks: [String]
+
+		/// The app with a mock of its root, which the checks are made on.
+		var builtByMock: App {
+			App(
+				modules: modules.map { module in
+					ModuleFixture(
+						name: module.name,
+						packageName: module.packageName,
+						swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: "(isRoot: true)", with: "(isRoot: true, generateMock: true)") },
+						swiftFileContentByFilePath: module.swiftFileContentByFilePath.mapValues { $0.replacingOccurrences(of: "Root()", with: "Root.mock()") },
+						dependencies: module.dependencies,
+					)
+				},
+				checks: checks,
+			)
+		}
+
+		private init(modules: [ModuleFixture], checks: [String]) {
+			self.modules = modules
+			self.checks = checks
+		}
 	}
 
-	/// An app that gives a value the label `label` where the code would invent a name of the kind `kind` spelled like it.
-	private static func app(spelling label: String, of kind: InventedName.Kind, reversed: Bool) -> App {
+	/// An app that gives a value the label `inventedLabel` where the code would invent a name spelled like it.
+	private static func app(_ inventedLabel: InventedLabel, reversed: Bool) -> App {
+		let (label, named) = (inventedLabel.spelling, inventedLabel.inventedFor)
 		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: String...) -> String {
 			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
 				.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
 		}
-		return switch kind {
+		return switch inventedLabel.kind {
 		case .function:
 			// `Leaf` is built plainly by `Root` and in a `Sendable` builder by `Holder`, which takes two functions.
 			App(
@@ -143,11 +181,11 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 					type("User", isSendable: true),
 					type("Leaf", isSendable: true, "@Received public let user: User"),
 					type("Bud", "@Received public let user: User"),
-					type("Holder", "@Instantiated public let user: User", "@Instantiated public let leafBuilder: SendableInstantiator<Leaf>", "@Instantiated public let \(label): Instantiator<Bud>"),
-					type("Root", isRoot: true, "@Instantiated public let user: User", "@Instantiated public let leafBuilder: Instantiator<Leaf>", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let holder: Holder"),
+					type("Holder", "@Instantiated public let user: User", "@Instantiated public let \(named): SendableInstantiator<Leaf>", "@Instantiated public let \(label): Instantiator<Bud>"),
+					type("Root", isRoot: true, "@Instantiated public let user: User", "@Instantiated public let \(named): Instantiator<Leaf>", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let holder: Holder"),
 				])],
 				setUp: ["let root = Root()"],
-				checks: ["root", "root.holder"].flatMap { ["\($0).leafBuilder.instantiate().user === \($0).user", "\($0).\(label).instantiate().user === \($0).user"] },
+				checks: ["root", "root.holder"].flatMap { ["\($0).\(named).instantiate().user === \($0).user", "\($0).\(label).instantiate().user === \($0).user"] },
 			)
 		case .maker:
 			// The builders of `First` and `Second` read each other, so a function makes each.
@@ -155,28 +193,28 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				modules: [("App", [
 					type("User"),
 					type("First", "@Received public let secondBuilder: Instantiator<Second>", "@Received public let user: User"),
-					type("Second", "@Received public let firstBuilder: Instantiator<First>", "@Received public let user: User"),
-					type("Third", "@Received public let firstBuilder: Instantiator<First>", "@Received public let user: User"),
-					type("Holder", "@Instantiated public let user: User", "@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>", "@Instantiated public let \(label): Instantiator<Third>"),
-					type("Root", isRoot: true, "@Instantiated public let user: User", "@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>", "@Instantiated public let \(label): Instantiator<Third>", "@Instantiated public let holder: Holder"),
+					type("Second", "@Received public let \(named): Instantiator<First>", "@Received public let user: User"),
+					type("Third", "@Received public let \(named): Instantiator<First>", "@Received public let user: User"),
+					type("Holder", "@Instantiated public let user: User", "@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>", "@Instantiated public let \(label): Instantiator<Third>"),
+					type("Root", isRoot: true, "@Instantiated public let user: User", "@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>", "@Instantiated public let \(label): Instantiator<Third>", "@Instantiated public let holder: Holder"),
 				])],
 				setUp: ["let root = Root()"],
-				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).\(label).instantiate().firstBuilder.instantiate().secondBuilder.instantiate().user === \($0).user"] },
+				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).\(label).instantiate().\(named).instantiate().secondBuilder.instantiate().user === \($0).user"] },
 			)
 		case .fromAbove:
 			// The function of `Leaf` takes `theme` as `Leaf` reads it and as `Sub` does, and `Leaf` declares `label` itself.
 			App(
 				modules: [("App", [
 					type("Theme"),
-					type("Sub", "@Received(onlyIfAvailable: true) public let theme: LazilyInstantiated<Theme>?", "@Received public let \(label): Theme"),
-					type("Leaf", "@Received(onlyIfAvailable: true) public let theme: Theme?", "@Instantiated public let \(label): Theme", "@Instantiated public let sub: Sub"),
-					type("First", "@Instantiated public let theme: Theme", "@Instantiated public let leafBuilder: Instantiator<Leaf>"),
-					type("Second", "@Instantiated public let theme: LazilyInstantiated<Theme>", "@Instantiated public let leafBuilder: Instantiator<Leaf>"),
+					type("Sub", "@Received(onlyIfAvailable: true) public let \(named): LazilyInstantiated<Theme>?", "@Received public let \(label): Theme"),
+					type("Leaf", "@Received(onlyIfAvailable: true) public let \(named): Theme?", "@Instantiated public let \(label): Theme", "@Instantiated public let sub: Sub"),
+					type("First", "@Instantiated public let \(named): Theme", "@Instantiated public let leafBuilder: Instantiator<Leaf>"),
+					type("Second", "@Instantiated public let \(named): LazilyInstantiated<Theme>", "@Instantiated public let leafBuilder: Instantiator<Leaf>"),
 					type("Third", "@Instantiated public let leafBuilder: Instantiator<Leaf>"),
 					type("Root", isRoot: true, "@Instantiated public let first: First", "@Instantiated public let second: Second", "@Instantiated public let third: Third"),
 				])],
 				setUp: ["let root = Root()", "let first = root.first.leafBuilder.instantiate()", "let second = root.second.leafBuilder.instantiate()", "let third = root.third.leafBuilder.instantiate()"],
-				checks: ["first.theme === root.first.theme", "second.theme === root.second.theme.instance", "second.sub.theme?.instance === root.second.theme.instance", "third.theme == nil"] + ["first", "second", "third"].flatMap { ["\($0).sub.\(label) === \($0).\(label)", "\($0).\(label) !== \($0).theme"] },
+				checks: ["first.\(named) === root.first.\(named)", "second.\(named) === root.second.\(named).instance", "second.sub.\(named)?.instance === root.second.\(named).instance", "third.\(named) == nil"] + ["first", "second", "third"].flatMap { ["\($0).sub.\(label) === \($0).\(label)", "\($0).\(label) !== \($0).\(named)"] },
 			)
 		case .handed:
 			// The function that fills `Inner`'s places takes `session` from `Outer`, and the closure it hands the places
@@ -186,21 +224,21 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 					("Feature", [
 						"public protocol Service: AnyObject {}",
 						type("Session"),
-						type("Screen", "@Instantiated public let session: Session", "@Instantiated public let \(label): Session", "@Instantiated public let service: any Service"),
+						type("Screen", "@Instantiated public let \(named): Session", "@Instantiated public let \(label): Session", "@Instantiated public let service: any Service"),
 						type("Inner", isSeam: true, "@Instantiated public let screenBuilder: Instantiator<Screen>", "@Instantiated public let service: any Service"),
 					]),
 					("Middle", [
 						"public protocol Gadget: AnyObject {}",
 						type("LiveService", fulfilling: "Service", "@Instantiated public let gadget: any Gadget"),
-						type("Outer", isSeam: true, "@Instantiated public let session: Session", "@Instantiated public let \(label): Session", "@Instantiated public let inner: Inner"),
+						type("Outer", isSeam: true, "@Instantiated public let \(named): Session", "@Instantiated public let \(label): Session", "@Instantiated public let inner: Inner"),
 					]),
 					("App", [
-						type("LiveGadget", fulfilling: "Gadget", "@Received public let session: Session", "@Received public let \(label): Session"),
+						type("LiveGadget", fulfilling: "Gadget", "@Received public let \(named): Session", "@Received public let \(label): Session"),
 						type("Root", isRoot: true, "@Instantiated public let outer: Outer"),
 					]),
 				],
 				setUp: ["let outer = Root().outer", "let screen = outer.inner.screenBuilder.instantiate()", "let outside = (outer.inner.service as! LiveService).gadget as! LiveGadget", "let inside = (screen.service as! LiveService).gadget as! LiveGadget"],
-				checks: ["outside.session === outer.session", "outside.\(label) === outer.\(label)", "inside.session === screen.session", "inside.\(label) === screen.\(label)"],
+				checks: ["outside.\(named) === outer.\(named)", "outside.\(label) === outer.\(label)", "inside.\(named) === screen.\(named)", "inside.\(label) === screen.\(label)"],
 			)
 		case .values:
 			// The closure of `Screen`'s place takes `Screen`'s `token`, and the fill reads `label` from the app around it.
@@ -209,16 +247,16 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 					("Feature", [
 						"public protocol Place: AnyObject {}",
 						type("Token"),
-						type("Screen", isSeam: true, "@Instantiated public let token: Token", "@Instantiated public let place: any Place"),
+						type("Screen", isSeam: true, "@Instantiated public let \(named): Token", "@Instantiated public let place: any Place"),
 					]),
 					("App", [
-						type("Fill", fulfilling: "Place", "@Received public let token: Token", "@Received public let \(label): Token"),
-						type("Page", "@Received public let token: Token", "@Instantiated public let \(label): Token", "@Instantiated public let screen: Screen"),
-						type("Root", isRoot: true, "@Instantiated public let token: Token", "@Instantiated public let page: Page", "@Instantiated public let pageBuilder: Instantiator<Page>"),
+						type("Fill", fulfilling: "Place", "@Received public let \(named): Token", "@Received public let \(label): Token"),
+						type("Page", "@Received public let \(named): Token", "@Instantiated public let \(label): Token", "@Instantiated public let screen: Screen"),
+						type("Root", isRoot: true, "@Instantiated public let \(named): Token", "@Instantiated public let page: Page", "@Instantiated public let pageBuilder: Instantiator<Page>"),
 					]),
 				],
 				setUp: ["let root = Root()", "let page = root.page", "let built = root.pageBuilder.instantiate()", "let pagesFill = page.screen.place as! Fill", "let builtsFill = built.screen.place as! Fill"],
-				checks: ["page.token === root.token", "pagesFill.token === page.screen.token", "pagesFill.\(label) === page.\(label)", "builtsFill.token === built.screen.token", "builtsFill.\(label) === built.\(label)"],
+				checks: ["page.\(named) === root.\(named)", "pagesFill.\(named) === page.screen.\(named)", "pagesFill.\(label) === page.\(label)", "builtsFill.\(named) === built.screen.\(named)", "builtsFill.\(label) === built.\(label)"],
 			)
 		}
 	}
