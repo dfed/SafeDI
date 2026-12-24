@@ -46,6 +46,7 @@ struct TypeBodies: Sendable {
 	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
 		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
+		positionsAsFirstReached = positionsAsFirstReached(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
 		for library in boundByRoots.compactMap(\.library) {
@@ -222,6 +223,10 @@ struct TypeBodies: Sendable {
 
 	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
 	private var positionsByLabelAndType = [TypeDescription: [String: Int]]()
+
+	/// The position of each of the module's declarations as a walk from its roots first reaches it
+	/// (`positionsAsFirstReached(in:)`), by the declaration.
+	private var positionsAsFirstReached = [Int]()
 
 	private var indexByKey = [Key: Int32]()
 	private struct Spelling: Hashable {
@@ -604,10 +609,6 @@ struct TypeBodies: Sendable {
 	private mutating func bindLevel(_ index: Int, _ level: LibraryLevel, ofCall declaration: Int, in declarations: TypeFactsModuleDeclarations, pending: inout [(body: Int, declaration: Int)]) {
 		var body = bodies[index]
 		guard let places = placesByCall[declaration], let scopeEnum = places.enumsByKey[level.key], groups.indices.contains(body.levelGroup), let facts = groups[body.levelGroup].facts.factsByLevel[level] else { return }
-		let builtByPlaces = facts.builtType ?? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-		body.carrierType = ReservedName.levelType(ofEnum: facts.enumType, built: level.levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
-			places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
-		})
 		var steps = 1 + level.levelsHeldAtPlaces.count
 		var items = [TypeBody.Item?](repeating: nil, count: scopeEnum.cases.count)
 		var members = [TypeBody.Member?](repeating: nil, count: scopeEnum.cases.count)
@@ -687,7 +688,9 @@ struct TypeBodies: Sendable {
 			let level = levels[arrows.count]
 			var held = Set<Int>()
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
-				if !level.takesPlaceBuilder, level.levelsHeldAtPlaces.isEmpty, isLeftUnfilled(enumCase, by: call, places: places) {
+				// The first is enough, whichever a walk of the calls meets first: no app and no library's source can lead here, only
+				// a fault of SafeDI's, which the message asks to be told of.
+				guard level.takesPlaceBuilder || !level.levelsHeldAtPlaces.isEmpty || !isLeftUnfilled(enumCase, by: call, places: places) else {
 					throw PlaceWithoutFillError(label: enumCase.name, library: declarations.graph.nodes[declaration].scope.instantiable)
 				}
 				for heldLevel in Self.levelsHeld(by: enumCase, of: level, places: places, isInLibrarysOwnTree: library != nil) {
@@ -722,8 +725,12 @@ struct TypeBodies: Sendable {
 				indexByGroup[group] = index
 				groups.append((group, CallsOfLibraryLevelGroup(widest: places.reach, narrowest: places.reach)))
 			} else {
-				groups[index].calls.widest = max(groups[index].calls.widest, places.reach)
-				groups[index].calls.narrowest = min(groups[index].calls.narrowest, places.reach)
+				if places.reach.isWider(than: groups[index].calls.widest) {
+					groups[index].calls.widest = places.reach
+				}
+				if places.reach.isNarrower(than: groups[index].calls.narrowest) {
+					groups[index].calls.narrowest = places.reach
+				}
 			}
 			for level in levels {
 				groupByLevel[level] = index
@@ -810,7 +817,8 @@ struct TypeBodies: Sendable {
 		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
 	}
 
-	/// The labels some type of `declarations` receives as a lazy wrapper.
+	/// The labels some type of `declarations` receives as a lazy wrapper: a look at each dependency of each declaration, once
+	/// for the module.
 	private static func labelsReadAsLazyWrappers(in declarations: TypeFactsModuleDeclarations) -> Set<String> {
 		var labels = Set<String>()
 		for node in declarations.graph.nodes {
@@ -829,12 +837,13 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
-	/// bound from: the order of the levels around it, the names spelled `@escaping`, and where what it hands is declared. One
-	/// step for each value handed at each case of a level, and for each value in reach of each of the case's places.
+	/// bound from: the order of the levels around it, the names spelled `@escaping`, how its result is spelled, and where what
+	/// it hands is declared. What names its function is read through the call that reaches the fewest. One step for each value
+	/// handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
-		for reach in placesByCall.values.map(\.reach).sorted(by: >) {
+		for reach in placesByCall.values.map(\.reach).sorted(by: { $0.isWider(than: $1) }) {
 			firstPositionByCall[reach.declaration] = positions
 			positions += Int32(reach.levelCount)
 		}
@@ -848,6 +857,17 @@ struct TypeBodies: Sendable {
 				bodies[Int(bodies[index].placeBuilder)].scope = bodies[index].scope
 			}
 			bodies[index].namingType = calls.narrowest.calledType
+			// Two calls can spell one type with and without `any`, which the facts read as equal. So the function's name and its
+			// result follow these calls' spellings, not that of the call the body was bound from, which the roots' names decide.
+			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
+			let levelsHeldAtPlaces = bodies[index].levelsHeldAtPlaces
+			let innermostHoleType = (levelsHeldAtPlaces.last ?? scopeEnum.key).holeType
+			let builtByPlaces = bodies[index].placeBuilder >= 0
+				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
+				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtByPlaces) { built, key in
+				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
+			})
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
@@ -915,7 +935,7 @@ struct TypeBodies: Sendable {
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: call.calledBuilders.scopeEnums),
-			reach: LibraryCallReach(levelCount: positionByLevel.count, calledType: declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable, declaration: declaration),
+			reach: LibraryCallReach(levelCount: positionByLevel.count, calledType: declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable, declaration: declaration, position: positionsAsFirstReached[declaration]),
 		)
 	}
 
@@ -930,7 +950,7 @@ struct TypeBodies: Sendable {
 		var firstPathByHoleType = [SeamSignature.HoleType: [Int]]()
 		var steps = 0
 		for hole in calledBuilders.holes where firstPathByHoleType[hole.holeType] == nil {
-			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+			let path = pathAsDeclared(to: hole)
 			steps += path.count
 			firstPathByHoleType[hole.holeType] = path
 		}
@@ -963,7 +983,7 @@ struct TypeBodies: Sendable {
 		var positionByName = [SeamSignature.ScopeEnum.Key: [String: Int]]()
 		var firstPaths = fillCases.mapValues { _ in [Int: [Int]]() }
 		for hole in calledBuilders.everyPlace?.holes ?? calledBuilders.holes {
-			let path = (hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
+			let path = pathAsDeclared(to: hole)
 			steps += path.count
 			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
 			for step in hole.enumPlace?.route ?? [] {
@@ -996,6 +1016,57 @@ struct TypeBodies: Sendable {
 			}
 			order[entry.key] = positions
 		}
+	}
+
+	/// The position of each of the module's declarations as a walk from its roots first reaches it, the roots in the order
+	/// their files declare them, each declaration's children in the order it builds them, and the fills of a library's call by
+	/// the nearest place each fills, equally near ones in the order the library's types declare them. The declarations
+	/// themselves are numbered from the roots in the order of their names, and a signature lists its places by label. One
+	/// step for each declaration, each edge and each property on the way to the nearest places, so the places a library passes
+	/// up through many others cost one step each. A look at each place a called library's file lists is counted with the
+	/// comparing of the levels it lists.
+	private mutating func positionsAsFirstReached(in declarations: TypeFactsModuleDeclarations) -> [Int] {
+		var positions = [Int](repeating: declarations.graph.nodes.count, count: declarations.graph.nodes.count)
+		var reachedCount = 0
+		var steps = 0
+		var placesListed = 0
+		var pending = declarations.roots.enumerated().sorted { first, second in
+			let (location, otherLocation) = (declarations.graph.nodes[first.element].scope.instantiable.declarationLocation, declarations.graph.nodes[second.element].scope.instantiable.declarationLocation)
+			return location == otherLocation ? first.offset < second.offset : Dependency.DeclarationLocation.precedesInSourceOrder(location, otherLocation)
+		}.reversed().map(\.element)
+		while let declaration = pending.popLast() {
+			steps += 1
+			guard positions[declaration] == declarations.graph.nodes.count else { continue }
+			positions[declaration] = reachedCount
+			reachedCount += 1
+			let children = declarations.children(of: declaration)
+			let places = children.enumerated().compactMap { offset, child in
+				child.filledHole.map { (hole: $0, distance: $0.passedUpRoute.count + $0.declaredSitePath.count, offset: offset, declaration: child.declaration) }
+			}
+			let nearestDistances = places.reduce(into: [Int: Int]()) { $0[$1.declaration] = min($0[$1.declaration, default: $1.distance], $1.distance) }
+			let fills = places.filter { nearestDistances[$0.declaration] == $0.distance }
+				.map { (path: pathAsDeclared(to: $0.hole), offset: $0.offset, declaration: $0.declaration) }
+				.sorted { first, second in
+					if first.path.count != second.path.count {
+						first.path.count < second.path.count
+					} else if first.path != second.path {
+						first.path.lexicographicallyPrecedes(second.path)
+					} else {
+						first.offset < second.offset
+					}
+				}
+			steps += fills.reduce(children.count - places.count) { $0 + $1.path.count }
+			placesListed += places.count
+			pending += (children.filter { $0.filledHole == nil }.map(\.declaration) + fills.map(\.declaration)).reversed()
+		}
+		GenerationWork.record(steps, by: .bindingTypeBodies)
+		GenerationWork.record(placesListed, by: .comparingLibraryLevels)
+		return positions
+	}
+
+	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
+	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
+		(hole.passedUpRoute + hole.declaredSitePath).map { positionAsDeclared($0) }
 	}
 
 	/// Where the type that declares `declared` declares it among its dependencies: a location says so only in the type's

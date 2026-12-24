@@ -2332,7 +2332,8 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 	mutating func generate_worksInProportionToTheLoop_whenLoopWhoseCallsDeclareItsFillsDoubles() async throws {
 		// Two seams take each service, and each service’s type builds both seams of the next, the last those of the first: one loop
 		// of every call, each of which declares a fill. Each call reads its fills’ trees, the calls inside them included, so
-		// `readingFillTrees` grows with the services times the calls beneath each and is held to its count.
+		// `readingFillTrees` grows with the services times the calls beneath each and is held to its count. A nested call that
+		// reads the judgment of the call around it removes this.
 		var workOfSizes = [[GenerationWork.Step: Int]]()
 		for size in [4, 8, 16] {
 			let services = 0..<size
@@ -2356,7 +2357,9 @@ struct SafeDIToolSeamLoopThroughAnotherModuleTests: ~Copyable {
 			// Twice the types may take twice the work, and a tenth more for what a run does once.
 			return step != .readingFillTrees && (work[2] - work[1]) * 10 > (work[1] - work[0]) * 2 * 11
 		}
-		#expect(workOfSizes.map { $0[.readingFillTrees] } == [315, 939, 3_147])
+		let readingFillTrees = workOfSizes.map { $0[.readingFillTrees, default: 0] }
+		#expect((readingFillTrees[2] - readingFillTrees[1]) * 10 <= (readingFillTrees[1] - readingFillTrees[0]) * 4 * 11)
+		#expect(readingFillTrees == [372, 1_180, 4_140])
 		#expect(stepsThatGrowFaster == [])
 	}
 
