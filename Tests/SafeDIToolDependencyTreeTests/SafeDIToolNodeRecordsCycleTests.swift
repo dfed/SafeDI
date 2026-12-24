@@ -1083,18 +1083,18 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            return A1(detail: detail, stepBuilder: stepBuilder)
 			        }
 			        func __safeDI_stepBuilder_() -> Step1 {
-			            func __safeDI_make_a0Builder__() -> Instantiator<A0> {
+			            func __safeDI_make_a0Builder_3() -> Instantiator<A0> {
 			                Instantiator<A0> {
-			                    __safeDI_a0Builder(a1Builder: __safeDI_make_a1Builder__())
+			                    __safeDI_a0Builder(a1Builder: __safeDI_make_a1Builder_3())
 			                }
 			            }
-			            func __safeDI_make_a1Builder__() -> Instantiator<A1> {
+			            func __safeDI_make_a1Builder_3() -> Instantiator<A1> {
 			                Instantiator<A1> {
-			                    __safeDI_a1Builder(a0Builder: __safeDI_make_a0Builder__())
+			                    __safeDI_a1Builder(a0Builder: __safeDI_make_a0Builder_3())
 			                }
 			            }
-			            let a0Builder = __safeDI_make_a0Builder__()
-			            let a1Builder = __safeDI_make_a1Builder__()
+			            let a0Builder = __safeDI_make_a0Builder_3()
+			            let a1Builder = __safeDI_make_a1Builder_3()
 			            return Step1(a0Builder: a0Builder, a1Builder: a1Builder)
 			        }
 			        func __safeDI_make_a0Builder() -> Instantiator<A0> {

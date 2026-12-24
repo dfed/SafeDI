@@ -6067,6 +6067,160 @@ let libraryOwnTreeAppSources: [String: String] = [
 	    @Instantiated public let entry: Entry
 	}
 	"""#,
+	"loop-with-sendable-builder-entered-through-another-library": #"""
+	// module: Kit package: Shop
+
+	public protocol Ink: Sendable {}
+
+	public protocol Picture: AnyObject, Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Frame: Instantiable, @unchecked Sendable {
+	    public init(picture: any Picture) {
+	        self.picture = picture
+	    }
+
+	    @Instantiated public let picture: any Picture
+	}
+
+	// module: Print package: Shop
+	import Kit
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Picture).self])
+	public final class Gallery: Instantiable, Picture, @unchecked Sendable {
+	    public init(albumBuilder: Instantiator<Album>) {
+	        self.albumBuilder = albumBuilder
+	    }
+
+	    @Instantiated public let albumBuilder: Instantiator<Album>
+	}
+
+	@Instantiable
+	public final class Album: Instantiable, @unchecked Sendable {
+	    public init(shelfBuilder: Instantiator<Shelf>, ink: any Ink) {
+	        self.shelfBuilder = shelfBuilder
+	        self.ink = ink
+	    }
+
+	    @Instantiated public let shelfBuilder: Instantiator<Shelf>
+	    @Instantiated public let ink: any Ink
+	}
+
+	@Instantiable
+	public final class Shelf: Instantiable, @unchecked Sendable {
+	    public init(galleryBuilder: SendableInstantiator<Gallery>) {
+	        self.galleryBuilder = galleryBuilder
+	    }
+
+	    @Instantiated public let galleryBuilder: SendableInstantiator<Gallery>
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(frame: Frame) {
+	        self.frame = frame
+	    }
+
+	    @Instantiated public let frame: Frame
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Office: Instantiable, @unchecked Sendable {
+	    public init(album: LazilyInstantiated<Album>, desk: LazilyInstantiated<Desk>) {
+	        self.album = album
+	        self.desk = desk
+	    }
+
+	    @Instantiated public let album: LazilyInstantiated<Album>
+	    @Instantiated public let desk: LazilyInstantiated<Desk>
+	}
+
+	// module: App package: Shop
+	import Kit
+	import Print
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Ink).self])
+	public final class LiveInk: Instantiable, Ink, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(office: Office) {
+	        self.office = office
+	    }
+
+	    @Instantiated public let office: Office
+	}
+	"""#,
+	"loop-of-sendable-library-builders-whose-fill-builds-one-again": #"""
+	// module: Stages package: Shop
+
+	public protocol Prop: AnyObject, Sendable {}
+
+	public protocol Glow: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Stage: Instantiable, @unchecked Sendable {
+	    public init(motorBuilder: SendableInstantiator<Motor>, prop: ErasedInstantiator<(), any Prop>) {
+	        self.motorBuilder = motorBuilder
+	        self.prop = prop
+	    }
+
+	    @Instantiated public let motorBuilder: SendableInstantiator<Motor>
+	    @Instantiated(fulfilledByType: "Puppet") public let prop: ErasedInstantiator<(), any Prop>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Motor: Instantiable, @unchecked Sendable {
+	    public init(stageBuilder: SendableInstantiator<Stage>) {
+	        self.stageBuilder = stageBuilder
+	    }
+
+	    @Instantiated public let stageBuilder: SendableInstantiator<Stage>
+	}
+
+	// module: Theaters package: Shop
+	import Stages
+
+	@Instantiable
+	public final class Puppet: Instantiable, Prop, @unchecked Sendable {
+	    public init(stageBuilder: SendableInstantiator<Stage>, glow: (any Glow)?) {
+	        self.stageBuilder = stageBuilder
+	        self.glow = glow
+	    }
+
+	    @Instantiated public let stageBuilder: SendableInstantiator<Stage>
+	    @Instantiated(onlyIfAvailable: true) public let glow: (any Glow)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Theater: Instantiable, @unchecked Sendable {
+	    public init(motor: LazilyInstantiated<Motor>) {
+	        self.motor = motor
+	    }
+
+	    @Instantiated public let motor: LazilyInstantiated<Motor>
+	}
+
+	// module: App package: Shop
+	import Stages
+	import Theaters
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])
+	public final class LiveGlow: Instantiable, Glow, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(theater: Theater) {
+	        self.theater = theater
+	    }
+
+	    @Instantiated public let theater: Theater
+	}
+	"""#,
 	"loop-entered-plainly-with-sendable-way-around": #"""
 	// module: Loops package: Shop
 

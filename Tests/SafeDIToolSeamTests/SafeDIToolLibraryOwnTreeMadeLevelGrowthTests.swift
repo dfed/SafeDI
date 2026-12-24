@@ -54,6 +54,18 @@ struct SafeDIToolLibraryOwnTreeMadeLevelGrowthTests: ~Copyable {
 		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), moduleName: "Feature", filesToDelete: &filesToDelete) { Self.libraries(1, typesPerLoop: $0) }
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheChain_whenLevelReachesAnActorThroughEachTypeOfTheChain() async throws {
+		// Each `Page` hands on the level of the engine, which the initializer of `Cache` takes in the end.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), moduleName: "Feature", filesToDelete: &filesToDelete) { size in
+			["public protocol Engine: AnyObject {}", Self.type("Motor", ["@Instantiated public let engine: any Engine"])]
+				+ (0..<size).map { Self.type("Page\($0)", ["@Instantiated public let next: \($0 == size - 1 ? "Cache" : "Page\($0 + 1)")"]) }
+				+ [Self.type("Cache", ["@Instantiated public let motorBuilder: Instantiator<Motor>"]).replacingOccurrences(of: "public final class", with: "public actor")]
+				+ [Self.type("Library", isLibraryType: true, ["@Instantiated public let page0Builder: Instantiator<Page0>"])]
+		}
+	}
+
 	// MARK: Shape
 
 	/// Library types that each build the first two types of a loop of their own of `typesPerLoop` types, whose first type leads

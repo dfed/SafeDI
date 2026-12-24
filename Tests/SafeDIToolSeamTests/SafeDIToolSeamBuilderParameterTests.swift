@@ -892,9 +892,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			            .init(screenBuilder_Sendable: __safeDI_screenBuilder_Sendable())
 			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder_Sendable() -> ServiceN.__safeDI_UserServiceSendableCarrier_Screen<any UserService> {
-			            .init(profileBuilder: { __safeDI_profileBuilder__() })
+			            .init(profileBuilder: { __safeDI_profileBuilder_3() })
 			        }
-			        @Sendable nonisolated func __safeDI_profileBuilder__() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
+			        @Sendable nonisolated func __safeDI_profileBuilder_3() -> ServiceN.__safeDI_UserServiceCarrier_ProfileN<any UserService> {
 			            .init(userService: { values_analytics in DefaultUserService(analytics: values_analytics) })
 			        }
 			        func __safeDI_serviceN() -> ServiceN {
@@ -2368,13 +2368,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			        }
 			        func __safeDI_service_() -> Service {
 			            _ = Service.__safeDI_Service_BD432000A5245330.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_())
-			        }
-			        func __safeDI_userServiceBuilder_() -> Service.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(profileBuilder: { values_analytics in __safeDI_profileBuilder_(analytics: values_analytics) })
-			        }
-			        func __safeDI_profileBuilder_(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
-			            .init(userService: { __safeDI_userService(analytics: analytics) })
+			            return Service(__safeDI_userServiceBuilder: __safeDI_service())
 			        }
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_BAC2BA33550B635E.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3094,8 +3088,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            return Service(__safeDI_userServiceBuilder: up)
 		        }
 		        @inline(never) func __safeDI_xBuilder(up: __safeDI_UserServiceCarrier_X<any UserService>) -> X {
+		            let up_serviceBuilder = up.serviceBuilder()
 		            let serviceBuilder = Instantiator<Service> {
-		                __safeDI_serviceBuilder(up: up.serviceBuilder())
+		                __safeDI_serviceBuilder(up: up_serviceBuilder)
 		            }
 		            return X(serviceBuilder: serviceBuilder)
 		        }
@@ -3561,8 +3556,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            _ = Service.__safeDI_Service_D7FB9FEDF15F042C.self
 		            return Service(__safeDI_userServiceBuilder: up)
 		        }
+		        let __safeDI_userServiceBuilder_serviceBuilder = __safeDI_userServiceBuilder.serviceBuilder()
 		        let serviceBuilder = Instantiator<Service> {
-		            __safeDI_serviceBuilder(up: __safeDI_userServiceBuilder.serviceBuilder())
+		            __safeDI_serviceBuilder(up: __safeDI_userServiceBuilder_serviceBuilder)
 		        }
 		        self.init(serviceBuilder: serviceBuilder)
 		    }
@@ -3611,8 +3607,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            return Other(__safeDI_userServiceBuilder: up)
 		        }
 		        @inline(never) func __safeDI_xBuilder(up: __safeDI_UserServiceCarrier_X<any UserService>) -> X {
+		            let up_otherBuilder = up.otherBuilder()
 		            let otherBuilder = Instantiator<Other> {
-		                __safeDI_otherBuilder(up: up.otherBuilder())
+		                __safeDI_otherBuilder(up: up_otherBuilder)
 		            }
 		            return X(otherBuilder: otherBuilder)
 		        }
@@ -3739,8 +3736,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            _ = Shell.__safeDI_Shell_AFF5F57B7D085CD3.self
 		            return Shell(__safeDI_userServiceSendableBuilder: up)
 		        }
+		        let __safeDI_userServiceSendableBuilder_shellBuilder_Sendable = __safeDI_userServiceSendableBuilder.shellBuilder_Sendable()
 		        let shellBuilder = Instantiator<Shell> {
-		            __safeDI_shellBuilder(up: __safeDI_userServiceSendableBuilder.shellBuilder_Sendable())
+		            __safeDI_shellBuilder(up: __safeDI_userServiceSendableBuilder_shellBuilder_Sendable)
 		        }
 		        @inline(never) func __safeDI_profileBuilder(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
 		            let userService: any UserService = up.userService()
@@ -3896,8 +3894,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            return Service(__safeDI_userServiceBuilder: up, __safeDI_userServiceSendableBuilder: up_above)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_xBuilder(up: __safeDI_UserServiceCarrier_X<any UserService>, up_above: __safeDI_UserServiceSendableCarrier_X<any UserService>) -> X {
+		            let up_above_serviceBuilder_Sendable = up_above.serviceBuilder_Sendable()
 		            let serviceBuilder = Instantiator<Service> {
-		                __safeDI_serviceBuilder(up: up.serviceBuilder, up_above: up_above.serviceBuilder_Sendable())
+		                __safeDI_serviceBuilder(up: up.serviceBuilder, up_above: up_above_serviceBuilder_Sendable)
 		            }
 		            return X(serviceBuilder: serviceBuilder)
 		        }
@@ -4986,7 +4985,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            return Tray(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 		        }
 		        let tray: Tray = __safeDI_tray()
-		        func __safeDI_userServiceBuilder__() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder_3() -> Twin.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(a_b: __safeDI_a_b(), a: { values_a_b in __safeDI_a() })
 		        }
 		        func __safeDI_a_b() -> Twin.__safeDI_UserServiceCarrier_Left<any UserService> {
@@ -5000,7 +4999,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		        }
 		        func __safeDI_twin() -> Twin {
 		            _ = Twin.__safeDI_Twin_525E7512F473C319.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder__())
+		            return Twin(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_3())
 		        }
 		        let twin: Twin = __safeDI_twin()
 		        self.init(service: service, tray: tray, twin: twin)
@@ -5776,8 +5775,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			            .init(userService: { __safeDI_userService(up: up.userService()) })
 			        }
 			        @inline(never) func __safeDI_userService(up: SafeDIScope_UserService.DefaultTracker_Scope.__safeDI_Builder<any UserService>) -> DefaultTracker {
+			            let up_serviceBuilder = up.serviceBuilder(SafeDIScope_UserService.DefaultTracker_Scope.serviceBuilder_Values())
 			            let serviceBuilder = Instantiator<Service> {
-			                __safeDI_serviceBuilder(up: up.serviceBuilder(SafeDIScope_UserService.DefaultTracker_Scope.serviceBuilder_Values()))
+			                __safeDI_serviceBuilder(up: up_serviceBuilder)
 			            }
 			            return DefaultTracker(serviceBuilder: serviceBuilder)
 			        }

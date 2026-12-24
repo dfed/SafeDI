@@ -68,7 +68,7 @@ extension MockLowering {
 		let sharedValueDocumentation: [String]
 		/// The overrides of what the tree receives only if available that nothing in it provides, each a field of the
 		/// overrides and a binding of `mock()`, in the mock's order (`precedesInMockOrder`), named apart after the parameters.
-		let onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
+		var onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
 		/// The name a receive of each label and type is handed where a flat received parameter or an override of it is named
 		/// apart from its label, as the emitter's `renamedFlatParameterAndOverrideMap`.
 		let renamesByLabelAndType: [String: [TypeDescription: String]]

@@ -63,7 +63,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func generate_throwsSameUnpassableCycleLabel_whateverTheOrder_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(isReversed: Bool) async {
+	mutating func generate_throwsSameUnpassableCycleLabelInEitherOrder_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(isReversed: Bool) async {
 		let app = App(readerRead: .instance, fillRead: .wrapper, declares: .rootOnly, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""

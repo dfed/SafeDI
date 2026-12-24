@@ -101,8 +101,9 @@ struct TypeFactsModuleDeclarations {
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
+		// The closure captures the positions alone: one that captured `self` would copy the whole table for each declaration.
 		graph.edgeIndices(from: declaration)
-			.sorted { (positions[$0], $0) < (positions[$1], $1) }
+			.sorted { [positions] in (positions[$0], $0) < (positions[$1], $1) }
 			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 

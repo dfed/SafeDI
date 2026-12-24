@@ -212,10 +212,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 
 	/// Screens that lead to one another, with an open place on one of them: a list whose detail and editor both open a
 	/// summary that leads back to the list under another name, and a list and a detail that lead to each other, which the
-	/// library enters at both.
+	/// library enters at both. In the last, a gallery fills a place of another library, and the loop it is on holds a
+	/// `Sendable` builder: the library enters the loop at the album too. In the one after it, two libraries build each other
+	/// behind `Sendable` builders, and the type that fills a place of one builds that one again.
 	private static let loopsEnteredTwice = [
 		app("loop-closed-under-other-name"),
 		app("loop-with-two-entrances"),
+		app("loop-with-sendable-builder-entered-through-another-library"),
+		app("loop-of-sendable-library-builders-whose-fill-builds-one-again"),
 	]
 
 	/// A library declares a value and builds a holder, whose place the app fills with a type that receives the value beside
