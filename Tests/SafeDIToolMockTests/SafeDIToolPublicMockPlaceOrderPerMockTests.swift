@@ -82,9 +82,6 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 		#if canImport(Library)
 		import Library
 		#endif
-		#if canImport(SafeDI)
-		import SafeDI
-		#endif
 
 		#if DEBUG
 		extension Shop {
@@ -145,34 +142,33 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsARowPerOrderAndNeverPerMock_whenPlaceReordersTypesThatManyMocksReach() async throws {
-		// Half of the mocks reach each `Writer` through its `Badge` and half reach it first, so every `Writer` is built in two
-		// orders. The elements a mock adds are the row of its own type, whatever the number of writers beneath it: a mock that
-		// held a row of its own for a writer a place reorders would add one for each.
-		var elementCounts = [[Int]]()
-		for writerCount in [4, 8] {
-			var elementCountsByMockCount = [Int]()
+		// Half of the mocks reach each `Writer` through its `Badge` and half reach it first, so the module's mocks build every
+		// `Writer` in two orders and it holds two rows of each, however many mocks read them.
+		var rowCounts = [[Int]]()
+		for writerCount in [2, 4] {
+			var rowCountsByMockCount = [Int]()
 			for mockCount in [50, 100, 200] {
-				try await elementCountsByMockCount.append(heldEdgeElements(mockCount: mockCount, writerCount: writerCount))
+				try await rowCountsByMockCount.append(heldWriterRowCount(mockCount: mockCount, writerCount: writerCount))
 			}
-			elementCounts.append([elementCountsByMockCount[1] - elementCountsByMockCount[0], elementCountsByMockCount[2] - elementCountsByMockCount[1]])
+			rowCounts.append(rowCountsByMockCount)
 		}
-		#expect(elementCounts == [[250, 500], [250, 500]])
+		#expect(rowCounts == [[4, 4, 4], [8, 8, 8]])
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The elements of the rows of edges the module and its worlds hold (`GenerationWork.Step.holdingEdgeColumns`) when
-	/// `mockCount` public mocks reach `writerCount` writers, each of which holds a place.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func heldEdgeElements(mockCount: Int, writerCount: Int) async throws -> Int {
-		let workTotals = GenerationWorkTotals()
+	/// How many rows of the writers' edges the module takes (`TypeFactsModuleEdges`) when `mockCount` public mocks reach
+	/// `writerCount` writers, each of which holds a place.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func heldWriterRowCount(mockCount: Int, writerCount: Int) async throws -> Int {
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleEdgesObservation.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
+		try await TypeFactsModuleEdgesObservation.$heldObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: Self.writers(count: writerCount) + (0..<mockCount).map { index in
 					let hub = index.isMultiple(of: 2) ? "BadgeHub" : "WriterHub"
@@ -192,7 +188,12 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 				skipCompileVerification: true,
 			)
 		}
-		return workTotals.recorded.first { $0.step == .holdingEdgeColumns }?.elementCount ?? 0
+		continuation.finish()
+		var rowCount = 0
+		for await observation in stream where observation.declaration.hasPrefix("Writer") && !observation.declaration.hasPrefix("WriterHub") {
+			rowCount += 1
+		}
+		return rowCount
 	}
 
 	/// `count` pairs of a `Writer` that holds a place and the `Badge` it builds and is built by; `BadgeHub`, which builds
