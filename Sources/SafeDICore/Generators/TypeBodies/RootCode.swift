@@ -205,10 +205,10 @@ struct RootCode {
 			position += 1
 		}
 		let firstItemsReading = firstItemsReadingInstances(in: function)
-		let usesAsWritten = body.levelUses.indices.sorted { lhs, rhs in
-			let (left, right) = (body.levelUses[lhs].spot, body.levelUses[rhs].spot)
-			return (Self.itemWritten(with: left, in: body), left, lhs) < (Self.itemWritten(with: right, in: body), right, rhs)
-		}
+		let usesAsWritten = body.levelUses.enumerated()
+			.map { index, use in (item: Self.itemWritten(with: use.spot, in: body), spot: use.spot, index: index) }
+			.sorted { $0 < $1 }
+			.map(\.index)
 		for index in usesAsWritten {
 			let use = body.levelUses[index]
 			guard !use.isMadeInClosure, let member = use.member, let level = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) else { continue }

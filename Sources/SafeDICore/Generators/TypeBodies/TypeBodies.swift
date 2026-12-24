@@ -1929,8 +1929,9 @@ struct TypeBodies: Sendable {
 
 	/// The calls of the body `index`, in the order its type declares what they build, those of one member outermost first.
 	private func callsAsDeclared(of index: Int) -> [Int] {
-		let body = bodies[index]
-		return body.calls.indices.sorted { (body.items[Int(body.calls[$0].spot)].dependency, $0) < (body.items[Int(body.calls[$1].spot)].dependency, $1) }
+		// The closure captures two arrays, not the body, which it would copy.
+		let (items, calls) = (bodies[index].items, bodies[index].calls)
+		return calls.indices.sorted { (items[Int(calls[$0].spot)].dependency, $0) < (items[Int(calls[$1].spot)].dependency, $1) }
 	}
 
 	/// The rows the body `index` reads itself, in the order its type declares the reads, then those its calls out of its
