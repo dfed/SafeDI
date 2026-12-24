@@ -45,6 +45,8 @@ struct RootReads {
 		var isCaptured = false
 		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
 		var isSentToActor = false
+		/// Whether it takes the value only inside instances that are `Sendable` (`TypeBody.Row.isSentOnlyInsideSendable`).
+		var isSentOnlyInsideSendable = false
 		/// The item of the root's that every call's value is, or one of the three below.
 		var rootItem = Self.noItem
 		/// No call was asked yet.
@@ -85,6 +87,7 @@ struct RootReads {
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
+	private let instantiables: [TypeDescription: Instantiable]
 	private let functionByBody: [Int: Int]
 
 	/// - Parameter root: The index of the root's body among the module's.
@@ -103,6 +106,7 @@ struct RootReads {
 	private init(from starts: [Int], in module: TypeBodies) {
 		bodies = module.bodies
 		values = module.values
+		instantiables = module.instantiables
 		var functionByBody = [Int: Int]()
 		var toVisit = starts.reversed().map { (body: $0, label: "", firstRootItem: 0) }
 		var rowCount = 0
@@ -124,6 +128,7 @@ struct RootReads {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
+				rows[function.firstRow + row].isSentOnlyInsideSendable = held.isSentOnlyInsideSendable
 			}
 		}
 		answerRows()
@@ -288,7 +293,7 @@ struct RootReads {
 	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
 	/// taking: the function is declared after the item, and no name of its own hides the item's.
 	private mutating func findRootItems() {
-		let membersThatShare = findMembersThatShareWrappers()
+		let sharingOfMembers = findSharingOfMembers()
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
 			let item: Int32
@@ -300,7 +305,15 @@ struct RootReads {
 				// A caller that has no value hands `nil`.
 				item = above.exists ? above.rootItem : Row.madeForCall
 			case let .made(member):
-				item = membersThatShare[caller]?.contains(member) == true ? Row.severalItems : Row.madeForCall
+				item = switch sharingOfMembers[caller]?[member] {
+				case .wrapper:
+					Row.severalItems
+				case .instance:
+					// Only a type that is `Sendable` surely takes a value that may be shared without it being given away.
+					reads.rows[called].isSentOnlyInsideSendable ? Row.severalItems : Row.madeForCall
+				case nil:
+					Row.madeForCall
+				}
 			case .nothing:
 				item = Row.madeForCall
 			case .forwarded, .notBoundYet, .field, .handed:
@@ -326,46 +339,64 @@ struct RootReads {
 		}
 	}
 
-	/// The members of loops of builders, by function, that hold a wrapper that isn’t `Sendable` from outside the loop, such
-	/// as a second builder the function around the loop is handed. Swift 6.2 lets nothing take such a member away, even one
-	/// made for the call: "sending value of non-Sendable type 'Instantiator<Screen>' risks causing data races".
+	/// What a member of a loop of builders shares with what is outside the loop.
+	private enum Sharing {
+		/// An instance or a forwarded value that no declaration says is `Sendable`.
+		case instance
+		/// A builder or a lazy wrapper that isn’t `Sendable`.
+		case wrapper
+	}
+
+	/// What the members of loops of builders share with what is outside the loop, by function and item, such as a second builder
+	/// the function around the loop is handed. Swift 6.2 lets nothing take such a member away, even one made for the call:
+	/// "sending value of non-Sendable type 'Instantiator<Screen>' risks causing data races".
 	///
-	/// It asks each answer of the calls that make members once, and nothing where no actor takes a value.
-	private mutating func findMembersThatShareWrappers() -> [Int: Set<Int32>] {
+	/// It asks each answer of the calls that make members once, and each call that makes a member of another at most twice, and
+	/// nothing where no actor takes a value.
+	private mutating func findSharingOfMembers() -> [Int: [Int32: Sharing]] {
 		guard rows.contains(where: \.isSentToActor) else { return [:] }
-		var membersThatShare = [Int: Set<Int32>]()
+		var sharingByFunction = [Int: [Int32: Sharing]]()
 		for (index, function) in functions.enumerated() {
 			let body = bodies[function.body]
-			var sharing = Set<Int32>()
+			var sharingByMember = [Int32: Sharing]()
 			var makers = [Int32: [Int32]]()
+			var toVisit = [Int32]()
+			func note(_ sharing: Sharing, of member: Int32) {
+				switch (sharingByMember[member], sharing) {
+				case (nil, _), (.instance, .wrapper):
+					sharingByMember[member] = sharing
+					toVisit.append(member)
+				case (.instance, .instance), (.wrapper, _):
+					break
+				}
+			}
 			for call in body.calls where body.items[Int(call.spot)].loop >= 0 {
 				for (row, answer) in call.answers.enumerated() {
 					rowSteps += 1
 					if case let .made(mate) = answer {
 						makers[mate, default: []].append(call.spot)
-					} else if holdsNonSendableWrapper(answer, given: call.forms[row], in: index) {
-						sharing.insert(call.spot)
+					} else if let sharing = sharing(of: answer, given: call.forms[row], in: index) {
+						note(sharing, of: call.spot)
 					}
 				}
 			}
-			var toVisit = Array(sharing)
 			while let member = toVisit.popLast() {
+				guard let sharing = sharingByMember[member] else { continue }
 				for maker in makers[member, default: []] {
 					rowSteps += 1
-					if sharing.insert(maker).inserted {
-						toVisit.append(maker)
-					}
+					note(sharing, of: maker)
 				}
 			}
-			if !sharing.isEmpty {
-				membersThatShare[index] = sharing
+			if !sharingByMember.isEmpty {
+				sharingByFunction[index] = sharingByMember
 			}
 		}
-		return membersThatShare
+		return sharingByFunction
 	}
 
-	/// Whether `answer`, in the function `function`, is a wrapper that isn’t `Sendable`, bound outside the call it answers.
-	private func holdsNonSendableWrapper(_ answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Bool {
+	/// What a member of a loop shares by holding `answer`, which the function `function` binds or is handed, or `nil` where that
+	/// is `Sendable` or no value.
+	private func sharing(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Sharing? {
 		let body = bodies[functions[function].body]
 		let property: Property
 		switch answer {
@@ -373,10 +404,23 @@ struct RootReads {
 			property = body.items[Int(item)].property
 		case let .row(row):
 			property = values[Int(body.rows[Int(row)].value)].property
-		case .made, .forwarded, .field, .handed, .nothing, .notBoundYet:
-			return false
+		case .forwarded, .field, .handed:
+			return .instance
+		case .made, .nothing, .notBoundYet:
+			return nil
 		}
 		let form = self.form(of: answer, given: form, in: function)
-		return form.contains(.exists) && (property.propertyType.isNonSendableWrapper || form.isSuperset(of: [.isLazy, .isNotSendableWrapper]))
+		if !form.contains(.exists) || property.propertyType.isSendable {
+			return nil
+		} else if property.propertyType.isNonSendableWrapper || form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) {
+			return .wrapper
+		} else if let instantiable = instantiables[property.typeDescription.unwrapped],
+		          instantiable.concreteInstantiable == property.typeDescription.unwrapped,
+		          instantiable.isDeclaredSendable || instantiable.attributesNameMainActor
+		{
+			return nil
+		} else {
+			return .instance
+		}
 	}
 }
