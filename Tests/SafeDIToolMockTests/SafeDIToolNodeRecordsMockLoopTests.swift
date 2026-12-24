@@ -6338,10 +6338,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: (@Sendable (SendableInstantiator<B>) -> A)?) -> A {
+		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: ((SendableInstantiator<B>) -> A)?) -> A {
 		            if let safeDIBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: (@Sendable (SendableInstantiator<A>) -> B)?) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
 		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
@@ -6460,10 +6460,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: (@Sendable (SendableInstantiator<B>) -> A)?) -> A {
+		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: ((SendableInstantiator<B>) -> A)?) -> A {
 		            if let safeDIBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: (@Sendable (SendableInstantiator<A>) -> B)?) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
 		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
@@ -6579,10 +6579,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: (@Sendable (SendableInstantiator<B>) -> A)?) -> A {
+		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, safeDIBuilder: ((SendableInstantiator<B>) -> A)?) -> A {
 		            if let safeDIBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: (@Sendable (SendableInstantiator<A>) -> B)?) -> B {
+		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
 		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_cBuilder(dBuilder: Instantiator<D>, safeDIBuilder: ((Instantiator<D>) -> C)?) -> C {
@@ -9912,7 +9912,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t5Builder, t0Builder) } else { T5(t5Builder: t5Builder, t0Builder: t0Builder) }
 		        }
-		        @Sendable nonisolated func __safeDI_t0Builder(t5Builder: SendableInstantiator<T5>, safeDIBuilder: (@Sendable (SendableInstantiator<T5>) -> T0)?) -> T0 {
+		        @Sendable nonisolated func __safeDI_t0Builder(t5Builder: SendableInstantiator<T5>, safeDIBuilder: ((SendableInstantiator<T5>) -> T0)?) -> T0 {
 		            if let safeDIBuilder { safeDIBuilder(t5Builder) } else { T0(t5Builder: t5Builder) }
 		        }
 		        let __safeDI_t5Builder__overrides = safeDIOverrides.t5Builder
@@ -10146,7 +10146,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			            let t8Builder = __safeDI_make_t8Builder_()
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t8Builder) } else { T9(t7Builder: t7Builder, t8Builder: t8Builder) }
 			        }
-			        @Sendable nonisolated func __safeDI_t8Builder(t7Builder: SendableInstantiator<T7>, safeDIBuilder: (@Sendable (SendableInstantiator<T7>) -> T8)?) -> T8 {
+			        @Sendable nonisolated func __safeDI_t8Builder(t7Builder: SendableInstantiator<T7>, safeDIBuilder: ((SendableInstantiator<T7>) -> T8)?) -> T8 {
 			            if let safeDIBuilder { safeDIBuilder(t7Builder) } else { T8(t7Builder: t7Builder) }
 			        }
 			        let __safeDI_t7Builder__overrides = safeDIOverrides.t7Builder
@@ -12136,7 +12136,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            }
 		            return if __safeDI_entered.isLeftOut { Card(card: card, anyPanelBuilder: anyPanelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_badgeBuilder(panelBuilder: SendableInstantiator<Panel>?, safeDIBuilder: (@Sendable (SendableInstantiator<Panel>?) -> Badge)?) -> Badge {
+		        @Sendable nonisolated func __safeDI_badgeBuilder(panelBuilder: SendableInstantiator<Panel>?, safeDIBuilder: ((SendableInstantiator<Panel>?) -> Badge)?) -> Badge {
 		            if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Badge(panelBuilder: panelBuilder) }
 		        }
 		        let __safeDI_panelBuilder__overrides = safeDIOverrides.panelBuilder
@@ -12582,7 +12582,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_badgeBuilder(panelBuilder: SendableInstantiator<Panel>?, safeDIBuilder: (@Sendable (SendableInstantiator<Panel>?) -> Badge)?) -> Badge {
+		        @Sendable nonisolated func __safeDI_badgeBuilder(panelBuilder: SendableInstantiator<Panel>?, safeDIBuilder: ((SendableInstantiator<Panel>?) -> Badge)?) -> Badge {
 		            if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Badge(panelBuilder: panelBuilder) }
 		        }
 		        let __safeDI_extra__overrides = safeDIOverrides.extra

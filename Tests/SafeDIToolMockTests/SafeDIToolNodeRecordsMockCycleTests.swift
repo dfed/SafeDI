@@ -3526,7 +3526,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            }
 		            return if __safeDI_entered.isLeftOut { Screen(rowBuilder: rowBuilder, screenBuilder: screenBuilder, service: service) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rowBuilder, screenBuilder, service, __safeDI_entered.configuration.stamp()) } else { Screen(rowBuilder: rowBuilder, screenBuilder: screenBuilder, service: service, stamp: __safeDI_entered.configuration.stamp()) }
 		        }
-		        @Sendable nonisolated func __safeDI_rowBuilder(detail: Detail?, safeDIBuilder: (@Sendable (Detail?, Service) -> Row)?) -> Row {
+		        @Sendable nonisolated func __safeDI_rowBuilder(detail: Detail?, safeDIBuilder: ((Detail?, Service) -> Row)?) -> Row {
 		            if let safeDIBuilder { safeDIBuilder(detail, service) } else { Row.mock(detail: detail, service: service) }
 		        }
 		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder

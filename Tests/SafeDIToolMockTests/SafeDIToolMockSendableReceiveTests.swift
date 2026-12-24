@@ -147,7 +147,7 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3) } else { T4(v3: v3) }
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
-		        @Sendable nonisolated func __safeDI_v2(safeDIBuilder: (@Sendable (Q?) -> T5)?) -> T5 {
+		        @Sendable nonisolated func __safeDI_v2(safeDIBuilder: ((Q?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q
 		            return if let safeDIBuilder { safeDIBuilder(v3) } else { T5(v3: v3) }
 		        }
@@ -237,7 +237,7 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3) } else { T4(v3: v3) }
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
-		        @Sendable nonisolated func __safeDI_v2(v4_above: R?, safeDIBuilder: (@Sendable (Q?, R?) -> T5)?) -> T5 {
+		        @Sendable nonisolated func __safeDI_v2(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q
 		            let v4: R? = v4_above
 		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }

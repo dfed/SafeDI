@@ -4900,7 +4900,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let tracker_LazilyInstantiated__Tracker: LazilyInstantiated<Tracker>? = safeDIOverrides.tracker_LazilyInstantiated__Tracker
-		        @Sendable nonisolated func __safeDI_tracker(safeDIBuilder: (@Sendable () -> Tracker)?) -> Tracker {
+		        @Sendable nonisolated func __safeDI_tracker(safeDIBuilder: (() -> Tracker)?) -> Tracker {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tracker() }
 		        }
 		        let __safeDI_tracker__overrides = safeDIOverrides.tracker
@@ -9937,7 +9937,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        session: LazilyInstantiated<Session>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (@Sendable () -> Session)?) -> Session {
+		        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
 		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
 		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session

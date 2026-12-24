@@ -598,7 +598,7 @@ struct SafeDIToolMockRootAliasBesidePromotedTreeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (@Sendable () -> Leaf)?) -> Leaf {
+			        @Sendable nonisolated func __safeDI_leafBuilder(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 			            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 			        }
 			        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
