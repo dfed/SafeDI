@@ -33,6 +33,8 @@ struct MockTypeBodies: Sendable {
 			var typeFacts = TypeFactsModuleSet()
 			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
 			guard declarations.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
+			let publicMocks = zip(declarations.roots, roots).filter { $1.instantiable.generateMock == .public }.map(\.0)
+			guard !MockTypeBodies.holdsCallPassingUpBuilders(beneath: publicMocks, in: declarations.graph) else { return nil }
 			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
 			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 			for (instantiable, unbuilt) in roots {
@@ -146,8 +148,20 @@ struct MockTypeBodies: Sendable {
 		let signature = root.signature
 		return signature.passedUpBuilders.allSatisfy(\.places.isEmpty)
 			&& signature.seamMockBuilders.allSatisfy(\.places.isEmpty)
-			// What a public mock publishes builders for, its own places and those its calls pass on, has no level here.
-			&& root.inputs.mockBuilders?.builders.isEmpty != false
+	}
+
+	/// Whether a call beneath one of the declarations `roots`, inside a fill too, passes builders up to its caller: a public
+	/// mock publishes builders of its own for their places, which have no level here. Visits each declaration once.
+	private static func holdsCallPassingUpBuilders(beneath roots: [Int], in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		var pending = roots
+		while let node = pending.popLast() {
+			guard !isVisited[node] else { continue }
+			isVisited[node] = true
+			guard graph.nodes[node].scope.publicMockCall?.passedUpBuilders.isEmpty != false else { return true }
+			pending += graph.edges(from: node).map(Int.init)
+		}
+		return false
 	}
 
 	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {

@@ -50,7 +50,7 @@ struct MockParameterFacts {
 			makesFillsAtEveryCall: false,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
-			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
+			sendableFunctions: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles),
 			ids: &ids,
 			recordFacts: &recordFactsByRecord,
 		)
@@ -133,7 +133,7 @@ struct MockParameterFacts {
 		omittedLabelRows = foldedOverEveryEdge { omittedByCall[$0] }
 		readLabelRows = foldedOverEveryEdge(ownLabelsRead(of:))
 
-		// The names each declaration's tree declares `@escaping`, through no fill.
+		// The names each declaration's tree declares `@escaping`, in its fills too.
 		var typeIndices = TypeFactsInterner<TypeDescription>()
 		var ownTypesDeclaredEscaping = [[Int32]]()
 		for node in graph.nodes {
@@ -145,7 +145,6 @@ struct MockParameterFacts {
 			graph: graph,
 			own: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { node, insert in ownTypesDeclaredEscaping[node].forEach(insert) },
 			hidden: BitRows(rowCount: graph.nodes.count, columnCount: columnCount) { _, _ in },
-			followsEdge: { !edgeIsFill[$0] },
 		).rowsCountedForMockParameters
 	}
 
@@ -179,15 +178,7 @@ struct MockParameterFacts {
 		let order = SiblingOrder.order(
 			of: zip(edges, targets).enumerated().map { row, child in
 				let (edge, target) = child
-				return SiblingOrder.Child(
-					property: nodeProperties[target],
-					instance: receiveColumns.childProperties[target].instance,
-					node: Int32(row),
-					isAlias: graph.nodes[target].key.leaf == .alias,
-					isErasedAlias: graph.nodes[target].key.leaf == .alias && graph.nodes[target].key.erasedToConcreteExistential,
-					onlyIfAvailableAliasFulfilling: receiveColumns.childProperties[target].aliasFulfilling,
-					isCarrier: carrierEdges.contains(edge),
-				)
+				return SiblingOrder.Child(of: target, atRow: Int32(row), in: graph, nodeProperties: nodeProperties, childProperties: receiveColumns.childProperties, isCarrier: carrierEdges.contains(edge))
 			},
 			receives: childReceives,
 			facts: facts,
