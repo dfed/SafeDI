@@ -2351,17 +2351,23 @@ struct SafeDIToolMockPlacementThreadSafeAndLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -2406,7 +2412,7 @@ struct SafeDIToolMockPlacementThreadSafeAndLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -2766,17 +2772,23 @@ struct SafeDIToolMockPlacementThreadSafeAndLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -2821,7 +2833,7 @@ struct SafeDIToolMockPlacementThreadSafeAndLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
