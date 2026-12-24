@@ -153,107 +153,49 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.configuration
-		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
-		            }
-		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Card_MockConfiguration>) -> Card {
 		            let row = LazilyInstantiated<Row> {
 		                __safeDI_row(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.row))
 		            }
 		            return Card.__safeDI_init(row: row, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<__safeDI_Row_MockConfiguration>) -> Row {
-		            let detail = LazilyInstantiated<Detail> { __safeDI_detail(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail, nearestOfType: true)) }
+		        func __safeDI_row(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Row_MockConfiguration>) -> Row {
+		            let detail = LazilyInstantiated<Detail> {
+		                __safeDI_detail(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail))
+		            }
 		            return Row.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<__safeDI_Detail_MockConfiguration>) -> Detail {
-		            let cardBuilder = SendableInstantiator<Card> { __safeDI_cardBuilder_(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Card_MockConfiguration(), nearestOfType: true)) }
+		        func __safeDI_detail(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Detail_MockConfiguration>) -> Detail {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_cardBuilder_(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Card_MockConfiguration(), nearestOfType: true))
+		            }
 		            let reload: Refresh = onRefresh // Declared as Detail.reload
 		            return Detail.__safeDI_init(cardBuilder: cardBuilder, reload: reload, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_cardBuilder_(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
+		        @Sendable nonisolated func __safeDI_cardBuilder_(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Card_MockConfiguration>) -> Card {
 		            let row = LazilyInstantiated<Row> {
-		                __safeDI_row(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.row))
+		                __safeDI_row_(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.row))
 		            }
 		            return Card.__safeDI_init(row: row, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
+		        @Sendable nonisolated func __safeDI_row_(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Row_MockConfiguration>) -> Row {
+		            let detail = LazilyInstantiated<Detail> {
+		                __safeDI_detail_(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail))
+		            }
+		            return Row.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_detail_(onRefresh: @escaping Refresh, __safeDI_entered: __safeDI_SendableEntered<__safeDI_Detail_MockConfiguration>) -> Detail {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_cardBuilder_(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Card_MockConfiguration(), nearestOfType: true))
+		            }
+		            let reload: Refresh = onRefresh // Declared as Detail.reload
+		            return Detail.__safeDI_init(cardBuilder: cardBuilder, reload: reload, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
-		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(onRefresh: onRefresh, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.cardBuilder)) }
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: onRefresh, __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.cardBuilder))
+		            }
 		            return Feed.__safeDI_init(onRefresh: onRefresh, cardBuilder: cardBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let feedBuilder = Instantiator<Feed> {
@@ -578,17 +520,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        engineBuilder __safeDI_engineBuilder: HomeScreen.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        final class __safeDI_Made<Configuration> {
+		        nonisolated final class __safeDI_Made<Configuration> {
 		            init(_ make: @escaping () -> Configuration) {
 		                self.make = make
 		            }
-		            lazy var configuration: Configuration = make()
+		            var configuration: Configuration {
+		                if let kept { return kept }
+		                let made = make()
+		                kept = made
+		                return made
+		            }
+		            private var kept: Configuration?
 		            let make: () -> Configuration
 		        }
-		        struct __safeDI_Configured<Configuration> {
+		        nonisolated struct __safeDI_Configured<Configuration> {
 		            let made: __safeDI_Made<Configuration>
 		        }
-		        final class __safeDI_Place {
+		        nonisolated final class __safeDI_Place {
 		            let slot: Int?
 		            let isNearestOfType: Bool
 		            let configured: Any
@@ -631,7 +579,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		                }
 		            }
 		        }
-		        struct __safeDI_Entered<Configuration> {
+		        nonisolated struct __safeDI_Entered<Configuration> {
 		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		                self.init(made: __safeDI_Made(configuration), top: top)
 		            }
@@ -1182,17 +1130,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        engineBuilder __safeDI_engineBuilder: HomeScreen.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        final class __safeDI_Made<Configuration> {
+		        nonisolated final class __safeDI_Made<Configuration> {
 		            init(_ make: @escaping () -> Configuration) {
 		                self.make = make
 		            }
-		            lazy var configuration: Configuration = make()
+		            var configuration: Configuration {
+		                if let kept { return kept }
+		                let made = make()
+		                kept = made
+		                return made
+		            }
+		            private var kept: Configuration?
 		            let make: () -> Configuration
 		        }
-		        struct __safeDI_Configured<Configuration> {
+		        nonisolated struct __safeDI_Configured<Configuration> {
 		            let made: __safeDI_Made<Configuration>
 		        }
-		        final class __safeDI_Place {
+		        nonisolated final class __safeDI_Place {
 		            let slot: Int?
 		            let isNearestOfType: Bool
 		            let configured: Any
@@ -1235,7 +1189,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		                }
 		            }
 		        }
-		        struct __safeDI_Entered<Configuration> {
+		        nonisolated struct __safeDI_Entered<Configuration> {
 		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		                self.init(made: __safeDI_Made(configuration), top: top)
 		            }
@@ -3677,17 +3631,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -3730,7 +3690,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -4399,17 +4359,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -4452,7 +4418,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -5047,26 +5013,26 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
 		        }
 		        func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ErasedCard.SafeDIMockConfiguration) -> ErasedCard {
-		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            let service: AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
 		        }
 		        func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: BuilderCard.SafeDIMockConfiguration) -> BuilderCard {
 		            let serviceBuilder = ErasedInstantiator<(), AnyService> {
-		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.serviceBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
 		        }
-		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> AnyService)?) -> AnyService {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
 		        func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: LazyCard.SafeDIMockConfiguration) -> LazyCard {
 		            let service = LazilyInstantiated<any Service> {
-		                __safeDI_service(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.service)
+		                __safeDI_service(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.service)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
 		        }
-		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> any Service)?) -> any Service {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
 		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
@@ -5137,26 +5103,26 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		            return ValueCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_ErasedCard_MockConfiguration) -> ErasedCard {
-		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            let service: AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		            return ErasedCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_BuilderCard_MockConfiguration) -> BuilderCard {
 		            let serviceBuilder = ErasedInstantiator<(), AnyService> {
-		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.serviceBuilder)
 		            }
 		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> AnyService)?) -> AnyService {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
 		        func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_LazyCard_MockConfiguration) -> LazyCard {
 		            let service = LazilyInstantiated<any Service> {
-		                __safeDI_service(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.service)
+		                __safeDI_service(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.service)
 		            }
 		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> any Service)?) -> any Service {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Feed_MockConfiguration) -> Feed {
 		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
@@ -5812,54 +5778,54 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
-		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
 		            let valueCardBuilder = SendableInstantiator<ValueCard> {
-		                __safeDI_valueCardBuilder(onRefresh: onRefresh)
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.valueCardBuilder)
 		            }
 		            let erasedCardBuilder = SendableInstantiator<ErasedCard> {
-		                __safeDI_erasedCardBuilder(onRefresh: onRefresh)
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.erasedCardBuilder)
 		            }
 		            let builderCardBuilder = SendableInstantiator<BuilderCard> {
-		                __safeDI_builderCardBuilder(onRefresh: onRefresh)
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.builderCardBuilder)
 		            }
 		            let lazyCardBuilder = SendableInstantiator<LazyCard> {
-		                __safeDI_lazyCardBuilder(onRefresh: onRefresh)
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.lazyCardBuilder)
 		            }
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(valueCardBuilder, erasedCardBuilder, builderCardBuilder, lazyCardBuilder) } else { Row(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh) -> ValueCard {
-		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.valueCardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.valueCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
+		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ValueCard.SafeDIMockConfiguration) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ValueCard(service: service) }
 		        }
-		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh) -> ErasedCard {
-		            let service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.erasedCardBuilder.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.erasedCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
+		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ErasedCard.SafeDIMockConfiguration) -> ErasedCard {
+		            let service: AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ErasedCard(service: service) }
 		        }
-		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh) -> BuilderCard {
+		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: BuilderCard.SafeDIMockConfiguration) -> BuilderCard {
 		            let serviceBuilder = SendableErasedInstantiator<(), AnyService> {
-		                __safeDI_serviceBuilder(onRefresh: onRefresh)
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.serviceBuilder)
 		            }
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.builderCardBuilder.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder) } else { BuilderCard(serviceBuilder: serviceBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh) -> AnyService {
-		            if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.builderCardBuilder.serviceBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
-		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh) -> LazyCard {
+		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: LazyCard.SafeDIMockConfiguration) -> LazyCard {
 		            let service = LazilyInstantiated<any Service> {
-		                __safeDI_service(onRefresh: onRefresh)
+		                __safeDI_service(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.service)
 		            }
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.lazyCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { LazyCard(service: service) }
 		        }
-		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh) -> any Service {
-		            if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.lazyCardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
-		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
-		            let row: Row = __safeDI_row(onRefresh: onRefresh)
-		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row) } else { Feed(onRefresh: onRefresh, row: row) }
 		        }
+		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
 		        let feedBuilder = SendableInstantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0)
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: __safeDI_feedBuilder__overrides)
 		        }
 		        return Home(feedBuilder: feedBuilder)
 		    }
@@ -5903,63 +5869,54 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Library {
-		        let __safeDI_feedBuilder__feedBuilder_row_safeDIBuilder = safeDIOverrides.feedBuilder.row.safeDIBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.valueCardBuilder.safeDIBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.valueCardBuilder.service
-		        let __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.erasedCardBuilder.safeDIBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.erasedCardBuilder.service
-		        let __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.builderCardBuilder.safeDIBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_serviceBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.builderCardBuilder.serviceBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_safeDIBuilder = safeDIOverrides.feedBuilder.row.lazyCardBuilder.safeDIBuilder
-		        let __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_service_safeDIBuilder = safeDIOverrides.feedBuilder.row.lazyCardBuilder.service
-		        let __safeDI_feedBuilder__safeDIBuilder = safeDIOverrides.feedBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Row_MockConfiguration) -> Row {
 		            let valueCardBuilder = SendableInstantiator<ValueCard> {
-		                __safeDI_valueCardBuilder(onRefresh: onRefresh)
+		                __safeDI_valueCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.valueCardBuilder)
 		            }
 		            let erasedCardBuilder = SendableInstantiator<ErasedCard> {
-		                __safeDI_erasedCardBuilder(onRefresh: onRefresh)
+		                __safeDI_erasedCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.erasedCardBuilder)
 		            }
 		            let builderCardBuilder = SendableInstantiator<BuilderCard> {
-		                __safeDI_builderCardBuilder(onRefresh: onRefresh)
+		                __safeDI_builderCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.builderCardBuilder)
 		            }
 		            let lazyCardBuilder = SendableInstantiator<LazyCard> {
-		                __safeDI_lazyCardBuilder(onRefresh: onRefresh)
+		                __safeDI_lazyCardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.lazyCardBuilder)
 		            }
-		            return Row.__safeDI_init(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_safeDIBuilder)
+		            return Row.__safeDI_init(valueCardBuilder: valueCardBuilder, erasedCardBuilder: erasedCardBuilder, builderCardBuilder: builderCardBuilder, lazyCardBuilder: lazyCardBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh) -> ValueCard {
-		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
-		            return ValueCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_valueCardBuilder_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_valueCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_ValueCard_MockConfiguration) -> ValueCard {
+		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return ValueCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh) -> ErasedCard {
-		            let service = if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
-		            return ErasedCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_erasedCardBuilder_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_erasedCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_ErasedCard_MockConfiguration) -> ErasedCard {
+		            let service: AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		            return ErasedCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh) -> BuilderCard {
+		        @Sendable nonisolated func __safeDI_builderCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_BuilderCard_MockConfiguration) -> BuilderCard {
 		            let serviceBuilder = SendableErasedInstantiator<(), AnyService> {
-		                __safeDI_serviceBuilder(onRefresh: onRefresh)
+		                __safeDI_serviceBuilder(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.serviceBuilder)
 		            }
-		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_safeDIBuilder)
+		            return BuilderCard.__safeDI_init(serviceBuilder: serviceBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh) -> AnyService {
-		            if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_builderCardBuilder_serviceBuilder_safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
+		        @Sendable nonisolated func __safeDI_serviceBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { AnyService(FakeService.mock(onRefresh: onRefresh)) }
 		        }
-		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh) -> LazyCard {
+		        @Sendable nonisolated func __safeDI_lazyCardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_LazyCard_MockConfiguration) -> LazyCard {
 		            let service = LazilyInstantiated<any Service> {
-		                __safeDI_service(onRefresh: onRefresh)
+		                __safeDI_service(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.service)
 		            }
-		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_safeDIBuilder)
+		            return LazyCard.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh) -> any Service {
-		            if let safeDIBuilder = __safeDI_feedBuilder__feedBuilder_row_lazyCardBuilder_service_safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		        @Sendable nonisolated func __safeDI_service(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
 		        }
-		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
-		            let row: Row = __safeDI_row(onRefresh: onRefresh)
-		            return Feed.__safeDI_init(onRefresh: onRefresh, row: row, safeDIBuilder: __safeDI_feedBuilder__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feature_Feed_MockConfiguration) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
+		            return Feed.__safeDI_init(onRefresh: onRefresh, row: row, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
 		        let feedBuilder = SendableInstantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0)
+		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: __safeDI_feedBuilder__overrides)
 		        }
 		        return Library(feedBuilder: feedBuilder)
 		    }
@@ -6730,17 +6687,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -6783,7 +6746,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -7101,17 +7064,23 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -7154,7 +7123,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }

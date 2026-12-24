@@ -837,7 +837,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresSendablePlacesBesidePlainPlaces_whenPlainCycleFunctionBuildsSendableCycleFunction() async throws {
 		// `Outer` builds itself again outside every `@Sendable` function, and `First` and `Second` build each other
@@ -1022,7 +1022,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresSendablePlacesBesidePlainPlaces_whenCycleIsEnteredInsideSendableFunctionAndBesideIt() async throws {
 		// `Outer` builds itself again outside every `@Sendable` function, and `Holder` there. `Leaf` builds itself again

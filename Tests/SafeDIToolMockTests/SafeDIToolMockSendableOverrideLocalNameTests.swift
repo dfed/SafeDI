@@ -356,13 +356,15 @@ struct SafeDIToolMockSendableOverrideLocalNameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_screenBuilder__screenBuilder_leaf_safeDIBuilder = screenBuilder__screenBuilder_leaf_safeDIBuilder
-		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		        @Sendable nonisolated func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
 		            let screenBuilder__screenBuilder_leaf_safeDIBuilder = __safeDI_screenBuilder__screenBuilder_leaf_safeDIBuilder()
-		            let leaf = if let safeDIBuilder = __safeDI_screenBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.safeDIBuilder { safeDIBuilder(leaf, screenBuilder__screenBuilder_leaf_safeDIBuilder) } else { Screen(leaf: leaf, screenBuilder__screenBuilder_leaf_safeDIBuilder: screenBuilder__screenBuilder_leaf_safeDIBuilder) }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, screenBuilder__screenBuilder_leaf_safeDIBuilder) } else { Screen(leaf: leaf, screenBuilder__screenBuilder_leaf_safeDIBuilder: screenBuilder__screenBuilder_leaf_safeDIBuilder) }
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(safeDIOverrides: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
 		}

@@ -267,24 +267,22 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_x(__safeDI_x__safeDIBuilder: (@Sendable (Leaf) -> X)?, safeDIOverrides: __safeDI_App_X_MockConfiguration) -> X {
+		        @Sendable nonisolated func __safeDI_x(safeDIOverrides: __safeDI_App_X_MockConfiguration) -> X {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: __safeDI_x__safeDIBuilder)
+		            return X.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        func __safeDI_a1(safeDIOverrides: __safeDI_App_A1_MockConfiguration) -> A1 {
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
 		            let __safeDI_x__overrides = safeDIOverrides.x
 		            let x = SendableInstantiator<X> {
-		                __safeDI_x(__safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder, safeDIOverrides: __safeDI_x__overrides)
+		                __safeDI_x(safeDIOverrides: __safeDI_x__overrides)
 		            }
 		            return A1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let a1: A1 = __safeDI_a1(safeDIOverrides: safeDIOverrides.a1)
 		        func __safeDI_b1(safeDIOverrides: __safeDI_App_B1_MockConfiguration) -> B1 {
-		            let __safeDI_x__safeDIBuilder = safeDIOverrides.x.safeDIBuilder
 		            let __safeDI_x__overrides = safeDIOverrides.x
 		            let x = SendableInstantiator<X> {
-		                __safeDI_x(__safeDI_x__safeDIBuilder: __safeDI_x__safeDIBuilder, safeDIOverrides: __safeDI_x__overrides)
+		                __safeDI_x(safeDIOverrides: __safeDI_x__overrides)
 		            }
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
@@ -705,24 +703,13 @@ struct SafeDIToolGraphFuzzerNilMockArgumentsDrawTests {
 
 	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
 	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
-	/// Each is refused on line 374 as with the fix: a public mock whose extraction holds `X` is laid out from records and then
-	/// refused as not `Sendable`, where 2.4.5 generates it (the "(sendable)" refusal the fix's family run found on the line
-	/// too), a queue row of its own.
-	static let knownIssues: [UInt64: GraphFuzzerNilMockArgumentsOracle.Outcome] = [
-		32: .rejected(causeLine: "App.swift:40:1: error: SafeDI cannot yet generate code for `N32_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		53: .rejected(causeLine: "App.swift:33:1: error: SafeDI cannot yet generate code for `N53_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		56: .rejected(causeLine: "App.swift:31:1: error: SafeDI cannot yet generate code for `N56_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		62: .rejected(causeLine: "App.swift:31:1: error: SafeDI cannot yet generate code for `N62_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		65: .rejected(causeLine: "App.swift:31:1: error: SafeDI cannot yet generate code for `N65_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		80: .rejected(causeLine: "App.swift:31:1: error: SafeDI cannot yet generate code for `N80_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-		89: .rejected(causeLine: "App.swift:33:1: error: SafeDI cannot yet generate code for `N89_Root`: mock built after records refused (sendable). Please file an issue with this graph."),
-	]
+	static let knownIssues: [UInt64: GraphFuzzerNilMockArgumentsOracle.Outcome] = [:]
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 100
-	/// Half of the 93 of the 100 the tool accepts today.
-	private static let acceptedSeedFloor = 46
+	/// Half of the 100, all of which the tool accepts today.
+	private static let acceptedSeedFloor = 50
 	/// The floor on the graphs of the fix's shape whose values the oracle compares (`fuzzer-corpora.md`, "Floors beside the
 	/// pins").
 	private static let judgedSeedFloor = 10
