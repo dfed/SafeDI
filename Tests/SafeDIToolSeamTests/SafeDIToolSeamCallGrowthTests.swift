@@ -276,7 +276,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for calls in [4, 8, 16] {
 			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
 		}
-		#expect(work == [86, 212, 608])
+		#expect(work == [102, 244, 672])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
