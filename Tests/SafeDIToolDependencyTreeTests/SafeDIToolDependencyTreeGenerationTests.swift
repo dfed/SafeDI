@@ -6156,9 +6156,9 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsTheFirstRootsErasedInstantiatorMismatchOnEveryTaskCount_whenEveryRootDeclaresOne() async {
-		// Each of the twenty-four roots builds `Detail`, which forwards `id`, through an `ErasedInstantiator<(), AnyDetail>`.
+		// Each of the sixty-four roots builds `Detail`, which forwards `id`, through an `ErasedInstantiator<(), AnyDetail>`.
 		// The error stops the root that declares it, and the roots are written in several tasks at once.
-		let roots = (10..<34).map { index in
+		let roots = (10..<74).map { index in
 			"""
 			@Instantiable(isRoot: true)
 			public struct Root\(index): Instantiable {
