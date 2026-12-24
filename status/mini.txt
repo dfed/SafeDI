@@ -1,1 +1,1 @@
-running 3: 3 parts, 0 macbuilds, 0 values; matrix texts; fuzzer suite fa7c3112ff78; load 60/44/31 on 18 cores
+running 3: 3 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; fuzzer suite fa7c3112ff78; load 71/51/35 on 18 cores
