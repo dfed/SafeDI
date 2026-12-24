@@ -3869,4 +3869,59 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		@Instantiated public let shell: Shell
 	}
 	"""#,
+	"value-built-after-the-place-leads-back-to-it": #"""
+	// module: Library package: shop
+	public protocol Uploader {}
+
+	@Instantiable
+	public final class Clock: Instantiable {
+		public init(nextMenuBuilder: Instantiator<Menu>) {
+			self.nextMenuBuilder = nextMenuBuilder
+		}
+
+		@Instantiated public let nextMenuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(uploader: any Uploader, clock: Clock) {
+			self.uploader = uploader
+			self.clock = clock
+		}
+
+		@Instantiated public let uploader: any Uploader
+
+		@Instantiated public let clock: Clock
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Feature: Instantiable {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+
+		@Instantiated public let menuBuilder: Instantiator<Menu>
+	}
+
+	// module: App package: shop
+	import Library
+
+	@Instantiable(fulfillingAdditionalTypes: [Uploader.self])
+	public final class LiveUploader: Instantiable, Uploader {
+		public init(clock: Clock) {
+			self.clock = clock
+		}
+
+		@Received public let clock: Clock
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(feature: Feature) {
+			self.feature = feature
+		}
+
+		@Instantiated public let feature: Feature
+	}
+	"""#,
 ]

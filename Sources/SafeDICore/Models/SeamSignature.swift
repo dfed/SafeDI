@@ -1006,6 +1006,9 @@ public struct SeamSignature: Sendable {
 			/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
 			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Made for the module that calls the seam, never stored.
 			var waysFromOtherRoot = [SeamSignature.Hole]()
+			/// The sites of the other places of the hole's case, which the hole's fill fills too
+			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Made for the module that calls the seam, never stored.
+			var sitesOfOtherPlaces = [Site]()
 			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
 			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
 			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
@@ -1324,6 +1327,17 @@ public struct SeamSignature: Sendable {
 			set {
 				var fields = storage.fields
 				fields.waysFromOtherRoot = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The sites of the other places of the hole's case, which the hole's fill fills too
+		/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Only a hole handed to a call of the seam holds them.
+		var sitesOfOtherPlaces: [Site] {
+			get { storage.fields.sitesOfOtherPlaces }
+			set {
+				var fields = storage.fields
+				fields.sitesOfOtherPlaces = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
 		}
@@ -1758,6 +1772,7 @@ public struct SeamSignature: Sendable {
 			let isOfFirstRoot = { (place: Hole) in ScopeEnum.rootKey(of: place) == ScopeEnum.rootKey(of: first) }
 			var handed = Hole.joining(places.filter(isOfFirstRoot)) ?? first
 			handed.waysFromOtherRoot = Hole.joining(places.filter { !isOfFirstRoot($0) }).map { [$0] } ?? []
+			handed.sitesOfOtherPlaces = places.dropFirst().map(\.site)
 			return handed
 		}
 		return (keptHoles, keptEnums, keptCaseIndices)
