@@ -102,6 +102,18 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: labelsOfClosureParameters, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEachValue_whenOneLabelIsValuesAndTheLabelOfAnother(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
+	@Test(arguments: labelsBesideNineValues, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillEachValue_whenPlaceOfNineValuesIsBeneathOneLabeledValues(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: rejectedApps, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsTheErrorOneModuleThrows_whenFillCannotReadItsValue(app: LibraryApp, reversed: Bool) async throws {
@@ -323,6 +335,46 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				LibraryAppType("Root", .root, ["@Instantiated let \(label): Settings", "@Instantiated let screen: Screen"]),
 			],
 		)
+	}
+
+	/// `Holder` declares `token` at its place, and `Screen`, above it, declares `values_token`, the name the place's closure
+	/// would take `token` under, or that name and the same with one underscore more. All are of one type, so a closure that
+	/// hides one of them hands on the wrong instance.
+	private static let labelsOfClosureParameters: [LibraryApp] = [["values_token"], ["values_token", "values__token"]].map { labels in
+		LibraryApp(
+			name: labels.joined(separator: ", "),
+			protocols: ["Place"],
+			library: [
+				LibraryAppType("Token"),
+				LibraryAppType("Holder", .plain, ["@Instantiated let token: Token", "@Instantiated let place: any Place"]),
+				LibraryAppType("Screen", .seam, labels.map { "@Instantiated let \($0): Token" } + ["@Instantiated let holder: Holder"]),
+			],
+			app: [
+				LibraryAppType("Fill", .fulfilling("Place"), ["@Received let token: Token"] + labels.map { "@Received let \($0): Token" }),
+				LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+			],
+		)
+	}
+
+	/// `Holder` declares ten values at its place, so the place's closure takes a struct of them under the name `values`, and
+	/// a builder in the place captures what it reads of the struct under `values_token` or, from the values before the
+	/// last run, `values1_first`. `Screen`, above it, declares a value under each of those names.
+	private static let labelsBesideNineValues: [LibraryApp] = ["values", "values_token", "values1_first"].flatMap { label in
+		["(fulfilledByType: \"Fill\") let place: any Place", "(fulfilledByType: \"Fill\") let placeBuilder: ErasedInstantiator<(), any Place>"].map { place in
+			LibraryApp(
+				name: "\(label), \(place)",
+				protocols: ["Place"],
+				library: [
+					LibraryAppType("Token"),
+					LibraryAppType("Holder", .plain, ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "token"].map { "@Instantiated let \($0): Token" } + ["@Instantiated\(place)"]),
+					LibraryAppType("Screen", .seam, ["@Instantiated let \(label): Token", "@Instantiated let holder: Holder"]),
+				],
+				app: [
+					LibraryAppType("Fill", .conforming("Place"), ["@Received let \(label): Token", "@Received let token: Token", "@Received let first: Token"]),
+					LibraryAppType("Root", .root, ["@Instantiated let screen: Screen"]),
+				],
+			)
+		}
 	}
 
 	private static let rejectedApps: [LibraryApp] = [
