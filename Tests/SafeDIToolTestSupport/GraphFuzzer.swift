@@ -17133,8 +17133,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 			if renaming != nil {
 				let (files, homes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: acceptedFiles, reduce: reduce)
 				let (otherFiles, otherHomes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: otherAcceptedFiles, reduce: reduce)
-				generatedFiles = files
-				otherGeneratedFiles = otherFiles
+				// The numbers of the places a mock's loops enter follow the order of type names too.
+				generatedFiles = files.mapValues(GraphFuzzerRestoredHomes.numberingPlacesAsFirstEntered)
+				otherGeneratedFiles = otherFiles.mapValues(GraphFuzzerRestoredHomes.numberingPlacesAsFirstEntered)
 				for module in Set(homes.keys).union(otherHomes.keys).sorted() where homes[module] != otherHomes[module] {
 					differences.append(GraphFuzzerOutcomeDifference(aspect: .mockCode, fileName: module.isEmpty ? "the homes written for types with no mock of their own" : "the homes module \(module) writes for types with no mock of their own"))
 				}
@@ -20452,7 +20453,7 @@ enum GraphFuzzerOracle {
 		/// such as the plain form of the places a mock's cycles enter (`__safeDI_Place`): it belongs to the configurations'
 		/// file, whether or not the module has a configuration of its own to declare before it.
 		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
-			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
+			line.range(of: #"^(?:nonisolated )?(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -21139,7 +21140,7 @@ enum GraphFuzzerOracle {
 	/// Whether any of `generatedFiles` declares a type at file scope whose name starts `__safeDI_`, which SafeDI declares
 	/// once for the module and no graph's prefix names.
 	static func declaresTypeOfItsModuleAtFileScope(_ generatedFiles: some Sequence<String>) -> Bool {
-		generatedFiles.contains { $0.range(of: #"(?m)^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
+		generatedFiles.contains { $0.range(of: #"(?m)^(?:nonisolated )?(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
 	}
 
 	/// Compiles each graph's fixture, with the generated code when the tool accepted it, and returns the failure
