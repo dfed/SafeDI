@@ -2537,7 +2537,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		#expect(resolutions == [1, 1])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsInlinePlaceBuildersInWorkLinearInDeclarations_whenInlineBuiltPublicMockHoldsManyLeaves() async throws {
 		// `G`, built inline by `Root`'s mock and labeling its place apart from `F`'s, holds five, ten or twenty leaves beside
@@ -2559,7 +2559,7 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		#expect(workPerLeaf.allSatisfy { $0 <= workPerLeaf[0] * 1.1 }, "work per leaf at 5, 10 and 20 leaves: \(workPerLeaf)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsEarlyReturnOncePerFunction_whenRootBuildsManyPublicMocksInline() async throws {
 		// `Root`'s mock calls `F`'s mock, taking the builder of `F`'s hole, and builds five, ten or twenty public mocks

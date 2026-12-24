@@ -189,9 +189,9 @@ struct MockTypeBodies: Sendable {
 				}
 			}
 		}
-		return Dictionary(uniqueKeysWithValues: evaluated.map { property in
-			(property, TypeBodies.ClosuresOfTakenValue(sendable: closure(of: property), plain: closure(of: property, isSendable: !builtPlainly.contains(property))))
-		})
+		return evaluated.reduce(into: [:]) { closures, property in
+			closures[property] = TypeBodies.ClosuresOfTakenValue(sendable: closure(of: property), plain: closure(of: property, isSendable: !builtPlainly.contains(property)))
+		}
 	}
 
 	/// The closures the mock of `signature` makes of the values it takes plainly, and of the builders it takes, whose closure
