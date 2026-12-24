@@ -45,6 +45,14 @@ struct PublicMockPlacesWorld {
 		self.startsAfterSiblingsByRoot = startsAfterSiblingsByRoot
 	}
 
+	/// The world of the one public mock `world` is built for.
+	init(ofPublicMockIn world: TypeFactsGraph) {
+		self.world = world
+		cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
+		treesByRoot = [0: world.tree(ofRoot: 0)]
+		startsAfterSiblingsByRoot = [:]
+	}
+
 	let world: TypeFactsGraph
 	/// Solved once, for every mock's nodes and the places its sites are read in.
 	let cycleParameters: SeamPlacesCycleParameters
