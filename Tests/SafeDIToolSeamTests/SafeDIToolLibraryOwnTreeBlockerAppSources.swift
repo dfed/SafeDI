@@ -3547,6 +3547,45 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let library: Seam
 	}
 	"""#,
+	"loop-builds-type-the-library-also-takes": #"""
+	// module: Feature package: app
+
+	@Instantiable
+	public final class Ledger: Instantiable, @unchecked Sendable {
+	    public init(accountBuilder: Instantiator<Account>) { self.accountBuilder = accountBuilder }
+	    @Instantiated public let accountBuilder: Instantiator<Account>
+	}
+
+	@Instantiable
+	public final class Account: Instantiable, @unchecked Sendable {
+	    public init(accountBuilder: SendableInstantiator<Account>, ledger: Ledger) { self.accountBuilder = accountBuilder; self.ledger = ledger }
+	    @Instantiated public let accountBuilder: SendableInstantiator<Account>
+	    @Instantiated public let ledger: Ledger
+	}
+
+	@Instantiable
+	public final class Reviewer: Instantiable, @unchecked Sendable {
+	    public init(ledger: Ledger) { self.ledger = ledger }
+	    @Received public let ledger: Ledger
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable, @unchecked Sendable {
+	    public init(accountBuilder: Instantiator<Account>, reviewerBuilder: Instantiator<Reviewer>) { self.accountBuilder = accountBuilder; self.reviewerBuilder = reviewerBuilder }
+	    @Instantiated public let accountBuilder: Instantiator<Account>
+	    @Instantiated public let reviewerBuilder: Instantiator<Reviewer>
+	}
+
+	// module: App package: app
+	import Feature
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(ledger: Ledger, screen: Screen) { self.ledger = ledger; self.screen = screen }
+	    @Instantiated public let ledger: Ledger
+	    @Instantiated public let screen: Screen
+	}
+	"""#,
 	"fills-build-library-again-behind-sendable-builder": #"""
 	// module: Lib package: app
 

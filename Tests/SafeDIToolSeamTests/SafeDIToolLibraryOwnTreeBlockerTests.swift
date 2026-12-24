@@ -102,6 +102,14 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheValueItsCallerHands_whenLoopInLibraryTypesTreeBuildsTwoMoreOfItsLabel(reversed: Bool) async throws {
+		// The loop is built once plainly and once `Sendable`, so the initializer declares two functions that build a `ledger`,
+		// beside its parameter of that label. A function with the parameter's name would hide what the caller hands.
+		try await expectSameValuesAsOneModule(Self.app("loop-builds-type-the-library-also-takes"), reversed: reversed)
+	}
+
 	@Test(arguments: loopsWhoseTypesHoldEachOthersBuilder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeThatCompiles_whenBuilderOfLibraryTypesTreeNamesBuilderOfItsLoop(app: String, reversed: Bool) async throws {

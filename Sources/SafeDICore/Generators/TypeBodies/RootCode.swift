@@ -29,7 +29,7 @@ struct RootCode {
 		self.form = form
 		self.reads = reads
 		self.module = module
-		let library = reads.functions.first.flatMap { module.bodies[$0.body].library }.flatMap { module.libraries[$0] }
+		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
 		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
