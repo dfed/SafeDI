@@ -43,6 +43,7 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
 		findFunctionsDeclaredOncePerModule()
@@ -166,13 +167,18 @@ struct TypeBodies: Sendable {
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
 		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
-		let spelling = Spelling(value: valueIndex, type: unwrapped.typeDescription.asSource)
-		let spellingIndex = indexBySpelling[spelling] ?? Int32(spellings.count)
-		if Int(spellingIndex) == spellings.count {
-			indexBySpelling[spelling] = spellingIndex
-			spellings.append(unwrapped)
+		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, dependency: dependency)
+	}
+
+	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
+	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
+		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
+		let index = indexBySpelling[spelling] ?? Int32(spellings.count)
+		if Int(index) == spellings.count {
+			indexBySpelling[spelling] = index
+			spellings.append(property)
 		}
-		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: spellingIndex, isRequired: !onlyIfAvailable, dependency: dependency)
+		return index
 	}
 
 	// MARK: What a body binds, reads and calls
@@ -838,6 +844,78 @@ struct TypeBodies: Sendable {
 		bodies[index].rowReadStarts = readsByRow.reduce(into: [Int32(0)]) { starts, reads in
 			starts.append(starts[starts.count - 1] + Int32(reads.count))
 		}
+	}
+
+	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that
+	/// hand it the value: a rename that erases its value reads the value as `ofType:` names it, and `Service.self` has no
+	/// `any` where the declaration, `any Service`, has one. The most explicit spelling is one of those the types write, so no
+	/// order of the bodies decides it.
+	///
+	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
+	private mutating func spellRowsAsDeclared() {
+		var respelled = [(body: Int, row: Int32)]()
+		func spell(_ row: Int32, ofBody body: Int, as spelling: Int32) {
+			let held = bodies[body].rows[Int(row)].spelling
+			guard held != spelling, spellings[Int(spelling)].typeDescription.isMoreExplicitSpelling(than: spellings[Int(held)].typeDescription) else { return }
+			bodies[body].rows[Int(row)].spelling = spelling
+			respelled.append((body, row))
+		}
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				for (row, answer) in call.answers.enumerated() {
+					let value = bodies[Int(call.body)].rows[row].value
+					guard let declared = declaration(answering: answer, in: bodies[index]),
+					      let type = Self.type(values[Int(value)].property.typeDescription, asSpelledBy: declared)
+					else { continue }
+					let spelling = self.index(ofSpelling: Property(label: values[Int(value)].property.label, typeDescription: type), of: value)
+					spell(Int32(row), ofBody: Int(call.body), as: spelling)
+				}
+			}
+		}
+		var steps = 0
+		while let (body, row) = respelled.popLast() {
+			let spelled = spellings[Int(bodies[body].rows[Int(row)].spelling)]
+			let handedTo = bodies[body].uses(ofRow: Int(row)).map { (body: Int(bodies[body].calls[Int($0.call)].body), row: $0.row) }
+				+ (bodies[body].handedUses.isEmpty ? [] : bodies[body].handedUses[Int(row)].map { (body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: $0.row) })
+			steps += handedTo.count
+			for (called, calledRow) in handedTo {
+				let value = bodies[called].rows[Int(calledRow)].value
+				guard let type = Self.type(values[Int(value)].property.typeDescription, asSpelledBy: spelled) else { continue }
+				let spelling = index(ofSpelling: Property(label: values[Int(value)].property.label, typeDescription: type), of: value)
+				spell(calledRow, ofBody: called, as: spelling)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.
+	private func declaration(answering answer: TypeBody.Answer, in body: TypeBody) -> Property? {
+		switch answer {
+		case let .item(item), let .made(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
+		case let .field(member, field): body.members[Int(member)].fields[Int(field)]
+		case .row, .handed, .nothing, .notBoundYet: nil
+		}
+	}
+
+	/// `type`, which a read of `body` names, as what `answer` finds spells it, where that is more explicit: `Service?` where
+	/// `ofType:` names `Service?.self`, and `(any Service)?` where the value it finds is an `any Service`.
+	func type(_ type: TypeDescription, asSpelledByWhatAnswers answer: TypeBody.Answer, in body: TypeBody) -> TypeDescription {
+		let found = if case let .row(row) = answer {
+			spellings[Int(body.rows[Int(row)].spelling)]
+		} else {
+			declaration(answering: answer, in: body)
+		}
+		guard let found, let spelled = Self.type(type.unwrapped, asSpelledBy: found), spelled.isMoreExplicitSpelling(than: type.unwrapped) else { return type }
+		return type.isOptional ? .optional(spelled) : spelled
+	}
+
+	/// `type`, which is not optional, as `declared`, which gives a value of it, spells it: its own type or its instance's,
+	/// unwrapped.
+	private static func type(_ type: TypeDescription, asSpelledBy declared: Property) -> TypeDescription? {
+		[declared.typeDescription.unwrapped, declared.typeDescription.lazilyInstantiatedInstanceType?.unwrapped]
+			.compactMap(\.self)
+			.first { $0 == type }
 	}
 
 	/// Lists, for each closure a level's function takes, the calls that read what it is handed.
