@@ -595,7 +595,7 @@ struct RootCode {
 		}
 		// Each builder is an item of the call's body (`TypeBodies.bindLibraryCall`), whose order is not the initializer's.
 		let spotByLabel = Dictionary(body.items.enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-		for builder in body.scope.seamCall?.calledBuilders.builders ?? [] {
+		for builder in body.scope.calledBuilders?.builders ?? [] {
 			guard let spot = spotByLabel[builder.label] else { continue }
 			arguments.append(TypeConstruction.Argument(label: builder.generatedOnlyArgumentLabel, value: levelCall(at: spot, in: index)))
 		}
@@ -612,7 +612,7 @@ struct RootCode {
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
 		let rowParameters = (rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let parameters = [rowParameters, placeBuilderParameter(of: body)].filter { !$0.isEmpty }.joined(separator: ", ")
-		let calledBuilders = body.scope.seamCall?.calledBuilders
+		let calledBuilders = body.scope.calledBuilders
 		let carrier = calledBuilders?.enumsByKey[key]
 		let carrierType = body.carrierType ?? ReservedName.levelType(ofEnum: carrier?.type ?? key.seamType, built: key.holeType.builtType)
 		var members = [String]()
@@ -769,7 +769,7 @@ struct RootCode {
 	/// carrier's struct and the values after it, or each value positionally (`SeamCarrierValues.Use`).
 	private func memberParameterNames(at spot: Int, in function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
 		let fields = carrier.cases[spot].values?.fields ?? []
 		let handsValuesOn = body.levelUses.contains { $0.spot == Int32(spot) && $0.member != nil }
 		// A member of a builder struct whose case names a struct of values takes it, also with no field; a carrier's member
@@ -791,7 +791,7 @@ struct RootCode {
 	/// tells apart a field of a run before the struct's own and a deferred value's instance, whatever the labels.
 	private func fieldRead(_ field: Int32, ofMember member: Int32, readsWrapper: Bool, in function: Int) -> (expression: String, nameInsideClosure: String?) {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(valuesNames[function])_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
+		guard case let .level(key) = body.kind, let calledBuilders = body.scope.calledBuilders, let carrier = calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count else { return ("\(valuesNames[function])_\(body.members[Int(member)].fields[Int(field)].label)", nil) }
 		if Self.takesPayloadStruct(carrier.cases[Int(member)], of: carrier) {
 			// A struct of values holds each field as the case spells it, and a deferred value's wrapper beside it.
 			let member = readsWrapper && fields[Int(field)].isDeferredParameter ? fields[Int(field)].memoName : fields[Int(field)].property.label.spelledAsMemberReference
@@ -811,7 +811,7 @@ struct RootCode {
 	/// handed as it is.
 	private func handedWrapper(ofField field: Int32, ofMember member: Int32, in function: Int) -> Bool? {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .level(key) = body.kind, let carrier = body.scope.seamCall?.calledBuilders.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count, case let .deferred(isSendable) = fields[Int(field)].deferral else {
+		guard case let .level(key) = body.kind, let carrier = body.scope.calledBuilders?.enumsByKey[key], Int(member) < carrier.cases.count, let fields = carrier.cases[Int(member)].values?.fields, Int(field) < fields.count, case let .deferred(isSendable) = fields[Int(field)].deferral else {
 			return nil
 		}
 		return isSendable

@@ -360,9 +360,9 @@ struct TypeBody: Sendable {
 	enum Kind: Sendable {
 		/// A type the module builds, or a root.
 		case type
-		/// A call of another module's library type: it reads the parameters of the tier it calls, and hands each of the
-		/// library's builders the function of the builder's level, one item each, in the order the library lists its
-		/// builders.
+		/// A call of another module's library type, or of its public mock (`Scope.calledBuilders`): it reads the parameters
+		/// of the tier it calls, and hands each builder the call passes the function of the builder's level, one item each,
+		/// in the order the called signature lists its builders.
 		case libraryCall
 		/// A level of a library a call reaches (`SeamSignature.ScopeEnum`), of the call's declaration: one item for each case
 		/// of the level's enum, in the enum's order, which builds the case's fill or the level the case holds.
