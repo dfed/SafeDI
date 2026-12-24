@@ -2434,9 +2434,11 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_receiveTheValueOnlyIfAvailableOnTheSeamAndTheFillAndLeaveNoErrorAtTheReceive_whenTheFillsCallOfTheSeamIsBeneathADeclarationOfIt() async throws {
+		// `S1_Impl`, which `S1_Host`'s module fills `S1_Seam`'s place with, holds a place `S1_Host` passes up, and builds
+		// `S1_Seam` again beneath `S1_Middle`'s `logger`. The place's fill, in the root's module, cannot be handed that one.
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
-			// module: FuzzFeature
+			// module: FuzzCore
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2450,7 +2452,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			public protocol S1_Service {}
 			""",
 			"""
-			// module: FuzzFeature
+			// module: FuzzCore
 
 			@Instantiable
 			public final class S1_Owner: Instantiable {
@@ -2461,13 +2463,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let service: any S1_Service
 			}
 			""",
-			Self.leaf("S1_Logger", module: "FuzzFeature"),
+			Self.leaf("S1_Logger", module: "FuzzCore"),
 			"""
-			// module: FuzzApp
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzCore
 
-			@Instantiable(isRoot: true)
-			public final class S1_Root0: Instantiable {
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_Host: Instantiable {
 				public init(logger: S1_Logger, seam: S1_Seam) {
 					self.logger = logger
 					self.seam = seam
@@ -2476,25 +2478,41 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let logger: S1_Logger
 				@Instantiated let seam: S1_Seam
 			}
+
+			public protocol S1_Gadget {}
 			""",
 			"""
 			// module: FuzzApp, fills a hole
+			import FuzzCore
 			import FuzzFeature
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received let logger: S1_Logger
+			}
+			""",
+			"""
+			// module: FuzzFeature
+			import FuzzCore
+
+			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
+			public final class S1_Impl: Instantiable, S1_Service {
+				public init(gadget: any S1_Gadget, middle: S1_Middle) {
+					self.gadget = gadget
+					self.middle = middle
+				}
+
+				@Instantiated let gadget: any S1_Gadget
 				@Instantiated let middle: S1_Middle
 			}
 			""",
 			"""
-			// module: FuzzApp, fills a hole
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzCore
 
 			@Instantiable
 			public final class S1_Middle: Instantiable {
@@ -2507,14 +2525,17 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let seamBuilder: Instantiator<S1_Seam>
 			}
 			""",
-			// `App`’s code builds a seam its own fill calls again, so nothing would be refused here. A module that declares a
-			// seam of its own still refuses it.
 			"""
 			// module: FuzzApp
+			import FuzzFeature
 
-			@Instantiable(generateDependencyTree: true)
-			public final class S1_OtherSeam: Instantiable {
-				public init() {}
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(host: S1_Host) {
+					self.host = host
+				}
+
+				@Instantiated let host: S1_Host
 			}
 			""",
 		])
@@ -2526,7 +2547,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		#expect(runs.map(\.remedy.kind) == [.receiveOnlyIfAvailableOnSeamAndReader])
 		#expect(runs.first.map { [$0.remedy.fixture.swiftFileContent[0], $0.remedy.fixture.swiftFileContent[4]] } == [
 			"""
-			// module: FuzzFeature
+			// module: FuzzCore
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2543,17 +2564,16 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			""",
 			"""
 			// module: FuzzApp, fills a hole
+			import FuzzCore
 			import FuzzFeature
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger?, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger?) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received(onlyIfAvailable: true) let logger: S1_Logger?
-				@Instantiated let middle: S1_Middle
 			}
 			""",
 		])
