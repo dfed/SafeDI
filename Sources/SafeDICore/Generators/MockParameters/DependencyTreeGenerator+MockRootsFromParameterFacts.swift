@@ -51,7 +51,7 @@ extension DependencyTreeGenerator {
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 		guard facts.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
-		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
+		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 		let fillFindings = facts.fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 

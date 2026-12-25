@@ -75,8 +75,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
-			"holdingWorldFacts": 18, // the same edges, in the module’s facts
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
 		#expect(verdict.debt == [:])
@@ -103,8 +101,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
-			"holdingWorldFacts": 18, // the same edges, in the module’s facts
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
 		#expect(verdict.debt == [
@@ -399,6 +395,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
+		.passingOptionalReads: Unit(of: .world, asserting: .noInteraction),
 		.walkingMockWorldsForRows: Unit(of: .world, asserting: .noInteraction),
 		.namingMockRoots: Unit(of: .world, asserting: .noInteraction),
 		.namingMockRootsLeftOutOfRows: Unit(of: .world, asserting: .flatInRoots),

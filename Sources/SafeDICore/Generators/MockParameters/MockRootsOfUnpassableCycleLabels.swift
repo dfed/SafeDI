@@ -29,9 +29,16 @@ struct MockRootsOfUnpassableCycleLabels {
 	///   - worldRoots: The root of each mock's world.
 	///   - asks: Whether the records of each root leave it open that its tree holds such a label. Nothing is built where they
 	///     do so for none.
-	init(worldRoots: [ConstructionScope], asks: [Bool], recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	///   - declarations: Every declaration the worlds of `worldRoots` hold (`MockParameterFacts.graph`). Nothing is built where
+	///     none of them can close a cycle, since only a cycle's function holds such a label.
+	init(worldRoots: [ConstructionScope], asks: [Bool], declarations: OrderedGraph<TypeFactsDeclaration>, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		guard asks.contains(true) else {
 			mayHoldLabel = asks
+			return
+		}
+		GenerationWork.record(declarations.nodes.count, by: .workingOutMockParameters)
+		guard TypeFactsCycleFacts.hasCycleFacts(of: declarations) else {
+			mayHoldLabel = [Bool](repeating: false, count: worldRoots.count)
 			return
 		}
 		let reaches = TypeFactsGraph(joiningMockWorldsRootedAt: worldRoots, recordFacts: &recordFacts).reachUnpassableCycleLabel(worldRoots.map(TypeFactsDeclaration.init(mockWorldRoot:)))

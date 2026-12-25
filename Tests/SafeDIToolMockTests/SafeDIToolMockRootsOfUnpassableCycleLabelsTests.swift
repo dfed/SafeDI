@@ -85,6 +85,29 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 		#expect(counts[2] <= 2 * counts[1], "\(counts)")
 	}
 
+	/// A fill receives what the mock makes above the call, so the labels of a mock that fills a place are asked about, and
+	/// where no type of the module builds itself again there is no cycle a label could belong to.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_joinsNoReadsForLabelsOfCycles_whenModuleThatFillsPublicMocksPlaceHoldsNoCycle() async throws {
+		let work = try await work(of: .passingOptionalReads, inMockAboveChainOf: 4, holdsCycle: false)
+		let workWithCycle = try await self.work(of: .passingOptionalReads, inMockAboveChainOf: 4, holdsCycle: true)
+		#expect(work == 0)
+		#expect(workWithCycle > 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_readsPassesOfOptionalReadOnce_whenChainAboveFilledCallDoublesBesideCycle() async throws {
+		var counts = [Int]()
+		for length in [8, 16, 32] {
+			try await counts.append(work(of: .passingOptionalReads, inMockAboveChainOf: length, holdsCycle: true))
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[1] <= 2 * counts[0], "\(counts)")
+		#expect(counts[2] <= 2 * counts[1], "\(counts)")
+	}
+
 	// MARK: Private
 
 	/// Where a mock enters the cycle so that `Editor` is built again beneath the `tag` that `Screen` declares.
@@ -96,6 +119,86 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 	}
 
 	private var filesToDelete: [URL]
+
+	/// The elements `step` counts while the module `App` is generated: `House`, a mock, makes a `Bulb` above a chain of
+	/// `length` types that ends in `Lamp`, another module's public mock, whose place `Shade` fills and reads the `Bulb`. With
+	/// a cycle, `House` builds `Ring` too, which builds itself again.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(of step: GenerationWork.Step, inMockAboveChainOf length: Int, holdsCycle: Bool) async throws -> Int {
+		let kit = """
+		public protocol Shading {}
+
+		@Instantiable
+		public final class Bulb: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Lamp: Instantiable {
+		    init(bulb: Bulb, shade: any Shading) {
+		        self.bulb = bulb
+		        self.shade = shade
+		    }
+
+		    @Received let bulb: Bulb
+		    @Instantiated let shade: any Shading
+		}
+		"""
+		let house = """
+		import Kit
+
+		@Instantiable(generateMock: true)
+		public final class House: Instantiable {
+		    public init(bulb: Bulb, floor0: Floor0\(holdsCycle ? ", ringBuilder: Instantiator<Ring>" : "")) {
+		        self.bulb = bulb
+		        self.floor0 = floor0
+		\(holdsCycle ? "        self.ringBuilder = ringBuilder\n" : "")    }
+
+		    @Instantiated let bulb: Bulb
+		    @Instantiated let floor0: Floor0
+		\(holdsCycle ? "    @Instantiated let ringBuilder: Instantiator<Ring>\n" : "")}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])
+		public final class Shade: Shading, Instantiable {
+		    public init(bulb: Bulb?) { self.bulb = bulb }
+
+		    @Received(onlyIfAvailable: true) let bulb: Bulb?
+		}
+		"""
+		let ring = """
+		@Instantiable
+		public final class Ring: Instantiable {
+		    public init(ringBuilder: Instantiator<Ring>) { self.ringBuilder = ringBuilder }
+
+		    @Instantiated let ringBuilder: Instantiator<Ring>
+		}
+		"""
+		let floors = (0..<length).map { index in
+			let (label, type) = index + 1 < length ? ("floor\(index + 1)", "Floor\(index + 1)") : ("lamp", "Lamp")
+			return """
+			import Kit
+
+			@Instantiable
+			public final class Floor\(index): Instantiable {
+			    public init(\(label): \(type)) { self.\(label) = \(label) }
+
+			    @Instantiated let \(label): \(type)
+			}
+			"""
+		}
+		let totals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(totals.observer) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Kit", packageName: "App", swiftFileContent: [kit]),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContent: [house] + (holdsCycle ? [ring] : []) + floors, dependencies: ["Kit"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		return totals.recorded.lazy.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
 
 	/// `Screen` declares `tag` and builds `Editor`, which builds `Screen` again and whose children receive `tag` in two
 	/// forms.
