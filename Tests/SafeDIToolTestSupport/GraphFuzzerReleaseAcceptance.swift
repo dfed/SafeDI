@@ -929,6 +929,7 @@ enum GraphFuzzerReleaseAcceptance {
 		let normalize = GraphFuzzerOracle.normalizer(fixtureDirectory: directory.path)
 		let presentModules = Set(modules)
 		let dependencyLists = fixture.dependencyLists(modules: modules, integration: .moduleInfo, listsTransitiveDependencies: false)
+		let fileNames = fixture.fileNames
 		var generatedFiles = [String: String]()
 		var warnings = [String]()
 		for module in GraphFuzzerModule.allCases where presentModules.contains(module) {
@@ -937,7 +938,7 @@ enum GraphFuzzerReleaseAcceptance {
 			let sourceDirectory = directory.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
 			var paths = [String]()
 			for index in modules.indices where modules[index] == module {
-				let file = sourceDirectory.appendingPathComponent(fixture.fileNames[index])
+				let file = sourceDirectory.appendingPathComponent(fileNames[index])
 				try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
 				try fixture.swiftFileContent[index].write(to: file, atomically: true, encoding: .utf8)
 				paths.append(file.path)
