@@ -450,9 +450,10 @@ struct TypeBodies: Sendable {
 	/// round before (`handNoLevelOfAnEarlierRound()`), for places that something has to build, by the library.
 	private var levelsHoldingValuesOfAnEarlierRound = [TypeDescription: Set<SeamSignature.HoleType>]()
 
-	/// The closures through which a level of a called library's `Sendable` family makes a plain level that it holds. Where nothing
-	/// can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place in the level is
-	/// reported even if it is built only if available: no app loses its `nil`.
+	/// The closures through which a level of a called library's `Sendable` family makes the plain level of a fill that it holds.
+	/// Where nothing can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place
+	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
+	/// own initializer takes gets `nil` there, as in every other later round.
 	private var levelsHeldBySendableLevels = Set<TypeBody.Level>()
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
@@ -1692,7 +1693,7 @@ struct TypeBodies: Sendable {
 				} else if !level.keys[level.keys.count - 1].isSendable {
 					let returned = TypeBody.Level(keys: level.keys, isReturnedByClosure: true)
 					use = TypeBody.LevelUse(level: self.index(ofLevel: returned, of: library), spot: made.spot, callsClosure: true)
-					if bodies[body].formsLevel {
+					if bodies[body].formsLevel, level.keys[level.keys.count - 1].describedType != nil {
 						levelsHeldBySendableLevels.insert(returned)
 					}
 				}
