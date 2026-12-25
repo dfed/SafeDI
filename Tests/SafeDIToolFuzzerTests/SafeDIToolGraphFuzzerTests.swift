@@ -2147,11 +2147,11 @@ struct SafeDIToolGraphFuzzerTests {
 		// the value comparison fails.
 		let runs = try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 330, features: [.generateDependencyTree]), renamings: [])
 		#expect(runs.nilArgumentFailure == nil)
-		let passed = "Scope(holeRouteToken: values_holeRouteToken)"
+		let passed = "LazilyInstantiated<S330_HoleRouteToken?> { values_holeRouteToken.instance }"
 		var plantedPlaces = 0
 		let plantedFiles = runs.generatedFiles.mapValues { contents in
 			plantedPlaces += contents.components(separatedBy: passed).count - 1
-			return contents.replacingOccurrences(of: passed, with: "Scope(holeRouteToken: nil)")
+			return contents.replacingOccurrences(of: passed, with: "LazilyInstantiated<S330_HoleRouteToken?> { nil }")
 		}
 		#expect(plantedPlaces == 1)
 		let planted = GraphFuzzerToolOutcome.accepted(generatedFiles: plantedFiles, warnings: [])
