@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The short form of the types a module's mocks enter the places of their loops with, for loops with few places
 /// (`MockEnteredPlacesUse.takesShortForm`).
 extension MockEnteredSlot {
