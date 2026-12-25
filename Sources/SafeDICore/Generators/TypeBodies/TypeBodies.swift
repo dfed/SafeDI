@@ -1189,10 +1189,10 @@ struct TypeBodies: Sendable {
 			}
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let rowsHandedThroughEntries = rowsHandedThroughEntries(entries, intoLoops: loops)
+			let (rowsHandedThroughEntries, rowsRead) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
 			var rowsNotHandedOn = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
 						bodies[index].calls[call].forms[row] = []
