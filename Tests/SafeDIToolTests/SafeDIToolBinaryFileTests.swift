@@ -1708,6 +1708,35 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenDependentModuleInfoFileHoldsTypesLaidOutAsEarlierSafeDIToolWroteThem() async throws {
+		// The file of a SafeDITool that didn't write yet whether a type declares itself `@unchecked Sendable`, which its
+		// schema fingerprint tells.
+		let earlierSchemaFingerprint: UInt64 = 0xF29DF7290984F72C
+		let upstream = try await executeSafeDIToolTest(
+			swiftFileContent: [Self.upstreamServiceSource],
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Upstream", "--package-name", "Example"],
+		)
+		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
+		var moduleInfo = try Data(contentsOf: URL(fileURLWithPath: upstreamModuleInfoPath))
+		// The fingerprint is the eight bytes after the format version, least significant first.
+		for byte in 0..<8 {
+			moduleInfo[moduleInfo.startIndex + 6 + byte] = UInt8(truncatingIfNeeded: earlierSchemaFingerprint >> (8 * byte))
+		}
+		try moduleInfo.write(to: URL(fileURLWithPath: upstreamModuleInfoPath))
+
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file was written by a SafeDITool whose types are laid out differently: its schema fingerprint is 0xf29df7290984f72c, but this SafeDITool’s is 0x\(String(BinaryFile.schemaFingerprint, radix: 16)). A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [Self.downstreamRootSource],
+				dependentModuleInfoPaths: [upstreamModuleInfoPath],
+				buildCombinedOutput: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesSameCodeAsFromIntactFile_whenSeamSignatureEncodingOfReachedModuleIsCutShort() async throws {
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamSeamSource],
