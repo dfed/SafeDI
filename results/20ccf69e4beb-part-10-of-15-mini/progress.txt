@@ -1,0 +1,4 @@
+2026-12-25T05:12:41Z taken: waiting for the shared build of 20ccf69e4bebc6971223f943f5a3dae646de984c
+2026-12-25T05:12:41Z building
+2026-12-25T05:12:44Z started: 41 suites
+2026-12-25T05:12:49Z ended: the loop or the Mac restarted; no result from this run
