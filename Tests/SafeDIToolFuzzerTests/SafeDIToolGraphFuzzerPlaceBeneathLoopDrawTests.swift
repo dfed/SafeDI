@@ -25,6 +25,15 @@ import Testing
 /// The draw of a place that ways through a library’s loop lead to (`GraphFuzzerPlaceBeneathLoopDraw`), judged by whether
 /// SafeDI accepts each app in both property orders or in neither, and by the values the accepted apps read
 /// (`GraphFuzzerTemplateOracle`).
+///
+/// The template’s tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: this draw has no known issue, so every outcome has to pass.
+/// - `isAccepted_accepts…` and `outcomes_judgeAtLeastTheFloor…`: `acceptedSeeds` lists exactly which seeds are accepted.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the floor judges every accepted seed, the re-finding ones too.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()

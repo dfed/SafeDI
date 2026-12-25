@@ -24,6 +24,16 @@ import Testing
 
 /// The draw of a library’s loop whose builder a fill reads (`GraphFuzzerLoopBuilderReadByFillDraw`), judged by which readers
 /// hold the builder in each round (`GraphFuzzerTemplateOracle`).
+///
+/// The template’s tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: this draw has no known issue, so every outcome has to pass.
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: SafeDI
+///   accepts every seed of the floor, and `outcomes_pass_inTheFloorsSeeds` judges them all in both property orders.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
+/// - The fix’s own graph: `SafeDIToolLibraryLoopBuilderReadByFillTests` compile it and compare what it builds.
 struct SafeDIToolGraphFuzzerLoopBuilderReadByFillDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

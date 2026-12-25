@@ -41,6 +41,12 @@ import Foundation
 /// - Which types of the ways, and whether the app’s root, declare the value: drawn for each.
 /// - How the value is read: drawn, required or only if available.
 /// - How the ways are held: drawn, by value, through an instantiator and through a `Sendable` one.
+/// - Two parents: `Photo` always has two, `Album` and `Settings`, and `Avatar` has `Album` and `Widget`.
+///
+/// Cells not drawn, each with its reason:
+/// - An integration through a list of source files: whether SafeDI accepts the app is decided from the same facts, and the
+///   draws of later rounds and forwarded values run both integrations.
+/// - A mock: `mock()` takes a library type’s places as its own parameters.
 enum GraphFuzzerPlaceBeneathLoopDraw {
 	/// "LoopWay" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F70576179

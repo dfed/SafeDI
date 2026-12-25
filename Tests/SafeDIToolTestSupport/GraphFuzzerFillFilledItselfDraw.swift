@@ -55,6 +55,8 @@ import Foundation
 ///   hands a place only the values that the loop's own library types read. A required read of one is refused.
 /// - A loop of one or two libraries: `GraphFuzzerValueHandedOnDraw` and `GraphFuzzerLaterRoundValueDraw` draw those.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
+/// - Two parents of one fill: a builder makes a new `FirstFill` for each caller, so a second parent repeats the first.
+/// - Declaration order beyond the value's: which place stands first decides nothing here, since no place reads another.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

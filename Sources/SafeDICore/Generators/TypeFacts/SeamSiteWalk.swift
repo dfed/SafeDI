@@ -393,10 +393,11 @@ struct SeamSiteWalk {
 	mutating func children(of key: SeamRouteKey) -> [SeamRouteChild] {
 		if let known = childrenByKey[key] {
 			return known
+		} else {
+			let children = childrenAfresh(of: key)
+			childrenByKey[key] = children
+			return children
 		}
-		let children = childrenAfresh(of: key)
-		childrenByKey[key] = children
-		return children
 	}
 
 	/// The key whose children a reader that asks per type reads for the scope a child with `key` builds
