@@ -1,5 +1,0 @@
-kind matrix
-set sendside
-texts 101
-limit 5400
-asked 2026-12-25T12:30:51Z
