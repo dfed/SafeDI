@@ -70,8 +70,9 @@ struct SafeDIToolCrossModuleMatrixTests {
 		#expect(rejected == [])
 	}
 
-	/// A class without a stamp hides from the comparator that a lazy value of it was built early.
-	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases)
+	/// A class without a stamp hides from the comparator that a lazy value of it was built early. In the former tests' apps
+	/// a class without the attribute has a stamp too, which `fixtureText_givesEachTypeOneMark_whenAppSetsOverrides` counts.
+	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases.filter { $0 != .formerTests })
 	func fixtureText_givesEachInstantiableClassOneStamp_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet) throws {
 		var classesByText = [String: [FixtureClass]]()
 		var classesWithoutOneStamp = [String]()
@@ -507,22 +508,28 @@ struct SafeDIToolCrossModuleMatrixTests {
 		])
 	}
 
-	/// A structure without an identity hides from the comparator that it was built anew or swapped for an equal one.
+	/// A type without a mark hides from the comparator that its value was built anew or swapped for an equal one.
 	@Test
-	func fixtureText_givesEachInstantiableStructureOneIdentity_whenAppSetsOverrides() throws {
+	func fixtureText_givesEachTypeOneMark_whenAppSetsOverrides() throws {
 		var structureCount = 0
-		var structuresWithoutOneIdentity = [String]()
+		var classCount = 0
+		var typesWithoutOneMark = [String]()
 		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
 			let app = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed)
-			let visitor = FixtureStructureVisitor(viewMode: .sourceAccurate)
+			let visitor = FixtureTypeVisitor(viewMode: .sourceAccurate)
 			for declaration in app.modules.flatMap(\.declarations) {
 				visitor.walk(Parser.parse(source: app.fixtureText(of: declaration)))
 			}
-			structureCount += visitor.identityCounts.count
-			structuresWithoutOneIdentity += visitor.identityCounts.filter { $0.count != 1 }.map { "\(seed) \($0.name)" }
+			structureCount += visitor.structures.count
+			classCount += visitor.classes.count
+			let classNames = Set(visitor.classes.map(\.name))
+			typesWithoutOneMark += visitor.structures.filter { $0.markCount != 1 }.map { "\(seed) \($0.name)" }
+			// A class that inherits from one of the app's has its stamp.
+			typesWithoutOneMark += visitor.classes.filter { $0.markCount != (classNames.isDisjoint(with: $0.inheritedNames) ? 1 : 0) }.map { "\(seed) \($0.name)" }
 		}
-		#expect(structureCount == 3_086)
-		#expect(structuresWithoutOneIdentity == [])
+		#expect(structureCount == 3_175)
+		#expect(classCount == 1_947)
+		#expect(typesWithoutOneMark == [])
 	}
 
 	@Test
@@ -826,14 +833,37 @@ private final class FixtureClassVisitor: SyntaxVisitor {
 	}
 }
 
-/// How many identities each `@Instantiable` structure of a text stores.
-private final class FixtureStructureVisitor: SyntaxVisitor {
-	private(set) var identityCounts = [(name: String, count: Int)]()
+/// The structures, and the classes and actors, a text declares, with how many marks each stores: an identity or a stamp.
+private final class FixtureTypeVisitor: SyntaxVisitor {
+	struct FixtureType {
+		let name: String
+		let inheritedNames: [String]
+		let markCount: Int
+	}
+
+	private(set) var structures = [FixtureType]()
+	private(set) var classes = [FixtureType]()
 
 	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-		if node.attributes.contains(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Instantiable" }) {
-			identityCounts.append((name: node.name.text, count: node.memberBlock.members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.structureIdentity }))
-		}
+		structures.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.structureIdentity))
 		return .visitChildren
+	}
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		classes.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.creationStamp))
+		return .visitChildren
+	}
+
+	override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+		classes.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.creationStamp))
+		return .visitChildren
+	}
+
+	private func fixtureType(named name: TokenSyntax, inheriting inheritance: InheritanceClauseSyntax?, members: MemberBlockSyntax, mark: String) -> FixtureType {
+		FixtureType(
+			name: name.text,
+			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
+			markCount: members.members.count { $0.decl.trimmedDescription == mark },
+		)
 	}
 }

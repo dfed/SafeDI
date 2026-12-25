@@ -294,7 +294,9 @@ struct GraphFuzzerCrossModuleListedApp {
 	/// Whether the probes also call each mock once for each place its `safeDIOverrides` offers.
 	var passesOverrides = false
 
-	/// The names of the classes and actors the app declares `@Instantiable`.
+	/// The names of the classes and actors the app declares.
+	private let classNames: Set<String>
+	/// Those of `classNames` the app declares `@Instantiable`.
 	private let instantiableClassNames: Set<String>
 
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
@@ -363,7 +365,9 @@ struct GraphFuzzerCrossModuleListedApp {
 				}
 			})
 		}
-		instantiableClassNames = Set(modules.flatMap(\.declarations).flatMap { Self.instantiableHeaders(in: Self.text(of: $0), declaredAs: "class|actor").map(\.name) })
+		let texts = modules.flatMap(\.declarations).map(Self.text(of:))
+		classNames = Set(texts.flatMap(Self.typeHeaders(in:)).filter { !$0.isStructure }.map(\.name))
+		instantiableClassNames = Set(texts.flatMap(Self.instantiableClassHeaders(in:)).map(\.name))
 	}
 
 	/// The type an `@Instantiable` class's or structure's text declares, its properties those of its lines that begin with a
@@ -668,31 +672,50 @@ struct GraphFuzzerCrossModuleListedApp {
 	/// `declaration` as the fixture spells it before the seed's prefix: with a creation stamp as the first member of each class
 	/// and actor it declares `@Instantiable`, a nested one and each clause's of an `#if` among them. A class that inherits
 	/// from an `@Instantiable` class of the app inherits its stamp, and an extension's type and a class without the
-	/// attribute get none. In an app with `passesOverrides` each `@Instantiable` structure gets an identity.
+	/// attribute get none. In an app with `passesOverrides` each class and actor gets a stamp, `@Instantiable` or not, and each
+	/// structure an identity, since a value handed on, one built anew and one swapped for it read alike otherwise.
 	func fixtureText(of declaration: Declaration) -> String {
 		var text = Self.text(of: declaration)
-		if passesOverrides {
-			for header in Self.instantiableHeaders(in: text, declaredAs: "struct").reversed() {
-				text.insert(contentsOf: "\n\(header.indentation)    \(GraphFuzzerLoopMatrixSource.structureIdentity)\n", at: header.end)
-			}
-		}
-		for header in Self.instantiableHeaders(in: text, declaredAs: "class|actor").reversed() where instantiableClassNames.isDisjoint(with: header.inheritedNames) {
-			text.insert(contentsOf: "\n\(header.indentation)    \(GraphFuzzerLoopMatrixSource.creationStamp)\n", at: header.end)
+		let stampedClassNames = passesOverrides ? classNames : instantiableClassNames
+		let headers = passesOverrides ? Self.typeHeaders(in: text) : Self.instantiableClassHeaders(in: text)
+		for header in headers.reversed() where header.isStructure || stampedClassNames.isDisjoint(with: header.inheritedNames) {
+			let property = header.isStructure ? GraphFuzzerLoopMatrixSource.structureIdentity : GraphFuzzerLoopMatrixSource.creationStamp
+			text.insert(contentsOf: "\n\(header.indentation)    \(property)\n", at: header.end)
 		}
 		return text
 	}
 
-	/// Where `text` opens each type it declares `@Instantiable` by one of `keywords`, `class|actor`, and the names after its
-	/// colon.
-	private static func instantiableHeaders(in text: String, declaredAs keywords: String) -> [(name: String, inheritedNames: [String], indentation: String, end: String.Index)] {
-		guard let expression = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)@Instantiable\b.*\n(?:[ \t]*@.*\n)*[ \t]*(?:\w+ )*(?:\#(keywords)) (\w+)([^{\n]*)\{$"#) else { return [] }
+	/// Where a text opens a type it declares.
+	private struct TypeHeader {
+		let isStructure: Bool
+		let name: String
+		/// The names after the type's colon.
+		let inheritedNames: [String]
+		let indentation: String
+		let end: String.Index
+	}
+
+	/// Each class and actor `text` declares `@Instantiable`.
+	private static func instantiableClassHeaders(in text: String) -> [TypeHeader] {
+		headers(in: text, matching: #"(?m)^([ \t]*)@Instantiable\b.*\n(?:[ \t]*@.*\n)*[ \t]*(?:\w+ )*(class|actor) (\w+)([^{\n]*)\{$"#)
+	}
+
+	/// Each class, actor and structure `text` declares, one without members, `struct Mark {}`, among them.
+	private static func typeHeaders(in text: String) -> [TypeHeader] {
+		headers(in: text, matching: #"(?m)^([ \t]*)(?:\w+ )*(class|actor|struct) (\w+)([^{\n]*)\{(?=\}?$)"#)
+	}
+
+	private static func headers(in text: String, matching pattern: String) -> [TypeHeader] {
+		guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
 		return expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
 			guard let indentation = Range(match.range(at: 1), in: text),
-			      let name = Range(match.range(at: 2), in: text),
-			      let inheritance = Range(match.range(at: 3), in: text),
+			      let keyword = Range(match.range(at: 2), in: text),
+			      let name = Range(match.range(at: 3), in: text),
+			      let inheritance = Range(match.range(at: 4), in: text),
 			      let header = Range(match.range, in: text)
 			else { return nil }
-			return (
+			return TypeHeader(
+				isStructure: text[keyword] == "struct",
 				name: String(text[name]),
 				inheritedNames: text[inheritance].split(whereSeparator: { ":, ".contains($0) }).map(String.init),
 				indentation: String(text[indentation]),
