@@ -1162,126 +1162,35 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ALink {
 		        let stamp = stamp ?? (AStamp())
-		        nonisolated final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            var configuration: Configuration {
-		                if let kept { return kept }
-		                let made = make()
-		                kept = made
-		                return made
-		            }
-		            private var kept: Configuration?
-		            let make: () -> Configuration
-		        }
-		        nonisolated struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        nonisolated final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-		                self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
-		                self.made = made
-		                self.top = top
-		                self.isLeftOut = isLeftOut
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            let isLeftOut: Bool
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
+		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
+		        }
+		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
 		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_BLink_MockConfiguration>) -> BLink {
-		            let zLinkBuilder = Instantiator<ZLink> { __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_ZLink_MockConfiguration() : __safeDI_entered.configuration.zLinkBuilder)) }
+		            let zLinkBuilder = Instantiator<ZLink> {
+		                __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true))
+		            }
 		            return BLink.__safeDI_init(zLinkBuilder: zLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ZLink_MockConfiguration>) -> ZLink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_App_ALink_MockConfiguration())) }
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let aLinkBuilder = Instantiator<ALink> {
+		                __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_App_ALink_MockConfiguration()))
+		            }
 		            return ZLink.__safeDI_init(cache: cache, aLinkBuilder: aLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ALink_MockConfiguration>) -> ALink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(session: session)
-		            let bLinkBuilder = Instantiator<BLink> { __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_BLink_MockConfiguration())) }
-		            return ALink.__safeDI_init(cache: cache, bLinkBuilder: bLinkBuilder, stamp: nil, safeDIBuilder: nil)
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let bLinkBuilder = Instantiator<BLink> {
+		                __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bLinkBuilder))
+		            }
+		            return ALink.__safeDI_init(cache: cache, bLinkBuilder: bLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let bLinkBuilder = Instantiator<BLink> { __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bLinkBuilder)) }
+		        let bLinkBuilder = Instantiator<BLink> {
+		            __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bLinkBuilder))
+		        }
 		        return ALink(cache: cache, bLinkBuilder: bLinkBuilder, stamp: stamp)
 		    }
 		}
@@ -1381,124 +1290,34 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> BLink {
 		        let stamp = stamp ?? (AStamp())
-		        nonisolated final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            var configuration: Configuration {
-		                if let kept { return kept }
-		                let made = make()
-		                kept = made
-		                return made
-		            }
-		            private var kept: Configuration?
-		            let make: () -> Configuration
-		        }
-		        nonisolated struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        nonisolated final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-		                self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
-		                self.made = made
-		                self.top = top
-		                self.isLeftOut = isLeftOut
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            let isLeftOut: Bool
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ZLink_MockConfiguration>) -> ZLink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, __safeDI_App_ALink_MockConfiguration())) }
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let aLinkBuilder = Instantiator<ALink> {
+		                __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_App_ALink_MockConfiguration()))
+		            }
 		            return ZLink.__safeDI_init(cache: cache, aLinkBuilder: aLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ALink_MockConfiguration>) -> ALink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(session: session)
-		            let bLinkBuilder = Instantiator<BLink> { __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_App_BLink_MockConfiguration())) }
-		            return ALink.__safeDI_init(cache: cache, bLinkBuilder: bLinkBuilder, stamp: nil, safeDIBuilder: nil)
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let bLinkBuilder = Instantiator<BLink> {
+		                __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bLinkBuilder))
+		            }
+		            return ALink.__safeDI_init(cache: cache, bLinkBuilder: bLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_BLink_MockConfiguration>) -> BLink {
-		            let zLinkBuilder = Instantiator<ZLink> { __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_ZLink_MockConfiguration())) }
-		            return BLink.__safeDI_init(zLinkBuilder: zLinkBuilder, stamp: nil, safeDIBuilder: nil)
+		            let zLinkBuilder = Instantiator<ZLink> {
+		                __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true))
+		            }
+		            return BLink.__safeDI_init(zLinkBuilder: zLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let zLinkBuilder = Instantiator<ZLink> { __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.zLinkBuilder)) }
+		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
+		        }
+		        let zLinkBuilder = Instantiator<ZLink> {
+		            __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.zLinkBuilder, nearestOfType: true))
+		        }
 		        return BLink(zLinkBuilder: zLinkBuilder, stamp: stamp)
 		    }
 		}
@@ -1585,27 +1404,29 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		    ) -> Screen {
 		        let session: Session? = safeDIOverrides.session
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<ALink.SafeDIMockConfiguration>) -> ALink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(session: session)
-		            let bLinkBuilder = Instantiator<BLink> { __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? BLink.SafeDIMockConfiguration() : __safeDI_entered.configuration.bLinkBuilder)) }
-		            return ALink(cache: cache, bLinkBuilder: bLinkBuilder)
-		        }
-		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<BLink.SafeDIMockConfiguration>) -> BLink {
-		            let zLinkBuilder = Instantiator<ZLink> { __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? ZLink.SafeDIMockConfiguration() : __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true)) }
-		            return BLink(zLinkBuilder: zLinkBuilder)
-		        }
-		        func __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_Entered<ZLink.SafeDIMockConfiguration>) -> ZLink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, ALink.SafeDIMockConfiguration())) }
+		        func __safeDI_zLink(__safeDI_entered: __safeDI_Entered<ZLink.SafeDIMockConfiguration>) -> ZLink {
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let aLinkBuilder = Instantiator<ALink> {
+		                __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, ALink.SafeDIMockConfiguration()))
+		            }
 		            return if __safeDI_entered.isLeftOut { ZLink(cache: cache, aLinkBuilder: aLinkBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, aLinkBuilder, __safeDI_entered.configuration.stamp) } else { ZLink(cache: cache, aLinkBuilder: aLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
 		        }
-		        func __safeDI_zLink(__safeDI_entered: __safeDI_Entered<ZLink.SafeDIMockConfiguration>) -> ZLink {
+		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<ALink.SafeDIMockConfiguration>) -> ALink {
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let bLinkBuilder = Instantiator<BLink> {
+		                __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bLinkBuilder))
+		            }
+		            return if __safeDI_entered.isLeftOut { ALink(cache: cache, bLinkBuilder: bLinkBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, bLinkBuilder, __safeDI_entered.configuration.stamp) } else { ALink(cache: cache, bLinkBuilder: bLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<BLink.SafeDIMockConfiguration>) -> BLink {
+		            let zLinkBuilder = Instantiator<ZLink> {
+		                __safeDI_zLink(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true))
+		            }
+		            return if __safeDI_entered.isLeftOut { BLink(zLinkBuilder: zLinkBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(zLinkBuilder, __safeDI_entered.configuration.stamp) } else { BLink(zLinkBuilder: zLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		        }
+		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, ALink.SafeDIMockConfiguration())) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, aLinkBuilder, __safeDI_entered.configuration.stamp) } else { ZLink(cache: cache, aLinkBuilder: aLinkBuilder, stamp: __safeDI_entered.configuration.stamp) }
+		            return if let safeDIBuilder { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
 		        }
 		        let zLink: ZLink = __safeDI_zLink(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.zLink))
 		        return Screen(zLink: zLink)
@@ -1661,126 +1482,35 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ZLink {
 		        let stamp = stamp ?? (AStamp())
-		        nonisolated final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            var configuration: Configuration {
-		                if let kept { return kept }
-		                let made = make()
-		                kept = made
-		                return made
-		            }
-		            private var kept: Configuration?
-		            let make: () -> Configuration
-		        }
-		        nonisolated struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        nonisolated final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let isLeftOut: Bool
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                self.isLeftOut = isLeftOut
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-		                self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
-		                self.made = made
-		                self.top = top
-		                self.isLeftOut = isLeftOut
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            let isLeftOut: Bool
-		            var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ALink_MockConfiguration>) -> ALink {
+		        func __safeDI_cache(safeDIBuilder: ((Session?) -> Cache)?) -> Cache {
 		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let bLinkBuilder = Instantiator<BLink> { __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? __safeDI_App_BLink_MockConfiguration() : __safeDI_entered.configuration.bLinkBuilder)) }
+		            return if let safeDIBuilder { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
+		        }
+		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
+		        func __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ALink_MockConfiguration>) -> ALink {
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let bLinkBuilder = Instantiator<BLink> {
+		                __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bLinkBuilder))
+		            }
 		            return ALink.__safeDI_init(cache: cache, bLinkBuilder: bLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_bLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_BLink_MockConfiguration>) -> BLink {
-		            let zLinkBuilder = Instantiator<ZLink> { __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.isLeftOut ? __safeDI_App_ZLink_MockConfiguration() : __safeDI_entered.configuration.zLinkBuilder)) }
+		            let zLinkBuilder = Instantiator<ZLink> {
+		                __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.zLinkBuilder, nearestOfType: true))
+		            }
 		            return BLink.__safeDI_init(zLinkBuilder: zLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_zLinkBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_App_ZLink_MockConfiguration>) -> ZLink {
-		            _ = Cache.__safeDI_Cache_mock_D4A974D59A93702C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder(session) } else { Cache.__safeDI_mock(session: session) }
-		            let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_ALink_MockConfiguration())) }
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache)
+		            let aLinkBuilder = Instantiator<ALink> {
+		                __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, __safeDI_App_ALink_MockConfiguration()))
+		            }
 		            return ZLink.__safeDI_init(cache: cache, aLinkBuilder: aLinkBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let aLinkBuilder = Instantiator<ALink> { __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aLinkBuilder)) }
+		        let aLinkBuilder = Instantiator<ALink> {
+		            __safeDI_aLinkBuilder(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.aLinkBuilder))
+		        }
 		        return ZLink(cache: cache, aLinkBuilder: aLinkBuilder, stamp: stamp)
 		    }
 		}
@@ -1833,58 +1563,6 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		#endif
 
 		#if DEBUG
-		/// Configuration for how `ALink` is constructed within the public mock trees of module `App`.
-		nonisolated public struct __safeDI_App_ALink_MockConfiguration {
-		    public init(
-		        cache: ((Session?) -> Cache)? = nil,
-		        bLinkBuilder: __safeDI_App_BLink_MockConfiguration = .init(),
-		        stamp: AStamp? = nil,
-		        _ safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)? = nil
-		    ) {
-		        __safeDI_storage = __safeDI_Storage(
-		            cache: cache,
-		            bLinkBuilder: bLinkBuilder,
-		            stamp: stamp,
-		            safeDIBuilder: safeDIBuilder
-		        )
-		    }
-
-		    public var cache: ((Session?) -> Cache)? { __safeDI_storage.cache }
-		    public var bLinkBuilder: __safeDI_App_BLink_MockConfiguration { __safeDI_storage.bLinkBuilder }
-		    /// `nil` keeps the default of `ALink`’s `stamp`.
-		    public var stamp: AStamp? { __safeDI_storage.stamp }
-		    /// Overrides how `ALink` is constructed. Parameters match the type’s initializer or custom mock method.
-		    public var safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)? { __safeDI_storage.safeDIBuilder }
-
-		    private let __safeDI_storage: __safeDI_Storage
-
-		    private final class __safeDI_Storage {
-		        init(
-		            cache: ((Session?) -> Cache)?,
-		            bLinkBuilder: __safeDI_App_BLink_MockConfiguration,
-		            stamp: AStamp?,
-		            safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?
-		        ) {
-		            self.cache = cache
-		            self.bLinkBuilder = bLinkBuilder
-		            self.stamp = stamp
-		            self.safeDIBuilder = safeDIBuilder
-		        }
-
-		        let cache: ((Session?) -> Cache)?
-		        let bLinkBuilder: __safeDI_App_BLink_MockConfiguration
-		        let stamp: AStamp?
-		        let safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?
-		    }
-		}
-
-		extension ALink {
-		    static func __safeDI_init(cache: Cache, bLinkBuilder: Instantiator<BLink>, stamp: AStamp?, safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?) -> ALink {
-		        let stamp = stamp ?? (AStamp())
-		        return if let safeDIBuilder { safeDIBuilder(cache, bLinkBuilder, stamp) } else { ALink(cache: cache, bLinkBuilder: bLinkBuilder, stamp: stamp) }
-		    }
-		}
-
 		/// Configuration for how `ZLink` is constructed within the public mock trees of module `App`.
 		nonisolated public struct __safeDI_App_ZLink_MockConfiguration {
 		    public init(
@@ -1974,6 +1652,58 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		    static func __safeDI_init(zLinkBuilder: Instantiator<ZLink>, stamp: AStamp?, safeDIBuilder: ((Instantiator<ZLink>, AStamp) -> BLink)?) -> BLink {
 		        let stamp = stamp ?? (AStamp())
 		        return if let safeDIBuilder { safeDIBuilder(zLinkBuilder, stamp) } else { BLink(zLinkBuilder: zLinkBuilder, stamp: stamp) }
+		    }
+		}
+
+		/// Configuration for how `ALink` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_ALink_MockConfiguration {
+		    public init(
+		        cache: ((Session?) -> Cache)? = nil,
+		        bLinkBuilder: __safeDI_App_BLink_MockConfiguration = .init(),
+		        stamp: AStamp? = nil,
+		        _ safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            cache: cache,
+		            bLinkBuilder: bLinkBuilder,
+		            stamp: stamp,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var cache: ((Session?) -> Cache)? { __safeDI_storage.cache }
+		    public var bLinkBuilder: __safeDI_App_BLink_MockConfiguration { __safeDI_storage.bLinkBuilder }
+		    /// `nil` keeps the default of `ALink`’s `stamp`.
+		    public var stamp: AStamp? { __safeDI_storage.stamp }
+		    /// Overrides how `ALink` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            cache: ((Session?) -> Cache)?,
+		            bLinkBuilder: __safeDI_App_BLink_MockConfiguration,
+		            stamp: AStamp?,
+		            safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?
+		        ) {
+		            self.cache = cache
+		            self.bLinkBuilder = bLinkBuilder
+		            self.stamp = stamp
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let cache: ((Session?) -> Cache)?
+		        let bLinkBuilder: __safeDI_App_BLink_MockConfiguration
+		        let stamp: AStamp?
+		        let safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?
+		    }
+		}
+
+		extension ALink {
+		    static func __safeDI_init(cache: Cache, bLinkBuilder: Instantiator<BLink>, stamp: AStamp?, safeDIBuilder: ((Cache, Instantiator<BLink>, AStamp) -> ALink)?) -> ALink {
+		        let stamp = stamp ?? (AStamp())
+		        return if let safeDIBuilder { safeDIBuilder(cache, bLinkBuilder, stamp) } else { ALink(cache: cache, bLinkBuilder: bLinkBuilder, stamp: stamp) }
 		    }
 		}
 
