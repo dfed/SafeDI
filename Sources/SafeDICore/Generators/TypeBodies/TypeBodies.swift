@@ -1945,9 +1945,16 @@ struct TypeBodies: Sendable {
 				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
 		}
+		let labelsGiven = forMockGeneration ? labelsGivenBesideUnprovidedReads() : nil
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
-				answer(read: read, in: index)
+				if let labelsGiven, bodies[index].reads[read].isUnprovided, !labelsGiven.contains(values[Int(bodies[index].reads[read].value)].property.label) {
+					// No caller has a value to hand, so none is asked for one.
+					bodies[index].reads[read].answer = .nothing
+					bodies[index].reads[read].form = []
+				} else {
+					answer(read: read, in: index)
+				}
 			}
 			for use in bodies[index].levelUses.indices {
 				answer(levelUse: use, in: index)
@@ -2227,6 +2234,31 @@ struct TypeBodies: Sendable {
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		leaveOutUnusedRows(Array(ownRows.keys))
+	}
+
+	/// The labels that anything in the module gives a value for: what a type builds, renames or is forwarded, what a mock takes
+	/// or offers an override for, and what a library hands on at a place. `nil` where no type instantiates only if available
+	/// what nothing in the module builds, as only such a read asks.
+	///
+	/// Without this, such a read of a label nothing gives would go up through every type around it, as far as the mock, and
+	/// through every type of a loop. The work grows with the bodies' items and members, in a module that has such a read.
+	private func labelsGivenBesideUnprovidedReads() -> Set<String>? {
+		guard bodies.contains(where: { $0.reads.contains(where: \.isUnprovided) }) else { return nil }
+		var steps = 0
+		var labels = Set<String>()
+		for body in bodies {
+			for item in body.items where !Self.isUnprovided(item) {
+				labels.insert(item.property.label)
+			}
+			labels.formUnion(body.forwarded.lazy.map(\.label))
+			steps += body.items.count + body.forwarded.count
+			for member in body.members {
+				labels.formUnion(member.fields.lazy.map(\.label))
+				steps += member.fields.count
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return labels
 	}
 
 	/// Splits each row that a body other than a mock's root hands a type only from an override, because what the type's body
