@@ -231,9 +231,9 @@ extension ScopeGenerator {
 						arguments.append("\(enumCase.name.spelledAsArgumentLabel): \(value)")
 						continue
 					}
-					let count = enumCase.values?.fields.count ?? 0
-					let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).map { carrierValues.use(ofLevel: $0, count: count) }
-					let parameterCount = (use?.structEnd == nil ? 0 : 1) + (use?.extras ?? 0..<count).count
+					let fields = enumCase.values?.fields ?? []
+					let use = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
+					let parameterCount = (use?.run == nil ? 0 : 1) + (use?.extras ?? fields.indices).count
 					ignoredArguments = parameterCount == 0 ? "" : "\(Array(repeating: "_", count: parameterCount).joined(separator: ", ")) in "
 				} else {
 					ignoredArguments = "_ in "
