@@ -124,7 +124,11 @@ struct LibrariesBeneath: Sendable {
 		var typesFilled = Set<TypeDescription>()
 		for scopeEnum in signature.scopeEnums {
 			typesFilled.formUnion(scopeEnum.cases.compactMap { enumCase in
-				if case let .fill(innerKey, _, _, _, _) = enumCase.kind, !keys.contains(innerKey) { innerKey.seamType } else { nil }
+				if case let .fill(innerKey, _, _, _, _) = enumCase.kind, !keys.contains(innerKey) {
+					innerKey.seamType
+				} else {
+					nil
+				}
 			})
 			let typesCalled = scopeEnum.cases.compactMap(\.kind.libraryCalled)
 			GenerationWork.record(1 + scopeEnum.cases.count, by: .readingLevelsRecords)
@@ -199,7 +203,7 @@ struct LibrariesBeneath: Sendable {
 		let moduleNames: [TypeDescription: String]
 
 		var saysLabels: Bool {
-			!labelsWithheld.isEmpty || labelsListed.contains { $0.value.count > 0 }
+			!labelsWithheld.isEmpty || labelsListed.contains { !$0.value.isEmpty }
 		}
 	}
 
