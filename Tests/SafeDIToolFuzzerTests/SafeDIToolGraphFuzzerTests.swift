@@ -2677,9 +2677,15 @@ struct SafeDIToolGraphFuzzerTests {
 
 		let failure = try #require(failures[runs.fixture.seed]?.first)
 		#expect(failure.kind == .seamBuildsOtherValuesThanInline, Comment(rawValue: failure.details))
-		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards.
-		#expect(failure.valueDifferences.first == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
-		#expect(failure.valueDifferences.count == 1, "\(failure.valueDifferences)")
+		// Seed 16's receiver beneath the spelling's seam gets `nil` where inline it gets the value its host forwards: in each
+		// of the two hosts the root's builder is opened for, and in the host probed on its own.
+		let receiver = "spellSeam > spellChild > \(perturbed.label):"
+		#expect(failure.valueDifferences.map { $0.prefix { $0 != "\n" } } == [
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) > \(receiver)",
+			"probe `S16_Root0()` at <1> S16_Root0 > spellHostBuilder > instantiate(sample) again > \(receiver)",
+			"probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > \(receiver)",
+		])
+		#expect(failure.valueDifferences.last == "probe `S16_Root0().spellHostBuilder.instantiate(S16_SpellOuter.Item())` at <1> S16_SpellHost > spellSeam > spellChild > \(perturbed.label):\n  feature:     \(perturbed.label): nil\n  known right: \(perturbed.label): <2> S16_SpellOuter.Item (seen, first at <1> S16_SpellHost > spelled)")
 		#expect(failure.details.hasPrefix(failure.valueDifferences.joined(separator: "\n") + "\n"))
 		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]).isEmpty)
 	}

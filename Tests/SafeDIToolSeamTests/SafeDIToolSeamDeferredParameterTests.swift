@@ -1604,8 +1604,7 @@ struct SafeDIToolSeamDeferredParameterTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsOwnAliasFromOptionalAutoclosure_whenSeamRetypesRequiredOptionalPassThroughKeepingItsLabel() async throws {
 		// Cell 38d: a required label-keeping retype of `token: Secret?`, which `Holder` forwards, reads the autoclosure
-		// where it is bound; no memo is declared. The comparator does not traverse an instantiator with forwarded
-		// properties, so the values are not compared.
+		// where it is bound; no memo is declared.
 		let files = Self.ownAliasFixture(
 			alias: #"@Received(fulfilledByDependencyNamed: "token", ofType: Secret?.self) let token: (any Auth)?"#,
 			aliasType: "(any Auth)?",

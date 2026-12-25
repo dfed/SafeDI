@@ -605,7 +605,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		])
 
 		#expect(Self.samples(of: fixture).forwardedPropertiesSamples == [
-			DifferentialValueSample(type: "S1_Screen.ForwardedProperties", expression: "(count: 0, format: { _ in \"\" }, session: differentialValueSample(S1_Session()))"),
+			DifferentialValueSample(type: "S1_Screen.ForwardedProperties", expression: "(count: differentialValueNumberedSample { (number: Int) -> Int in Int(1_000_000 + number) }, format: { _ in \"\" }, session: differentialValueSample(S1_Session()))"),
 		])
 	}
 
