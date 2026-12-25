@@ -71,14 +71,20 @@ extension MockTypeCodeForm {
 	/// (`TypeBody.memberOverridingCall(named:isSendable:)`).
 	func holdsOverridesAsClosure(at call: TypeCodeCall) -> Bool {
 		let caller = bodies[call.caller]
-		return !caller.isRoot && storesFieldsAsClosures(call.caller) || caller.requiresSendableOverride(at: call.call)
+		return !caller.isRoot && storesFieldsAsClosures(call.caller) || caller.requiresSendableOverride(ofMockCalledAt: call.call)
 	}
 }
 
 extension TypeBody {
 	/// Whether what overrides the type `call` builds is captured by a `@Sendable` function, or sent to an actor.
 	func requiresSendableOverride(at call: Int32) -> Bool {
-		isSendable || items[Int(calls[Int(call)].spot)].property.propertyType.isSendable || sendsArgumentsToActor
+		requiresSendableOverride(ofMockCalledAt: call) || sendsArgumentsToActor
+	}
+
+	/// Whether what overrides the public mock that `call` calls is captured by a `@Sendable` function. An actor’s argument
+	/// asks for no `@Sendable` there, which 2.4.6 doesn’t ask of a test either.
+	func requiresSendableOverride(ofMockCalledAt call: Int32) -> Bool {
+		isSendable || items[Int(calls[Int(call)].spot)].property.propertyType.isSendable
 	}
 }
 

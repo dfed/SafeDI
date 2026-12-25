@@ -360,6 +360,67 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A value that a fill of a called public mock requires under another name is a required parameter of the mock, though every other type receives it only if it is available.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_requiresValue_whenOnlyFillRequiresItUnderAnotherName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillRequiresUnderAnotherNameWhatOthersReadOnlyIfAvailable,
+			order: order,
+			printed: #"""
+			Home.mock, no ink: Home 1 ink=nil
+			  card: Card 2 ink=nil
+			  shelf: Shelf 3
+			    label: Tag 4 color=nil text=tag
+			Home.mock, ink red: Home 1
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  ink: Ink 4 color=red
+			  shelf: Shelf 5
+			    label: Tag 6 text=tag
+			      color: Ink 7 color=red
+			"""#,
+		)
+	}
+
+	/// A fill of a called public mock gets the value passed for the form it reads, though a type beside it requires another form of the label.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_offersFormFillReads_whenTypeBesideItRequiresAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsOnlyIfAvailableBesideOneThatRequiresAnotherForm,
+			order: order,
+			printed: #"""
+			Home.mock, ink red: Home 1 ink=nil
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  shelf: Shelf 4
+			    label: Tag 5 ink=nil text=tag
+			Home.mock, ink red and gloss: Home 1 ink=nil
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  shelf: Shelf 4
+			    label: Tag 5 text=tag
+			      ink: Gloss 6 shine=high
+			"""#,
+		)
+	}
+
+	/// The override of a called public mock takes a closure that captures what is not `Sendable`, though an actor takes what the mock builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverrideThatIsNotSendable_whenActorTakesWhatCalledPublicMockBuilds(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .actorTakesWhatPublicMockBuilds,
+			order: order,
+			printed: #"""
+			Home.mock, shelf: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3 text=shelf 1
+			"""#,
+		)
+	}
+
 	/// A builder passed to `mock()` builds the places of a public mock that is built inline, and of the types beneath it, and nothing else.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -455,6 +516,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			    label: Tag 9 ink=nil text=tag
 			  shelf: Shelf 10
 			    label: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			"""#,
+		)
+	}
+
+	/// The function that builds a value labeled `isBeneathPublicMock` is named apart from the parameter that tells a function
+	/// whether a public mock stands above what it builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsValue_whenItsLabelIsSpelledLikeTheParameterOfItsFunctions(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPublicMockInlineBesideCall.relabeling("label", as: "isBeneathPublicMock"),
+			order: order,
+			printed: #"""
+			Yard.mock: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 text=tag
+			      ink: Ink 3 again
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=tag
+			    labelBuilder(): Tag 12 ink=nil text=tag
+			Yard.mock, builder: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			Yard.mock, builder and override: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
 			    labelBuilder(): Tag 12 ink=nil text=erased
 			"""#,
 		)

@@ -79,6 +79,18 @@ struct MockLibraryTypesApplication: Sendable {
 		Self.describer + "\n\n" + program(order)
 	}
 
+	/// The application with every property labeled `label`, and what its program calls it by, labeled `newLabel`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func relabeling(_ label: String, as newLabel: String) -> Self {
+		func relabeled(_ code: String) -> String {
+			code.replacing(try! Regex(#"\b\#(label)\b"#), with: newLabel)
+		}
+		return Self(
+			modules: modules.map { Module(name: $0.name, dependencies: $0.dependencies, types: relabeled($0.types)) },
+			program: { [program] in relabeled(program($0)) },
+		)
+	}
+
 	/// Turns each run of property lines around. A type's initializer keeps its order, as when a user moves the
 	/// properties alone.
 	private static func reversingProperties(of types: String) -> String {

@@ -25,7 +25,10 @@
 ///
 /// Every row is keyed by a declaration, never by a root. A column is a receive only if available, or a required receive's
 /// read set, of a label that some required receive of the module can pin, so a module whose labels have one form each
-/// folds nothing. The four folds follow each edge once, and a root reads the rows of itself and of its children. Judging which required read sets pin which receives grows with the forms one label is received in, squared.
+/// folds nothing. The four folds follow each edge once, and a root reads the rows of itself and of its children. Where a fill
+/// requires a label that a receive outside the fills leaves unpinned, three more folds, each over every edge once, say what
+/// `mock()` offers for it all the same. Judging which required read sets pin which receives grows with the forms one label is
+/// received in, squared.
 struct MockParameterPins {
 	/// - Parameters:
 	///   - receives: What each declaration's tree receives from above it, by the positions of `properties`.
@@ -168,10 +171,11 @@ struct MockParameterPins {
 			}()
 		}
 
-		rootLevels = pinnableLabels.isEmpty ? [:] : roots.reduce(into: [:]) { rootLevels, root in
-			guard rootLevels[root] == nil else { return }
+		var rootLevels = [Int: RootLevel]()
+		for root in pinnableLabels.isEmpty ? [] : roots {
+			guard rootLevels[root] == nil else { continue }
 			let labels = Self.labelsBoundInSeveralForms(byRootAt: root, among: pinnableLabels, graph: graph, receives: receivesFromAbove, properties: properties)
-			guard !labels.isEmpty else { return }
+			guard !labels.isEmpty else { continue }
 			/// What `node` receives only if available, of the labels the root binds in several forms.
 			func received(by node: Int) -> [Int32] {
 				let received = receivesFromAbove.received.columns(inRow: node)
@@ -208,9 +212,79 @@ struct MockParameterPins {
 			let receivedByRoot = received(by: root).map { properties[Int($0)] }
 			level.passedNil = Set(receivedByRoot.lazy.filter { !read.contains($0) }.map(\.asUnwrappedProperty))
 				.subtracting(receivedByRoot.lazy.filter { read.contains($0) }.map(\.asUnwrappedProperty))
+			rootLevels[root] = level
+		}
+
+		// A fill reads a value that every other receiver is passed `nil` for, unless a required receive of a type above the
+		// fill pins it. As in 2.4.6, that receive pins only where some receiver of the value isn't pinned by its own type or
+		// what is beneath it. What the fills of the calls beneath each declaration read from above it, of what some root's
+		// level passes `nil`:
+		let propertiesPassedNil = rootLevels.values.reduce(into: Set<Property>()) { $0.formUnion($1.passedNil) }
+		if !propertiesPassedNil.isEmpty {
+			let readByFillAtEdge = edgeIsFill.indices.reduce(into: [Int: [Int32]]()) { readByFillAtEdge, edge in
+				guard edgeIsFill[edge] else { return }
+				let received = receivesFromAbove.receivedIncludingFills(inRow: Int(graph.edgeTargets[edge]))
+				GenerationWork.record(received.count, by: .workingOutMockParameters)
+				let hidden = Set(receivesFromAbove.hiddenFromCaller(atEdge: edge))
+				let read = received.filter { propertiesPassedNil.contains(properties[Int($0)].asUnwrappedProperty) && !hidden.contains($0) }
+				if !read.isEmpty {
+					readByFillAtEdge[edge] = read
+				}
+			}
+			let space = BitColumnSpace(ids: Set(readByFillAtEdge.values.joined()).sorted())
+			var columnsByFormRead = [Property: [Int32]]()
+			var columnByProperty = [Property: (column: Int32, receives: [Int32])]()
+			for column in space.ids {
+				let property = properties[Int(column)]
+				columnByProperty[property] = (column, (receivesByLabel[property.label] ?? []).filter { receives[Int($0)].property == property })
+				for form in Self.formsThatHide(property) {
+					columnsByFormRead[form, default: []].append(column)
+				}
+			}
+			let declared = BitRows(rowCount: nodes.count, space: space) { node, insert in
+				guard nodes[node].key.leaf == .none else { return }
+				for property in declaredProperties(nodes[node]) {
+					columnsByFormRead[property]?.forEach(insert)
+				}
+			}
+			func foldedOutsideFills(_ own: (Int) -> [Int32], hidden: BitRows) -> BitRows {
+				ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: space) { node, insert in
+						own(node).filter { !hidden.contains($0, inRow: node) }.forEach(insert)
+					},
+					hidden: hidden,
+					followsEdge: { !edgeIsFill[$0] },
+				).rowsCountedForMockParameters
+			}
+			func readByFills(ofCallAt node: Int) -> [Int32] {
+				graph.edgeIndices(from: node).flatMap { readByFillAtEdge[$0] ?? [] }
+			}
+			let readByFillsRows = foldedOutsideFills(readByFills(ofCallAt:), hidden: declared)
+			let unpinnedReadByFillsRows = foldedOutsideFills(readByFills(ofCallAt:), hidden: BitRows(rowCount: nodes.count, space: space) { node, insert in
+				declared.columns(inRow: node).forEach(insert)
+				let pinned = ownRequired[node].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
+				for receive in pinned {
+					if let readByFills = columnByProperty[receives[Int(receive)].property], readByFills.receives.allSatisfy(pinned.contains) {
+						insert(readByFills.column)
+					}
+				}
+			})
+			let pinnableFromAboveRows = foldedOutsideFills({ node in
+				unpinnedOwnReceives(of: node).compactMap { columnByProperty[receives[Int($0)].property]?.column }
+			}, hidden: declared)
+			for var (root, level) in rootLevels where !level.passedNil.isEmpty {
+				let pinnableFromAbove = Set(pinnableFromAboveRows.columns(inRow: root))
+				let read = unpinnedReadByFillsRows.columns(inRow: root) + readByFillsRows.columns(inRow: root).filter { !pinnableFromAbove.contains($0) }
+				level.passedNil.subtract(read.map { properties[Int($0)].asUnwrappedProperty })
+				rootLevels[root] = level
+			}
+		}
+		for var (root, level) in rootLevels {
 			level.offeredUnread = level.passedNil.intersection((beneathOwnLabelRows?.columns(inRow: root) ?? []).map { properties[Int($0)].asUnwrappedProperty })
 			rootLevels[root] = level
 		}
+		self.rootLevels = rootLevels
 	}
 
 	/// What the mock of a root passes `nil` at the root's level.

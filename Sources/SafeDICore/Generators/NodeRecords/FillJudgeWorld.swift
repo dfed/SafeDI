@@ -135,8 +135,11 @@ struct ModuleCallerBindings {
 					.map { CycleParameter.forms(providedBy: $0.property).contains(property) }
 			}
 		}
-		if let bound = binds(call, building: nil) {
+		switch binds(call, building: nil) {
+		case let .some(bound):
 			return bound
+		case .none:
+			break
 		}
 		let boundAbove = boundAboveByProperty[property, default: []]
 		var met: Set = [call]
