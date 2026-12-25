@@ -180,7 +180,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
 		        func __safeDI_child(analytics_above: (any Analytics)?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let analytics: (any Analytics)? = analytics_above
-		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
+		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics_above) } else { Footer(analytics: analytics_above) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, footer) } else { Child(analytics: analytics, footer: footer) }
 		        }
 		        let child: Child = __safeDI_child(analytics_above: analytics, safeDIOverrides: safeDIOverrides.child)
@@ -464,12 +464,12 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_child(analytics_above: (any Analytics)?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_child(analytics_above: (any Analytics)?, analytics_above2: (any Analytics)?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let analytics: (any Analytics)? = analytics_above
-		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics) } else { Footer(analytics: analytics) }
+		            let footer = if let safeDIBuilder = safeDIOverrides.footer { safeDIBuilder(analytics_above2) } else { Footer(analytics: analytics_above2) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, footer) } else { Child(analytics: analytics, footer: footer) }
 		        }
-		        let child: Child = __safeDI_child(analytics_above: analytics, safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(analytics_above: analytics, analytics_above2: analytics, safeDIOverrides: safeDIOverrides.child)
 		        return Screen(child: child)
 		    }
 		}

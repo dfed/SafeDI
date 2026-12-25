@@ -87,6 +87,12 @@ extension TypeBodies {
 	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
 	/// wrapper stands before the read.
 	///
+	/// A read past a type that instantiates the value only if available, where nothing builds it, finds what a test sets: an
+	/// override, or an argument of `mock()` named apart from its label. An argument named by the label alone stays above that
+	/// type, as in an app and in 2.4.6, where the type’s own `nil` hides it. A type that evaluates what `mock()` takes, where
+	/// a loop builds it again, declares that round’s argument, so the read finds it there. The types a module’s mocks share
+	/// ask once for all of them: an argument that one mock names apart reaches the read in each.
+	///
 	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and not
 	/// the value that the mocked type is forwarded behind one. A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
@@ -100,14 +106,21 @@ extension TypeBodies {
 				}
 			} : []
 		}
+		func isNamedApart(_ binding: Binding) -> Bool {
+			body.nameHandedOn(of: Self.property(of: binding, in: body)) != value.property.label
+		}
 		var bindings = bindings
 		if value.passesUnprovided {
 			bindings = body.isRoot ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
-				case .takenInFrontOfForwarded, .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .madeForTypesBeneath: true
-				case .declaredByType, .declaredByTypeBehindOverride: false
+				case .overrideOfOnlyIfAvailable, .madeForTypesBeneath: true
+				case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath: isNamedApart(binding)
+				case .declaredByTypeBehindOverride: false
 				}
-			} : []
+			} : bindings.filter { binding in
+				guard case let .item(item) = binding, case let .evaluated(closure, _, _) = body.items[Int(item)].kind else { return false }
+				return closuresNamedApart.contains(closure)
+			}
 		}
 		// A library's own root binds a label once too, and a closure of a value apart from what the closure gives. Its values
 		// are all its type's own, so only what a memo gives needs to be kept from the ranks.
@@ -128,12 +141,20 @@ extension TypeBodies {
 			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
+			case .takenForTypesBeneath where value.passesTaken: 1
 			case .declaredByType, .declaredByTypeBehindOverride: 1
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
 			}
 		}
 		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+	}
+
+	private static func property(of binding: Binding, in body: TypeBody) -> Property {
+		switch binding {
+		case let .item(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
+		}
 	}
 
 	/// By root, the values of the overrides that its mock offers for what is received only if available and that a type beneath

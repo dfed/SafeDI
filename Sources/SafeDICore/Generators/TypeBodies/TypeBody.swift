@@ -41,8 +41,12 @@ struct TypeBody: Sendable {
 		var isGivenOnlyByOverride = false
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. It declares no
 		/// value then, so what a mock takes, makes or offers for the types beneath the mocked type reaches the read past it, as in
-		/// 2.4.6. What a type is forwarded, or the mocked type declares itself, doesn’t, as in an app.
+		/// 2.4.6. What a type is forwarded, or declares itself, doesn’t, as in an app, but for what it instantiates and `mock()`
+		/// takes under a name apart from the label.
 		var passesUnprovided = false
+		/// Whether, for such a read, a type further out instantiates the value itself, where nothing in the module builds it
+		/// either, so that what `mock()` takes for it comes before an override.
+		var passesTaken = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
 		var isTakenForItself = false
