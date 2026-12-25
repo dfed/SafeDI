@@ -166,10 +166,22 @@ extension DependencyTreeGenerator {
 			for fillAround in placedSite.fillsAround {
 				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
 				var work = 0
-				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, work: &work)
-				hidingsByCall[callInsideFills] = fold
-				// A site inside a fill is beneath a seam call, and `treeReadFromFacts(of:declaredTypeNames:)` declines a tree that
-				// holds a seam call and closes a cycle, so no fill's tree closes one; and each fill fills a hole of its call's.
+				let fold: TypeFactsGraph.ReentryHidingsFold
+				if let known = hidingsByCall[callInsideFills] {
+					fold = known
+				} else {
+					let folded = factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, work: &work)
+					fold = switch folded {
+					case .hidings:
+						folded
+					case .closesCycle:
+						fulfillersHaveLevels ? folded : factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
+					}
+					hidingsByCall[callInsideFills] = fold
+				}
+				// A library's tree that holds a call of another library and closes a cycle is declined before its places are read
+				// (`treeReadFromFacts(of:declaredTypeNames:)`), and a public mock is refused here where its calls forward a value
+				// a place doesn't hold. Each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
 				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
 			}

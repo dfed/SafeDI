@@ -3198,6 +3198,408 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesPlainBuilder_whenPublicMocksFillBuildsPlacesTypeAgainInsideSendableFunction() async throws {
+		// `Harbor` builds `Reader`, whose builders lead through the library `Loader` to `Queue`'s public mock, and `Harbor`
+		// fills `Queue`'s place: the loop runs through the fill, inside the `@Sendable` function that builds `Queue`. The
+		// library builds `Editor` under two names, one of which `Editor` receives, so its loop closes in two ways. The
+		// fill builds a `Harbor` and a `Reader` of its own, so `Reader`'s function around it stays plain, and so does the
+		// builder of the place in it. `Pebble` is internal, so `App` calls `Queue`'s mock rather than building it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Drawing", packageName: "Shop", swiftFileContent: ["""
+				import SafeDI
+
+				public protocol Beacon {}
+				public protocol Detecting: Sendable {}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Loader: Instantiable, Sendable {
+				    public init(firstBuilder: SendableInstantiator<Editor>, secondBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>) { self.firstBuilder = firstBuilder; self.secondBuilder = secondBuilder; self.queueBuilder = queueBuilder }
+				    @Instantiated let firstBuilder: SendableInstantiator<Editor>
+				    @Instantiated let secondBuilder: SendableInstantiator<Editor>
+				    @Instantiated let queueBuilder: SendableInstantiator<Queue>
+				}
+
+				@Instantiable
+				public final class Editor: Instantiable {
+				    public init(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, againBuilder: SendableInstantiator<Loader>) { self.firstBuilder = firstBuilder; self.queueBuilder = queueBuilder; self.againBuilder = againBuilder }
+				    @Received let firstBuilder: SendableInstantiator<Editor>
+				    @Received let queueBuilder: SendableInstantiator<Queue>
+				    @Instantiated let againBuilder: SendableInstantiator<Loader>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Queue: Instantiable {
+				    init(harbor: any Beacon) { self.harbor = harbor }
+				    @Instantiated let harbor: any Beacon
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: ["""
+				import Drawing
+				import SafeDI
+
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?) { self.loaderBuilder = loaderBuilder; self.detecting = detecting }
+				    @Instantiated let loaderBuilder: SendableInstantiator<Loader>
+				    @Instantiated(onlyIfAvailable: true) let detecting: (any Detecting)?
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Beacon.self], generateMock: .public)
+				public final class Harbor: Beacon, Instantiable {
+				    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
+				    @Instantiated let readerBuilder: Instantiator<Reader>
+				}
+
+				@Instantiable
+				final class Pebble: Instantiable {
+				    init() {}
+				}
+				"""], dependencies: ["Drawing"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Drawing)
+		import Drawing
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Harbor {
+		    nonisolated public enum SafeDIMockScope_DetectingOptional {
+		        nonisolated public struct readerBuilder_Values {}
+
+		        nonisolated public enum Reader_Scope {
+		            nonisolated public struct detecting_Values {
+		                public let loaderBuilder: SendableInstantiator<Loader>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let detecting: (detecting_Values) -> __safeDI_Built
+
+		                public init(detecting: @escaping (detecting_Values) -> __safeDI_Built) {
+		                    self.detecting = detecting
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(detecting: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let readerBuilder: (readerBuilder_Values) -> SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(readerBuilder: @escaping (readerBuilder_Values) -> SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(readerBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            readerBuilder: __safeDI_App_Reader_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                readerBuilder: readerBuilder
+		            )
+		        }
+
+		        public var readerBuilder: __safeDI_App_Reader_MockConfiguration { __safeDI_storage.readerBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                readerBuilder: __safeDI_App_Reader_MockConfiguration
+		            ) {
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            let readerBuilder: __safeDI_App_Reader_MockConfiguration
+		        }
+		    }
+
+		    // SafeDI counts `Detecting` as `public`: no module it reads declares it narrower. If `Detecting` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    public static func mock(
+		        detectingOptionalBuilder: @escaping () -> (any Detecting)? = { nil },
+		        beaconSendableBuilder: (@Sendable () -> any Beacon)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Harbor {
+		        Harbor.__safeDI_mock(detectingOptionalBuilder: .init(__safeDI_noScope: detectingOptionalBuilder), beaconSendableBuilder: beaconSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        detectingOptionalBuilder __safeDI_detectingOptionalBuilder: Harbor.SafeDIMockScope_DetectingOptional.__safeDI_Builder<(any Detecting)?> = .init(__safeDI_noScope: { nil }),
+		        beaconSendableBuilder __safeDI_beaconSendableBuilder: (@Sendable () -> any Beacon)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Harbor {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_loaderBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Loader_MockConfiguration>) -> Loader {
+		            let __safeDI_queueBuilder__overrides = __safeDI_entered.configuration.queueBuilder
+		            let queueBuilder = SendableInstantiator<Queue> {
+		                __safeDI_queueBuilder(safeDIBuilder: __safeDI_queueBuilder__overrides)
+		            }
+		            @Sendable nonisolated func __safeDI_make_firstBuilder() -> SendableInstantiator<Editor> {
+		                SendableInstantiator<Editor> {
+		                    __safeDI_firstBuilder_(firstBuilder: __safeDI_make_firstBuilder(), queueBuilder: queueBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Editor_MockConfiguration(), nearestOfType: true))
+		                }
+		            }
+		            let firstBuilder = __safeDI_make_firstBuilder()
+		            let secondBuilder = SendableInstantiator<Editor> {
+		                __safeDI_firstBuilder_(firstBuilder: firstBuilder, queueBuilder: queueBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Editor_MockConfiguration(), nearestOfType: true))
+		            }
+		            return Loader.__safeDI_init(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder_(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Editor_MockConfiguration>) -> Editor {
+		            let __safeDI_againBuilder__overrides = __safeDI_entered.configuration.againBuilder
+		            let againBuilder = SendableInstantiator<Loader> {
+		                __safeDI_loaderBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_againBuilder__overrides, nearestOfType: true))
+		            }
+		            return Editor.__safeDI_init(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_queueBuilder(safeDIBuilder: ((@escaping () -> any Beacon) -> Queue)?) -> Queue {
+		            _ = Queue.__safeDI_Queue_mock_6077DDC0DA29785F.self // If this line does not compile, compile the code SafeDI generates for module Drawing into Drawing: under Bazel, add Drawing’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_beaconSendableBuilder { __safeDI_beaconSendableBuilder() } else { __safeDI_harbor() } }) } else { Queue.__safeDI_mock(beaconBuilder: __safeDI_beaconSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_beaconBuilder()) }
+		        }
+		        @Sendable nonisolated func __safeDI_beaconBuilder() -> Queue.SafeDIMockScope_Beacon.__safeDI_Builder<any Beacon> {
+		            .init(harbor: { _ in __safeDI_harbor() })
+		        }
+		        @Sendable nonisolated func __safeDI_harbor() -> Harbor {
+		            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder_)
+		            return Harbor(readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder_() -> Reader {
+		            let loaderBuilder = SendableInstantiator<Loader>(__safeDI_loaderBuilder_)
+		            let detecting: (any Detecting)? = nil
+		            return Reader(loaderBuilder: loaderBuilder, detecting: detecting)
+		        }
+		        @Sendable nonisolated func __safeDI_loaderBuilder_() -> Loader {
+		            let queueBuilder = SendableInstantiator<Queue>(__safeDI_queueBuilder_)
+		            @Sendable nonisolated func __safeDI_make_firstBuilder_() -> SendableInstantiator<Editor> {
+		                SendableInstantiator<Editor> {
+		                    __safeDI_firstBuilder(firstBuilder: __safeDI_make_firstBuilder_(), queueBuilder: queueBuilder)
+		                }
+		            }
+		            let firstBuilder = __safeDI_make_firstBuilder_()
+		            let secondBuilder = SendableInstantiator<Editor> {
+		                __safeDI_firstBuilder(firstBuilder: firstBuilder, queueBuilder: queueBuilder)
+		            }
+		            return Loader(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_queueBuilder_() -> Queue {
+		            _ = Queue.__safeDI_Queue_mock_6077DDC0DA29785F.self // If this line does not compile, compile the code SafeDI generates for module Drawing into Drawing: under Bazel, add Drawing’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Queue.__safeDI_mock(beaconBuilder: __safeDI_beaconSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_beaconBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>) -> Editor {
+		            let againBuilder = SendableInstantiator<Loader>(__safeDI_loaderBuilder_)
+		            return Editor(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder)
+		        }
+		        func __safeDI_readerBuilder(up: SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<(any Detecting)?>, safeDIOverrides: __safeDI_App_Reader_MockConfiguration) -> Reader {
+		            let __safeDI_loaderBuilder__overrides = safeDIOverrides.loaderBuilder
+		            let loaderBuilder = SendableInstantiator<Loader> {
+		                __safeDI_loaderBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_loaderBuilder__overrides))
+		            }
+		            let detecting: (any Detecting)? = up.detecting(SafeDIMockScope_DetectingOptional.Reader_Scope.detecting_Values(loaderBuilder: loaderBuilder))
+		            return Reader.__safeDI_init(loaderBuilder: loaderBuilder, detecting: detecting, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_detectingOptionalBuilder_readerBuilder = __safeDI_detectingOptionalBuilder.readerBuilder(SafeDIMockScope_DetectingOptional.readerBuilder_Values())
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(up: __safeDI_detectingOptionalBuilder_readerBuilder, safeDIOverrides: safeDIOverrides.readerBuilder)
+		        }
+		        return Harbor(readerBuilder: readerBuilder)
+		    }
+		}
+
+		extension Harbor {
+		    public enum __safeDI_Harbor_mock_4EC0CE0B4977C462 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Loader` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Loader_MockConfiguration: Sendable {
+		    public init(
+		        queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)? = nil,
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            queueBuilder: queueBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)? { __safeDI_storage.queueBuilder }
+		    /// Overrides how `Loader` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)?,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?
+		        ) {
+		            self.queueBuilder = queueBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)?
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?
+		    }
+		}
+
+		extension Loader {
+		    static func __safeDI_init(firstBuilder: SendableInstantiator<Editor>, secondBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?) -> Loader {
+		        if let safeDIBuilder { safeDIBuilder(firstBuilder, secondBuilder, queueBuilder) } else { Loader(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Reader` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Reader_MockConfiguration {
+		    public init(
+		        loaderBuilder: __safeDI_App_Loader_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loaderBuilder: loaderBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loaderBuilder: __safeDI_App_Loader_MockConfiguration { __safeDI_storage.loaderBuilder }
+		    /// Overrides how `Reader` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            loaderBuilder: __safeDI_App_Loader_MockConfiguration,
+		            safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?
+		        ) {
+		            self.loaderBuilder = loaderBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loaderBuilder: __safeDI_App_Loader_MockConfiguration
+		        let safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?
+		    }
+		}
+
+		extension Reader {
+		    static func __safeDI_init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?, safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?) -> Reader {
+		        if let safeDIBuilder { safeDIBuilder(loaderBuilder, detecting) } else { Reader(loaderBuilder: loaderBuilder, detecting: detecting) }
+		    }
+		}
+
+		/// Configuration for how `Editor` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Editor_MockConfiguration: Sendable {
+		    public init(
+		        againBuilder: __safeDI_App_Loader_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            againBuilder: againBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var againBuilder: __safeDI_App_Loader_MockConfiguration { __safeDI_storage.againBuilder }
+		    /// Overrides how `Editor` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            againBuilder: __safeDI_App_Loader_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?
+		        ) {
+		            self.againBuilder = againBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let againBuilder: __safeDI_App_Loader_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?
+		    }
+		}
+
+		extension Editor {
+		    static func __safeDI_init(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, againBuilder: SendableInstantiator<Loader>, safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?) -> Editor {
+		        if let safeDIBuilder { safeDIBuilder(firstBuilder, queueBuilder, againBuilder) } else { Editor(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder) }
+		    }
+		}
+
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		}
+		nonisolated final class __safeDI_SendablePlace: Sendable {
+		    let slot: Int
+		    let isNearestOfType: Bool
+		    let configured: any Sendable
+		    let above: __safeDI_SendablePlace?
+		    init(slot: Int, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		    var top: __safeDI_SendablePlace?
+		    func place(of slot: Int) -> __safeDI_SendablePlace? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		                return found.configuration
+		            }
+		            next = place.above
+		        }
+		        return nil
+		    }
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		            return __safeDI_SendableEntered<Handed>(configuration: found.configuration, top: place)
+		        }
+		        if nearestOfType, let configuration = nearest(Handed.self) {
+		            return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		        }
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		    func enteringNearest<Handed: Sendable>(_ handed: @autoclosure () -> Handed) -> __safeDI_SendableEntered<Handed> {
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: -1, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

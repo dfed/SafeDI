@@ -67,6 +67,18 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(factsOfTwoMore == [12, 12])
 	}
 
+	/// `Harbor`'s mock fills the place of `Queue`'s public mock with a loop that runs through the fill, in which each of 2, 3
+	/// and 4 layers builds the next in two ways. Each layer adds the same work, however many ways lead through it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHiddenDeclarationsOncePerType_whenPublicMocksFillClosesCycleThroughLayers() async throws {
+		var counts = [Int]()
+		for layerCount in [2, 3, 4] {
+			try await counts.append(work(at: .findingDeclarationsHiddenByReenteringCalls, in: Self.loopThroughFill(layerCount: layerCount)))
+		}
+		#expect(counts == [18, 22, 26])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -74,13 +86,93 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 	/// The elements `step` records while every module of `modules(mockCount:chainLength:)` is generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(at step: GenerationWork.Step, mockCount: Int, chainLength: Int) async throws -> Int {
+		try await work(at: step, in: Self.modules(mockCount: mockCount, chainLength: chainLength))
+	}
+
+	/// The elements `step` records while every module of `modules` is generated.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func work(at step: GenerationWork.Step, in modules: [ModuleFixture]) async throws -> Int {
 		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(mockCount: mockCount, chainLength: chainLength), integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesMade)
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesMade)
 		}
 		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// `Drawing`, whose `Queue` has a public mock with a place, and `App`, whose `Harbor` fills it: `Harbor` builds `layerCount`
+	/// layers of two types that each build both of the next, the last of which builds `Queue` again through `Loader`, whose own
+	/// loop with `Editor` closes in two ways.
+	private static func loopThroughFill(layerCount: Int) -> [ModuleFixture] {
+		func buildsNext(_ layer: Int) -> String {
+			layer == layerCount - 1 ? """
+			    public init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?) { self.loaderBuilder = loaderBuilder; self.detecting = detecting }
+			    @Instantiated let loaderBuilder: SendableInstantiator<Loader>
+			    @Instantiated(onlyIfAvailable: true) let detecting: (any Detecting)?
+			""" : """
+			    public init(left\(layer + 1): Left\(layer + 1), right\(layer + 1): Right\(layer + 1)) { self.left\(layer + 1) = left\(layer + 1); self.right\(layer + 1) = right\(layer + 1) }
+			    @Instantiated let left\(layer + 1): Left\(layer + 1)
+			    @Instantiated let right\(layer + 1): Right\(layer + 1)
+			"""
+		}
+		return [
+			ModuleFixture(name: "Drawing", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Beacon {}
+			public protocol Detecting: Sendable {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Loader: Instantiable, Sendable {
+			    public init(firstBuilder: SendableInstantiator<Editor>, secondBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>) { self.firstBuilder = firstBuilder; self.secondBuilder = secondBuilder; self.queueBuilder = queueBuilder }
+			    @Instantiated let firstBuilder: SendableInstantiator<Editor>
+			    @Instantiated let secondBuilder: SendableInstantiator<Editor>
+			    @Instantiated let queueBuilder: SendableInstantiator<Queue>
+			}
+
+			@Instantiable
+			public final class Editor: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, againBuilder: SendableInstantiator<Loader>) { self.firstBuilder = firstBuilder; self.queueBuilder = queueBuilder; self.againBuilder = againBuilder }
+			    @Received let firstBuilder: SendableInstantiator<Editor>
+			    @Received let queueBuilder: SendableInstantiator<Queue>
+			    @Instantiated let againBuilder: SendableInstantiator<Loader>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Queue: Instantiable {
+			    init(harbor: any Beacon) { self.harbor = harbor }
+			    @Instantiated let harbor: any Beacon
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: ["""
+			import Drawing
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Beacon.self], generateMock: .public)
+			public final class Harbor: Beacon, Instantiable {
+			    public init(leftBuilder: Instantiator<Left0>) { self.leftBuilder = leftBuilder }
+			    @Instantiated let leftBuilder: Instantiator<Left0>
+			}
+
+			@Instantiable
+			final class Pebble: Instantiable {
+			    init() {}
+			}
+			"""] + (0..<layerCount).flatMap { layer in
+				["Left", "Right"].map { side in
+					"""
+					import Drawing
+					import SafeDI
+
+					@Instantiable
+					public final class \(side)\(layer): Instantiable {
+					\(buildsNext(layer))
+					}
+					"""
+				}
+			}, dependencies: ["Drawing"]),
+		]
 	}
 
 	/// `Mid` with `mockCount` public mocks over one chain of `chainLength` types, whose configuration adds `Vendor`, and `App`,

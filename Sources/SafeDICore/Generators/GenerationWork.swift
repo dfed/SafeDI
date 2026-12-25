@@ -437,9 +437,10 @@ public struct GenerationWork: Sendable {
 		/// a level that leads on, with the labels handed there, each time what reaches the level changes, and each place, with
 		/// the labels handed there and the properties on the way to it.
 		case readingLevelsRecords
-		/// Finding what the calls inside a seam call's fills hide from each fill
-		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
-		/// the declarations on its path it hands its children.
+		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
+		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
+		/// own fills, by the edges that lead to it, and each declaration a call among them leaves uncarried. Once per call and
+		/// set of fills around it.
 		case findingDeclarationsHiddenByReenteringCalls
 		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
 		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
