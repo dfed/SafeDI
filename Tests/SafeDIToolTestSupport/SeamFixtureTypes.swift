@@ -110,12 +110,10 @@ func platformConditionedDeclaration(_ declaration: String) -> String {
 	"#if canImport(Foundation)\n\(declaration)\n#endif"
 }
 
-/// A library type nothing else in a fixture builds or reads. A module that declares one lays its roots out from node
-/// records, and one that declares none from the bodies of its types (`TypeBodies`), so a test that counts the work of node
-/// records adds it to a fixture of plain types.
+/// A library type that nothing else in a fixture builds or reads, for a module that generates one beside its roots.
 let unrelatedLibraryType = seamFixtureType(named: "UnrelatedLibrary", isSeam: true, declarations: [])
 
-/// `modules` with `unrelatedLibraryType` among the types of `App`, which then lays its roots out from node records.
+/// `modules` with `unrelatedLibraryType` among the types of `App`.
 func addingLibraryType(to modules: [ModuleFixture]) -> [ModuleFixture] {
 	modules.map { module in
 		module.name == "App"
