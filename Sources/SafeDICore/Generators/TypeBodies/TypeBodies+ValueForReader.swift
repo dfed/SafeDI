@@ -131,7 +131,7 @@ extension TypeBodies {
 	/// the mock's caller passes, but for three values. One is what the type declares itself under the label, as a rename that
 	/// keeps its label does: that declaration is the nearest to what the type builds. Another is an override that the type
 	/// hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round. The third
-	/// is what the mock makes for a type beneath, where the mocked type receives the label through a rename.
+	/// is what the mock makes itself for the types beneath, which costs its caller nothing to give.
 	///
 	/// Where only a type beneath the reader needs the other form, the reader still gets an override that the mock offers for
 	/// reads made only if available, unless the reader is built in a `@Sendable` function that cannot capture it. A type that
@@ -154,8 +154,6 @@ extension TypeBodies {
 			let body = bodies[index]
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
-			// The labels of values that a mocked type receives through renames.
-			let labelsRenamed = body.isRoot ? Set(dependencies.compactMap(\.labelRenamedFromConstant)) : []
 			steps += dependencies.count
 			for (call, called) in body.calls.enumerated() {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
@@ -168,12 +166,12 @@ extension TypeBodies {
 					let origin = body.origin(of: answer)
 					let isHiddenByType = isInstantiatedByType
 						&& origin?.isNearerThanReadsOfType != true
+						&& origin != .madeForTypesBeneath
 						&& !isGivenOnlyByOverride(answer, in: body)
-						&& !(origin == .madeForTypesBeneath && labelsRenamed.contains(read.property.label))
 						&& Self.isHidden(read, by: neededByType)
 					let isHiddenBeneath = switch answer {
 					case .item, .made:
-						body.isRoot
+						body.isRoot && origin != .madeForTypesBeneath
 					case .forwarded:
 						body.isRoot && (isCaptured || origin?.isOverride != true)
 					case let .row(above):
@@ -262,15 +260,5 @@ extension Dependency {
 		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
 		}
 		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
-	}
-
-	/// The label of the value that a rename reads, unless it reads a builder or a lazy wrapper, or reads only if available.
-	fileprivate var labelRenamedFromConstant: String? {
-		switch source {
-		case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
-			fulfillingProperty.propertyType.isConstant ? fulfillingProperty.label : nil
-		case .aliased(_, _, onlyIfAvailable: true), .forwarded, .instantiated, .received:
-			nil
-		}
 	}
 }
