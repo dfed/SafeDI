@@ -471,7 +471,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
-		.findingTypesOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.

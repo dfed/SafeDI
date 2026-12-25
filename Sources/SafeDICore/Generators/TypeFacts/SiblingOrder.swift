@@ -251,7 +251,8 @@ enum SiblingOrder {
 	enum Start: Int, Comparable, CaseIterable {
 		/// In the order declared, before every child that leads to a place.
 		case withSiblings
-		/// After those: a child whose tree meets a place only past the type that declares the child, further around a cycle.
+		/// After those: a child whose tree meets a place only past the type that declares the child, built again for the same
+		/// property, further around a cycle.
 		case afterSiblings
 		/// Last: a child that holds a place or leads to one.
 		case last
