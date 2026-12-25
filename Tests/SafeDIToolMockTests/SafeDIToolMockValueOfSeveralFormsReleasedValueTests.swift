@@ -1017,6 +1017,123 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Owner`, `Other` and the `Sendable` builder form a loop, and `Other` needs the label as a builder. A `@Sendable` function
+	/// that captured the override would not compile with a `Mark` that isn’t `Sendable`, which SafeDI can’t see, so later rounds
+	/// get none, as from published SafeDI 2.4.6. That gives the first `Owner` none either, whose `Reader` gets it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToLaterRounds_whenSendableBuilderInLoopCapturesIt(reversesProperties: Bool, areSendable: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", "Owner"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "SendableInstantiator<Mark>"),
+					("@Instantiated", "backBuilder", "Instantiator<Owner>"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: areSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Mark: Mark(name: "set")))] {
+			    let back = screen.owner.otherBuilder.instantiate().backBuilder.instantiate()
+			    print([screen.owner.mark?.name, screen.owner.reader.mark?.name, back.mark?.name, back.reader.mark?.name].map { $0 ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "nil", "nil"]
+			["set", "set", "nil", "nil"]
+			"""#,
+		)
+	}
+
+	/// `Screen` and `Other` build `Owner` through one property, and its `Reader` gets a set value in every round.
+	@Test(arguments: [false, true], ["SendableInstantiator<Owner>", "LazilyInstantiated<Owner>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToLaterRounds_whenLoopIsEnteredAgainThroughPropertyThatStartsIt(reversesProperties: Bool, formOfOwner: String) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", formOfOwner),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "other", "Other"),
+				]),
+				FixtureType("Reader", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "mark", ofType: Mark.self, onlyIfAvailable: true)"#, "mine", "Mark?"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "SendableInstantiator<Mark>"),
+					("@Instantiated", "owner", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Mark: Mark(name: "set")))] {
+			    let owner = screen.owner.\(formOfOwner == "LazilyInstantiated<Owner>" ? "instance" : "instantiate()")
+			    print([owner.reader.mine?.name, owner.other.owner.instantiate().reader.mine?.name].map { $0 ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil"]
+			["set", "set"]
+			"""#,
+		)
+	}
+
+	/// `Cabinet` stands beneath `Room`, which another type than the mocked one builds it in. Its `Holder` gets the lamp that the
+	/// mock takes for `Shelf`, as where `Screen` builds the cabinet itself.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadValueMockTakes_whenTypeBetweenBuildsReceiverOfAnotherType(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "room", "Room"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Room", properties: [
+					("@Instantiated", "cabinet", "Cabinet"),
+				]),
+				FixtureType("Cabinet", properties: [
+					("@Instantiated", "alarm", "Alarm"),
+					("@Instantiated", "holder", "Holder"),
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Holder", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received", "lamp", "any Detecting"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let cabinet = Screen.mock(lamp_Lamp: Lamp("set"), lamp_Detecting: Found()).room.cabinet
+			print(cabinet.lamp?.name ?? "nil", cabinet.holder.lamp?.name ?? "nil")
+			""",
+			printed: #"""
+			nil set
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -75,7 +75,7 @@ extension TypeBody {
 /// Which value of a label a reader gets, where the types beneath a mock ask for the label in several forms. Everything that
 /// decides it is here: the order in which a read tries the values a body binds (`valuesInOrder`), and which reads made only
 /// if available get `nil` because a type that builds their reader needs the label in another form (`answersWithoutValue()`,
-/// `rowsLeftToOverrides(ofBody:handedInLoopsAmong:optionalRowsByBody:)`). Whether a `@Sendable` function may capture an override is another
+/// `rowsLeftToOverrides(ofBody:handedInLoopsAmong:enteredAgain:rowsCapturedByBuilders:optionalRowsByBody:)`). Whether a `@Sendable` function may capture an override is another
 /// question (`MockUnprovidedValues`).
 extension TypeBodies {
 	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
@@ -207,19 +207,26 @@ extension TypeBodies {
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		guard !rowsLeftOutForType.isEmpty else { return (answers, [:], []) }
-		let rowsHidden = Set(bodies.indices.lazy.flatMap { index in
+		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
+		return (answers, rowsReadBeneath(rowsLeftOutForType, rowsHidden: rowsHidden), rowsHidden)
+	}
+
+	/// The rows among `optionalRowsByBody` that get no value where a mock's root gives none for the type itself. The work
+	/// grows with those rows.
+	func rowsHidden(optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> Set<RowOfBody> {
+		GenerationWork.record(optionalRowsByBody.reduce(0) { $0 + $1.count }, by: .answeringReadsFromAbove)
+		return Set(bodies.indices.lazy.flatMap { index in
 			optionalRowsByBody[index].lazy.filter { row, isHidden, _ in
 				isHidden || isCapturedNonSendableWrapper(values[Int(bodies[index].rows[row].value)], readBy: bodies[index])
 			}.map { RowOfBody(body: index, row: $0.row) }
 		})
-		return (answers, rowsReadBeneath(rowsLeftOutForType, rowsHidden: rowsHidden), rowsHidden)
 	}
 
 	/// The rows among `rowsLeftOut`, and among those of `rowsHidden` that they are handed to, that a type further in reads
 	/// through though it is none of `rowsHidden`: by body, in the rows’ order.
 	///
 	/// The work grows with what the bodies' calls hand, in a module that leaves out such a row.
-	private func rowsReadBeneath(_ rowsLeftOut: [RowOfBody], rowsHidden: Set<RowOfBody>) -> [Int: [Int]] {
+	func rowsReadBeneath(_ rowsLeftOut: [RowOfBody], rowsHidden: Set<RowOfBody>) -> [Int: [Int]] {
 		var steps = 0
 		var callersByRow = [RowOfBody: [RowOfBody]]()
 		var calledByRow = callersByRow
@@ -291,18 +298,20 @@ extension TypeBodies {
 		}.map(\.value))
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 			let value = body.rows[row].value
-			return (row: row, isHidden: readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed), isReceivedByType: receivedByType.contains(value))
+			return (row: row, isHidden: !body.rows[row].isReadOnlyBeneath && readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed), isReceivedByType: receivedByType.contains(value))
 		}
 	}
+			steps += 1
 
 	/// The rows that the body of index `index`, which is no mock's root, hands a body it calls only from an override: the
 	/// call, the row of the body it calls, and the body's own. One is a row that the called type reads itself and that what its
 	/// body needs hides (`optionalRowsByBody`): the mock's value reaches such a type only where the mocked type builds it. The other is a row that the body hands on around a loop, where its own type needs the label
 	/// from above in another form. `loops` numbers the loop of calls each body is in. A `@Sendable` function cannot capture a
+			steps += 1
 	/// wrapper that isn’t `Sendable`, so what a type built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], enteredAgain: Set<Int>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
 		let body = bodies[index]
 		let dependencies = body.scope.instantiable.dependencies
 		let neededByType = neededFromAbove(by: body)
@@ -312,14 +321,16 @@ extension TypeBodies {
 			let isHandedInLoop = loops[index] == loops[Int(called.body)] && dependencies.indices.contains(position) && dependencies[position].isInstantiated
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
-			return optionalRows.compactMap { row, isHiddenByCalledBody, _ -> (call: Int, row: Int, above: Int32)? in
+			return optionalRows.compactMap { row, isHiddenByCalledBody, _ -> (call: Int, row: Int, above: Int32, isHanded: Bool)? in
 				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
 				guard case let .row(above) = called.answers[row],
 				      !held.isGivenOnlyByOverride,
 				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
-				      isHiddenByCalledBody && !body.rows[Int(above)].isRequired || isHandedInLoop && Self.isHidden(held, by: neededByType)
+				      isLeftToOverride(called, row: row, isHiddenByCalledBody: isHiddenByCalledBody, by: body) || isHandedInLoop && Self.isHidden(held, by: neededByType)
 				else { return nil }
-				return (call, row, above)
+				let isCaptured = !held.property.propertyType.isSendable
+					&& (isBuiltBySendableBuilder || rowsCapturedByBuilders.contains(RowOfBody(body: Int(called.body), row: row)))
+				return (call, row, above, isHanded: !isHandedInLoop || !isCaptured || enteredAgain.contains(loops[index]))
 			}
 		}
 	}
@@ -354,7 +365,78 @@ extension Dependency {
 		let isOnlyIfAvailable = switch source {
 		case .received(onlyIfAvailable: true): true
 		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
+	/// What a `Sendable` builder captures (`rowsCapturedByBuilders`), a loop hands on only where it is entered again
+	/// (`loopsEnteredAgain(among:)`): only where a `Sendable` builder in the loop captures the value does this apply, since
+	/// SafeDI doesn’t know whether the value’s type is `Sendable`.
+	///
 		}
 		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
 	}
 }
+			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
+	/// Whether `body`, which is no mock's root, hands `row` of the body that `called` calls only from an override, because what
+	/// that body needs hides the label from its type.
+	func isLeftToOverride(_ called: TypeBody.Call, row: Int, isHiddenByCalledBody: Bool, by body: TypeBody) -> Bool {
+		let held = values[Int(bodies[Int(called.body)].rows[row].value)]
+		guard isHiddenByCalledBody, !held.isGivenOnlyByOverride, !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]), case let .row(above) = called.answers[row] else { return false }
+		return !body.rows[Int(above)].isRequired
+	}
+
+	/// The rows whose value a `Sendable` builder of the row’s body, or of one it is handed to, captures. The work grows with
+	/// what the bodies’ calls hand.
+	func rowsCapturedByBuilders() -> Set<RowOfBody> {
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		var captured = Set<RowOfBody>()
+		var steps = 0
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				steps += call.answers.count
+				let isMadeBySendableBuilder = bodies[index].items[Int(call.spot)].property.propertyType.isSendable
+				for (row, answer) in call.answers.enumerated() {
+					guard case let .row(above) = answer else { continue }
+					let caller = RowOfBody(body: index, row: Int(above))
+					if isMadeBySendableBuilder {
+						captured.insert(caller)
+					} else {
+						callersByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(caller)
+					}
+				}
+			}
+		}
+		var pending = Array(captured)
+		while let row = pending.popLast() {
+			steps += 1
+			pending += callersByRow[row, default: []].filter { captured.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return captured
+	}
+
+	/// The loops, by their number in `loops`, that a type in the loop and another type, in it or outside, enter through one
+	/// property (`LoopEntry`). 2.4.6 hands an override round no other loop. The work grows with the calls.
+	func loopsEnteredAgain(among loops: [Int]) -> Set<Int> {
+		func entry(by call: TypeBody.Call, of body: TypeBody) -> LoopEntry {
+			let property = body.items[Int(call.spot)].property
+			return LoopEntry(label: property.label, isPlainInstantiator: property.propertyType.isAnyInstantiator && !property.propertyType.isSendable, type: ObjectIdentifier(bodies[Int(call.body)].scope.identity))
+		}
+		var callersByEntry = [LoopEntry: Set<ObjectIdentifier>]()
+		GenerationWork.record(bodies.reduce(0) { $0 + 2 * $1.calls.count }, by: .answeringReadsFromAbove)
+		for body in bodies {
+			for call in body.calls {
+				callersByEntry[entry(by: call, of: body), default: []].insert(ObjectIdentifier(body.scope.identity))
+			}
+		}
+		return Set(bodies.indices.filter { index in
+			bodies[index].calls.contains { call in
+				loops[Int(call.body)] == loops[index] && callersByEntry[entry(by: call, of: bodies[index]), default: []].count > 1
+			}
+		}.map { loops[$0] })
+	}
+
+	/// A type that a property of the label `label` builds. An `Instantiator` that isn’t `Sendable` is an entry of its own.
+	private struct LoopEntry: Hashable {
+		let label: String
+		let isPlainInstantiator: Bool
+		let type: ObjectIdentifier
+	}
+

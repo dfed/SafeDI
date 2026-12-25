@@ -1145,21 +1145,115 @@ struct TypeBodies: Sendable {
 		handChangedRows()
 		if handsOverridesInLoops {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
-			let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { body in
-				GenerationWork.record(1 + body.calls.count, by: .answeringReadsFromAbove)
-				return Set(body.calls.map { Int($0.body) })
-			})
+			let loops = loopsOfTypes()
+			var rowsCapturedByBuilders = rowsCapturedByBuilders()
+			for (row, secondRow) in splitRowsLeftToOverrides() where rowsCapturedByBuilders.contains(row) {
+				rowsCapturedByBuilders.insert(RowOfBody(body: row.body, row: Int(secondRow)))
+			}
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
+			let enteredAgain = loopsEnteredAgain(among: loops)
+			var rowsNotHandedOn = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, enteredAgain: enteredAgain, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+					guard isHanded else {
+						bodies[index].calls[call].answers[row] = .nothing
+						bodies[index].calls[call].forms[row] = []
+						rowsNotHandedOn.append(RowOfBody(body: index, row: Int(above)))
+						continue
+					}
 					var value = values[Int(bodies[index].rows[Int(above)].value)]
 					value.isGivenOnlyByOverride = true
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
 			handChangedRows()
+			leaveOutUnusedRows(rowsNotHandedOn)
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
+	}
+
+	/// The number of the loop of types each body is in. A type's plain body and its `@Sendable` one are in one loop: a loop
+	/// that a `Sendable` builder closes leads from the plain body to the `@Sendable` one. The work grows with the calls.
+	private func loopsOfTypes() -> [Int] {
+		var bodyByType = [ObjectIdentifier: Int]()
+		let bodyOfType = bodies.indices.map { index in
+			if bodies[index].isRoot {
+				return index
+			} else {
+				let type = ObjectIdentifier(bodies[index].scope.identity)
+				let body = bodyByType[type] ?? index
+				bodyByType[type] = body
+				return body
+			}
+		}
+		var called = [Set<Int>](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			GenerationWork.record(1 + bodies[index].calls.count, by: .answeringReadsFromAbove)
+			called[bodyOfType[index]].formUnion(bodies[index].calls.lazy.map { bodyOfType[Int($0.body)] })
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: called)
+		return bodyOfType.map { loops[$0] }
+	}
+
+	/// Answers with nothing each of `rows`, and each row of a caller that hands only those on, where no read and no call uses
+	/// the row any more: a function would take the value, and a `@Sendable` one capture it, for nobody.
+	///
+	/// The work grows with the bodies' reads and what their calls hand, in a module that has such a row.
+	private mutating func leaveOutUnusedRows(_ rows: [RowOfBody]) {
+		guard !rows.isEmpty else { return }
+		var steps = 0
+		var useCounts = [RowOfBody: Int]()
+		var uses = [RowOfBody: [(body: Int, call: Int)]]()
+		for index in bodies.indices {
+			steps += bodies[index].reads.count
+			for case let .row(row) in bodies[index].reads.lazy.map(\.answer) {
+				useCounts[RowOfBody(body: index, row: Int(row)), default: 0] += 1
+			}
+			for (call, called) in bodies[index].calls.enumerated() {
+				steps += called.answers.count
+				for (row, answer) in called.answers.enumerated() {
+					uses[RowOfBody(body: Int(called.body), row: row), default: []].append((index, call))
+					if case let .row(above) = answer {
+						useCounts[RowOfBody(body: index, row: Int(above)), default: 0] += 1
+					}
+				}
+			}
+		}
+		var pending = rows
+		var isLeftOut = Set<RowOfBody>()
+		while let row = pending.popLast() {
+			steps += 1
+			guard useCounts[row, default: 0] == 0, isLeftOut.insert(row).inserted else { continue }
+			for (index, call) in uses[row, default: []] {
+				if case let .row(above) = bodies[index].calls[call].answers[row.row] {
+					useCounts[RowOfBody(body: index, row: Int(above)), default: 0] -= 1
+					pending.append(RowOfBody(body: index, row: Int(above)))
+				}
+				bodies[index].calls[call].answers[row.row] = .nothing
+				bodies[index].calls[call].forms[row.row] = []
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Splits each row that a body other than a mock's root hands a type only from an override, because what the type's body
+	/// needs hides the label, though not from every type beneath. The work grows as `optionalRows(of:)`'s and what the
+	/// bodies' calls hand.
+	/// - Returns: The second row of each row split.
+	private mutating func splitRowsLeftToOverrides() -> [RowOfBody: Int32] {
+		let optionalRowsByBody = bodies.map(optionalRows(of:))
+		var rowsLeftOut = [RowOfBody]()
+		for body in bodies where !body.isRoot {
+			for called in body.calls {
+				GenerationWork.record(1 + optionalRowsByBody[Int(called.body)].count, by: .answeringReadsFromAbove)
+				for (row, isHiddenByCalledBody, _) in optionalRowsByBody[Int(called.body)] where isLeftToOverride(called, row: row, isHiddenByCalledBody: isHiddenByCalledBody, by: body) {
+					rowsLeftOut.append(RowOfBody(body: Int(called.body), row: row))
+				}
+			}
+		}
+		guard !rowsLeftOut.isEmpty else { return [:] }
+		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
+		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden)
 	}
 
 	/// Splits each of `rowsByBody`, which a caller answers with `nil` though not every type beneath the body gets `nil`, in
@@ -1167,13 +1261,16 @@ struct TypeBodies: Sendable {
 	/// second one of the same value, which every other type beneath reads. Each caller answers both alike.
 	///
 	/// The work grows with the bodies' rows and what their calls hand, in a module that has such a row.
-	private mutating func splitRows(_ rowsByBody: [Int: [Int]], exceptFor rowsHidden: Set<RowOfBody>) {
-		guard !rowsByBody.isEmpty else { return }
+	/// - Returns: The second row of each row split.
+	@discardableResult
+	private mutating func splitRows(_ rowsByBody: [Int: [Int]], exceptFor rowsHidden: Set<RowOfBody>) -> [RowOfBody: Int32] {
+		guard !rowsByBody.isEmpty else { return [:] }
 		var secondRows = [RowOfBody: Int32]()
 		for (body, rows) in rowsByBody {
 			for row in rows {
 				secondRows[RowOfBody(body: body, row: row)] = Int32(bodies[body].rows.count)
 				bodies[body].rows.append(bodies[body].rows[row])
+				bodies[body].rows[bodies[body].rows.count - 1].isReadOnlyBeneath = true
 			}
 		}
 		var steps = 0
@@ -1200,6 +1297,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return secondRows
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.

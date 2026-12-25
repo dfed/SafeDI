@@ -161,6 +161,8 @@ struct TypeBody: Sendable {
 		let call: Int32
 		let row: Int32
 	}
+		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
+		var isReadOnlyBeneath = false
 
 	/// What a root binds before its items: the values a mock root takes, which answer reads as a type's forwarded properties
 	/// do, and the names it binds a value or an item under where that is not its label. A production root binds none.
