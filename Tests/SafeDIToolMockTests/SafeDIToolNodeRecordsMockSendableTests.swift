@@ -4995,7 +4995,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_middle(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberBuilder = Instantiator<Member> { __safeDI_memberBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration())) }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberBuilder) } else { Middle(memberBuilder: memberBuilder) }
+		            return if __safeDI_entered.isLeftOut { Middle(memberBuilder: memberBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberBuilder) } else { Middle(memberBuilder: memberBuilder) }
 		        }
 		        func __safeDI_memberBuilder(__safeDI_entered: __safeDI_Entered<Member.SafeDIMockConfiguration>) -> Member {
 		            let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Middle.SafeDIMockConfiguration() : __safeDI_entered.configuration.middle))
@@ -5140,7 +5140,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_middle(__safeDI_entered: __safeDI_Entered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberBuilder = Instantiator<Member> { __safeDI_memberBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration())) }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberBuilder) } else { Middle(memberBuilder: memberBuilder) }
+		            return if __safeDI_entered.isLeftOut { Middle(memberBuilder: memberBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberBuilder) } else { Middle(memberBuilder: memberBuilder) }
 		        }
 		        func __safeDI_memberBuilder(__safeDI_entered: __safeDI_Entered<Member.SafeDIMockConfiguration>) -> Member {
 		            let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Middle.SafeDIMockConfiguration() : __safeDI_entered.configuration.middle))
@@ -5769,7 +5769,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_xB(__safeDI_entered: __safeDI_Entered<Xray.SafeDIMockConfiguration>) -> Xray {
 		            let aB = Instantiator<Alpha> { __safeDI_aB(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Alpha.SafeDIMockConfiguration())) }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
+		            return if __safeDI_entered.isLeftOut { Xray(aB: aB) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
 		        }
 		        func __safeDI_aB(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
 		            let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Xray.SafeDIMockConfiguration() : __safeDI_entered.configuration.xB)) }
@@ -5906,7 +5906,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_xB(__safeDI_entered: __safeDI_Entered<Xray.SafeDIMockConfiguration>) -> Xray {
 		            let aB = Instantiator<Alpha> { __safeDI_aB(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Alpha.SafeDIMockConfiguration())) }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
+		            return if __safeDI_entered.isLeftOut { Xray(aB: aB) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aB) } else { Xray(aB: aB) }
 		        }
 		        func __safeDI_aB(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
 		            let xB = Instantiator<Xray> { __safeDI_xB(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Xray.SafeDIMockConfiguration() : __safeDI_entered.configuration.xB)) }

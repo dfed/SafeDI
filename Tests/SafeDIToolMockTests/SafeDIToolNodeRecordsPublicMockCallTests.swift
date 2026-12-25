@@ -21289,14 +21289,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(messages == expectedMessages)
 	}
 
-	@Test(arguments: [false, true])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_isRefused_whenCallInFillInsideSendableFunctionHasLabelOfCallOutsideIt(reversesProperties: Bool) async {
+	mutating func mock_handsOverrideToCallOutsideFillOnly_whenCallInFillInsideSendableFunctionHasItsLabel() async throws {
 		// `Root` and the fill of `Lamp`’s place call `Base`’s mock under one label and pass it no bulb, which the fill can’t
-		// capture. One record would write both calls and read `Root`’s override of `base` for neither.
-		let declared = ["lampBuilder: SendableInstantiator<Lamp>", "base: Base"]
-		let properties = reversesProperties ? declared.reversed() : declared
-		let messages = await errorMessagesOfMockOfRoot(
+		// capture. `Root`’s override of `base` is for its own call alone.
+		let (output, _) = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -21327,13 +21325,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			app: """
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Sendable {
-			    public init(\(properties.joined(separator: ", "))) {
+			    public init(lampBuilder: SendableInstantiator<Lamp>, base: Base) {
 			        self.lampBuilder = lampBuilder
 			        self.base = base
 			    }
 
-			    @Instantiated public let \(properties[0])
-			    @Instantiated public let \(properties[1])
+			    @Instantiated public let lampBuilder: SendableInstantiator<Lamp>
+			    @Instantiated public let base: Base
 			}
 
 			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
@@ -21346,7 +21344,80 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)? = nil,
+		            base: ((Bulb?) -> Base)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                lampBuilder: lampBuilder,
+		                base: base
+		            )
+		        }
+
+		        var lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)? { __safeDI_storage.lampBuilder }
+		        var base: ((Bulb?) -> Base)? { __safeDI_storage.base }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)?,
+		                base: ((Bulb?) -> Base)?
+		            ) {
+		                self.lampBuilder = lampBuilder
+		                self.base = base
+		            }
+
+		            let lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)?
+		            let base: ((Bulb?) -> Base)?
+		        }
+		    }
+
+		    static func mock(
+		        shadingSendableBuilder: (@Sendable () -> any Shading)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        @Sendable nonisolated func __safeDI_shadingBuilder() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
+		            .init(shade: { _ in __safeDI_shade() })
+		        }
+		        @Sendable nonisolated func __safeDI_shade() -> Shade {
+		            let base: Base = __safeDI_base()
+		            return Shade(base: base)
+		        }
+		        @Sendable nonisolated func __safeDI_base() -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Base.__safeDI_mock(bulb: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_lampBuilder(safeDIBuilder: ((@escaping () -> any Shading) -> Lamp)?) -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder()) }
+		        }
+		        let __safeDI_lampBuilder__overrides = safeDIOverrides.lampBuilder
+		        let lampBuilder = SendableInstantiator<Lamp> {
+		            __safeDI_lampBuilder(safeDIBuilder: __safeDI_lampBuilder__overrides)
+		        }
+		        func __safeDI_base_(safeDIBuilder: ((Bulb?) -> Base)?) -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(nil) } else { Base.__safeDI_mock(bulb: nil) }
+		        }
+		        let base: Base = __safeDI_base_(safeDIBuilder: safeDIOverrides.base)
+		        return Root(lampBuilder: lampBuilder, base: base)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test
