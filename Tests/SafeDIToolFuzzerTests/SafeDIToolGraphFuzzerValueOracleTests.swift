@@ -1307,6 +1307,42 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
+	/// A `Sendable` builder's closure captures a configuration whole where the configuration is `@Sendable`-typed, which the
+	/// roots' mocks the value oracle adds can make it, and elsewhere a local that holds the one override it reads.
+	@Test(arguments: [154, 172, 496] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockLetsSendableBuildersReadTheConfigurationInPlace(seed: UInt64) async throws {
+		let runs = try await Self.valueOracleToolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+
+		guard case let .accepted(drawnFiles, _) = runs.firstOutcome else { throw ValueOracleTestError.graphRejected("\(runs.firstOutcome)") }
+		#expect(drawnFiles.values.contains { $0.contains("__overrides = safeDIOverrides.") })
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenSendableBuildersClosureDropsTheOverrideItReadsInPlace() async throws {
+		let runs = try await Self.valueOracleToolRuns(
+			of: GraphFuzzerGenerator.fixture(forSeed: 154),
+			editingValueOracleFile: "S154_T0+SafeDIMock.swift",
+			replacing: "__safeDI_lazyT6(safeDIBuilder: safeDIOverrides.lazyT6)",
+			with: "__safeDI_lazyT6(safeDIBuilder: nil)",
+		)
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S154_T0+SafeDIMock.swift"])
+	}
+
+	/// Each graph's mock hands a builder a function that takes nothing in one run, and calls it in the builder's closure in
+	/// the other (252, 749, 2413, 2969, 4164), or shares two functions of one name (4077).
+	@Test(arguments: [252, 749, 2_413, 2_969, 4_077, 4_164] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockSharesAFunctionTheDrawnMockHoldsOrHandsOnByName(seed: UInt64) async throws {
+		let runs = try await Self.valueOracleToolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged.isEmpty == true)
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsASharedFunctionReadsSendableClosures() async throws {
