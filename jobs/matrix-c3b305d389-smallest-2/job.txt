@@ -1,5 +1,0 @@
-kind matrix
-set smallest
-texts 6
-limit 5400
-asked 2026-12-25T13:01:07Z
