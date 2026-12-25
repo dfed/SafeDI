@@ -200,12 +200,26 @@ struct SeamSiteWalk {
 		let buildsInLine = foldedBuildsInLine ?? SeamPlacesDrafts.routeFold(of: view.tree, in: world).buildsInLine
 		self.buildsInLine = buildsInLine
 		var fillByEdge = [Int32: Int32]()
+		var firstFillBuildingTheSame = [Int32: Int32]()
+		// The tree holds the fills of one call beside each other, in the order of the call's edges.
+		var call = -1
+		var firstFillByTarget = [DeclarationID: Int32]()
 		for index in view.tree.fills {
 			let edge = world.fills[Int(index)].edge
-			guard fillByEdge[edge] == nil else { continue }
-			fillByEdge[edge] = index
+			fillByEdge[edge] = fillByEdge[edge] ?? index
+			let callOfFill = world.graph.source(ofEdge: Int(edge))
+			if callOfFill != call {
+				call = callOfFill
+				firstFillByTarget.removeAll(keepingCapacity: true)
+			}
+			let targets = world.edges(from: DeclarationID(call))
+			let target = targets[targets.startIndex + Int(edge) - world.graph.edgeOffset(of: call)]
+			let first = firstFillByTarget[target] ?? index
+			firstFillByTarget[target] = first
+			firstFillBuildingTheSame[index] = first
 		}
 		self.fillByEdge = fillByEdge
+		self.firstFillBuildingTheSame = firstFillBuildingTheSame
 		leadsOn = Self.variantsLeadingOn(in: view.tree, of: world)
 		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
@@ -432,6 +446,12 @@ struct SeamSiteWalk {
 			reentered.append((reused.fill, filledHole(ofEdge: SeamPlacesLevelID(variant: key.variant, edge: Int32(index)))))
 		}
 		return reentered
+	}
+
+	/// The key (`ScopeGenerator.fillKey(of:)`) of the fill whose code a call that re-enters `reusedFill`
+	/// (`reenteredFills(of:)`) passes by name.
+	func keyOfFillPassed(for reusedFill: Int32) -> String {
+		world.fillKeyTexts[Int(world.fills[Int(firstFillBuildingTheSame[reusedFill] ?? reusedFill)].key)]
 	}
 
 	/// The site path to `hole`, a `.place` event's step, with the route the walk holds at that event: the properties from
@@ -895,6 +915,9 @@ struct SeamSiteWalk {
 	let tree: TypeFactsTree
 	private let buildsInLine: TypeFactsTreeColumn<Bool>
 	private let fillByEdge: [Int32: Int32]
+	/// By fill of the tree (`TypeFactsGraph.fills`), the first fill of its call that builds the same declaration: of fills
+	/// that share a case of a place nested by type, the first alone emits code.
+	private let firstFillBuildingTheSame: [Int32: Int32]
 	/// Whether the walk enters each variant: its tree leads to a place or to a call that passes builders up.
 	private let leadsOn: TypeFactsTreeColumn<Bool>
 	private let reach: ReachSets

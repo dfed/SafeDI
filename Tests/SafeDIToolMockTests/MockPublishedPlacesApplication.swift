@@ -597,4 +597,82 @@ extension MockLibraryTypesApplication {
 		print("preview:", names(studio.previewBuilder.instantiate().loader))
 		"""# },
 	)
+	/// Two public mocks of another module build a type with two places. The mocked type fills one place with a type that calls
+	/// the second mock again, and publishes the other place.
+	/// - Parameter hasTwoPlacesPerCall: Whether each call has the filled place twice, in a loop of the type that holds it, and
+	///   the mocked type calls both mocks itself.
+	static func publishedPlaceBesideFillCallingAnotherPublicMock(hasTwoPlacesPerCall: Bool) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: """
+				public protocol Shade { var name: String { get } }
+				public protocol Cover {}
+
+				@Instantiable
+				public final class Socket: Instantiable {
+				    init(shade: any Shade, cover: any Cover\(hasTwoPlacesPerCall ? ", spareBuilder: Instantiator<Socket>" : "")) {
+				        self.shade = shade
+				        self.cover = cover
+				        \(hasTwoPlacesPerCall ? "self.spareBuilder = spareBuilder" : "")
+				    }
+				    @Instantiated public let shade: any Shade
+				    @Instantiated public let cover: any Cover
+				    \(hasTwoPlacesPerCall ? "@Instantiated public let spareBuilder: Instantiator<Socket>" : "")
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Lamp: Instantiable {
+				    init(socketBuilder: Instantiator<Socket>) { self.socketBuilder = socketBuilder }
+				    @Instantiated public let socketBuilder: Instantiator<Socket>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Desk: Instantiable {
+				    init(socketBuilder: Instantiator<Socket>) { self.socketBuilder = socketBuilder }
+				    @Instantiated public let socketBuilder: Instantiator<Socket>
+				}
+				"""),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				    public init(lamp: Lamp\(hasTwoPlacesPerCall ? ", desk: Desk" : "")) {
+				        self.lamp = lamp
+				        \(hasTwoPlacesPerCall ? "self.desk = desk" : "")
+				    }
+				    @Instantiated public let lamp: Lamp
+				    \(hasTwoPlacesPerCall ? "@Instantiated public let desk: Desk" : "")
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Cover.self])
+				public final class Lid: Instantiable, Cover {
+				    public init(deskBuilder: Instantiator<Desk>) { self.deskBuilder = deskBuilder }
+				    @Instantiated public let deskBuilder: Instantiator<Desk>
+				}
+				"""),
+			],
+			program: { _ in #"""
+			final class Paper: Shade {
+			    init(number: Int) { name = "\(number)" }
+			    let name: String
+			}
+			func shades(_ socket: Socket) -> String {
+			    var names = [String]()
+			    var socket = socket
+			    for _ in 0..<3 {
+			        names.append(socket.shade.name)
+			        \#(hasTwoPlacesPerCall ? "socket = socket.spareBuilder.instantiate()\n        names.append(socket.shade.name)" : "")
+			        guard let lid = socket.cover as? Lid else { break }
+			        socket = lid.deskBuilder.instantiate().socketBuilder.instantiate()
+			    }
+			    return names.joined(separator: " ")
+			}
+			var count = 0
+			let house = House.mock(shadeBuilder: { count += 1; return Paper(number: count) })
+			print("lamp:", shades(house.lamp.socketBuilder.instantiate()))
+			\#(hasTwoPlacesPerCall ? #"print("desk:", shades(house.desk.socketBuilder.instantiate()))"# : "")
+			"""# },
+		)
+	}
 }

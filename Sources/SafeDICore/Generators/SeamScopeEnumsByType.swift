@@ -1109,7 +1109,8 @@ extension DependencyTreeGenerator {
 				// whose case on the calling type returns the called seam's or public mock's struct over that type's level, which the
 				// enclosing call's level functions take.
 				for reused in DependencyTreeGenerator.reenteredFills(by: call, in: reenteredFillsByKey) {
-					guard let fulfiller = reused.children.first, let innerKey = DependencyTreeGenerator.filledRootKey(of: reused, in: call) else { continue }
+					guard let fulfiller = reused.fill.children.first else { continue }
+					let innerKey = DependencyTreeGenerator.filledRootKey(ofHole: reused.calledHole, in: call)
 					let inSendableFunction = callBuildsInSendableFunction || fulfiller.buildsInSendableFunction
 					var edge = SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction)
 					edge.reusesEnclosingFill = true
@@ -1511,9 +1512,10 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The fills of `fillsByKey` that `call`, a call inside a fill of an enclosing call, passes by name and so re-enters, in the
-	/// order the call takes its builders.
-	static func reenteredFills<Node: SeamShapingNode>(by call: Node, in fillsByKey: [String: Node]) -> [Node] {
-		call.enclosingFillsPassed.compactMap { fillsByKey[$0.key] }
+	/// order the call takes its builders, each with the hole of the called seam it is passed for. Where the enclosing call
+	/// calls another seam, that is not the hole the fill itself fills.
+	static func reenteredFills<Node: SeamShapingNode>(by call: Node, in fillsByKey: [String: Node]) -> [(fill: Node, calledHole: SeamSignature.Hole)] {
+		call.enclosingFillsPassed.compactMap { passed in fillsByKey[passed.key].map { ($0, passed.calledHole) } }
 	}
 
 	/// Whether the tree of `fill`, a fill whose code is generated, leads to a place: it builds a place or a call that passes
@@ -1528,7 +1530,11 @@ extension DependencyTreeGenerator {
 	/// where no builder of the call reaches it. A value the passing-up seam binds before its call is no level of it, as no
 	/// generated fill reads one (`boundByPassingUpSeam`).
 	static func filledRootKey<Node: SeamShapingNode>(of fill: Node, in call: Node) -> SeamSignature.ScopeEnum.Key? {
-		guard let hole = fill.fillHole else { return nil }
+		fill.fillHole.map { filledRootKey(ofHole: $0, in: call) }
+	}
+
+	/// `filledRootKey(of:in:)` of what `call` passes for the place `hole` of the called seam.
+	static func filledRootKey(ofHole hole: SeamSignature.Hole, in call: some SeamShapingNode) -> SeamSignature.ScopeEnum.Key {
 		guard let calledBuilders = call.calledBuilders else { return SeamSignature.ScopeEnum.rootKey(of: hole) }
 		return calledBuilders.keyOfFirstBuilderReaching(hole) ?? SeamSignature.ScopeEnum.rootKey(of: hole)
 	}
