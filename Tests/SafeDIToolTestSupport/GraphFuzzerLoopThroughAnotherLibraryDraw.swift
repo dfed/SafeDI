@@ -28,22 +28,22 @@
 /// graphs into one batch.
 ///
 /// What each probe reads: whether the pane of a room holds that room’s own lamp, in four rounds. Where a type on the way round
-/// makes a lamp that the level of a `Room` holds already, a window built only if available is `nil` from the second round on.
+/// makes a lamp that the level of a `Room` holds already, or the `Room` holds the door in a `Sendable` wrapper, a window built
+/// only if available is `nil` from the second round on.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Where the loop begins: drawn (`beginsAtPassage`).
 /// - What makes a lamp beside `House`: drawn (`MakerOfLamp`), nothing, a type of the loop or what `Door` forwards.
-/// - How a `Room` holds the door: always an `Instantiator`, since SafeDI refuses a loop without a builder.
+/// - How a `Room` holds the door: drawn (`doorIsSendable`), an `Instantiator` or its `Sendable` twin, since SafeDI refuses a
+///   loop without a builder.
 /// - How the place is held: drawn (`WindowForm`).
 /// - Whether the place is built only if available: drawn where each round can be handed its lamp.
 /// - Declaration order: drawn, each type’s properties as listed or in reverse.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A required window that a later round would be handed an old lamp for: SafeDI refuses it, which
-///   `SafeDIToolLibraryLoopThroughAnotherLibraryTests` tests.
-/// - A `Door` in a `Sendable` wrapper: its function can’t capture the level of a plain place, which
-///   `SafeDIToolLibraryOwnTreeBlockerTests` tests.
+/// - A required window that a later round would be handed an old lamp for, or that a `Sendable` door leads to: SafeDI refuses
+///   it, which `SafeDIToolLibraryLoopThroughAnotherLibraryTests` and `SafeDIToolLibraryLoopBehindSendableBuilderTests` test.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
 ///
@@ -79,6 +79,8 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let windowIsOnlyIfAvailable: Bool
 		/// How many types stand between a `Passage` and its `Room`.
 		let cellars: Int
+		/// Whether a `Room` holds the door in a `SendableInstantiator`, whose function can’t capture the level of the window.
+		let doorIsSendable: Bool
 		let isReversed: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
@@ -88,10 +90,10 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			"S\(seed)_"
 		}
 
-		/// Whether a `Room`’s level holds no lamp that the way round makes anew: the lamp is `House`’s, or the first type of the
-		/// loop makes it, so that `House` hands that type none.
+		/// Whether a `Room`’s level holds no lamp that the way round makes anew, and each round is handed that level: the lamp is
+		/// `House`’s, or the first type of the loop makes it, so that `House` hands that type none.
 		var handsEveryRoundItsLamp: Bool {
-			GraphFuzzerLoopThroughAnotherLibraryDraw.handsEveryRoundItsLamp(makerOfLamp, beginsAtPassage: beginsAtPassage)
+			!doorIsSendable && GraphFuzzerLoopThroughAnotherLibraryDraw.handsEveryRoundItsLamp(makerOfLamp, beginsAtPassage: beginsAtPassage)
 		}
 	}
 
@@ -104,15 +106,19 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let windowForm = random.element(of: handsEveryRoundItsLamp ? WindowForm.allCases : [.value])
 		let windowIsOnlyIfAvailable = random.percentChance(50)
 		let cellars = random.element(of: [0, 1, 2])
+		let isReversed = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
+		let doorIsSendable = random.percentChance(20)
 		return Draw(
 			seed: seed,
 			beginsAtPassage: beginsAtPassage,
 			makerOfLamp: makerOfLamp,
-			windowForm: windowForm,
-			windowIsOnlyIfAvailable: (windowIsOnlyIfAvailable && windowForm == .value) || !handsEveryRoundItsLamp,
+			windowForm: doorIsSendable ? .value : windowForm,
+			windowIsOnlyIfAvailable: (windowIsOnlyIfAvailable && windowForm == .value) || !handsEveryRoundItsLamp || doorIsSendable,
 			cellars: makerOfLamp == .cellar ? max(1, cellars) : cellars,
-			isReversed: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			doorIsSendable: doorIsSendable,
+			isReversed: isReversed,
+			integration: integration,
 		)
 	}
 
@@ -143,7 +149,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		case .instantiator:
 			Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Pane\")", label: "window", type: "ErasedInstantiator<(), \(anyWindow)>")
 		}
-		let door = instantiated("door", "Instantiator<\(prefix)Door>")
+		let door = instantiated("door", "\(draw.doorIsSendable ? "Sendable" : "")Instantiator<\(prefix)Door>")
 		let room = instantiated("room", "\(prefix)Room")
 		func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", members: [Member] = []) -> String {
 			Self.declaration(of: prefix + type, macro: macro, conformances: conformances, members: draw.isReversed ? members.reversed() : members)

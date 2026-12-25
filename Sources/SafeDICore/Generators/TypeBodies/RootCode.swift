@@ -1261,7 +1261,13 @@ struct RootCode {
 		} ?? "nil"
 		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
 		let functions = levelsWithoutScope.functionDeclarations(reachedFrom: Array(keys), indent: bodyIndent).joined(separator: "\n")
-		let made = "{\n\(functions)\n\(bodyIndent)return \(value)\n\(ScopeGenerator.standardIndent)}()"
+		let ownKey = level.keys[level.keys.count - 1]
+		let comment = if held == nil, let describedType = ownKey.describedType {
+			"\(bodyIndent)// `\(describedType.asSource)`’s tree gets `nil` for each `\(ownKey.holeType.instantiatedType.asSource)` that the caller of `\(ownKey.seamType.asSource)` builds, as no builder for it can be handed on to here.\n"
+		} else {
+			""
+		}
+		let made = "{\n\(functions)\n\(comment)\(bodyIndent)return \(value)\n\(ScopeGenerator.standardIndent)}()"
 		return level.isReturnedByClosure ? "{ \(made) }" : made
 	}
 
