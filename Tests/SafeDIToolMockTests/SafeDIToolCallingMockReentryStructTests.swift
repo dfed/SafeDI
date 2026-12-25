@@ -4265,6 +4265,9 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
 		            .init(book_loggerBuilder: { _ in __safeDI_book_loggerBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerBuilder_() }) }, book_serviceBuilder: { _ in __safeDI_book_serviceBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
+		        func __safeDI_book_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		        }
 		        func __safeDI_book_loggerBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
 		        }
@@ -4273,9 +4276,6 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        }
 		        func __safeDI_book_loggerBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
 		            .init(analytics: { _ in LiveAnalytics() })
-		        }
-		        func __safeDI_book_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Book.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_ACC62E339A62491E.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
@@ -4667,6 +4667,9 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_page_serviceBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics> {
 		            .init(book_loggerSendableBuilder: { _ in __safeDI_book_loggerSendableBuilder(__safeDI_placeBuilder: { __safeDI_book_loggerSendableBuilder_() }) }, book_serviceSendableBuilder: { _ in __safeDI_book_serviceSendableBuilder(__safeDI_placeBuilder: { __safeDI_page_serviceBuilder_() }) })
 		        }
+		        @Sendable nonisolated func __safeDI_book_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
+		        }
 		        @Sendable nonisolated func __safeDI_book_loggerSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<__safeDI_Built> {
 		            .init(pageBuilder: { _ in __safeDI_pageBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
 		        }
@@ -4675,9 +4678,6 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_book_loggerSendableBuilder_() -> Screen.SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics> {
 		            .init(analytics: { _ in LiveAnalytics() })
-		        }
-		        @Sendable nonisolated func __safeDI_book_serviceSendableBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable () -> __safeDI_Built) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-		            .init(pageBuilder: { _ in __safeDI_page_serviceBuilder(__safeDI_placeBuilder: { __safeDI_placeBuilder() }) })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_50D1F62B5AABFF76.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Screen", declaringModule: "App"))
