@@ -510,6 +510,27 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		})
 	}
 
+	/// The root calls `calls` library types that build one `Room` each, so each of these calls fills the same place with a type
+	/// that leads through a chain of types to the first of the library types again. The chain is walked back for each call, so
+	/// the work grows with the calls times the types: 3N² + 3N - 4 for N of each.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksEachTypeOnceBackForEachCall_whenManyCallsFillThePlaceThatOneOfThemBuildsAgain() async throws {
+		var added = [Int]()
+		for size in [5, 10, 20] {
+			var steps = [Int]()
+			for forwards in [false, true] {
+				let work = GenerationWorkTotals()
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.calls(ofOnePlace: size, fillingItWithTypes: size, forwards: forwards), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+				steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+			}
+			added.append(steps[1] - steps[0])
+		}
+		#expect(added == [86, 326, 1256])
+	}
+
 	// MARK: Fixtures
 
 	/// The library's loop with the app's type in it, each of the three types with its properties in either order.
@@ -677,6 +698,21 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 				app.append(type("Aside\(index)", ["@Instantiated public let pass: Pass"]))
 			}
 			app.append(type("Service\(index)", declarations))
+		}
+		return [module("Feature", library), module("App", app, importing: ["Feature"])]
+	}
+
+	/// A library of `calls` types that each build a `Room`, and an app whose root builds all of them and whose type for the
+	/// place of `Room` leads through a chain of `types` types to the first of them.
+	private static func calls(ofOnePlace calls: Int, fillingItWithTypes types: Int, forwards: Bool) -> [ModuleFixture] {
+		let library = Loop.values + [
+			type("Room", isSeam: true, ["@\(forwards ? "Forwarded" : "Received") public let pass: Pass", Loop.Place.lazy.declaration]),
+		] + (0..<calls).map { type("Door\($0)", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]) }
+		let app = [
+			root((forwards ? [] : ["@Instantiated let pass: Pass"]) + (0..<calls).map { "@Instantiated let door\($0): Door\($0)" }),
+			fill("LiveGuest", of: "Guest", ["@Instantiated public let service0: Service0", "@Received public let pass: Pass"]),
+		] + (0..<types).map { index in
+			type("Service\(index)", ["@Received public let pass: Pass", index + 1 < types ? "@Instantiated public let service\(index + 1): Service\(index + 1)" : "@Instantiated public let door0: Door0"])
 		}
 		return [module("Feature", library), module("App", app, importing: ["Feature"])]
 	}
