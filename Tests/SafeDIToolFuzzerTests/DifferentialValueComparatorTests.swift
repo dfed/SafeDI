@@ -1425,6 +1425,49 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheSecondOpening_whenFeatureHandsItTheFirstOpeningsNumber() async throws {
+		func path(count: String) -> DifferentialValuePath {
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Screen: Instantiable {
+			    public typealias ForwardedProperties = Int
+			    public init(count: Int) {
+			        self.count = count
+			    }
+			    public let count: Int
+			}
+			public final class Root {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+			    public let screenBuilder: Instantiator<Screen>
+			}
+			extension Root {
+			    static func make() -> Root {
+			        var firstCount: Int?
+			        return Root(screenBuilder: Instantiator { count in
+			            firstCount = firstCount ?? count
+			            return Screen(count: \(count))
+			        })
+			    }
+			}
+			"""])
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: path(count: "firstCount ?? count"),
+			knownRight: path(count: "count"),
+			probes: [DifferentialValueProbe("Root.make()")],
+			samples: [DifferentialValueSample(type: "Screen.ForwardedProperties", expression: "differentialValueOpeningNumber()")],
+			filesToDelete: &filesToDelete,
+		)
+
+		let differences = try #require(comparison).differences
+		#expect(differences == [
+			DifferentialValueDifference(probe: "Root.make()", path: ["<1> Root", "screenBuilder", "instantiate(sample) again", "count"], feature: "count: Int 1", knownRight: "count: Int 2"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_marksTheInstanceAndNotItsWrapper_whenAStampedFixturesLazilyInstantiatedInstanceWasReadBeforeTheProbesValueWasBuilt() async throws {
 		let fixture = """
 		\(Self.stampCounter)

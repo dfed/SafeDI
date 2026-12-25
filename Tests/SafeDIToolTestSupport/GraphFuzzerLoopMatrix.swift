@@ -1406,13 +1406,23 @@ extension GraphFuzzerLoopMatrixSource {
 		return [.callingErasedInstantiators] + types.compactMap { type in
 			let forwarded = type.properties.filter { $0.attribute == "@Forwarded" }
 			guard let property = forwarded.first else { return nil }
-			let written = forwarded.compactMap { samples.expression(of: samples.type($0.type), named: $0.label) }
+			func sample(of property: Property) -> String? {
+				switch property.type {
+				case "Int":
+					"differentialValueOpeningNumber()"
+				case "String":
+					"\"\(property.label) \\(differentialValueOpeningNumber())\""
+				default:
+					samples.expression(of: samples.type(property.type), named: property.label)
+				}
+			}
+			let written = forwarded.compactMap(sample(of:))
 			let expression: String
 			if forwarded.count > 1, callsBuildersOfSeveralForwardedProperties {
 				guard written.count == forwarded.count else { return nil }
 				expression = "(\(zip(forwarded, written).map { "\($0.label): \($1)" }.joined(separator: ", ")))"
 			} else {
-				guard let first = samples.expression(of: samples.type(property.type), named: property.label) else { return nil }
+				guard let first = sample(of: property) else { return nil }
 				expression = first
 			}
 			return DifferentialValueSample(type: "\(samples.typeNamePrefix)\(type.name).ForwardedProperties", expression: expression)
