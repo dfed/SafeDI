@@ -74,8 +74,6 @@ import Foundation
 ///   actor itself and for one beneath it.
 /// - A mock: its functions keep plain parameters, since a test's override may keep a builder.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
-/// - A builder an actor takes inside a library’s fill: no draw holds it.
-/// - A mock: its builders stay plain, since a test may keep the closure it passes, so none is handed over for good.
 /// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's

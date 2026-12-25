@@ -572,8 +572,10 @@ public struct GenerationWork: Sendable {
 		case findingRecordsMockRootCycleWalksReach
 		/// Finding, once per frozen mock scope map, the records some mock root's cycle walk can reach whose subtree holds a
 		/// record at which the walk can find an error (`DependencyTreeGenerator.recordsReachingCycleErrorSites`): each child
-		/// edge and type of the reached records read for their cycles of constant instantiations, each record each received
-		/// property's search meets in each of its two states, with each parent edge read, and each record found above a site.
+		/// edge and type of the reached records read for their cycles of constant instantiations; for each received property,
+		/// its receivers, each record its search meets in each of its two states, with each parent edge read and one step of the
+		/// walk down from its entries, until the walk meets a receiver, or ends and the search with it; each declaration of a
+		/// record that a search asks for, once; and each record found above a site.
 		/// A mock root none of whose children reaches one walks nothing, so layers of builders that link back up cost their
 		/// records and edges, not their paths.
 		case findingMockRootCycleErrorSites

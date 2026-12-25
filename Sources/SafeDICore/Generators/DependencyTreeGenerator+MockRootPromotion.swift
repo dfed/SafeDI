@@ -1523,12 +1523,22 @@ extension DependencyTreeGenerator {
 	/// scopes it builds, as cycle validation sees them, in the order it declares them: those its type creates, then those
 	/// it generates besides.
 	static func declarations(of label: String, by instantiable: Instantiable, generating generatedProperties: [Property]) -> [Property] {
+		declarations(by: instantiable, generating: generatedProperties) { $0.label == label }
+	}
+
+	/// What `declarations(of:by:generating:)` answers for each label, read once for every label.
+	static func declarationsByLabel(by instantiable: Instantiable, generating generatedProperties: [Property]) -> [String: [Property]] {
+		Dictionary(grouping: declarations(by: instantiable, generating: generatedProperties) { _ in true }, by: \.label)
+	}
+
+	/// The declarations `declarations(of:by:generating:)` lists of each property `isIncluded` includes.
+	private static func declarations(by instantiable: Instantiable, generating generatedProperties: [Property], including isIncluded: (Property) -> Bool) -> [Property] {
 		let createdProperties = Scope.createdProperties(of: instantiable)
 		var properties = [Property]()
-		for dependency in instantiable.dependencies where dependency.property.label == label && createdProperties.contains(dependency.property) {
+		for dependency in instantiable.dependencies where isIncluded(dependency.property) && createdProperties.contains(dependency.property) {
 			properties.append(dependency.property.asValidatedForDependencyCycles)
 		}
-		for property in generatedProperties where property.label == label && !createdProperties.contains(property) {
+		for property in generatedProperties where isIncluded(property) && !createdProperties.contains(property) {
 			properties.append(property.asValidatedForDependencyCycles)
 		}
 		return properties
