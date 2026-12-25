@@ -1,5 +1,0 @@
-kind matrix
-set openapp
-texts 35
-limit 5400
-asked 2026-12-24T23:25:16Z
