@@ -186,7 +186,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			)
 			byteCounts.append(output.dependencyTreeFiles["Root+SafeDI.swift"]?.utf8.count ?? 0)
 		}
-		#expect(byteCounts == [4844, 11054, 28300, 80800])
+		#expect(byteCounts == [4_844, 11_054, 28_300, 80_800])
 	}
 
 	@Test
