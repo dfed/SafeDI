@@ -698,40 +698,43 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Declarations with the labels they have, so that a place asks whether it leaves one out without reading them.
+	/// Declarations with the first of each label they have, so that a place finds one by its label, or asks whether it leaves
+	/// one out, without reading them.
 	fileprivate struct LabeledDeclarations<Declaration: DeclarationWithLabel> {
 		init(_ declarations: [Declaration]) {
 			self.declarations = declarations
-			labels = Set(declarations.map(\.label))
+			firstByLabel = Dictionary(declarations.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		}
 
 		init(firstOfEachLabelIn declarations: [Declaration], countedBy step: GenerationWork.Step) {
 			GenerationWork.record(declarations.count, by: step)
 			var labels = Set<String>()
-			self.declarations = declarations.filter { labels.insert($0.label).inserted }
-			self.labels = labels
+			self.init(declarations.filter { labels.insert($0.label).inserted })
 		}
 
 		/// This without the declarations of `labelsToLeaveOut`: this itself, whose list is not copied, where it has none.
 		func leavingOut(_ labelsToLeaveOut: Set<String>) -> LabeledDeclarations {
-			let labelsLeftOut = labels.intersection(labelsToLeaveOut)
+			// The shorter of the two is read, since a place that many calls present asks each call's list for the same labels.
+			let labelsLeftOut = firstByLabel.count < labelsToLeaveOut.count ? Set(firstByLabel.keys.filter(labelsToLeaveOut.contains)) : labelsToLeaveOut.filter { firstByLabel[$0] != nil }
 			guard !labelsLeftOut.isEmpty else { return self }
 			GenerationWork.record(declarations.count, by: .listingHiddenValuesOfPlaces)
 			return LabeledDeclarations(declarations.filter { !labelsLeftOut.contains($0.label) })
 		}
 
-		func hasDeclaration(labeled label: String) -> Bool {
-			labels.contains(label)
+		/// The first declaration of `label`.
+		func declaration(labeled label: String) -> Declaration? {
+			GenerationWork.record(1, by: .listingHiddenValuesOfPlaces)
+			return firstByLabel[label]
 		}
 
 		/// Adds the labels of the declarations to `labelsOfLists`.
 		func insertLabels(into labelsOfLists: inout Set<String>) {
-			GenerationWork.record(labels.count, by: .listingHiddenValuesOfPlaces)
-			labelsOfLists.formUnion(labels)
+			GenerationWork.record(firstByLabel.count, by: .listingHiddenValuesOfPlaces)
+			labelsOfLists.formUnion(firstByLabel.keys)
 		}
 
 		let declarations: [Declaration]
-		private let labels: Set<String>
+		private let firstByLabel: [String: Declaration]
 	}
 
 	/// The declarations of `lists`, each of which holds each once and in source order, each once and in that order: the one
@@ -828,8 +831,11 @@ extension DependencyTreeGenerator {
 		private func presenting(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> SeamSignature.Hole.UncarriedDeclaration {
 			guard declaration.isBoundFromCallersArgument else { return declaration }
 			let label = declaration.property.label
-			let listBoundOnPath = listsOfDeclarations.first { $0.isBoundOnPathToCall && $0.declarations.hasDeclaration(labeled: label) }
-			return listBoundOnPath?.declarations.declarations.first { $0.property.label == label } ?? declaration
+			for added in listsOfDeclarations where added.isBoundOnPathToCall {
+				guard let declarationOnPath = added.declarations.declaration(labeled: label) else { continue }
+				return declarationOnPath
+			}
+			return declaration
 		}
 
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of, the

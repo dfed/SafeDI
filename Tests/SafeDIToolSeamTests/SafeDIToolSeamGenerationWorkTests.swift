@@ -552,6 +552,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(steps == [168, 464, 1_440, 4_928])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
+		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
+		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label. Reading all N
+		// for each of them made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .listingHiddenValuesOfPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [34, 58, 106, 202])
+	}
+
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsEachSeamOfModulesBelowOnce_whenModulesGrowWithASeamEach(declaresNamesEscaping: Bool) async throws {
@@ -792,6 +805,32 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		]
 		let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: []) } + [
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A type `Outer` whose public mock builds `count` values and calls the public mock of `Core`'s `Inner`, which receives them
+	/// and leaves a place open that it builds inside a `@Sendable` function. `Inner`'s initializer is internal, so `Session`
+	/// builds it by its public mock alone. `App`'s mock calls `Outer`'s and fills the place.
+	private static func publicMockCallReceivingValues(count: Int) -> [ModuleFixture] {
+		func declaringPublicMock(_ type: String) -> String {
+			type.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+		}
+		let values = (0..<count).map { "@Instantiable\npublic struct Value\($0): Instantiable, Sendable {\n    public init() {}\n}" }
+		let core = ["public protocol Gadget: Sendable {}"] + values + [
+			seamFixtureType(named: "Page", declarations: ["@Instantiated public let gadget: any Gadget"]),
+			declaringPublicMock(seamFixtureType(named: "Inner", declarations: (0..<count).map { "@Received public let value\($0): Value\($0)" } + ["@Instantiated public let pageBuilder: SendableInstantiator<Page>"])).replacingOccurrences(of: "public init(", with: "init("),
+		]
+		let session = [
+			declaringPublicMock(seamFixtureType(named: "Outer", declarations: (0..<count).map { "@Instantiated public let value\($0): Value\($0)" } + ["@Instantiated public let inner: Inner"])),
+		]
+		let app = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget", fulfilling: "Gadget", declarations: []),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated public let outer: Outer"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
 		]
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),

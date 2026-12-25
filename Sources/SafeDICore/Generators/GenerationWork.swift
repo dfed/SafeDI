@@ -278,14 +278,16 @@ public struct GenerationWork: Sendable {
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
 		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`) and its own: each
-		/// place passed up and, once for a call, each declaration read that the fills around the call hide from a fill inside
-		/// them. The lists a place stores of its own are `listingHiddenValuesOfPlaces`.
+		/// place passed up and, once for a call and once for each own place inside a fill, each declaration read that the fills
+		/// around it hide from a fill inside them. So it grows with the own places inside fills times the hidden values, which
+		/// is listed debt. The lists a place stores of its own are `listingHiddenValuesOfPlaces`.
 		case presentingPassedUpPlaces
 		/// Making the lists a place stores for the module's `.safedi` file, of what its fill cannot read
 		/// (`SeamSignature.Hole.uncarriedDeclarations` and the two beside it): each of the place's fields, whose labels its
 		/// lists leave out, and each declaration of a list that differs from the call's, among them those on the path to the
-		/// call, whose reason names the place. Every place stores its own lists, as in 2.4.6, so this grows with the places
-		/// times the hidden values, which is listed debt. Not counted: writing the file.
+		/// call, whose reason names the place. Each label looked up among those on the path is one more. Every place stores its
+		/// own lists, as in 2.4.6, so this grows with the places times the hidden values, which is listed debt. Not counted:
+		/// writing the file.
 		case listingHiddenValuesOfPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
