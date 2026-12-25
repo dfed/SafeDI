@@ -254,6 +254,20 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			return [fill.placeBuilder.instantiate(), (fill.second.instantiate(Value(number + 10)) as! SecondFill).placeBuilder.instantiate()]
 		}
 		"""),
+		// Each fill is forwarded a value under a label of its own: the caller hands both to the place, or the outer one’s, which
+		// doesn’t have to be `Sendable`, beside the one that is read.
+		app("sendable-place-builder-reads-what-both-fills-are-forwarded", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First", isSendable: true)], firstFill: [forwardedValue, builder("second", of: "SecondFill", forwarding: "Tag", as: "Second")], secondFill: [forwardedTag, sendablePlaceBuilder], live: [receivedValue, receivedTag], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second.instantiate(Tag($0 + 10)) as! SecondFill).placeBuilder.instantiate() }
+		"""),
+		app("sendable-place-builder-reads-what-the-inner-fill-is-forwarded-beside-a-session", outer: [builder("first", of: "FirstFill", forwarding: "Session", as: "First")], firstFill: ["@Forwarded public let session: Session", builder("second", of: "SecondFill", forwarding: "Tag", as: "Second")], secondFill: [forwardedTag, sendablePlaceBuilder], live: [receivedTag], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Session()) as! FirstFill).second.instantiate(Tag($0)) as! SecondFill).placeBuilder.instantiate() }
+		"""),
+		app("sendable-place-builder-beneath-three-fills-reads-what-each-is-forwarded", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, builder("second", of: "SecondFill", forwarding: "Tag", as: "Second")], secondFill: [forwardedTag, builder("third", of: "ThirdFill", forwarding: "Badge", as: "Third")], thirdFill: ["@Forwarded public let badge: Badge", sendablePlaceBuilder], live: [receivedValue, receivedTag, "@Received public let badge: Badge"], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { (((first.instantiate(Value($0)) as! FirstFill).second.instantiate(Tag($0 + 10)) as! SecondFill).third.instantiate(Badge($0 + 20)) as! ThirdFill).placeBuilder.instantiate() }
+		"""),
 		// The outer fill is also built where it fills no place.
 		app("fill-built-directly-too", caller: ["@Instantiated public let outer: Outer", "@Instantiated public let fill: FirstFill"], opened: """
 		let caller = Root().caller
@@ -275,6 +289,8 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 	]
 
 	private static let forwardedValue = "@Forwarded public let value: Value"
+	private static let forwardedTag = "@Forwarded public let tag: Tag"
+	private static let receivedTag = "@Received public let tag: Tag"
 	private static let receivedValue = "@Received public let value: Value"
 	private static let sendablePlaceBuilder = builder("placeBuilder", of: "Live", as: "Place", isSendable: true)
 	private static let optionalPlace = "@Instantiated(onlyIfAvailable: true) public let place: (any Place)?"
@@ -299,6 +315,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let fills = [("First", firstFill), ("Second", secondFill ?? [isRequired ? "@Instantiated public let place: any Place" : optionalPlace]), ("Third", thirdFill)].filter { !$0.1.isEmpty }
 		let modules = [
 			"// module: Base package: Shop\npublic protocol Place: Sendable {}\npublic struct Value: Sendable { public let number: Int; public init(_ number: Int = 0) { self.number = number } }",
+			"public struct Tag: Sendable { public let number: Int; public init(_ number: Int) { self.number = number } }\npublic struct Badge: Sendable { public let number: Int; public init(_ number: Int) { self.number = number } }\npublic final class Session { public init() {} }",
 			fills.map { "public protocol \($0.0): Sendable {}" }.joined(separator: "\n"),
 			type("Outer", isLibraryType: true, outer),
 		] + fills.map { name, declarations in

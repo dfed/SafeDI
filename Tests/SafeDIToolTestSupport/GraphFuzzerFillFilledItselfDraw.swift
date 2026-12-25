@@ -31,13 +31,15 @@ import Foundation
 /// comparator compiles many seeds' graphs into one batch.
 ///
 /// What each probe reads: whether the `Live` of an opened place holds the value of the very `FirstFill` it stands beneath,
-/// in the first one a builder opens and in the second.
+/// and the tag of the very `SecondFill`, in the first one a builder opens and in the second.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How each place is held: drawn, only if available by value, through an instantiator and through a `Sendable` one.
 /// - How `second` is held: drawn, by value, through an instantiator and through a `Sendable` one.
 /// - Whether `first` is opened by a `Sendable` builder: drawn.
 /// - Whether the second library type reads the value itself: drawn (`secondReadsValue`).
+/// - Whether the second library type is forwarded a value of its own, under another label: drawn (`secondForwardsTag`). The
+///   app then reads both, that one only if available, since a place of `FirstFill`'s has none.
 /// - How the app reads the value: drawn, required or only if available.
 /// - Where the value is declared: drawn, before or after `FirstFill`'s places.
 /// - A library between, which fills the places in the app's stead: drawn. Integrations: both are drawn.
@@ -86,6 +88,8 @@ enum GraphFuzzerFillFilledItselfDraw {
 		let callerIsBetween: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `SecondFill` forwards `tag`; never where `secondWrapper` is no builder.
+		let secondForwardsTag: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -108,6 +112,7 @@ enum GraphFuzzerFillFilledItselfDraw {
 			readIsOnlyIfAvailable: random.percentChance(50),
 			callerIsBetween: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			secondForwardsTag: random.percentChance(50) && secondWrapper != .value,
 		)
 	}
 
@@ -144,13 +149,14 @@ enum GraphFuzzerFillFilledItselfDraw {
 		}
 		let received = Member(attribute: "@Received", label: "value", type: "\(prefix)Value")
 		let outer = Member(attribute: "@Instantiated", label: "outer", type: "\(prefix)Outer")
+		let forwardedBySecond = draw.secondForwardsTag ? "\(prefix)Tag" : "()"
 		let second = switch draw.secondWrapper {
 		case .value:
 			Member(attribute: "@Instantiated", label: "second", type: "any \(prefix)Second")
 		case .instantiator:
-			builder("second", of: "Second", fulfilledBy: "SecondFill", isSendable: false)
+			builder("second", of: "Second", fulfilledBy: "SecondFill", forwarding: forwardedBySecond, isSendable: false)
 		case .sendableInstantiator:
-			builder("second", of: "Second", fulfilledBy: "SecondFill", isSendable: true)
+			builder("second", of: "Second", fulfilledBy: "SecondFill", forwarding: forwardedBySecond, isSendable: true)
 		}
 		let forwarded = Member(attribute: "@Forwarded", label: "value", type: "\(prefix)Value")
 		let firstPlaces = (draw.ownPlace.map { [member(of: $0)] } ?? []) + [second]
@@ -160,6 +166,7 @@ enum GraphFuzzerFillFilledItselfDraw {
 			"public protocol \(prefix)First: Sendable {}\n",
 			"public protocol \(prefix)Second: Sendable {}\n",
 			declaration(of: "\(prefix)Value"),
+			declaration(of: "\(prefix)Tag"),
 			declaration(of: "\(prefix)Outer", macro: seam, members: [builder("first", of: "First", fulfilledBy: "FirstFill", forwarding: "\(prefix)Value", isSendable: draw.firstBuilderIsSendable)]),
 		]
 		let first = [
@@ -168,7 +175,7 @@ enum GraphFuzzerFillFilledItselfDraw {
 		]
 		let secondFill = [
 			"import Base\nimport SafeDI\n",
-			declaration(of: "\(prefix)SecondFill", macro: fulfilling("Second", isSeam: true), conformances: ", \(prefix)Second", members: (draw.secondReadsValue ? [received] : []) + [member(of: draw.place)]),
+			declaration(of: "\(prefix)SecondFill", macro: fulfilling("Second", isSeam: true), conformances: ", \(prefix)Second", members: (draw.secondReadsValue ? [received] : []) + (draw.secondForwardsTag ? [Member(attribute: "@Forwarded", label: "tag", type: "\(prefix)Tag")] : []) + [member(of: draw.place)]),
 		]
 		// A module holds a declaration in every graph, so that one compile takes the graphs with and without `Caller`.
 		let upper = [
@@ -179,7 +186,7 @@ enum GraphFuzzerFillFilledItselfDraw {
 			"import Base\nimport First\nimport SafeDI\nimport Second\nimport Upper\n",
 			declaration(of: "\(prefix)Live", macro: fulfilling("Place", isSeam: false), conformances: ", \(prefix)Place", members: [draw.readIsOnlyIfAvailable
 					? Member(attribute: "@Received(onlyIfAvailable: true)", label: "value", type: "\(prefix)Value?")
-					: received]),
+					: received] + (draw.secondForwardsTag ? [Member(attribute: "@Received(onlyIfAvailable: true)", label: "tag", type: "\(prefix)Tag?")] : [])),
 			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [draw.callerIsBetween
 					? Member(attribute: "@Instantiated", label: "caller", type: "\(prefix)Caller")
 					: outer]),
@@ -196,27 +203,29 @@ enum GraphFuzzerFillFilledItselfDraw {
 		]
 	}
 
-	/// The probes of `draw`'s graph: whether the app's type at each place holds the value of the `FirstFill` above it.
+	/// The probes of `draw`'s graph: whether the app's type at each place holds the value of the `FirstFill` above it, and the
+	/// tag of the `SecondFill` above it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let builder = "\(prefix)Root()\(draw.callerIsBetween ? ".caller" : "").outer.first"
 		let open = "(builder.instantiate(\(prefix)Value()) as! \(prefix)FirstFill)"
-		func probe(_ name: String, opensOneBefore: Bool = false, _ place: Place, of holder: String) -> GraphFuzzerTemplateDraw.ProbePath {
+		func probe(_ name: String, opensOneBefore: Bool = false, _ place: Place, of holder: String, tag: String) -> GraphFuzzerTemplateDraw.ProbePath {
 			let step = switch place {
 			case .onlyIfAvailable: ".place"
 			case .instantiator, .sendableInstantiator: ".placeBuilder.instantiate()"
 			}
+			let readsTag = draw.secondForwardsTag ? " && live?.tag === \(tag)" : ""
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
-				expression: "{ (builder: \(draw.firstBuilderIsSendable ? "Sendable" : "")ErasedInstantiator<\(prefix)Value, any \(prefix)First>) -> String in \(opensOneBefore ? "_ = \(open); " : "")let first = \(open); return (\(holder)\(step) as? \(prefix)Live)?.value === first.value ? \"its own value\" : \"another value or none\" }(\(builder))",
+				expression: "{ (builder: \(draw.firstBuilderIsSendable ? "Sendable" : "")ErasedInstantiator<\(prefix)Value, any \(prefix)First>) -> String in \(opensOneBefore ? "_ = \(open); " : "")let first = \(open); let holder = \(holder); let live = holder\(step) as? \(prefix)Live; return live?.value === first.value\(readsTag) ? \"its own value\" : \"another value or none\" }(\(builder))",
 				expected: "its own value",
 			)
 		}
-		let second = "(first.second\(draw.secondWrapper == .value ? "" : ".instantiate()") as! \(prefix)SecondFill)"
+		let second = "(first.second\(draw.secondWrapper == .value ? "" : ".instantiate(\(draw.secondForwardsTag ? "\(prefix)Tag()" : ""))") as! \(prefix)SecondFill)"
 		return [
-			probe("place of the second", draw.place, of: second),
-			probe("place of the second, opened again", opensOneBefore: true, draw.place, of: second),
-		] + (draw.ownPlace.map { [probe("place of the first", $0, of: "first")] } ?? [])
+			probe("place of the second", draw.place, of: second, tag: "holder.tag"),
+			probe("place of the second, opened again", opensOneBefore: true, draw.place, of: second, tag: "holder.tag"),
+		] + (draw.ownPlace.map { [probe("place of the first", $0, of: "first", tag: "nil")] } ?? [])
 	}
 
 	private struct Member {

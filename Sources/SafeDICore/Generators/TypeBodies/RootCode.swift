@@ -1062,18 +1062,21 @@ struct RootCode {
 		let read = levelReadBeforeFillersMember(use, in: function)
 		let body = module.bodies[reads.functions[function].body]
 		let use = body.levelUses[Int(use)]
-		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), isFunctionOfForwarded: use.isFunctionOfForwarded, in: body) } ?? read
+		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, in: function) } ?? read
 	}
 
 	/// What the member `step` of `level`, the level of the library that fills the place of the item at `spot`, returns: it takes
-	/// what that library is forwarded, which the closure that builds the library is called with.
-	private func source(readingMemberOfFillersLevel step: TypeBody.LevelStep, of level: String, forItemAt spot: Int, isFunctionOfForwarded: Bool, in body: TypeBody) -> String {
+	/// what that library is forwarded, which the closure that builds the library is called with. Where the read is a function of
+	/// `valuesOfFunction` values, what a library that fills a place of that library is forwarded, the member takes those too.
+	private func source(readingMemberOfFillersLevel step: TypeBody.LevelStep, of level: String, forItemAt spot: Int, asFunctionOf valuesOfFunction: Int, in function: Int) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
-		guard !isFunctionOfForwarded, case let .built(built, _, _) = body.items[spot].kind, let fields = enumCase.values?.fields, !fields.isEmpty else {
-			return Self.source(readingMember: step, of: level, isFunctionOfForwarded: isFunctionOfForwarded)
+		guard case let .built(built, _, _) = module.bodies[reads.functions[function].body].items[spot].kind, let fields = enumCase.values?.fields, fields.count > valuesOfFunction else {
+			return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction)
 		}
-		let values = TypeKeyLayout.spreadForwardedArguments(of: module.bodies[Int(built)].forwarded)
-		return "\(level).\(enumCase.name)(\(Self.payload(of: enumCase, in: step.scopeEnum, holding: values)))"
+		let forwarded = module.bodies[Int(built)].forwarded
+		return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction, handing: fields.dropLast(valuesOfFunction).map { field in
+			(name: SeamHoles.argumentName(of: field, inPayloadNamed: valuesNames[function]), value: ArgumentSource.forwardedSpread(label: field.property.label, isOnly: forwarded.count == 1, spreadName: "$0").spelled)
+		})
 	}
 
 	/// What `levelRead(_:in:)` reads before the member of the level of a library that fills the use's place
@@ -1101,8 +1104,8 @@ struct RootCode {
 			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
 		}
 		let fields = enumCase.values?.fields ?? []
-		guard !use.isFunctionOfForwarded else {
-			return Self.source(readingMember: (scopeEnum, position), of: level, isFunctionOfForwarded: true)
+		guard use.valuesOfFunction == 0 else {
+			return Self.source(readingMember: (scopeEnum, position), of: level, asFunctionOf: use.valuesOfFunction)
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
@@ -1131,14 +1134,27 @@ struct RootCode {
 		}
 	}
 
-	/// What the member `step` of `level` returns, which takes no values, or, where the read `isFunctionOfForwarded`, the function
-	/// that hands the member what it takes.
-	private static func source(readingMember step: TypeBody.LevelStep, of level: String, isFunctionOfForwarded: Bool) -> String {
-		guard isFunctionOfForwarded else { return source(readingAlong: [step], from: level) }
+	/// What the member `step` of `level` returns, which takes the values `handed`, or, where the read is a function of
+	/// `valuesOfFunction` values, the function that hands the member those after `handed`. The function captures `handed` under
+	/// their names, since it is made in the closure that is called with them.
+	private static func source(readingMember step: TypeBody.LevelStep, of level: String, asFunctionOf valuesOfFunction: Int, handing handed: [(name: String, value: String)] = []) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = "\(level).\(enumCase.name)"
-		// The member of a carrier is the function; that of a builder struct takes the values in a struct.
-		return ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil ? member : "{ \(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: (enumCase.values?.fields ?? []).enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }))) }"
+		let labels = (enumCase.values?.fields ?? []).map(\.property.label.spelledAsArgumentLabel)
+		func call(holding values: [String]) -> String {
+			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(labels, values).map { "\($0): \($1)" })))"
+		}
+		if valuesOfFunction == 0 {
+			return handed.isEmpty ? source(readingAlong: [step], from: level) : call(holding: handed.map(\.value))
+		} else if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil {
+			// The member of a carrier is the function; that of a builder struct takes the values in a struct. Nothing is `handed` to
+			// a carrier's member: only a level that leads through a fill takes such values, and it is no carrier
+			// (`leadsThroughFill` in `SeamBuilderFamilies.swift`).
+			return member
+		} else {
+			let values = handed.map(\.name) + (0..<valuesOfFunction).map { "$\($0)" }
+			return "{ \(closureParameters([], capturing: handed.map { "\($0.name) = \($0.value)" }))\(call(holding: values)) }"
+		}
 	}
 
 	/// The struct of the values that the member of `enumCase` takes, made of `arguments`.
@@ -1231,7 +1247,7 @@ struct RootCode {
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
 			nameInsideClosure: name,
-			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, isFunctionOfForwarded: false, in: body) } ?? level,
+			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, asFunctionOf: 0, in: function) } ?? level,
 		)
 	}
 
