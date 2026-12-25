@@ -118,7 +118,7 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: __safeDI_BadgingSendableCarrier<any Badging>) {
-		        @inline(never) func __safeDI_screenBuilder(user: User, up: @escaping (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
+		        @inline(never) func __safeDI_screenBuilder(user: User, up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
 		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self
 		            return Screen(__safeDI_user: user, __safeDI_badgingSendableBuilder: up(user))
 		        }
@@ -230,14 +230,14 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_user user: User, __safeDI_badgingSendableBuilder: SafeDISendableScope_Badging.__safeDI_Builder<any Badging>) {
-		        @inline(never) func __safeDI_screen_ShowingBuilder(up: @escaping (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck.__safeDI_Screen_ShowingCarrier<any Showing> {
+		        @inline(never) func __safeDI_screen_ShowingBuilder(up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck.__safeDI_Screen_ShowingCarrier<any Showing> {
 		            .init(showingBuilder: { { __safeDI_showingBuilder(user: $0, up: up) } })
 		        }
-		        @inline(never) func __safeDI_showingBuilder(user: User, up: @escaping (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
+		        @inline(never) func __safeDI_showingBuilder(user: User, up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Screen {
 		            _ = Screen.__safeDI_Screen_5C11F2B9355FE790.self
 		            return Screen(__safeDI_user: user, __safeDI_badgingSendableBuilder: up(user))
 		        }
-		        @inline(never) func __safeDI_deckBuilder(up: @escaping (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck {
+		        @inline(never) func __safeDI_deckBuilder(up: @escaping @Sendable (User) -> Screen.__safeDI_BadgingSendableCarrier<any Badging>) -> Deck {
 		            _ = Deck.__safeDI_Deck_F420D13194C17957.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Deck(__safeDI_screen_ShowingBuilder: __safeDI_screen_ShowingBuilder(up: up))
 		        }
