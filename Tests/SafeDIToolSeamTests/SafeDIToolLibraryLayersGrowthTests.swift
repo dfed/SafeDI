@@ -57,7 +57,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
 		for step in stepsThatGrowFaster {
 			let counts = work.map { $0[step, default: 0] }
-			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
+			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue) \(counts)")
 		}
 	}
 
