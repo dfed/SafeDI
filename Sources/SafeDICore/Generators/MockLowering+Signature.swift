@@ -632,8 +632,21 @@ struct MockRootParameterInputs {
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
 	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
-	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads (`TypeFactsReceives.offeredUnread`).
-	let offeredUnread: Set<Property>
+	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads: no type requires it, each that receives it only if
+	/// available gets `nil` (`TypeFactsReceives.offeredUnread`), and no type instantiates it where the mock can’t build it.
+	private(set) var offeredUnread: Set<Property>
+
+	/// These inputs, where a type of the tree reads what `names` says it instantiates and the mock can’t build.
+	func readingUnbuiltDependencies(of names: ScopeGenerator.MockTreeNames) -> MockRootParameterInputs {
+		guard !offeredUnread.isEmpty else { return self }
+		var inputs = self
+		for property in names.uncoveredDependencies.map(\.dependency.property) + names.unavailableDependencyProperties {
+			let unwrapped = property.asUnwrappedProperty
+			inputs.offeredUnread.remove(unwrapped)
+			inputs.offeredUnread.remove(unwrapped.asValidatedForDependencyCycles)
+		}
+		return inputs
+	}
 
 	/// Of `overrides`, those something in the tree reads, as themselves or through a wrapper of them. `mock()` binds no
 	/// other, since the compiler warns of a value nothing reads.
