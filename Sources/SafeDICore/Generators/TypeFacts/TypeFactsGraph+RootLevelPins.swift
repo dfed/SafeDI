@@ -303,3 +303,10 @@ extension TypeFactsGraph {
 		)
 	}
 }
+
+extension TypeFactsReceives {
+	/// Whether a mock that binds `builder` offers a value of its label that nothing reads, as 2.4.6 does: a `Sendable` builder
+	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
+	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
+		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
+	}}
