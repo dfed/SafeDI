@@ -254,6 +254,10 @@ struct SeamSiteWalk {
 	/// inside the call leaves uncarried hides it from the fill; `nil` at every other event.
 	private(set) var reenteredHole: SeamSignature.Hole?
 
+	/// What finding `ways` read of the seam's loops, empty where there are none: the readers of the walk's sites and calls go on
+	/// from it, so that no loop is read again for them.
+	var reentryMemo = SeamCycleReentryMemo()
+
 	/// Which routes the walk goes down, or `nil` where it goes down each.
 	private(set) var ways: SeamSiteWays?
 	/// The visit of the scope at the end of `route`, where the walk goes down only the routes of `ways`.
@@ -566,7 +570,7 @@ struct SeamSiteWalk {
 			let fillContexts: [FillContext]
 		}
 		var presentingCalls = [PresentingCall]()
-		var reentryMemo = SeamCycleReentryMemo()
+		var reentryMemo = givenWalk.reentryMemo
 		// The places in the tree of each child of a scope on a route (`UncarriedDeclaration.placesInTree`), as the tree's walk
 		// lists them (`SeamBuilderParameters.places(inTreeOf:building:declaredAt:seamType:)`): a scope's own place or the
 		// places its call passes up, then its children's, the last edge first. The walk enters the scopes in build order, so
