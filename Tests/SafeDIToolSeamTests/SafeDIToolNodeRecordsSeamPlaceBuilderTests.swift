@@ -247,13 +247,14 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let __safeDI_userServiceBuilder_ = userServiceBuilder
-			        func __safeDI_userServiceBuilder(safeDIOverrides: (() -> Analytics)?) -> Analytics {
-			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Analytics() }
+			        let __safeDI_userService: () -> any UserService = { __safeDI_userServiceBuilder_() }
+			        func __safeDI_userServiceBuilder(safeDIBuilder: (() -> Analytics)?) -> Analytics {
+			            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
 			        }
 			        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
-			            let userService: any UserService = __safeDI_userServiceBuilder_()
+			            let userService = __safeDI_userService()
 			            let userServiceBuilder = Instantiator<Analytics> {
-			                __safeDI_userServiceBuilder(safeDIOverrides: safeDIOverrides.userServiceBuilder)
+			                __safeDI_userServiceBuilder(safeDIBuilder: safeDIOverrides.userServiceBuilder)
 			            }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, userServiceBuilder) } else { Badge(userService: userService, userServiceBuilder: userServiceBuilder) }
 			        }
