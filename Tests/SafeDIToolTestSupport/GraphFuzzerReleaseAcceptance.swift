@@ -162,6 +162,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	}
 
 	/// The probes of `fixture`'s generated files, a graph of the corpus.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
 		case .base, .baseLarge:
