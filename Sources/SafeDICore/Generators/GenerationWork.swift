@@ -134,6 +134,10 @@ public struct GenerationWork: Sendable {
 		/// Naming the scope value each call of an inner seam hands a fill (`DependencyTreeGenerator.innerScopeNames`): each
 		/// call and builder takes the names it must avoid.
 		case namingInnerScopes
+		/// Following the path to each call that hands a fill a scope value, to the names bound along it
+		/// (`DependencyTreeGenerator.innerScopeNames`): one element per property of each path, once for each path. Looked up
+		/// prefix by prefix, a chain of n fills hashed n³ properties.
+		case findingCallPathLevels
 		/// Naming the struct each member call on the routes to a seam's places returns (`DependencyTreeGenerator.memberBindingNames`):
 		/// each binding takes the names it must avoid.
 		case namingValuesBindings

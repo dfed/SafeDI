@@ -174,7 +174,11 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		// A fill’s tree holds the fills inside it, so `readingFillTrees` grows as the fills times their depth, as it does for the
 		// calls of `SafeDIToolSeamCallGrowthTests`, and is held to its count.
 		#expect(work.map { $0[.readingFillTrees] } == [64, 152, 424])
-		#expect(GenerationWork.Step.allCases.filter { step in step != .readingFillTrees && !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
+		// The path to a fill’s call holds each call around it. `Caller`’s builders are named twice, and each time follows each
+		// path once.
+		#expect(work.map { $0[.findingCallPathLevels] } == [20, 72, 272])
+		let stepsHeldToTheirCounts: Set<GenerationWork.Step> = [.readingFillTrees, .findingCallPathLevels]
+		#expect(GenerationWork.Step.allCases.filter { step in !stepsHeldToTheirCounts.contains(step) && !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
 	}
 
 	// MARK: Apps

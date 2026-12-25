@@ -625,6 +625,13 @@ extension DependencyTreeGenerator {
 		let enumType: TypeDescription
 	}
 
+	/// One call path of a seam's inner scopes: the names of the scope values bound at it, and of those anywhere beneath it.
+	private struct CallPathLevel {
+		var childIndexByProperty = [Property: Int]()
+		var names = Set<String>()
+		var namesBeneath = Set<String>()
+	}
+
 	/// The names the fills of each call and builder in `innerScopes` take the scope value the inner seam handed them under:
 	/// `__safeDI_<call>_<builder>`, followed, where the call hands the fills of one builder more than one, by `_` and the label
 	/// of the builder whose route leads to each, with `_` appended while a name in `reservedNames`, or one of a call that some
@@ -676,20 +683,34 @@ extension DependencyTreeGenerator {
 		let orderedNodes = keyedNodes.sorted { first, second in
 			first.shortestCallPath != second.shortestCallPath ? first.shortestCallPath < second.shortestCallPath : first.sortKey < second.sortKey
 		}.map(\.node)
-		// The names of the calls at each call path, and of those anywhere beneath it.
-		var namesByCallPath = [[Property]: Set<String>]()
-		var namesBeneathCallPath = [[Property]: Set<String>]()
+		// A tree of the call paths' properties, whose first level is the path without a call. Each path is followed one property
+		// at a time: looking each prefix up as a list of its own hashed a chain of fills once per pair of its calls, so naming
+		// grew with the cube of the chain's length.
+		var levels = [CallPathLevel()]
+		func levelIndices(of callPath: [Property]) -> [Int] {
+			var index = 0
+			return GenerationWork.taking(callPath, by: .findingCallPathLevels).map { property in
+				if let childIndex = levels[index].childIndexByProperty[property] {
+					index = childIndex
+				} else {
+					levels[index].childIndexByProperty[property] = levels.count
+					index = levels.count
+					levels.append(CallPathLevel())
+				}
+				return index
+			}
+		}
 		var nameByNode = [InnerScopeNode: String]()
 		for node in orderedNodes {
-			let callPaths = callPathsByNode[node, default: []]
+			let levelIndicesByCallPath = callPathsByNode[node, default: []].map { levelIndices(of: $0) }
 			// The names are released before this node's is inserted, which would copy the sets they share otherwise.
 			let name: String = {
 				// Each name is asked of each set in turn, never of their union: a union made for every key holds every
 				// payload's name, so naming the inner scopes grew with the square of the seam's places.
 				var sets = [reservedNames]
-				for callPath in callPaths {
-					sets += (1...callPath.count).compactMap { namesByCallPath[Array(callPath.prefix($0))] }
-					sets += namesBeneathCallPath[callPath].map { [$0] } ?? []
+				for levelIndices in levelIndicesByCallPath {
+					sets += levelIndices.map { levels[$0].names }.filter { !$0.isEmpty }
+					sets += levelIndices.suffix(1).map { levels[$0].namesBeneath }.filter { !$0.isEmpty }
 				}
 				let taken = GenerationWork.taking(NamesConsultedInTurn(sets), by: .namingInnerScopes)
 				let isOneOfSeveral = (enumTypesByCall[node.call]?.count ?? 0) > 1
@@ -701,10 +722,12 @@ extension DependencyTreeGenerator {
 				return name
 			}()
 			nameByNode[node] = name
-			for callPath in callPaths {
-				namesByCallPath[callPath, default: []].insert(name)
-				for length in 1..<callPath.count {
-					namesBeneathCallPath[Array(callPath.prefix(length)), default: []].insert(name)
+			for levelIndices in levelIndicesByCallPath {
+				for levelIndex in levelIndices.suffix(1) {
+					levels[levelIndex].names.insert(name)
+				}
+				for levelIndex in levelIndices.dropLast() {
+					levels[levelIndex].namesBeneath.insert(name)
 				}
 			}
 		}
