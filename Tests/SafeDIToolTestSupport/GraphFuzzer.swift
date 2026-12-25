@@ -19348,7 +19348,7 @@ enum GraphFuzzerOracle {
 	/// not. A base corpus graph is compared by its value-oracle graph (`GraphFuzzerValueOracleRun.valueGraph`): each
 	/// root's mock and each mirrored mock with its production build, in one path, with no exemption. The graphs of a seed
 	/// of `isolatedSeeds` are compared on their own, outside the batch, with the limits it lists for the seed
-	/// (`DifferentialValueLimits.isolatedFuzzerGraph` or `numberedInstantiatorsFuzzerGraph`): a seed whose known compile
+	/// (`DifferentialValueLimits.isolatedFuzzerGraph` or `loopsOfBuildersFuzzerGraph`): a seed whose known compile
 	/// failure would make the batch compile each graph again on its own, or one whose probes traverse more wrappers than
 	/// the batch's budget allows, which a larger budget for every graph would slow down.
 	static func valueComparisons(

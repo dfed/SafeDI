@@ -122,6 +122,21 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		traversalContextLength.map { hasSameGeneratedCode ? 2 : $0 }
 	}
 
+	/// The limits of a last comparison, on its own, of a graph whose probe spends the isolated comparison's traversals too,
+	/// or `nil` where the corpus tells contexts apart from the first comparison on. A seam's last comparison counts no
+	/// instances that its probes did not meet: 2.4.6 builds one more of them than this tree in seam seed 391, whose values
+	/// are equal, and a value nobody meets is not a promise.
+	var lastComparisonLimits: DifferentialValueLimits? {
+		switch self {
+		case .base, .baseLarge:
+			.loopsOfBuildersFuzzerGraph
+		case .seam, .publicMock:
+			.isolatedFuzzerGraph.tellingContextsApart(byCalls: DifferentialValueLimits.loopsOfBuildersFuzzerGraph.traversalContextLength)
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			nil
+		}
+	}
+
 	/// Whether the corpus draws every graph with six or seven types (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
 	var drawsLargeGraphs: Bool {
 		switch self {
@@ -395,6 +410,53 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	}
 }
 
+/// A base corpus graph whose generated code captures a plain `LazilyInstantiated` in a `Sendable` builder's closure, which
+/// SafeDI leaves to the compiler to report. The corpus accepts the compiler's message about this one value only because
+/// the older release refuses the graph for the same value, 2.4.6 with an error of its tool: a graph the older release
+/// builds is a break, whatever the message says. Release acceptance checks that refusal (`problem(in:)`) for each graph listed.
+struct GraphFuzzerRefusedLazyCapture: Equatable, Sendable {
+	let seed: UInt64
+	/// The captured value's label.
+	let label: String
+	/// The type of the instance the value's `LazilyInstantiated` builds.
+	let instanceTypeName: String
+
+	/// The base corpus's graphs, in seed order.
+	static let baseCorpusCaptures = [
+		GraphFuzzerRefusedLazyCapture(seed: 3_548, label: "lazyT0", instanceTypeName: "S3548_T1"),
+		GraphFuzzerRefusedLazyCapture(seed: 3_630, label: "lazyT2", instanceTypeName: "S3630_T2"),
+		GraphFuzzerRefusedLazyCapture(seed: 4_312, label: "lazyT3", instanceTypeName: "S4312_T3"),
+	]
+
+	/// What the compiler reports of the capture.
+	var compilerErrorText: String {
+		"capture of '\(label)' with non-Sendable type 'LazilyInstantiated<\(instanceTypeName)>' in a '@Sendable' closure"
+	}
+
+	/// What each error of a release's tool that refuses the capture itself says of the capture.
+	var olderReleaseErrorText: String {
+		"which cannot capture `\(label): LazilyInstantiated<\(instanceTypeName)>`"
+	}
+
+	/// Why `verdict`, release acceptance's on the graph, doesn't allow the corpus to accept the compiler's message, or `nil`
+	/// where the older release refuses the graph for the captured value alone: its tool does, or the compiler does as here.
+	func problem(in verdict: GraphFuzzerReleaseVerdict) -> String? {
+		let errors = verdict.details.split(separator: "\n")
+		let refusalText: String? = switch verdict.rejection {
+		case .toolError:
+			olderReleaseErrorText
+		case .compileFailure:
+			compilerErrorText
+		case .macroError, nil:
+			nil
+		}
+		guard let refusalText, !errors.isEmpty, errors.allSatisfy({ $0.contains(refusalText) }) else {
+			return "Seed \(seed) captures `\(label)` in a `@Sendable` closure, which the base corpus accepts only while the older release refuses the graph for it, but the older release does not (class \(verdict.classDescription)). Remove it from `GraphFuzzerRefusedLazyCapture.baseCorpusCaptures`."
+		}
+		return nil
+	}
+}
+
 /// What release acceptance needs from both releases before it compares values: either the verdict, or the probes the
 /// value comparison is to describe.
 enum GraphFuzzerReleaseClassification: Equatable {
@@ -591,7 +653,8 @@ enum GraphFuzzerReleaseAcceptance {
 
 	/// Judges `seeds` of `corpus`, each graph drawn storing every parameter, `older` against `current`, running the
 	/// graphs of each batch concurrently and comparing a batch's values in one comparison, under `batchLimits`; a graph
-	/// whose probe spends those traversals is compared again on its own under `DifferentialValueLimits.isolatedFuzzerGraph`.
+	/// whose probe spends those traversals is compared again on its own under `DifferentialValueLimits.isolatedFuzzerGraph`,
+	/// and, in a corpus that tells no contexts apart, a last time under `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`.
 	/// The verdicts are in seed order.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func verdicts(
@@ -667,17 +730,21 @@ enum GraphFuzzerReleaseAcceptance {
 		// A graph whose probe spent the batch's traversals is compared again on its own with the budget the corpora give
 		// the seeds they isolate (`DifferentialValueLimits.isolatedFuzzerGraph`), so that its verdict is a comparison
 		// rather than a harness failure, while every other graph keeps the batch's budget and speed.
-		let graphsSpendingTraversals = graphs.filter { graph in
-			guard case let .failure(error) = comparisonByName[graph.name] else { return false }
-			return error.spentTraversals
-		}
-		if !graphsSpendingTraversals.isEmpty {
+		// One that spends those too, where the corpus tells no contexts apart, is compared a last time with each builder
+		// called once beneath the same last calls (`DifferentialValueLimits.loopsOfBuildersFuzzerGraph`).
+		for lastLimits in [nil] + (corpus.lastComparisonLimits.map { [$0] } ?? []) {
+			let graphsSpendingTraversals = graphs.filter { graph in
+				guard case let .failure(error) = comparisonByName[graph.name] else { return false }
+				return error.spentTraversals
+			}
+			guard !graphsSpendingTraversals.isEmpty else { break }
 			let isolatedComparisons = try await withThrowingTaskGroup(of: (name: String, result: Result<DifferentialValueComparison, DifferentialValueOracleError>?, filesToDelete: [URL]).self) { group in
 				for graph in graphsSpendingTraversals {
 					let hasSameGeneratedCode = graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
+					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode))
 					group.addTask {
 						var filesToDelete = [URL]()
-						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode)), filesToDelete: &filesToDelete)?.first
+						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first
 						return (graph.name, comparison?.result, filesToDelete)
 					}
 				}
