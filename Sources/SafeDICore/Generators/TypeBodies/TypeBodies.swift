@@ -607,7 +607,7 @@ struct TypeBodies: Sendable {
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
 		}
-		if body.constructsActor {
+		if body.constructsActorItself {
 			let labelsTakenInPlainClosures = Set(call.parameters.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			for read in body.reads.indices where labelsTakenInPlainClosures.contains(values[Int(body.reads[read].value)].property.label) {
 				body.reads[read].isInClosureSentToActor = true
@@ -2021,7 +2021,7 @@ struct TypeBodies: Sendable {
 	/// It visits each answer of the module’s calls once, and each row at most once for each fact found of it, and nothing in a
 	/// module that builds no actor.
 	private mutating func handNothingToNextRoundBeneathActors() {
-		guard bodies.contains(where: \.constructsActor) else { return }
+		guard bodies.contains(where: \.constructsActorItself) else { return }
 		var steps = 0
 		// The rows that take their value from each row, by body and row.
 		var takers = bodies.map { [[(body: Int, call: Int, row: Int)]](repeating: [], count: $0.rows.count) }
@@ -2052,7 +2052,7 @@ struct TypeBodies: Sendable {
 			let body = bodies[index]
 			let label = values[Int(body.rows[row].value)].property.label
 			var handed = ways[index][row]
-			handed.isBeneathActor = handed.isBeneathActor || body.constructsActor
+			handed.isBeneathActor = handed.isBeneathActor || body.constructsActorItself
 			handed.isReachedPastNoDeclaration = handed.isReachedPastNoDeclaration && !body.ownNames.contains(label)
 			steps += 1 + takers[index][row].count
 			for taker in takers[index][row] {
@@ -2104,7 +2104,7 @@ struct TypeBodies: Sendable {
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
 	private mutating func markLevelsSentToActors() {
-		let actors = bodies.indices.filter { bodies[$0].constructsActor }
+		let actors = bodies.indices.filter { bodies[$0].constructsActorItself }
 		guard !actors.isEmpty else { return }
 		var steps = 0
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
@@ -2183,7 +2183,7 @@ struct TypeBodies: Sendable {
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
 				}
-				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller) {
+				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActorItself, in: caller) {
 					takers[held, default: []].append(taken)
 					toVisit.append(held)
 				}

@@ -304,6 +304,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of a ring of screens, the row's number its length, each receiving `service` and
                                holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
                                screens with 2,000.
+  RAC-ring-with-actors         one module: the root holds an `Instantiator` of every screen of a ring, the row's number
+                               its length. Each screen builds an actor that receives the builder of the next screen,
+                               which the actor's function makes itself. It compares 500 screens with 1,000.
   SS-seams-over-one-shared-tree
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
@@ -1700,6 +1703,18 @@ def shape_ring(screens, mock=False):
     return [("App", [], source)]
 
 
+def shape_ring_with_actors(screens):
+    """One module: a root that holds an `Instantiator` of each of `screens` screens on one cycle. Each screen builds a cache,
+    an `actor` that receives the `Instantiator` of the next screen, the last one's of the first, so the function that
+    constructs each cache makes that builder itself."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [builder(screen) for screen in range(screens)])
+    for screen in range(screens):
+        _, label, type_ = builder((screen + 1) % screens)
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Instantiated", f"cache{screen}", f"Cache{screen}")])
+        source += declaration("@Instantiable", f"Cache{screen}", [("@Received", label, type_)]).replace("final class", "actor")
+    return [("App", [], source)]
+
+
 def shape_self_holding(screens):
     """One module: a root that instantiates `service` and the first of `screens` screens. Screen i receives `service`,
     receives `tracker` only if available, which nothing instantiates, so the root keeps 2.4.3's path in 2.4.4, holds an
@@ -1964,6 +1979,11 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RAC: RG's ring with an actor in each screen, whose function makes the builder of the next screen itself, 500 screens
+    # against 1,000. On a four-core Linux machine, a release build: 0.283 s and 0.509 s (1.80), 58.0 MB and 75.4 MB (1.30),
+    # 249,743 and 501,243 bytes of code (2.01), 1.19 G and 2.31 G instructions (1.93). Settling which loop's builder a
+    # function makes, and which function stands inside which, by asking every caller again for each screen would show here.
+    "RAC-ring-with-actors": (lambda screens: shape_ring_with_actors(screens), (500, 1000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
     # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
     # builds the facts, records and text of the same types again. On a four-core Linux machine, a release build of the

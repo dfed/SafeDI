@@ -688,9 +688,9 @@ struct TypeBody: Sendable {
 		}
 	}
 
-	/// Whether the body constructs an `actor` by an initializer. An extension’s `instantiate` method is no initializer of the
-	/// type.
-	var constructsActor: Bool {
+	/// Whether the body’s own type is an `actor` that the body constructs by an initializer. An extension’s `instantiate`
+	/// method is no initializer of the type.
+	var constructsActorItself: Bool {
 		switch kind {
 		case .type, .libraryCall:
 			!isRoot && scope.instantiable.declarationType == .actorType
