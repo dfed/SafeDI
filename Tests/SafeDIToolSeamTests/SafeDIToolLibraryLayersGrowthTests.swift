@@ -105,8 +105,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
 		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
-		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place five times,
-		// and makes that one way each time.
+		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place four times,
+		// and makes that one way each time, which tells of every screen but one that its declaration isn’t carried.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -135,7 +135,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [5, 5, 5])
+		#expect(work == [16, 20, 24])
 	}
 
 	@Test

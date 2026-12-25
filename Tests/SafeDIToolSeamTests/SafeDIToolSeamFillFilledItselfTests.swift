@@ -268,6 +268,10 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let first = Root().caller.outer.first
 		return [1, 2].map { (((first.instantiate(Value($0)) as! FirstFill).second.instantiate(Tag($0 + 10)) as! SecondFill).third.instantiate(Badge($0 + 20)) as! ThirdFill).placeBuilder.instantiate() }
 		"""),
+		// More values than a case takes one by one: the inner fill’s stand in a struct, or only both fills’ together are too many.
+		manyForwardedValues(ofFirstFill: 1, ofSecondFill: 9),
+		manyForwardedValues(ofFirstFill: 5, ofSecondFill: 5),
+		manyForwardedValues(ofFirstFill: 9, ofSecondFill: 1),
 		// The outer fill is also built where it fills no place.
 		app("fill-built-directly-too", caller: ["@Instantiated public let outer: Outer", "@Instantiated public let fill: FirstFill"], opened: """
 		let caller = Root().caller
@@ -328,6 +332,33 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			type("Root", ["@Instantiated public let caller: Caller"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n"),
 		]
 		return LibraryOwnTreeApp(name: name, text: modules.joined(separator: "\n\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: "{ () -> [(any Place)?] in\n\(opened)\n}()")
+	}
+
+	/// Two fills that are each forwarded so many values, of which the place inside both reads the first and the last of each.
+	private static func manyForwardedValues(ofFirstFill firstCount: Int, ofSecondFill secondCount: Int) -> LibraryOwnTreeApp {
+		func forwarded(_ count: Int, _ label: String, _ type: String) -> (type: String, declarations: [String], received: [String]) {
+			(
+				type: count == 1 ? type : "(\((0..<count).map { "\(label)\($0): \(type)" }.joined(separator: ", ")))",
+				declarations: (0..<count).map { "@Forwarded public let \(label)\($0): \(type)" },
+				received: Set([0, count - 1]).sorted().map { "@Received public let \(label)\($0): \(type)" },
+			)
+		}
+		func values(_ count: Int, _ label: String, _ type: String, from first: Int) -> String {
+			count == 1 ? "\(type)($0 + \(first))" : "(\((0..<count).map { "\(label)\($0): \(type)($0 + \(first + 10 * $0))" }.joined(separator: ", ")))"
+		}
+		let first = forwarded(firstCount, "badge", "Badge")
+		let second = forwarded(secondCount, "tag", "Tag")
+		return app(
+			"sendable-place-builder-reads-\(firstCount)-and-\(secondCount)-forwarded-values",
+			outer: [builder("first", of: "FirstFill", forwarding: first.type, as: "First")],
+			firstFill: first.declarations + [builder("second", of: "SecondFill", forwarding: second.type, as: "Second")],
+			secondFill: second.declarations + [sendablePlaceBuilder],
+			live: first.received + second.received,
+			opened: """
+			let first = Root().caller.outer.first
+			return [1, 2].map { ((first.instantiate(\(values(firstCount, "badge", "Badge", from: 100))) as! FirstFill).second.instantiate(\(values(secondCount, "tag", "Tag", from: 200))) as! SecondFill).placeBuilder.instantiate() }
+			""",
+		)
 	}
 
 	/// `length` libraries, each filling the place of the one before it, the last with a place that stays open, and the module
