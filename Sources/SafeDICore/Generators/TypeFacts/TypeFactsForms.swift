@@ -23,7 +23,7 @@
 ///
 /// A form is what a declaration builds: its key, and for each of its edges the form it leads to, whether the edge is a
 /// fill an enclosing call builds again (`OrderedGraph.isReentered(_:)`) and whether the child starts after its siblings
-/// that hold no place (`TypeFactsGraph.carrierEdges(of:edgeIsFill:builtTypes:nodeProperties:childProperties:)`), the two
+/// that hold no place (`TypeFactsGraph.carrierEdges(of:edgeIsFill:builtTypes:nodeProperties:childProperties:forMockGeneration:)`), the two
 /// facts of an edge that follow from the root whose tree it is in. The members of a cycle have one form together, which
 /// holds where a walk enters the cycle too, since the order its members build their children in follows from that. So a
 /// chain of mocks that build one another holds each type once, and a loop its members once for each way into it.
@@ -55,6 +55,7 @@ struct TypeFactsForms {
 				builtTypes: TypeFactsGraph.builtTypes(of: nodes, ids: &ids),
 				nodeProperties: nodes.map { ids.id(ofPropertyOf: $0) ?? -1 },
 				childProperties: TypeFactsGraph.childProperties(of: nodes, ids: &ids),
+				forMockGeneration: true,
 			)
 			formsByRoot.append(Self.forms(of: walk.graph, carrierEdges: carrierEdges, keys: &keys, shapes: &shapes))
 			carrierEdgesByRoot.append(carrierEdges)

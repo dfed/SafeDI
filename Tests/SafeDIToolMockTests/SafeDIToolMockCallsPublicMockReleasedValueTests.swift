@@ -1790,6 +1790,27 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The builders of a cycle that each lead to an open place are published with the same values as by 2.4.6, so the program,
+	/// which reads a field of every such pair, still compiles.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_publishesValuesOfReleasedVersion_whenBuildersOfCycleStandBesidePlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockPublishesPlaceBesideBuildersOfCycle,
+			order: order,
+			printed: #"""
+			Kiosk.mock: Kiosk 1
+			  boothBuilder(): Booth 2
+			    clerkBuilder(): Clerk 3
+			      ledger: Ledger 4 title=passed
+			    drawerBuilder(): Drawer 5
+			  drawerBuilder(): Drawer 6
+			    boothBuilder(): Booth 7
+			  ledger: Ledger 8 title=passed
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
