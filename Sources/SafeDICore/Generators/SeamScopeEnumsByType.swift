@@ -454,11 +454,11 @@ extension DependencyTreeGenerator {
 
 		// Names. A nested enum is named by its type as the seam's module spells it; every generated type nested in a root takes
 		// `_` while a type spelled inside that root, a case, or another generated type has its name.
-		var enumTypeNameByDescribed = [Described: String]()
+		var enumTypeNameByDescribed = TableByKey<Described, String>()
 		/// The type of each described type's enum as it is declared: a root enum, or an enum nested in its family's root.
-		var enumTypeByDescribed = [Described: TypeDescription]()
-		var caseNamesByDescribed = [Described: [String]]()
-		var valuesTypeNamesByDescribed = [Described: [String]]()
+		var enumTypeByDescribed = TableByKey<Described, TypeDescription>()
+		var caseNamesByDescribed = TableByKey<Described, [String]>()
+		var valuesTypeNamesByDescribed = TableByKey<Described, [String]>()
 		for isSendable in [false, true] {
 			let rootTypeName = isSendable ? rootTypeNames.sendable : rootTypeNames.plain
 			let familyDescribed = described.filter { $0.isSendable == isSendable }
@@ -468,7 +468,7 @@ extension DependencyTreeGenerator {
 			for current in familyDescribed {
 				let cases = draftCases(of: current.type, isSendable: isSendable)
 				var takenCaseNames = Set(cases.filter { !$0.isSendableBeneath && $0.filledBuilder == nil }.map(\.property.label.spelledAsIdentifier))
-				caseNamesByDescribed[current] = cases.map { draftCase in
+				let caseNames = cases.map { draftCase in
 					let label = draftCase.property.label.spelledWithoutBackticks
 					var name: String
 					if case let .fill(_, builderLabel, passingUpSeamStem, _, _) = draftCase.kind {
@@ -483,6 +483,7 @@ extension DependencyTreeGenerator {
 					}
 					return name
 				}
+				caseNamesByDescribed.setValue(caseNames, for: current)
 			}
 			var spelledTypeNames = Set<String>()
 			for current in familyDescribed {
@@ -503,9 +504,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 			var takenTypeNames = spelledTypeNames.union([rootTypeNames.plain, rootTypeNames.sendable])
-			enumTypeNameByDescribed[Described(type: seamType, isSendable: isSendable)] = rootTypeName
+			enumTypeNameByDescribed.setValue(rootTypeName, for: Described(type: seamType, isSendable: isSendable))
 			for current in familyDescribed where current.type == seamType {
-				enumTypeByDescribed[current] = SeamSignature.ScopeEnum.nestedType(named: rootTypeName, in: nil)
+				enumTypeByDescribed.setValue(SeamSignature.ScopeEnum.nestedType(named: rootTypeName, in: nil), for: current)
 			}
 			let nestedTypes = familyDescribed.filter { $0.type != seamType }
 			for (current, name) in zip(nestedTypes, nestedEnumNames(of: nestedTypes.map(\.type), instantiables: instantiables)) {
@@ -513,19 +514,20 @@ extension DependencyTreeGenerator {
 				while !takenTypeNames.insert(name).inserted {
 					name = "\(name)_".spelledAsJoinedIdentifier
 				}
-				enumTypeNameByDescribed[current] = name
-				enumTypeByDescribed[current] = SeamSignature.ScopeEnum.nestedType(named: name, in: rootTypeName)
+				enumTypeNameByDescribed.setValue(name, for: current)
+				enumTypeByDescribed.setValue(SeamSignature.ScopeEnum.nestedType(named: name, in: rootTypeName), for: current)
 			}
 			// A payload struct's name is taken from its case, as is the name of the empty struct a builder struct's member of a
 			// case that carries no values takes.
 			for current in familyDescribed {
-				valuesTypeNamesByDescribed[current] = zip(draftCases(of: current.type, isSendable: isSendable), caseNamesByDescribed[current, default: []]).map { _, caseName in
+				let valuesTypeNames = zip(draftCases(of: current.type, isSendable: isSendable), caseNamesByDescribed[current, default: []]).map { _, caseName in
 					var valuesTypeName = "\(caseName)_Values".spelledAsJoinedIdentifier
 					while takenTypeNames.contains(valuesTypeName) {
 						valuesTypeName = "\(valuesTypeName)_".spelledAsJoinedIdentifier
 					}
 					return valuesTypeName
 				}
+				valuesTypeNamesByDescribed.setValue(valuesTypeNames, for: current)
 			}
 		}
 		func rootTypeName(isSendable: Bool) -> String {
@@ -538,14 +540,14 @@ extension DependencyTreeGenerator {
 		// The enums: the plain family's, its root declared where a case of either family leads to a plain enum, then the
 		// `@Sendable` family's.
 		var result = ScopeEnumsByType()
-		var casesByProperty = [CaseOfProperty: SeamSignature.ScopeEnum.Case]()
-		var caseIndexByProperty = [CaseOfProperty: (enumIndex: Int, caseIndex: Int)]()
+		var casesByProperty = TableByKey<CaseOfProperty, SeamSignature.ScopeEnum.Case>()
+		var caseIndexByProperty = TableByKey<CaseOfProperty, (enumIndex: Int, caseIndex: Int)>()
 		let plainRoot = Described(type: seamType, isSendable: false)
 		let declaresPlainRoot = described.contains { !$0.isSendable }
 		var orderedDescribed = described.filter { !$0.isSendable }
 		if declaresPlainRoot, !describedSet.contains(plainRoot) {
 			orderedDescribed.insert(plainRoot, at: 0)
-			enumTypeNameByDescribed[plainRoot] = rootTypeNames.plain
+			enumTypeNameByDescribed.setValue(rootTypeNames.plain, for: plainRoot)
 		}
 		orderedDescribed += described.filter(\.isSendable)
 		for current in orderedDescribed {
@@ -592,8 +594,8 @@ extension DependencyTreeGenerator {
 				enumCase.propertyLabel = draftCase.property.label
 				enumCase.property = draftCase.property
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
-				casesByProperty[caseOfProperty] = enumCase
-				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)
+				casesByProperty.setValue(enumCase, for: caseOfProperty)
+				caseIndexByProperty.setValue((result.enums.count, cases.count), for: caseOfProperty)
 				cases.append(enumCase)
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
@@ -610,7 +612,7 @@ extension DependencyTreeGenerator {
 		// cases of the plain family, each of whose payload the seam's tree binds before building the step's property, and the
 		// place's or the call's own case. A step of a call whose fill leads on is the call's case for the builder filled,
 		// which carries, beneath the innermost `@Sendable` function, the scope value the inner seam handed the fill.
-		var sitesByCase = [CaseOfProperty: [SeamSignature.Hole.Site]]()
+		var sitesByCase = TableByKey<CaseOfProperty, [SeamSignature.Hole.Site]>()
 		/// The step of `caseOfProperty`'s case, whose payload the seam's tree binds before building the last property of
 		/// `bindingPrefix`, or builds where the place or the call is, when `bindingPrefix` is `nil`.
 		/// Where the enum declares a builder struct, the step's member is called at the top of the property's own builder
@@ -678,7 +680,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		// The step of each edge, or `nil` where its case is missing, which ends every route through it.
-		var stepByEdge = [RouteEdge: SeamRouteStepAndMember?]()
+		var stepByEdge = TableByKey<RouteEdge, SeamRouteStepAndMember?>()
 		for reached in reached {
 			let count = reached.steps.count
 			guard count > 0 else { continue }
@@ -769,7 +771,7 @@ extension DependencyTreeGenerator {
 						stepOfEdge = storedStep
 					} else {
 						stepOfEdge = routeStep(of: caseOfProperty, bindingPrefix: bindingPrefix, buildsInSendableFunction: buildsInSendableFunction)?.atBindingPathLength(0)
-						stepByEdge[edge] = .some(stepOfEdge)
+						stepByEdge.setValue(stepOfEdge, for: edge)
 					}
 					guard let stepOfEdge else { break }
 					let boundStep = stepOfEdge.atBindingPathLength(bindingPrefix?.count ?? 0)
@@ -842,7 +844,7 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		for (caseOfProperty, sites) in sitesByCase {
+		for (caseOfProperty, sites) in zip(sitesByCase.keys, sitesByCase.values) {
 			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty] else { continue }
 			result.enums[enumIndex].cases[caseIndex].kind = .place(sites: sites)
 		}

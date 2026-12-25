@@ -155,8 +155,10 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThan(Self.libraryTypeCounts, work.map { $0[step, default: 0] })
 		}
-		// The library’s file lists what it says of each place’s labels against those above it: the places times the values.
-		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [])
+		// A place that a call passes up says of each value bound on the way to the call that the caller can’t read it, so the
+		// places times the values above them are presented, as the module’s `.safedi` lists them. The file is checked against as
+		// many.
+		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [.presentingPassedUpPlaces])
 		#expect(Self.growsNoFasterThan(Self.libraryTypeCounts.map { $0 * $0 }, work.map { $0[.listingLabelsOutOfReach, default: 0] }))
 	}
 

@@ -384,7 +384,7 @@ extension DependencyTreeGenerator {
 	/// The names of own sites' scope structs: each named after its owner and its property, with the site path appended for a
 	/// property its owner's type is built with at several sites, and an underscore appended while it equals an earlier one.
 	struct OwnSiteScopeTypeNames {
-		private var siteCountByProperty = [OwnedProperty: Int]()
+		private var siteCountByProperty = TableByKey<OwnedProperty, Int>()
 		private var names = Set<String>()
 
 		init(of sites: [OwnSite]) {
@@ -917,8 +917,10 @@ extension DependencyTreeGenerator {
 	struct SiteAdditions {
 		/// The declarations a fill of the site cannot read, the first of each label, in the order the calls present them.
 		private var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-		/// The labels of `declarations`.
-		private var labels = Set<String>()
+		/// The index in `declarations` of the declaration of each label.
+		private var indexByLabel = [String: Int]()
+		/// Whether each of `declarations` is bound on the path to a call that presents the site, or by a fill around it.
+		private var isBoundOnPathToCall = [Bool]()
 		/// The re-entering call declarations of every call that presents the site, each once: every one of a label, which the
 		/// message names, beside `declarations`, which keeps the first.
 		fileprivate private(set) var reenteringCallDeclarations = ReenteringLists<SeamSignature.Hole.ReenteringCallDeclaration>()
@@ -928,8 +930,8 @@ extension DependencyTreeGenerator {
 		/// `@Sendable`.
 		private(set) var isSendable = false
 		/// What the scopes on the paths to the calls that present the site declare, or the fills around such a call bind, the
-		/// first of each label, in the order the calls present them.
-		private var declarationsBoundOnPathsToCalls = [String: SeamSignature.Hole.UncarriedDeclaration]()
+		/// first of each label that `declarations` holds another declaration of.
+		private var otherDeclarationsBoundOnPathsToCalls = [String: SeamSignature.Hole.UncarriedDeclaration]()
 		/// What the levels on the way to every call that presents the site carry besides the site's own fields, `nil` before
 		/// the first call is added.
 		private var fieldsHandedOn: [SeamSignature.Hole.Field]?
@@ -940,22 +942,13 @@ extension DependencyTreeGenerator {
 		/// kept, since the paths of many calls bind the same labels.
 		mutating func add(boundOnPathToCall pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field]) {
 			for declaration in pathDeclarations {
-				let label = declaration.property.label
-				let isNew = labels.insert(label).inserted
-				guard isNew || declarationsBoundOnPathsToCalls[label] == nil else { continue }
-				let bound = declaration.with(reason: reason)
-				if isNew {
-					declarations.append(bound)
-				}
-				if declarationsBoundOnPathsToCalls[label] == nil {
-					declarationsBoundOnPathsToCalls[label] = bound
-				}
+				add(declaration.property.label, isBoundOnPathToCall: true) { declaration.with(reason: reason) }
 			}
-			for declaration in uncarriedDeclarations + calledCopyDeclarations where labels.insert(declaration.property.label).inserted {
-				declarations.append(declaration)
+			for declaration in uncarriedDeclarations {
+				add(declaration.property.label, isBoundOnPathToCall: false) { declaration }
 			}
-			for declaration in calledCopyDeclarations where declarationsBoundOnPathsToCalls[declaration.property.label] == nil {
-				declarationsBoundOnPathsToCalls[declaration.property.label] = declaration
+			for declaration in calledCopyDeclarations {
+				add(declaration.property.label, isBoundOnPathToCall: true) { declaration }
 			}
 			self.isSendable = self.isSendable || isSendable
 			if let fieldsHandedOnBefore = fieldsHandedOn, !fieldsHandedOnBefore.isEmpty {
@@ -963,6 +956,28 @@ extension DependencyTreeGenerator {
 				fieldsHandedOn = fieldsHandedOnBefore.filter { newProperties.contains($0.property) }
 			} else {
 				fieldsHandedOn = fieldsHandedOn ?? newFieldsHandedOn
+			}
+		}
+
+		private mutating func add(_ label: String, isBoundOnPathToCall: Bool, declaration: () -> SeamSignature.Hole.UncarriedDeclaration) {
+			if let index = indexByLabel[label] {
+				if isBoundOnPathToCall, !self.isBoundOnPathToCall[index], otherDeclarationsBoundOnPathsToCalls[label] == nil {
+					otherDeclarationsBoundOnPathsToCalls[label] = declaration()
+				}
+			} else {
+				indexByLabel[label] = declarations.count
+				declarations.append(declaration())
+				self.isBoundOnPathToCall.append(isBoundOnPathToCall)
+			}
+		}
+
+		/// What the scopes on the paths to the calls that present the site declare under `label`, or the fills around such a
+		/// call bind, the first in the order the calls present them.
+		private func declarationBoundOnPathToCall(_ label: String) -> SeamSignature.Hole.UncarriedDeclaration? {
+			if let index = indexByLabel[label], isBoundOnPathToCall[index] {
+				declarations[index]
+			} else {
+				otherDeclarationsBoundOnPathsToCalls[label]
 			}
 		}
 
@@ -1002,10 +1017,10 @@ extension DependencyTreeGenerator {
 			if !fieldsHandedOn.isEmpty {
 				presented.fields += fieldsHandedOn
 			}
-			guard !declarationsBoundOnPathsToCalls.isEmpty else { return presented }
-			presented.uncarriedDeclarations = presented.uncarriedDeclarations.map { declaration in
-				guard declaration.isBoundFromCallersArgument, let boundOnPath = declarationsBoundOnPathsToCalls[declaration.property.label] else { return declaration }
-				return boundOnPath
+			for index in presented.uncarriedDeclarations.indices where presented.uncarriedDeclarations[index].isBoundFromCallersArgument {
+				if let boundOnPath = declarationBoundOnPathToCall(presented.uncarriedDeclarations[index].property.label) {
+					presented.uncarriedDeclarations[index] = boundOnPath
+				}
 			}
 			return presented
 		}

@@ -136,7 +136,7 @@ extension SeamPlacesLevelAssembly {
 			case own(Int)
 			case site(SeamSignature.Hole.Site)
 		}
-		var leastCaseByKey = [PlaceKey: Int]()
+		var leastCaseByKey = TableByKey<PlaceKey, Int>()
 		var parent = Array(cases.indices)
 		func root(of index: Int) -> Int {
 			var root = index
@@ -158,7 +158,7 @@ extension SeamPlacesLevelAssembly {
 			}
 			for key in keys {
 				guard let earlier = leastCaseByKey[key] else {
-					leastCaseByKey[key] = index
+					leastCaseByKey.setValue(index, for: key)
 					continue
 				}
 				let (first, other) = (root(of: earlier), root(of: index))

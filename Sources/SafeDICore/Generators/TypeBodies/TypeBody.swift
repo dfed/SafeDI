@@ -349,7 +349,7 @@ struct TypeBody: Sendable {
 		/// The enums of other libraries whose levels the tree's functions form, whether or not the library publishes a way there.
 		private var enumsOfCalledLibraries = [TypeDescription: [SeamSignature.ScopeEnum]]()
 		private var typeOfEnumOfCalledLibrary = [SeamSignature.ScopeEnum.Key: TypeDescription]()
-		private var casesByLabel = [LabelInEnum: [Int]]()
+		private var casesByLabel = TableByKey<LabelInEnum, [Int]>()
 		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 
 		private struct LabelInEnum: Hashable {

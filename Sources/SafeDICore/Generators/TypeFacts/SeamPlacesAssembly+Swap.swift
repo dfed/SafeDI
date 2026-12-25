@@ -104,7 +104,7 @@ extension SeamPlacesDrafts {
 			let list: Int
 			let declaration: Int
 		}
-		var placesByListed = [ListedDeclaration: UnionOfDistinct<Int>]()
+		var placesByListed = TableByKey<ListedDeclaration, UnionOfDistinct<Int>>()
 		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
 		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
 		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()

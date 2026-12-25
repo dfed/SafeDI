@@ -3572,15 +3572,15 @@ struct TypeFactsGraph: Sendable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		var holdsPlace = Set<TypeProperty>()
+		var holdsPlace = TableByKey<TypeProperty, Void>()
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
-				holdsPlace.insert(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])]))
+				_ = holdsPlace.insert(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])]))
 			}
 		}
 		var carrierEdges = Set<Int>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where holdsPlace.contains(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])) {
+			for edge in graph.edgeIndices(from: source) where holdsPlace[TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])] != nil {
 				carrierEdges.insert(edge)
 			}
 		}

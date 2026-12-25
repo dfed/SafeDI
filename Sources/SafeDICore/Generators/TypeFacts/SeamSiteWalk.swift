@@ -549,7 +549,7 @@ struct SeamSiteWalk {
 			var children = [(edge: Int32, node: Int)]()
 		}
 		var placeNodes = [PlaceNode()]
-		var nodeByChild = [ChildOfScope: Int]()
+		var nodeByChild = TableByKey<ChildOfScope, Int>()
 		var scopesOnRoute = [0]
 		/// The node of each visit of a scope, where the walk goes down only some routes (`SeamSiteWalk.ways`).
 		var nodeByVisit = [0: 0]
@@ -558,11 +558,11 @@ struct SeamSiteWalk {
 			let parent = scopesOnRoute[scopesOnRoute.count - 1]
 			placeNodes[parent].children.append((step.level.edge, node))
 			guard step.kind == .property, let property = walk.sitePathSegment(of: step).first else { return }
-			nodeByChild[ChildOfScope(scope: parent, property: property)] = node
+			nodeByChild.setValue(node, for: ChildOfScope(scope: parent, property: property))
 			// A public mock's root declares what it promotes as the non-optional value it builds
 			// (`mockRootBinding(ofChild:of:)`), which a declaration asks for the child's tree by.
 			if parent == 0, nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] == nil {
-				nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] = node
+				nodeByChild.setValue(node, for: ChildOfScope(scope: parent, property: property.asUnwrappedProperty))
 			}
 		}
 		/// A place, by the scope that holds it, however many routes lead there, and the edge that builds it.
@@ -739,7 +739,7 @@ struct SeamSiteWalk {
 				let owner = scopesOnRoute[scopesOnRoute.count - 1]
 				placeNodes[owner].children.append((hole.level.edge, placeNodes.count))
 				if let property = sitePath.last {
-					nodeByChild[ChildOfScope(scope: owner, property: property)] = placeNodes.count
+					nodeByChild.setValue(placeNodes.count, for: ChildOfScope(scope: owner, property: property))
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
 				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite)
@@ -761,7 +761,7 @@ struct SeamSiteWalk {
 				scopesOnRoute.removeLast()
 			}
 		}
-		var placesInTreeByChild = [ChildOfScope: [SeamSignature.Hole.Site]]()
+		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			if let known = placesInTreeByChild[child] {
 				return known
@@ -775,7 +775,7 @@ struct SeamSiteWalk {
 				found += placeNodes[visited].own.filter { foundSites.insert($0).inserted }
 				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)
 			}
-			placesInTreeByChild[child] = found
+			placesInTreeByChild.setValue(found, for: child)
 			return found
 		}
 		// `DependencyTreeGenerator.UnreadableInsideFills`: of each fill around a place, outermost first, the declarations the
