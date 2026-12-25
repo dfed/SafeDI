@@ -104,33 +104,42 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return ["let \(localName(of: call)) = \(member(at: call))"]
 	}
 
-	func linesBeforeConstruction(ofBody index: Int) -> [String] {
-		fieldsReadFromLocals(index).map { "let \(Self.localName(ofField: $0)) = \(configuration(readBy: index)).\($0.label.spelledAsMemberReference)" }
-	}
-
-	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall?) -> String {
+	/// Where the type may be left out, the function constructs it so before it reads a field into a local: reading the field
+	/// would make a configuration, and evaluate its defaults, that nothing reads.
+	func returning(_ construction: TypeConstruction, fromFunctionOfBody index: Int) -> (linesBefore: [String], value: String) {
 		let mockConstruction = bodies[index].mockConstruction
 		let override = ReservedName.configurationBuilderPropertyName
-		guard mockConstruction.hasConfiguration else {
-			// The closure is a parameter, or, where the type is constructed in place, read there.
-			guard let call else { return Self.spelled(construction, replacedBy: "let \(override)") }
-			guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
-			return Self.spelled(construction, replacedBy: "let \(override) = \(self.override(at: call))")
-		}
+		// The closure is a parameter.
+		guard mockConstruction.hasConfiguration else { return ([], Self.spelled(construction, replacedBy: "let \(override)")) }
 		let configuration = configuration(readBy: index)
-		let fieldsReadFromLocals = Set(fieldsReadFromLocals(index).map(\.label))
+		let fieldsReadFromLocals = fieldsReadFromLocals(index)
+		let labelsReadFromLocals = Set(fieldsReadFromLocals.map(\.label))
+		let locals = fieldsReadFromLocals.map { "let \(Self.localName(ofField: $0)) = \(configuration).\($0.label.spelledAsMemberReference)" }
 		let configured = Self.adding(mockConstruction.fieldArguments, to: construction, omitting: []) { field in
-			fieldsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
+			labelsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
 		}
 		let overridden = Self.spelled(configured, replacedBy: "let \(override) = \(configuration).\(override)")
-		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return overridden }
+		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
 		let instantiable = bodies[index].scope.instantiable
 		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
 		let leftOut = Self.adding(readAfresh, to: construction, omitting: mockConstruction.fieldArguments) { field in
 			self.field(field, of: "\(NodeRecords.mockConfigurationType(of: instantiable).asSource)()", readBy: index)
+		}.expression.spelled
+		let isLeftOut = "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName)"
+		return if types.places.readsNoConfiguration[index] {
+			([], leftOut)
+		} else if locals.isEmpty {
+			([], "if \(isLeftOut) { \(leftOut) } else \(overridden)")
+		} else {
+			(["guard !\(isLeftOut) else { return \(leftOut) }"] + locals, overridden)
 		}
-		guard !types.places.readsNoConfiguration[index] else { return leftOut.expression.spelled }
-		return "if \(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) { \(leftOut.expression.spelled) } else \(overridden)"
+	}
+
+	/// Only a type without a configuration is constructed in place: a closure alone overrides it, which the caller reads
+	/// there.
+	func spelled(_ construction: TypeConstruction, ofBody _: Int, inPlaceAt call: TypeCodeCall) -> String {
+		guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
+		return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 	}
 
 	// MARK: What overrides a type
