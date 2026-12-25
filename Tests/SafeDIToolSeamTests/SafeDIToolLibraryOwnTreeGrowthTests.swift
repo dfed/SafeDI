@@ -94,6 +94,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
+	/// Each library type of the chain has a place of its own, which it and those above it pass on. Each type’s places are read
+	/// once for the types that fill them, however many types above call it: N(N - 1) / 2 places, as many as the types below
+	/// the last list. Reading them again at each level grew with the cube of the chain.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsThePlacesOfEachLibraryTypeOnce_whenEachOfAChainHoldsAPlace() async throws {
+		var placesRead = [Int]()
+		for length in [8, 16, 32] {
+			try await placesRead.append(countedWork(of: [Self.chainOfLibraryTypes(length, eachHoldsAPlace: true)])[.findingFulfillersOfPlaces, default: 0])
+		}
+		#expect(placesRead == [28, 120, 496])
+	}
+
 	/// The value the app supplies stands at the bottom of a chain of types beneath one library type, so the library's work
 	/// follows the depth.
 	@Test
@@ -271,18 +284,21 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// `length` library types, each building the one before it and two types of its own.
-	private static func chainOfLibraryTypes(_ length: Int) -> ModuleFixture {
-		module((0..<length).flatMap { index in
-			[
+	private static func chainOfLibraryTypes(_ length: Int, eachHoldsAPlace: Bool = false) -> ModuleFixture {
+		module((0..<length).flatMap { index -> [String] in
+			let libraryBelow = index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []
+			let place = eachHoldsAPlace ? ["@Instantiated let place\(index): any Place\(index)"] : []
+			let parts = [
 				finalClass("Part\(index)x0", ["@Instantiated let part\(index)x1: Part\(index)x1"]),
 				finalClass("Part\(index)x1"),
 				seamFixtureType(
 					named: "Library\(index)",
 					isSeam: true,
 					isFinalClass: true,
-					declarations: (index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []) + ["@Instantiated let part\(index)x0: Part\(index)x0"],
+					declarations: libraryBelow + place + ["@Instantiated let part\(index)x0: Part\(index)x0"],
 				),
 			]
+			return eachHoldsAPlace ? [placeProtocol("Place\(index)")] + parts : parts
 		})
 	}
 

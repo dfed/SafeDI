@@ -266,6 +266,100 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		""")
 	}
 
+	/// `Base` reaches its place over two properties, and what `Middle` fills it with has a place of its own, which the graph
+	/// draws once for each of the two ways.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_drawsPlaceOfAFillOncePerWay_whenTwoWaysLeadToThePlaceItFills() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Service: AnyObject {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Screen: Instantiable {
+			    public init(header: Header, menu: Menu) {
+			        self.header = header
+			        self.menu = menu
+			    }
+
+			    @Instantiated public let header: Header
+			    @Instantiated public let menu: Menu
+			}
+
+			@Instantiable
+			public final class Header: Instantiable {
+			    public init(service: any Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated public let service: any Service
+			}
+
+			@Instantiable
+			public final class Menu: Instantiable {
+			    public init(header: Header) {
+			        self.header = header
+			    }
+
+			    @Instantiated public let header: Header
+			}
+			"""]),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+			import Base
+
+			public protocol Api: AnyObject {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Host: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated public let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class LiveService: Instantiable, Service {
+			    public init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated public let api: any Api
+			}
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["""
+			import SafeDI
+			import Base
+			import Middle
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(host: Host) {
+			        self.host = host
+			    }
+
+			    @Instantiated public let host: Host
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Api.self])
+			public final class LiveApi: Instantiable, Api {
+			    public init() {}
+			}
+			"""], dependencies: ["Middle", "Base"]),
+		], integration: .moduleInfo, writesDOTTrees: true, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.dotTree == """
+		graph SafeDI {
+		    ranksep=2
+		    Root -- "host: Host"
+		    "host: Host" -- "api: any Api"
+		    "host: Host" -- "api: any Api"
+		}
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

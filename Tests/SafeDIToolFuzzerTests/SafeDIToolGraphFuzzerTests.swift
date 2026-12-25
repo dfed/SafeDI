@@ -421,37 +421,38 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(captures == [
 			1: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			16: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			24: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 59, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 0),
-			68: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 203, namedMemberClosureCount: 11, conversionFunctionCount: 0, fillFunctionCount: 1),
-			84: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 151, namedMemberClosureCount: 6, conversionFunctionCount: 0, fillFunctionCount: 3),
+			24: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 60, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 0),
+			68: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 206, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 0),
+			84: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 151, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 0),
 			92: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			93: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 188, namedMemberClosureCount: 14, conversionFunctionCount: 0, fillFunctionCount: 0),
-			151: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 2),
-			153: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 145, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
+			151: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 16, conversionFunctionCount: 0, fillFunctionCount: 0),
+			153: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 145, namedMemberClosureCount: 11, conversionFunctionCount: 0, fillFunctionCount: 0),
 			164: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 109, namedMemberClosureCount: 10, conversionFunctionCount: 0, fillFunctionCount: 0),
-			180: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 132, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 1),
+			180: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 132, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 0),
 			215: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 113, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			227: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
-			273: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 461, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 2),
-			277: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 115, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 2),
-			309: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 150, namedMemberClosureCount: 23, conversionFunctionCount: 0, fillFunctionCount: 2),
-			347: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 199, namedMemberClosureCount: 15, conversionFunctionCount: 0, fillFunctionCount: 2),
-			468: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 175, namedMemberClosureCount: 3, conversionFunctionCount: 0, fillFunctionCount: 1),
-			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 206, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 11),
-			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 254, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 1),
-			705: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 89, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			743: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 115, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 187, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 3),
+			227: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 0),
+			273: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 476, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 0),
+			277: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 113, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 0),
+			309: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 137, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 0),
+			347: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 198, namedMemberClosureCount: 20, conversionFunctionCount: 0, fillFunctionCount: 0),
+			468: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 175, namedMemberClosureCount: 5, conversionFunctionCount: 0, fillFunctionCount: 0),
+			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 192, namedMemberClosureCount: 30, conversionFunctionCount: 0, fillFunctionCount: 0),
+			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 251, namedMemberClosureCount: 32, conversionFunctionCount: 0, fillFunctionCount: 0),
+			705: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 89, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
+			743: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 115, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
+			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 183, namedMemberClosureCount: 21, conversionFunctionCount: 0, fillFunctionCount: 0),
 			881: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			892: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 243, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 7),
-			934: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 129, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			969: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 193, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 11),
-			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 222, namedMemberClosureCount: 39, conversionFunctionCount: 0, fillFunctionCount: 4),
-			1_450: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 211, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 4),
+			892: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 239, namedMemberClosureCount: 27, conversionFunctionCount: 0, fillFunctionCount: 0),
+			934: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 129, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 0),
+			969: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 190, namedMemberClosureCount: 25, conversionFunctionCount: 0, fillFunctionCount: 0),
+			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 204, namedMemberClosureCount: 32, conversionFunctionCount: 0, fillFunctionCount: 0),
+			1_450: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 205, namedMemberClosureCount: 12, conversionFunctionCount: 0, fillFunctionCount: 0),
 			1_837: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 275, namedMemberClosureCount: 7, conversionFunctionCount: 0, fillFunctionCount: 2),
-			1_986: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 219, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
-			3_575: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 152, namedMemberClosureCount: 5, conversionFunctionCount: 0, fillFunctionCount: 1),
+			1_890: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 275, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 0),
+			1_986: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 220, namedMemberClosureCount: 6, conversionFunctionCount: 0, fillFunctionCount: 0),
+			2_006: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 218, namedMemberClosureCount: 14, conversionFunctionCount: 0, fillFunctionCount: 0),
+			3_575: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 152, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 0),
 		])
 	}
 
@@ -3458,6 +3459,25 @@ struct SafeDIToolGraphFuzzerTests {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func toolRuns_rejectVisibleBuildForAnotherDrawsReadAlone_whenSeamsModuleFillsPlaceWithReaderThatRequiresPlaceField() async throws {
+		// In seed 80 `ReenteredGadgetImpl` requires what only the place whose fill builds the seam again carries. The seam’s own
+		// module hands it that value, so the visible build has no error about it: its one error is about the builder another
+		// draw reads inside a `@Sendable` function. Since that keeps every build of the seed from generating,
+		// `generate_handsSecondCheckoutTheScreensCart_whenFillOpeningItsSeamAgainRequiresIt` compares the values of the shape.
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 80, features: [.generateDependencyTree])
+		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(.reenteredFillRequiresPlaceField))
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		let prefix = fixture.typeNamePrefix
+		guard case let .rejected(diagnostics) = runs.firstOutcome else {
+			Issue.record("Seed 80’s visible build is not rejected")
+			return
+		}
+		let errors = diagnostics.split(separator: "\n").compactMap { line in line.range(of: ": error: ").map { String(line[$0.upperBound...]) } }
+		#expect(errors.map { String($0.prefix { $0 != "." }) } == ["@Received property `stoodForRowBuilder: Instantiator<\(prefix)StoodForRow>` cannot be received inside a `@Sendable` function in chain: \(prefix)StoodForHome -> \(prefix)StoodForA -> \(prefix)StoodForPanel -> \(prefix)StoodForLive -> \(prefix)StoodForWorker"])
+	}
+
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueFailures_reportsNothing_whenVisibleBuildFillsPlaceWithReaderOfPlaceField() async throws {
@@ -3467,6 +3487,9 @@ struct SafeDIToolGraphFuzzerTests {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 279, features: [.generateDependencyTree])
 		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(.reenteredFillReadsPlaceField))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		if case let .rejected(diagnostics) = runs.firstOutcome {
+			Issue.record("The visible build is rejected:\n\(diagnostics)")
+		}
 		if case let .rejected(diagnostics)? = runs.inlineOutcome {
 			Issue.record("The inline build is rejected:\n\(diagnostics)")
 		}
@@ -9616,7 +9639,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// whose `formsUser: LazilyInstantiated<FormsUser>` the error offers `formsUser: FormsUser` first).
 	private static let seamMockBuilderOrderReason = "A seam's own mock takes a builder for each hole its tree cannot fill, labeled after the hole type's name and sorted among its parameters by label, so moving type names across wrapper names reorders the mock's parameters"
 
-	private static let sharedFunctionNameReason = "A shared local function is named after the first place in an order that follows type names; bodies, values, refusals equal (lead, 2026-12-25 09:08Z)"
+	private static let sharedFunctionNameReason = "A shared local function is named after the first place in an order that follows type names; what every function builds, hands on and calls stays equal. Ends when the function is named after the place declared first"
 	private static let seamBuilderOrderReason = "A seam's builders are ordered by label, which its hole type's names spell, so moving type names across wrapper names reorders the builders of a seam with two hole types, its generated initializers and the calls of them (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"
 
 	private static let labelSortedPassThroughReason = "A seam's pass-through parameters are sorted by label, so reversing the labels reorders its generated initializer and the calls of it (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"

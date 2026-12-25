@@ -608,26 +608,22 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The first place, in source order, of each hole type whose level the bodies of a library type's tree read where nothing
-	/// hands it to them (`TypeBodies.levelsLacking(atRoot:)`).
+	/// hands it to them (`TypeBodies.levelsLacking(atRoot:)`). A place of a library type of another module counts as reached,
+	/// and is reported, at the property of this library type's tree that leads to it (`SeamSignature.Hole.forwardingLocation`).
 	private func openPlacesNotReached(ofLibrary signature: SeamSignature, lacking levels: Set<SeamSignature.HoleType>) -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
 		guard !levels.isEmpty else { return [] }
-		var places = [SeamSignature.HoleType: SeamSignature.Hole]()
-		for hole in signature.holes where levels.contains(hole.holeType) {
-			if let first = places[hole.holeType], !Self.declarationPrecedes(hole.declarationLocation, first.declarationLocation) {
-				continue
-			} else {
-				places[hole.holeType] = hole
-			}
-		}
-		return places
-			.sorted { Self.declarationPrecedes($0.value.declarationLocation, $1.value.declarationLocation) }
-			.map { _, hole in
+		var levelsReported = Set<SeamSignature.HoleType>()
+		return signature.holes
+			.filter { levels.contains($0.holeType) }
+			.sortedByForwardingLocation
+			.filter { levelsReported.insert($0.holeType).inserted }
+			.map { hole in
 				DependencyTreeGeneratorError.UnreachableOpenPlace(
 					seamType: hole.scopeSeamType,
 					ownerType: hole.ownerType,
 					property: hole.property,
 					instantiatedType: hole.instantiatedType,
-					declarationLocation: hole.declarationLocation,
+					location: hole.forwardingLocation,
 					seamModuleName: seams.currentModule.moduleName,
 				)
 			}
@@ -893,6 +889,8 @@ extension DependencyTreeGenerator {
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
 		var settledComponents = [Int: SettledSeamComponent]()
+		// The types that fill the places of each library type settled so far, found once for all the components that reach it.
+		var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
 		// Every level holds a component: one is in a level after the first only for a component it reaches in the level
 		// before. A component's computation throws only an error no pass reports, which no input is known to reach (every
 		// error a pass meets is a `SourceLocatedError`, which the pass reports); the level's earliest such component in
@@ -907,7 +905,20 @@ extension DependencyTreeGenerator {
 						reachedScopeEnums[scopeEnum.key] = scopeEnum
 					}
 				}
-				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums)
+				let passesOnWhatAnotherFills = plan.reachedSeamTypes.contains { seamType in
+					// A library type of the component itself has only its first root yet, which lists no place.
+					guard componentIndexBySeamType[seamType] != plan.index, let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { return false }
+					let fulfillers = fulfillersBySeamType[seamType] ?? {
+						GenerationWork.record(holes.count, by: .findingFulfillersOfPlaces)
+						var typesMet = Set<TypeDescription>()
+						let fulfillers = holes.compactMap { Self.fulfillingInstantiable(of: $0, in: instantiables) }
+							.filter { typesMet.insert($0.concreteInstantiable).inserted }
+						fulfillersBySeamType[seamType] = fulfillers
+						return fulfillers
+					}()
+					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
+				}
+				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)
 			}
 			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share: the
 			// components read the shared scopes and records and write nothing of one another's. Measured on Linux with four
@@ -971,6 +982,9 @@ extension DependencyTreeGenerator {
 		let plan: SeamComponentPlan
 		let knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]
 		let ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
+		/// Whether the component calls a library type with a place whose fulfilling type its own trees don't reach, so that it
+		/// passes the place on. Beside a component that reaches the type it would fill it, so it settles alone.
+		let passesOnWhatAnotherFills: Bool
 	}
 
 	/// What every component of one computation reads alike.
@@ -1010,27 +1024,11 @@ extension DependencyTreeGenerator {
 
 	/// `inputs`, one task's components of a level, in groups that settle together (`settle(_:context:baseFrozenScopeMap:)`),
 	/// in the order given.
-	///
-	/// A component that calls a library type with a place whose fulfilling type its own trees don't reach passes the place on.
-	/// Beside a component that reaches the type it would fill it, so it settles alone.
-	private static func groups(of inputs: [SeamComponentInput], context: SeamComponentContext) -> [[SeamComponentInput]] {
+	private static func groups(of inputs: [SeamComponentInput]) -> [[SeamComponentInput]] {
 		var groups = [[SeamComponentInput]]()
 		var group = [SeamComponentInput]()
-		// The types that fill the places of each library type reached, found once for all the components that reach it.
-		var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
 		for input in inputs {
-			let passesOnWhatAnotherFills = input.plan.reachedSeamTypes.contains { seamType in
-				let fulfillers = fulfillersBySeamType[seamType] ?? {
-					var typesMet = Set<TypeDescription>()
-					let holes = (input.knownSeamRoots[seamType] ?? nil)?.signature.holes ?? []
-					let fulfillers = holes.compactMap { fulfillingInstantiable(of: $0, in: context.instantiables) }
-						.filter { typesMet.insert($0.concreteInstantiable).inserted }
-					fulfillersBySeamType[seamType] = fulfillers
-					return fulfillers
-				}()
-				return fulfillers.contains { input.plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
-			}
-			if passesOnWhatAnotherFills {
+			if input.passesOnWhatAnotherFills {
 				groups.append([input])
 			} else {
 				group.append(input)
@@ -1048,7 +1046,7 @@ extension DependencyTreeGenerator {
 
 	/// Settles `inputs`, components of one level of `seamSignatures`, from the roots and enums of the seams each reaches.
 	private static func settle(_ inputs: [SeamComponentInput], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
-		try groups(of: inputs, context: context).flatMap { try settle(together: $0, context: context, baseFrozenScopeMap: baseFrozenScopeMap) }
+		try groups(of: inputs).flatMap { try settle(together: $0, context: context, baseFrozenScopeMap: baseFrozenScopeMap) }
 	}
 
 	/// A component as the passes of its group settle it.

@@ -2069,7 +2069,8 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// The same read where `ReenteredHost` also binds `reenteredTag` above its call of `ReenteredTop`: a field of the label
 	/// above the seam call, which lifts no rejection.
 	case reenteredFillReadsPlaceFieldBoundAboveCall
-	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`: rejected alike.
+	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`:
+	/// rejected alike where the roots' module fills the place, and handed the value where the seam's own module does.
 	case reenteredFillRequiresPlaceField
 	/// Either read remedied: `ReenteredSubB`, the seam built again, receives `reenteredTag` as the reader does. Accepted.
 	case reenteredFillReadsPlaceFieldRemedied

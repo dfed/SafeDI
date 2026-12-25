@@ -51,6 +51,8 @@ import Foundation
 ///   SafeDI refuses it, since the value is bound outside the `@Sendable` function that would read it.
 /// - A value `FirstFill` builds or receives, more than eight forwarded values in all, and three fills inside each other: the
 ///   apps of `SafeDIToolSeamFillFilledItselfTests` hold them.
+/// - The tag a place of `FirstFill`'s reads after a round where `Caller` builds the loop: it is `nil`, since a library's loop
+///   hands a place only the values that the loop's own library types read. A required read of one is refused.
 /// - A loop of one or two libraries: `GraphFuzzerValueHandedOnDraw` and `GraphFuzzerLaterRoundValueDraw` draw those.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
 ///
@@ -220,10 +222,14 @@ enum GraphFuzzerFillFilledItselfDraw {
 			case .onlyIfAvailable: ".place"
 			case .instantiator, .sendableInstantiator: ".placeBuilder.instantiate()"
 			}
-			let readsTag = draw.secondForwardsTag ? tag.map { " && live?.tag === \($0)" } ?? "" : ""
+			let readsTag = if draw.secondForwardsTag, let tag {
+				" && live?.tag === \(tag)"
+			} else {
+				""
+			}
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: name,
-				expression: "{ (builder: \(draw.firstBuilderIsSendable ? "Sendable" : "")ErasedInstantiator<\(prefix)Value, any \(prefix)First>) -> String in \(opensOneBefore ? "_ = \(open); " : "")\(roundsBefore > 0 ? "var first = \(open); for _ in 0..<\(roundsBefore) { first = \(second).again.instantiate().first.instantiate(\(prefix)Value()) as! \(prefix)FirstFill }" : "let first = \(open)"); let holder = \(holder); let live = holder\(step) as? \(prefix)Live; return live?.value === first.value\(readsTag) ? \"its own value\" : \"another value or none\" }(\(builder))",
+				expression: "{ (builder: \(draw.firstBuilderIsSendable ? "Sendable" : "")ErasedInstantiator<\(prefix)Value, any \(prefix)First>) -> String in \(opensOneBefore ? "_ = \(open); " : "")\(roundsBefore > 0 ? "var first = \(open); \(draw.secondForwardsTag ? "var tagBefore: \(prefix)Tag?; " : "")for _ in 0..<\(roundsBefore) { let second = \(second); \(draw.secondForwardsTag ? "tagBefore = second.tag; " : "")first = second.again.instantiate().first.instantiate(\(prefix)Value()) as! \(prefix)FirstFill }" : "let first = \(open)"); let holder = \(holder); let live = holder\(step) as? \(prefix)Live; return live?.value === first.value\(readsTag) ? \"its own value\" : \"another value or none\" }(\(builder))",
 				expected: "its own value",
 			)
 		}
@@ -231,10 +237,11 @@ enum GraphFuzzerFillFilledItselfDraw {
 			probe("place of the second", draw.place, of: second, tag: "holder.tag"),
 			probe("place of the second, opened again", opensOneBefore: true, draw.place, of: second, tag: "holder.tag"),
 		] + (draw.ownPlace.map { [probe("place of the first", $0, of: "first", tag: "nil")] } ?? [])
-			// From the second round on a tag stands above `FirstFill` too, that of the round before.
+			// From the second round on a tag stands above `FirstFill` too, that of the round before. Where `App` builds the loop,
+			// its place reads that one; `Caller`'s functions hand on only what the library types of the loop read.
 			+ (draw.secondBuildsOuterAgain ? [1, 2] : []).flatMap { rounds in
 				[probe("place of the second after \(rounds) rounds", roundsBefore: rounds, draw.place, of: second, tag: "holder.tag")]
-					+ (draw.ownPlace.map { [probe("place of the first after \(rounds) rounds", roundsBefore: rounds, $0, of: "first", tag: nil)] } ?? [])
+					+ (draw.ownPlace.map { [probe("place of the first after \(rounds) rounds", roundsBefore: rounds, $0, of: "first", tag: draw.callerIsBetween ? nil : "tagBefore")] } ?? [])
 			}
 	}
 

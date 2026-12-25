@@ -2174,13 +2174,14 @@ extension DependencyTreeGenerator {
 			let ownerType: TypeDescription
 			let property: Property
 			let instantiatedType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
+			/// Where the module's own code leads to the place (`SeamSignature.Hole.forwardingLocation`).
+			let location: Dependency.DeclarationLocation?
 			let seamModuleName: String?
 
 			var sourceDiagnostic: SourceDiagnostic {
 				SourceDiagnostic(
 					severity: .error,
-					location: declarationLocation,
+					location: location,
 					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again inside a `@Sendable` function, which cannot read it. To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
 				)
 			}

@@ -58,8 +58,9 @@ import Foundation
 ///   ever read another's value there.
 /// - A value the library builds: SafeDI refuses a fill that reads it.
 /// - Spellings of the value's type (a typealias, a generic type, a tuple, a closure): the library hands the value on under
-///   the label and the type that it declares itself, so the reader's spelling decides nothing. The library matrix's shapes
-///   hold the closures.
+///   the label and the type that it declares itself, so the reader's spelling decides nothing. The closures are
+///   in `SafeDIToolLibraryLaterRoundValueTests`, in its sources `panel-that-hands-on-closure` and
+///   `panel-that-hands-on-named-closure`.
 /// - A mock: it builds the library's types itself and hands their places nothing.
 /// - A type reached under two parents, only one of which provides the label: every way to the place leads through the library
 ///   type that forwards the value.
@@ -200,6 +201,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 		}
 		let nextScreen = draw.valuesBeside == nil ? [] : [instantiated("note", "any \(prefix)Note"), instantiated("nextBuilder", "Instantiator<\(prefix)Screen>")]
 
+		// Appended to rather than joined in one expression with ternaries, which Swift 6.2 is slow to type-check.
 		var screenMembers = [detail] + values("@Received")
 		if draw.userIsDeclaredFirst {
 			screenMembers = forwarded + screenMembers

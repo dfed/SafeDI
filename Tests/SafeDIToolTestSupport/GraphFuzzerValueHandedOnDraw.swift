@@ -46,8 +46,9 @@ import Foundation
 /// - A value `Screen` builds or receives: SafeDI refuses a fill that reads the one, and the fill reads the other from the
 ///   scope that hands it to `Screen`.
 /// - Spellings of the value's type (a typealias, a generic type, a tuple, a closure): the library hands the value on under
-///   the label and the type that it declares itself, so the reader's spelling decides nothing. The library matrix's shapes
-///   hold the closures.
+///   the label and the type that it declares itself, so the reader's spelling decides nothing. The closures are
+///   in `SafeDIToolLibraryLaterRoundValueTests`, in its sources `panel-that-hands-on-closure` and
+///   `panel-that-hands-on-named-closure`.
 /// - A lazy value: whether a library takes it `@Sendable` follows from every reader, which the hand-written
 ///   `SafeDIToolLibraryOwnTreeBlockerTests` hold.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
@@ -145,6 +146,7 @@ enum GraphFuzzerValueHandedOnDraw {
 		let user = Member(attribute: "@Forwarded", label: "user", type: "\(prefix)User")
 		let section = instantiated("section", draw.sectionWrapper.spelling(of: "\(prefix)Section"))
 		let held = draw.sectionIsInPanel ? instantiated("panel", "\(prefix)Panel") : section
+		// Appended to rather than joined in one expression with ternaries, which Swift 6.2 is slow to type-check.
 		var feature = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Detail {}\n",

@@ -196,6 +196,20 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		#expect(Self.levels(named: "B", builtIn: generated["Hub+SafeDI.swift"]) == Set(1...Self.depth))
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesSeam_whenLoopItEntersAtTwoTypesIsLongerThanSmallStackRecursesFor() async throws {
+		let generated = try await generatedOnSmallStack(
+			Self.loopEnteredAtTwoTypes(depth: Self.loopEnteredAtTwoTypesDepth),
+			// The library type takes a builder for the engine only where SafeDI knows which module declares it.
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+
+		// The seam's file is thousands of lines, so the levels it builds stand in for its text.
+		#expect(Set(generated.keys) == ["Library+SafeDI.swift"])
+		#expect(Self.levels(named: "Step", builtIn: generated["Library+SafeDI.swift"]) == Set(0..<Self.loopEnteredAtTwoTypesDepth))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -216,9 +230,13 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	private static let everyLevel = Set(0..<depth)
 
+	/// The steps of `loopEnteredAtTwoTypes(depth:)`. The walk that made a level per step took fewer than ten kilobytes a step in
+	/// a debug build, which a hundred steps fit in, so a debug build generates two hundred.
+	private static let loopEnteredAtTwoTypesDepth = max(depth, 200)
+
 	/// The levels of `placeBeneathChain(depth:)`. Each level of a tree that releases the next from within its own release
 	/// takes some four hundred bytes of an optimized build's stack, so it takes more levels to overflow it than a walk does.
-	private static let releasedDepth = 1_500
+	private static let releasedDepth = 3_000
 
 	/// The enums of `nestedTypes(depth:)`: the types declared in the innermost nest one deeper, as deep as a type nests
 	/// in a scan's cache or a `.safedi` file (`BinaryReader.maximumNestingDepth`), which `scan` writes no cache for and
@@ -461,6 +479,23 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		types.append(type("D", [("@Forwarded", "count", "Int"), instantiator("B\(depth)")]))
 		types.append(type("Hub", attribute: "@Instantiable(generateDependencyTree: true)", [instantiator("A")]))
 		types.append(type("Root", attribute: "@Instantiable(isRoot: true)", [("@Instantiated", "hub", "Hub")]))
+		return types
+	}
+
+	/// A seam above a loop of `depth` steps that each hold an `Instantiator` of the next. The seam's `Shelf` enters the loop at
+	/// the first step and at the last, and the step before the last builds that one lazily and holds an engine only the seam's
+	/// caller can build. So `Shelf` hands the last step a level it makes itself, with a level in it for each step on the way.
+	private static func loopEnteredAtTwoTypes(depth: Int) -> [String] {
+		let last = depth - 1
+		var types = ["public protocol Engine {}"]
+		for step in 0..<depth {
+			let next = (step + 1) % depth
+			types.append(type("Step\(step)", step == last - 1
+					? [("@Instantiated", "step\(next)", "LazilyInstantiated<Step\(next)>"), ("@Instantiated", "engine", "any Engine")]
+					: [("@Instantiated", "step\(next)Builder", "Instantiator<Step\(next)>")]))
+		}
+		types.append(type("Shelf", [("@Instantiated", "step0Builder", "Instantiator<Step0>"), ("@Instantiated", "step\(last)Builder", "Instantiator<Step\(last)>")]))
+		types.append(type("Library", attribute: "@Instantiable(generateDependencyTree: true)", [("@Instantiated", "shelf", "LazilyInstantiated<Shelf>")]))
 		return types
 	}
 }

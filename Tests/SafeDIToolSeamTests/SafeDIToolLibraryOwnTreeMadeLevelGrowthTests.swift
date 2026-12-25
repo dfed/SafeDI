@@ -66,6 +66,29 @@ struct SafeDIToolLibraryOwnTreeMadeLevelGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Every type from the middle of the chain on closes a loop at the type in the middle, whose level the library reaches
+	/// through half of the chain.
+	@Test(arguments: [("Instantiator", [17, 35, 71]), ("SendableInstantiator", [29, 61, 125])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkLinearInTheTypes_whenEachTypeOfTheLoopClosesIt(closingBuilder: String, levelsRead: [Int]) async throws {
+		let work = try await TypeBodyWork.counts(ofSizes: [4, 8, 16], moduleName: "Feature", filesToDelete: &filesToDelete) { size in
+			var types = ["public protocol Engine: AnyObject {}", Self.type("Motor", ["@Instantiated public let engine: any Engine"])]
+			for index in 0..<size {
+				var declarations = ["@Instantiated public let motor: Motor"]
+				if index < size - 1 {
+					declarations.append("@Instantiated public let next: Page\(index + 1)")
+				}
+				if index >= size / 2 {
+					declarations.append("@Instantiated public let again\(index)Builder: \(closingBuilder)<Page\(size / 2)>")
+				}
+				types.append(Self.type("Page\(index)", declarations))
+			}
+			return types + [Self.type("Library", isLibraryType: true, ["@Instantiated public let page0Builder: Instantiator<Page0>"])]
+		}
+
+		#expect([4, 8, 16].map { work[$0][.answeringReadsFromAbove] } == levelsRead)
+	}
+
 	// MARK: Shape
 
 	/// Library types that each build the first two types of a loop of their own of `typesPerLoop` types, whose first type leads

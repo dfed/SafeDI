@@ -237,7 +237,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
 			]))
 		}
-		#expect(steps == [73, 73, 73])
+		#expect(steps == [78, 78, 78])
 	}
 
 	@Test
@@ -249,7 +249,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for count in [4, 8, 16] {
 			await steps.append(stepsAnsweringReads(of: Self.loop(ofPlaces: count)))
 		}
-		#expect(steps == [180, 320, 600])
+		#expect(steps == [186, 326, 606])
 	}
 
 	// MARK: Fixtures

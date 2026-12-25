@@ -1159,17 +1159,22 @@ struct RootCode {
 	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
 	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
 		let library = body.library.flatMap { module.libraries[$0] }
-		let isCarrier = ReservedName.seamCarrier(ofEnum: made.scopeEnum.type) != nil
-		let members = zip(made.scopeEnum.cases, made.members).map { enumCase, member in
-			let value = switch member {
-			case let .read(way): Self.source(readingAlong: way, from: handed)
-			case let .made(level): source(ofMade: level, of: handed, in: body)
+		// A part holds only parts after it.
+		var sources = [String](repeating: "", count: made.parts.count)
+		for (index, part) in made.parts.enumerated().reversed() {
+			let isCarrier = ReservedName.seamCarrier(ofEnum: part.scopeEnum.type) != nil
+			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
+				let value = switch member {
+				case let .read(way): Self.source(readingAlong: way, from: handed)
+				case let .made(held): sources[held]
+				}
+				let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: part.scopeEnum.key.isSendable)
+				return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues)))\(value) }")
 			}
-			let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: made.scopeEnum.key.isSendable)
-			return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: made.scopeEnum, passedAs: library?.carrierValues)))\(value) }")
+			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key])) ?? part.scopeEnum.type
+			sources[index] = "\(type.asSource)(\(members.joined(separator: ", ")))"
 		}
-		let type = library?.type(of: TypeBody.Level(keys: [made.scopeEnum.key])) ?? made.scopeEnum.type
-		return "\(type.asSource)(\(members.joined(separator: ", ")))"
+		return sources[0]
 	}
 
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.

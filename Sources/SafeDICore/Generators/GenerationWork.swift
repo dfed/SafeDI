@@ -61,6 +61,9 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Finding the types of a module that fill the places of a library type another one calls, which decides which library
+		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type.
+		case findingFulfillersOfPlaces
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value
@@ -632,6 +635,12 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
+		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
+		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
+		/// returns, so the step grows with the levels handed to such places.
+		case findingMembersOfFillersLevels
+		/// Naming the members of a library type's levels apart (`SeamScopeEnumsByType`): each name tried.
+		case namingMembersOfLevels
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.

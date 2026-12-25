@@ -640,10 +640,12 @@ extension DependencyTreeGenerator {
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,
 						isSendable: call.isInSendableFunction || hole.isSendable,
-						fieldsHandedOn: fieldsHandedOn.filter { field in
-							!presentedWay.fieldLabels.contains(field.property.label)
-								&& !way.uncarriedDeclarations.contains { $0.property.label == field.property.label }
-						},
+						fieldsHandedOn: fieldsHandedOn.isEmpty ? [] : {
+							let uncarriedLabels = Set(way.uncarriedDeclarations.map(\.property.label))
+							return fieldsHandedOn.filter { field in
+								!presentedWay.fieldLabels.contains(field.property.label) && !uncarriedLabels.contains(field.property.label)
+							}
+						}(),
 					)
 					additions[index].add(reenteringCallDeclarations: insideFills.reenteringCallDeclarations, reenteringPlaceFields: insideFills.reenteringPlaceFields)
 					// The place keeps the hole of the first call that presents it, so what a cycle of a later call's seam hands it anew
@@ -693,8 +695,9 @@ extension DependencyTreeGenerator {
 					passedUpHole.reenteringCallDeclarations = callDeclarationsInOrder.declarations(of: additions.reenteringCallDeclarations, work: &work)
 					passedUpHole.reenteringPlaceFields = placeFieldsInOrder.declarations(of: additions.reenteringPlaceFields, work: &work)
 					// The first of each label: the called seam's own cycles, then this seam's around its calls.
-					passedUpHole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { declaration in
-						!way.cycleReentryDeclarations.contains { $0.property.label == declaration.property.label }
+					if !additions.cycleReentryDeclarations.isEmpty {
+						let labelsOfCalledSeam = Set(way.cycleReentryDeclarations.map(\.property.label))
+						passedUpHole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { !labelsOfCalledSeam.contains($0.property.label) }
 					}
 					return (hole: passedUpHole, labelsTold: presentedWay.labelsTold)
 				}
@@ -1010,10 +1013,11 @@ extension DependencyTreeGenerator {
 		/// What the cycles of the passing-up seam's tree around the calls that present the site declare again, the first of
 		/// each label, in the order the calls present them.
 		private(set) var cycleReentryDeclarations = [SeamSignature.Hole.CycleReentryDeclaration]()
+		private var cycleReentryLabels = Set<String>()
 
 		/// Adds those of `newDeclarations` of labels not yet added.
 		mutating func add(cycleReentryDeclarations newDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]) {
-			for declaration in newDeclarations where !cycleReentryDeclarations.contains(where: { $0.property.label == declaration.property.label }) {
+			for declaration in newDeclarations where cycleReentryLabels.insert(declaration.property.label).inserted {
 				cycleReentryDeclarations.append(declaration)
 			}
 		}
@@ -1030,9 +1034,8 @@ extension DependencyTreeGenerator {
 		/// passes the place up.
 		func presenting(_ hole: SeamSignature.Hole) -> SeamSignature.Hole {
 			let fieldsHandedOn = fieldsHandedOn ?? []
-			let uncarried = declarations(besides: hole.uncarriedDeclarations).filter { declaration in
-				!fieldsHandedOn.contains { $0.property.label == declaration.property.label }
-			}
+			let labelsHandedOn = Set(fieldsHandedOn.map(\.property.label))
+			let uncarried = declarations(besides: hole.uncarriedDeclarations).filter { !labelsHandedOn.contains($0.property.label) }
 			var presented = hole.addingUncarriedDeclarations(uncarried, isSendable: isSendable)
 			if !fieldsHandedOn.isEmpty {
 				presented.fields += fieldsHandedOn
