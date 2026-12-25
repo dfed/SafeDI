@@ -17539,6 +17539,11 @@ struct GraphFuzzerFailure: Equatable {
 	/// For `valueOracleFixtureRejected`, each line of the tool's diagnostics that reports an error: a known issue of that
 	/// kind documents the failure only when every one of them contains the text of one of its rejection signatures.
 	var rejectionErrorLines: [String] = []
+	/// Each line of the details that reports an error, the tool's or the compiler's.
+	var detailsErrorLines: [Substring] {
+		details.split(separator: "\n").filter { $0.contains("error: ") }
+	}
+
 	/// For `renamedGraphDiffers`, what differs: a known issue of that kind documents the failure only when one of its
 	/// signatures names exactly this.
 	var renamedGraphDifference: GraphFuzzerOutcomeDifference.Aspect?
@@ -17785,7 +17790,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 	/// How a failure of a known shape shows itself. Toolchains word the same defect differently, or crash on it,
 	/// so a shape lists each way it is known to fail; a known seed that fails any other way is a new failure.
 	enum Signature: Equatable {
-		/// The generated code fails to compile with an error whose message contains this text.
+		/// The generated code fails to compile, and the message of each error contains this text or that of another
+		/// `compilerError` signature of the issue: a documented error beside an undocumented one is a new failure.
 		case compilerError(containing: String)
 		/// The generated code compiles, drawing a warning whose message contains this text.
 		case compilerWarning(containing: String)
@@ -17800,7 +17806,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 		/// The graph split across modules gives other results under the two multi-module integrations, in the
 		/// aspect whose description contains this text.
 		case integrationsDiffer(containing: String)
-		/// The tool rejects the graph with the seam, with an error whose text contains this, and accepts it without.
+		/// The tool rejects the graph with the seam, and accepts it without, and each error it reports contains this text
+		/// or that of another `seamRejectsGraphInlineAccepts` signature of the issue.
 		case seamRejectsGraphInlineAccepts(containing: String)
 		/// The tool accepts a graph in one module with its seam, and rejects it without, with an error whose text contains
 		/// this.
@@ -17942,8 +17949,16 @@ struct GraphFuzzerKnownIssue: Equatable {
 	func matches(_ failure: GraphFuzzerFailure) -> Bool {
 		signatures.contains { signature in
 			switch signature {
-			case let .compilerError(text):
-				failure.kind == .generatedCodeDoesNotCompile && failure.details.contains(text)
+			case .compilerError:
+				failure.kind == .generatedCodeDoesNotCompile && !failure.detailsErrorLines.isEmpty && failure.detailsErrorLines.allSatisfy { errorLine in
+					signatures.contains { signature in
+						if case let .compilerError(text) = signature {
+							errorLine.contains(text)
+						} else {
+							false
+						}
+					}
+				}
 			case let .compilerWarning(text):
 				failure.kind == .generatedCodeDrawsWarning && failure.details.contains(text)
 			case .compilerCrashInGeneratedMock:
@@ -17954,8 +17969,16 @@ struct GraphFuzzerKnownIssue: Equatable {
 				failure.kind == .fixtureDoesNotCompile && failure.details.contains(text)
 			case let .integrationsDiffer(text):
 				failure.kind == .integrationsDiffer && failure.details.prefix { $0 != "\n" }.contains(text)
-			case let .seamRejectsGraphInlineAccepts(text):
-				failure.kind == .seamRejectsGraphInlineAccepts && failure.details.contains(text)
+			case .seamRejectsGraphInlineAccepts:
+				failure.kind == .seamRejectsGraphInlineAccepts && !failure.detailsErrorLines.isEmpty && failure.detailsErrorLines.allSatisfy { errorLine in
+					signatures.contains { signature in
+						if case let .seamRejectsGraphInlineAccepts(text) = signature {
+							errorLine.contains(text)
+						} else {
+							false
+						}
+					}
+				}
 			case let .seamAcceptsGraphInlineRejects(text):
 				failure.kind == .seamAcceptsGraphInlineRejects && failure.details.contains(text)
 			case let .integrationsDisagree(text):
@@ -19627,7 +19650,7 @@ enum GraphFuzzerOracle {
 
 	/// How many constructions in the code in `generatedFiles` a literal `nil` reaches through a builder function it
 	/// generates, keyed as `nilArgumentCounts(in:typeNamePrefix:excluding:)` keys them: for each call
-	/// `__safeDI_f(label: nil)`, each construction of a type whose name begins with `typeNamePrefix`, but those of
+	/// `__safeDI_f(label: nil)`, or one that passes a wrapper of `nil`, each construction of a type whose name begins with `typeNamePrefix`, but those of
 	/// `excludedTypeNames`, in the body of the declaration of `__safeDI_f` the call reaches that passes `label: label`. The
 	/// call reaches the declaration of its name whose body holds it, else the last one before it, else the first after it.
 	/// Such a `nil` is a cycle parameter of a function a lazy cycle closes on, which the function's constructions read by
@@ -19646,7 +19669,7 @@ enum GraphFuzzerOracle {
 				return (source.substring(with: match.range(at: 1)), match.range.location, NSRange(location: bodyStart + 1, length: max(0, bodyEnd - bodyStart - 2)))
 			}
 			for call in calls(in: contents, calleeExpression: #"(?<![A-Za-z0-9_.])(__safeDI_[A-Za-z0-9_]+)\("#) {
-				let labels = call.arguments.filter { $0.value == "nil" }.map(\.label)
+				let labels = call.arguments.filter { handsNil($0.value) }.map(\.label)
 				let namesakes = declarations.filter { $0.name == call.callee }
 				guard !labels.isEmpty,
 				      let declaration = namesakes.last(where: { NSLocationInRange(call.location, $0.body) })
