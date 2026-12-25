@@ -694,27 +694,27 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		    public convenience init() {
 		        let token = Token()
 		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
 		        }
 		        func __safeDI_desk() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
-		            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token> { values_token.instance }) })
+		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
 		            .init(api: { __safeDI_api(token: token) })
 		        }
-		        func __safeDI_api(token: LazilyInstantiated<Token>) -> LiveApi {
+		        func __safeDI_api(token: SendableLazilyInstantiated<Token>) -> LiveApi {
 		            let panel: Panel = __safeDI_panel(token: token)
 		            return LiveApi(token: token.instance, panel: panel)
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        func __safeDI_panel(token: SendableLazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		        func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(gadget: { LiveGadget(token: token.instance) })
 		        }
 		        func __safeDI_bench(token: Token) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
-		            .init(api: { __safeDI_api(token: LazilyInstantiated<Token> { token }) })
+		            .init(api: { __safeDI_api(token: SendableLazilyInstantiated<Token> { token }) })
 		        }
 		        func __safeDI_shelf() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
@@ -743,27 +743,27 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		    public convenience init() {
 		        let token = Token()
 		        @Sendable nonisolated func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
 		        }
 		        @Sendable nonisolated func __safeDI_desk() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
-		            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token> { values_token.instance }) })
+		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        @Sendable nonisolated func __safeDI_model(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		        @Sendable nonisolated func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
 		            .init(api: { __safeDI_api(token: token) })
 		        }
-		        @Sendable nonisolated func __safeDI_api(token: LazilyInstantiated<Token>) -> LiveApi {
+		        @Sendable nonisolated func __safeDI_api(token: SendableLazilyInstantiated<Token>) -> LiveApi {
 		            let panel: Panel = __safeDI_panel(token: token)
 		            return LiveApi(token: token.instance, panel: panel)
 		        }
-		        @Sendable nonisolated func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        @Sendable nonisolated func __safeDI_panel(token: SendableLazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        @Sendable nonisolated func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		        @Sendable nonisolated func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(gadget: { LiveGadget(token: token.instance) })
 		        }
 		        @Sendable nonisolated func __safeDI_bench(token: Token) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
-		            .init(api: { __safeDI_api(token: LazilyInstantiated<Token> { token }) })
+		            .init(api: { __safeDI_api(token: SendableLazilyInstantiated<Token> { token }) })
 		        }
 		        @Sendable nonisolated func __safeDI_shelf() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
