@@ -405,6 +405,8 @@ struct TypeBody: Sendable {
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
 		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
+		/// The libraries of other modules whose levels the library's own hold (`takesNothingToRead(_:of:)`).
+		var librariesOfOtherModules = Set<TypeDescription>()
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
@@ -486,11 +488,12 @@ struct TypeBody: Sendable {
 			var steps = 0
 			while next < ways.count {
 				let levels = ways.levels(at: next)
-				for (position, enumCase) in (enumsByKey[levels[0]]?.cases ?? []).enumerated() where enumCase.values?.fields.isEmpty ?? true {
+				let scopeEnum = enumsByKey[levels[0]]
+				for (position, enumCase) in (scopeEnum?.cases ?? []).enumerated() {
 					steps += 1
 					let levelsHeld = enumCase.levelsHeld
 					let levelsReached = levelsHeld + levels.dropFirst()
-					guard !levelsHeld.isEmpty, Set(levelsReached).count == levelsReached.count else { continue }
+					guard !levelsHeld.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
 					ways.append(levelsReached, reachedFrom: next, position: position)
 				}
 				next += 1
@@ -538,10 +541,18 @@ struct TypeBody: Sendable {
 			private var indexByLevels: [[SeamSignature.ScopeEnum.Key]: Int]
 		}
 
+		/// Whether code of the library's module can read the member of `enumCase` with no value at hand. The member of a level
+		/// that is no carrier's takes a struct even then, which only the module that declares it can make: its initializer is
+		/// `internal`.
+		private func takesNothingToRead(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
+			guard enumCase.values?.fields.isEmpty ?? true else { return false }
+			return !librariesOfOtherModules.contains(scopeEnum.key.seamType) || enumCase.memberValuesTypeName == nil || ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
+		}
+
 		/// What the members at `positions` of `scopeEnum` return without taking values.
 		private func levels(returnedAt positions: some Sequence<Int>, of scopeEnum: SeamSignature.ScopeEnum, leadsThroughFills: Bool) -> [(heldKey: SeamSignature.ScopeEnum.Key, step: LevelStep)] {
 			var levels = [(heldKey: SeamSignature.ScopeEnum.Key, step: LevelStep)]()
-			for position in positions where scopeEnum.cases[position].values?.fields.isEmpty ?? true {
+			for position in positions where takesNothingToRead(scopeEnum.cases[position], of: scopeEnum) {
 				switch scopeEnum.cases[position].kind {
 				case let .nested(heldKey, _, _):
 					levels.append((heldKey, (scopeEnum, position)))

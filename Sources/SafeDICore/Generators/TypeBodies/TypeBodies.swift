@@ -47,7 +47,9 @@ struct TypeBodies: Sendable {
 		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
-		for library in boundByRoots.compactMap(\.library) {
+		for var library in boundByRoots.compactMap(\.library) {
+			let moduleName = instantiables[library.type]?.moduleName
+			library.librariesOfOtherModules = Set(library.enumsByKey.keys.lazy.map(\.seamType)).filter { instantiables[$0]?.moduleName != moduleName }
 			libraries[library.type] = library
 		}
 		if !libraries.isEmpty {
@@ -1618,7 +1620,9 @@ struct TypeBodies: Sendable {
 				var level = level
 				if let memberOfFillersLevel {
 					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded)
-					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
+					// A `@Sendable` closure can't capture a plain level, so it calls one that returns the level.
+					let callsClosure = isReturnedByClosure && !memberOfFillersLevel.scopeEnum.key.isSendable
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: callsClosure), of: library), spot: made.spot, callsClosure: callsClosure)
 				}
 				defer {
 					use?.memberOfFillersLevel = memberOfFillersLevel
