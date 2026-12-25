@@ -325,6 +325,8 @@ struct TypeBodies: Sendable {
 
 	/// The places of each library call, by the call's declaration: asked by declaration alone.
 	private var placesByCall = [Int: CallPlaces]()
+	/// What `handsEveryFillToClosureInPlaceOfCall(at:leadingToPlaceOf:in:)` answered, by call and library.
+	private var handsEveryFillByCall = [Int: [TypeDescription?: Bool]]()
 
 	/// The groups of levels the module's calls reach, each once, and the calls that reach each.
 	private var groups = [(facts: LibraryLevelGroup, calls: CallsOfLibraryLevelGroup)]()
@@ -491,15 +493,20 @@ struct TypeBodies: Sendable {
 	/// a place of the called mock's, `library`, has no function to hand for a builder it doesn't fill.
 	private mutating func handsEveryFillToClosureInPlaceOfCall(at declaration: Int, leadingToPlaceOf library: TypeDescription?, in declarations: TypeFactsModuleDeclarations) -> Bool {
 		guard let calledBuilders = declarations.graph.nodes[declaration].scope.calledBuilders else { return true }
+		if let answer = handsEveryFillByCall[declaration]?[library] {
+			return answer
+		}
 		let places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
 		// A place whose type can't be built here has no function to hand either.
 		let unbuildableHoleTypes = Set(declarations.children(of: declaration).filter { declarations.graph.nodes[$0.declaration].scope.isUnavailableDependency }.compactMap(\.filledHole?.holeType))
-		return places.builders.allSatisfy { builder in
+		let answer = places.builders.allSatisfy { builder in
 			guard !unbuildableHoleTypes.contains(builder.enumKey.holeType) else { return false }
 			guard places.filledHoleTypes.contains(builder.enumKey.holeType) else { return library == nil }
 			guard let scopeEnum = places.enumsByKey[builder.enumKey], scopeEnum.cases.count == 1 else { return false }
 			return places.fill(of: scopeEnum.cases[0]) != nil
 		}
+		handsEveryFillByCall[declaration, default: [:]][library] = answer
+		return answer
 	}
 
 	/// Leaves the calls out whose fills take something of the called module's that the called mock doesn't take itself, or a

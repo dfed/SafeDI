@@ -94,9 +94,154 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		#expect(visits == [86, 104, 140])
 	}
 
+	/// Many types of a module each call the public mock of `Shelf`, whose place's fill reads the `Name` that `Home` declares
+	/// after all its other children. The types above a call are asked once for the value and their children are listed once,
+	/// not again for each call beneath them: twice the types are twice the work.
+	@Test(arguments: [(callers: Callers.eachBuildsTheNext, work: [136, 246, 466]), (callers: .sideBySide, work: [129, 229, 429])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksEachTypeOnceForTheValueAFillReads_whenManyTypesCallPublicMock(callers: Callers, work: [Int]) async throws {
+		var steps = [Int]()
+		for callerCount in [10, 20, 40] {
+			try await steps.append(elementCount(of: .readingFillTrees, generating: Self.callers(callers, count: callerCount)))
+		}
+		#expect(steps == work)
+	}
+
+	/// `Shelf` and `Box` have public mocks of a module whose last of 4, 8 and 16 types holds as many places of protocols of
+	/// their own. The types above the places are walked once for each protocol, so twice the types and twice the protocols
+	/// together are about four times the work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTypesAbovePlacesOnceForEachProtocol_whenPublicMockIsBuiltInline() async throws {
+		var visits = [Int]()
+		for count in [4, 8, 16] {
+			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.publicMockOverPlaces(protocolCount: count, chainLength: count)))
+		}
+		#expect(visits == [109, 273, 793])
+	}
+
+	// MARK: Shapes
+
+	/// How the types that each call a public mock stand to one another.
+	enum Callers {
+		case eachBuildsTheNext
+		case sideBySide
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The elements that generating `modules` records for `step`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func elementCount(of step: GenerationWork.Step, generating modules: [ModuleFixture]) async throws -> Int {
+		let workTotals = GenerationWorkTotals()
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await GenerationWork.$observer.withValue(workTotals.observer) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+		}
+		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+	}
+
+	/// `count` types of `Feature` that each build `Kit`’s `Shelf`, beneath the mock of `Home`.
+	private static func callers(_ callers: Callers, count: Int) -> [ModuleFixture] {
+		let names = (0..<count).map { "Page\(padded($0))" }
+		return [
+			ModuleFixture(
+				name: "Kit",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				public protocol Labeled {}
+
+				@Instantiable
+				public struct Name: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Frame: Instantiable {
+				    public init(label: any Labeled) { self.label = label }
+				    @Instantiated let label: any Labeled
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Shelf: Instantiable {
+				    init(name: Name, frameBuilder: SendableInstantiator<Frame>) { self.name = name; self.frameBuilder = frameBuilder }
+				    @Received let name: Name
+				    @Instantiated let frameBuilder: SendableInstantiator<Frame>
+				}
+				"""],
+			),
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: ["""
+				import Kit
+
+				@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+				public final class Tag: Instantiable, Labeled {
+				    public init(name: Name?) { self.name = name }
+				    @Received(onlyIfAvailable: true) let name: Name?
+				}
+				"""] + names.enumerated().map { index, name in
+					let isLast = index + 1 == count
+					return switch callers {
+					case .eachBuildsTheNext where !isLast:
+						type(name, building: [("shelf", "Shelf"), ("next", names[index + 1])], importing: ["Kit"])
+					case .eachBuildsTheNext, .sideBySide:
+						type(name, building: [("shelf", "Shelf")], importing: ["Kit"])
+					}
+				} + [type("Home", building: (callers == .sideBySide ? names : [names[0]]).map { ($0.lowercased(), $0) } + [("name", "Name")], importing: ["Kit"], mock: "generateMock: true")],
+				dependencies: ["Kit"],
+			),
+		]
+	}
+
+	/// `Kit` declares a chain of `chainLength` types whose last has a place of each of `protocolCount` protocols, and two
+	/// public mocks: `Shelf` builds the chain, and `Box`, which `Feature` can only call, the places. `Feature` fills them.
+	private static func publicMockOverPlaces(protocolCount: Int, chainLength: Int) -> [ModuleFixture] {
+		let places = (0..<protocolCount).map { (label: "place\(padded($0))", type: "any Place\(padded($0))") }
+		return [
+			ModuleFixture(
+				name: "Kit",
+				packageName: "Shop",
+				swiftFileContent: places.map { "public protocol \($0.type.dropFirst(4)) {}" }
+					+ (0..<chainLength).map { number in
+						type("Link\(padded(number))", building: number + 1 == chainLength ? places : [("next", "Link\(padded(number + 1))")])
+					}
+					+ [
+						type("Shelf", building: [("link", "Link00")], mock: "generateMock: .public"),
+						type("Box", building: places, mock: "generateMock: .public", initializerAccess: ""),
+					],
+			),
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: places.map { place in
+					"""
+					import Kit
+
+					@Instantiable(fulfillingAdditionalTypes: [\(place.type.dropFirst(4)).self])
+					public final class Real\(place.type.dropFirst(4)): Instantiable, \(place.type.dropFirst(4)) {
+					    public init() {}
+					}
+					"""
+				} + [type("Home", building: [("shelf", "Shelf"), ("box", "Box")], importing: ["Kit"], mock: "generateMock: true")],
+				dependencies: ["Kit"],
+			),
+		]
+	}
+
+	private static func type(_ name: String, building children: [(label: String, type: String)], importing modules: [String] = [], mock: String = "", initializerAccess: String = "public ") -> String {
+		"""
+		\(modules.map { "import \($0)\n\n" }.joined())@Instantiable\(mock.isEmpty ? "" : "(\(mock))")
+		public final class \(name): Instantiable {
+		    \(initializerAccess)init(\(children.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(children.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+		    \(children.map { "@Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n    "))
+		}
+		"""
+	}
 
 	/// `mockCount` mocks of `Feature`, each of a type that builds `Kit`'s `Shelf`, whose place `Feature` fills with the first
 	/// of `chainLength` types that each build the next.

@@ -576,9 +576,11 @@ struct RootCode {
 				TypeConstruction.Argument(label: label, value: value)
 			}
 		}
+		let hasClosureInPlace = body.mockConstruction.override == .closureInPlaceOfCall
+		let argumentsByLabel = hasClosureInPlace ? Dictionary(arguments.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
 		for builder in body.builderArguments {
 			let level = form.handed(levelCall(at: Int(builder.spot), in: index), for: builder, ofBody: function.body)
-			let valueInItsPlace = body.mockConstruction.override == .closureInPlaceOfCall ? handedToClosureInPlaceOfCall(for: builder, passing: arguments, in: index) : nil
+			let valueInItsPlace = hasClosureInPlace ? handedToClosureInPlaceOfCall(for: builder, passing: argumentsByLabel, in: index) : nil
 			arguments.insert(TypeConstruction.Argument(label: builder.label, value: level, valueInItsPlace: valueInItsPlace), at: builder.position)
 		}
 		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
@@ -599,7 +601,7 @@ struct RootCode {
 
 	/// What the closure that takes the place of the library call `function` makes is handed for `builder`: a closure that
 	/// builds what the builder's one place holds, from the `arguments` the call passes the library.
-	private func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, passing arguments: [TypeConstruction.Argument], in function: Int) -> String? {
+	private func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, passing arguments: [String: TypeConstruction.Argument], in function: Int) -> String? {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(level, levelCall, _) = body.items[Int(builder.spot)].kind,
 		      let item = module.bodies[Int(level)].items.first, case let .built(built, call, isErased) = item.kind
@@ -611,7 +613,7 @@ struct RootCode {
 			switch callOfFill.answers[Int(row)] {
 			case let .field(member, field):
 				let label = levelBody.members[Int(member)].fields[Int(field)].label.spelledAsArgumentLabel
-				return arguments.first { $0.label == label }.map { Source(expression: $0.value, form: callOfFill.forms[Int(row)]) } ?? Source()
+				return arguments[label].map { Source(expression: $0.value, form: callOfFill.forms[Int(row)]) } ?? Source()
 			case let .row(row):
 				return self.source(of: body.calls[Int(levelCall)].answers[Int(row)], given: body.calls[Int(levelCall)].forms[Int(row)], in: function)
 			case .item, .made, .forwarded, .handed, .level, .nothing, .notBoundYet:

@@ -65,13 +65,14 @@ extension MockLowering {
 	private static func leavingOutLines(_ leftOutMembers: [String], of members: [PublicStructMember], indent: String) -> [String] {
 		guard !leftOutMembers.isEmpty else { return [] }
 		let memberIndent = "\(indent)\(ScopeGenerator.standardIndent)"
+		let isLeftOut = Set(leftOutMembers)
 		return [
 			"",
 			"\(indent)/// These overrides without those of what a test passes to `mock()` itself, which comes first.",
 			"\(indent)fileprivate func \(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutMembers.map { "\($0): Bool" }.joined(separator: ", "))) -> Self {",
 			"\(memberIndent)Self(",
 			members.map { member in
-				let value = leftOutMembers.contains(member.name) ? "\(member.name) ? \(member.omittedValue) : self.\(member.name)" : member.name
+				let value = isLeftOut.contains(member.name) ? "\(member.name) ? \(member.omittedValue) : self.\(member.name)" : member.name
 				return "\(memberIndent)\(ScopeGenerator.standardIndent)\(member.name): \(value)"
 			}.joined(separator: ",\n"),
 			"\(memberIndent))",
