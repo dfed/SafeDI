@@ -1231,9 +1231,9 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        rowProtocolBuilder: (() -> any RowProtocol)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        func __safeDI_screenBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping () -> any PanelProtocol) -> Screen)?) -> Screen {
+		        func __safeDI_screenBuilder(onRefresh: @escaping Refresh) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_54C945B454E44E4D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let panelProtocolBuilder { panelProtocolBuilder() } else { __safeDI_panel(onRefresh: onRefresh) } }) } else { Screen.__safeDI_mock(panelProtocolBuilder: panelProtocolBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_panelProtocolBuilder(onRefresh: onRefresh)) }
+		            return Screen.__safeDI_mock(panelProtocolBuilder: panelProtocolBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_panelProtocolBuilder(onRefresh: onRefresh))
 		        }
 		        func __safeDI_panelProtocolBuilder(onRefresh: @escaping Refresh) -> Screen.SafeDIMockScope_PanelProtocol.__safeDI_Builder<any PanelProtocol> {
 		            .init(panel: { _ in __safeDI_panel(onRefresh: onRefresh) })
@@ -1263,7 +1263,7 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
 		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.screenBuilder)
+		                __safeDI_screenBuilder(onRefresh: onRefresh)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, screenBuilder) } else { Feed(onRefresh: onRefresh, screenBuilder: screenBuilder) }
 		        }
@@ -1280,16 +1280,13 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    struct SafeDIMockConfiguration {
 		        init(
-		            screenBuilder: ((@escaping () -> any PanelProtocol) -> Screen)? = nil,
 		            _ safeDIBuilder: ((@escaping Refresh, Instantiator<Screen>) -> Feed)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                screenBuilder: screenBuilder,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var screenBuilder: ((@escaping () -> any PanelProtocol) -> Screen)? { __safeDI_storage.screenBuilder }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: ((@escaping Refresh, Instantiator<Screen>) -> Feed)? { __safeDI_storage.safeDIBuilder }
 
@@ -1297,14 +1294,11 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                screenBuilder: ((@escaping () -> any PanelProtocol) -> Screen)?,
 		                safeDIBuilder: ((@escaping Refresh, Instantiator<Screen>) -> Feed)?
 		            ) {
-		                self.screenBuilder = screenBuilder
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let screenBuilder: ((@escaping () -> any PanelProtocol) -> Screen)?
 		            let safeDIBuilder: ((@escaping Refresh, Instantiator<Screen>) -> Feed)?
 		        }
 		    }

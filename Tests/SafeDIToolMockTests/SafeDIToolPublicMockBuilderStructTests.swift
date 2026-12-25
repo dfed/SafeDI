@@ -6013,8 +6013,9 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        func __safeDI_screen(up: SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feat_Screen_MockConfiguration>) -> Screen {
 		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
 		            let up_stepBuilder = up.stepBuilder(SafeDIMockScope_Api.Screen_Scope.stepBuilder_Values(cache: cache))
+		            let up_stepBuilder2 = SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api>(stepBuilder: { _ in up.stepBuilder(SafeDIMockScope_Api.Screen_Scope.stepBuilder_Values(cache: cache)) })
 		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(up: up_stepBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		                __safeDI_stepBuilder(up: up_stepBuilder, up_above: up_stepBuilder2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
 		            }
 		            return Screen.__safeDI_init(cache: cache, stepBuilder: stepBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
@@ -6420,8 +6421,9 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        func __safeDI_screen(up: SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feat_Screen_MockConfiguration>) -> Screen {
 		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
 		            let up_stepBuilder = up.stepBuilder(SafeDIMockScope_Api.Screen_Scope.stepBuilder_Values(cache: cache))
+		            let up_stepBuilder2 = SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api>(stepBuilder: { _ in up.stepBuilder(SafeDIMockScope_Api.Screen_Scope.stepBuilder_Values(cache: cache)) })
 		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(up: up_stepBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		                __safeDI_stepBuilder(up: up_stepBuilder, up_above: up_stepBuilder2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
 		            }
 		            return Screen.__safeDI_init(cache: cache, stepBuilder: stepBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
