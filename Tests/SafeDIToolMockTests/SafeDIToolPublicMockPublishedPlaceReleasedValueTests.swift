@@ -765,6 +765,39 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mocked type calls one of two public mocks that fill each other’s places itself. What the fills read there is what
+	/// the mocked type builds, whichever call the module meets first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillItsOwnValue_whenPublicMocksFillEachOthersPlaces(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: true),
+			order: order,
+			printed: """
+			nothing set, room: 1 1 1
+			nothing set, window: 1 1 1
+			set, room: 1 1 1
+			set, window: 5 5 5
+			""",
+		)
+	}
+
+	/// Where the mocked type builds no such value, `mock()` takes it as a parameter.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesValueThatFillReads_whenPublicMocksFillEachOthersPlaces(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: false),
+			order: order,
+			printed: """
+			nothing set, room: 1 1 1
+			nothing set, window: nil nil nil
+			set, room: 1 1 1
+			set, window: 5 5 5
+			""",
+		)
+	}
+
 	/// The loop’s thread-safe way makes its functions thread-safe, so its plain way reads the thread-safe builder too.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

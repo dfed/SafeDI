@@ -4371,12 +4371,16 @@ struct TypeFactsWalk {
 
 	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it. The dispatchers
 	/// of each call it reaches are read from, and made into, `recordFacts`.
-	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
-		let walk = TypeFactsWalk(building: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+	///
+	/// `callsDeclareEnclosingLevelsAgain` is whether a call declares an enclosing call's levels again in its own place, as the
+	/// laid-out mocks' nested functions do (`keysTakenBeneathFills(of:in:)`). Where each type has one function, none does, and
+	/// a call inside such a fill reads what its own fills read.
+	init(roots: [TypeFactsDeclaration], callsDeclareEnclosingLevelsAgain: Bool = true, frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(building: roots, callsDeclareEnclosingLevelsAgain: callsDeclareEnclosingLevelsAgain, frontierRows: frontierRows, recordFacts: &recordFacts)
 		// A declaration a fill's tree builds and a body outside the fills builds too reads its overrides outside alone: the
 		// walk is made again, with a copy of it beneath the fills (`fillCopies(of:)`), where there is one.
 		if let fillCopies = walk.fillCopies(fromRoots: roots) {
-			self = TypeFactsWalk(building: roots.map { $0.splitting(fillCopies) }, frontierRows: frontierRows, recordFacts: &recordFacts)
+			self = TypeFactsWalk(building: roots.map { $0.splitting(fillCopies) }, callsDeclareEnclosingLevelsAgain: callsDeclareEnclosingLevelsAgain, frontierRows: frontierRows, recordFacts: &recordFacts)
 		} else {
 			self = walk
 		}
@@ -4517,7 +4521,7 @@ struct TypeFactsWalk {
 		return false
 	}
 
-	private init(building roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	private init(building roots: [TypeFactsDeclaration], callsDeclareEnclosingLevelsAgain: Bool, frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -4568,7 +4572,7 @@ struct TypeFactsWalk {
 					edgeFillKeys[Int(fill.edge)] = fill.key
 				}
 			}
-			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys, keysTakenBeneathFillsByCall: Self.keysTakenBeneathFills(of: sendabilityCalls, in: graph))
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys, keysTakenBeneathFillsByCall: callsDeclareEnclosingLevelsAgain ? Self.keysTakenBeneathFills(of: sendabilityCalls, in: graph) : [:])
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries

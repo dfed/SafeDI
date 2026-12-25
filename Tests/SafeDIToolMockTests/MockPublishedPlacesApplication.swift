@@ -661,4 +661,95 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Two public mocks of another module fill each other's places in a loop, and one of the fills reads a value only if
+	/// available. The mocked type holds a type that calls one of them beside a value of its own, and calls the other itself.
+	/// - Parameter mockedTypeBuildsValue: Whether the mocked type builds the value the fill reads.
+	static func publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: Bool) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: #"""
+				public protocol Glass {}
+				public protocol Handle {}
+
+				@Instantiable(generateMock: .public)
+				public final class Window: Instantiable {
+				    init(glass: any Glass) { self.glass = glass }
+				    @Instantiated public let glass: any Glass
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Door: Instantiable {
+				    init(handle: any Handle) { self.handle = handle }
+				    @Instantiated public let handle: any Handle
+				}
+				"""#),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable
+				public final class Key: Instantiable {
+				    public init(teeth: Int = 1) { self.teeth = teeth }
+				    public let teeth: Int
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				    public init(room: Room, window: Window\(mockedTypeBuildsValue ? ", key: Key" : "")) {
+				        self.room = room
+				        self.window = window
+				        \(mockedTypeBuildsValue ? "self.key = key" : "")
+				    }
+				    @Instantiated public let room: Room
+				    @Instantiated public let window: Window
+				    \(mockedTypeBuildsValue ? "@Instantiated public let key: Key" : "")
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(key: Key, door: Door) {
+				        self.key = key
+				        self.door = door
+				    }
+				    @Instantiated public let key: Key
+				    @Instantiated public let door: Door
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Glass.self])
+				public final class Pane: Instantiable, Glass {
+				    public init(sideDoor: Door) { self.sideDoor = sideDoor }
+				    @Instantiated public let sideDoor: Door
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Handle.self])
+				public final class Lock: Instantiable, Handle {
+				    public init(key: Key?, peepholeBuilder: Instantiator<Window>) {
+				        self.key = key
+				        self.peepholeBuilder = peepholeBuilder
+				    }
+				    @Received(onlyIfAvailable: true) public let key: Key?
+				    @Instantiated public let peepholeBuilder: Instantiator<Window>
+				}
+				"""),
+			],
+			program: { _ in #"""
+			func teeth(_ door: Door) -> String {
+			    var teeth = [String]()
+			    var door = door
+			    for _ in 0..<3 {
+			        guard let lock = door.handle as? Lock else { break }
+			        teeth.append(lock.key.map { "\($0.teeth)" } ?? "nil")
+			        guard let pane = lock.peepholeBuilder.instantiate().glass as? Pane else { break }
+			        door = pane.sideDoor
+			    }
+			    return teeth.joined(separator: " ")
+			}
+			func show(_ title: String, _ house: House) {
+			    print("\(title), room:", teeth(house.room.door))
+			    print("\(title), window:", (house.window.glass as? Pane).map { teeth($0.sideDoor) } ?? "none")
+			}
+			show("nothing set", House.mock())
+			show("set", \#(mockedTypeBuildsValue ? "House.mock(safeDIOverrides: .init(key: .init(teeth: 5)))" : "House.mock(key: Key(teeth: 5))"))
+			"""# },
+		)
+	}
 }
