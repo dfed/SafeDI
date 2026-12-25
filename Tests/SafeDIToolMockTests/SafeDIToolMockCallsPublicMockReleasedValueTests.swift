@@ -1208,7 +1208,31 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// The same where the fill calls the public mock again itself, in a `@Sendable` function, with a builder that the mock takes.
+	/// The closure stays where only another public mock that the fill calls reads the caller's name: no type of the fill takes it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_usesClosureInPlaceOfCall_whenOnlyPublicMockReadsCallersValueInFillThatBuildsItAgain(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .onlyPublicMockReadsNameInFillThatBuildsItsCallerAgain,
+			order: order,
+			printed: #"""
+			House.mock: House 1
+			  roomBuilder(): Room 2 name=forwarded
+			    lamp: Lamp 3
+			      shade: Shade 4
+			        roomBuilder(): Room 5 name=forwarded
+			          lamp: Lamp 6
+			            shade: Shade 7
+			        switchBuilder(): Switch 8 name=forwarded
+			House.mock, lamp of the test: House 1
+			  roomBuilder(): Room 2 name=forwarded
+			    lamp: Lamp 3
+			      shade: Fixed 4
+			"""#,
+		)
+	}
+
+	/// None either where the fill calls the public mock again itself, in a `@Sendable` function, with a builder that the mock takes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersNoClosureInPlaceOfCall_whenFillCallsPublicMockAgainWithBuilderOfItsOtherPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {

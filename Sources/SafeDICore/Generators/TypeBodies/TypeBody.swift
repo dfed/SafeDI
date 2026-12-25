@@ -261,6 +261,8 @@ struct TypeBody: Sendable {
 		static let receiving = Readers(rawValue: 1 << 1)
 		/// One that receives the value fills no place of another module's library type, nor is built beneath such a fill.
 		static let receivingOutsideFills = Readers(rawValue: 1 << 2)
+		/// Told in a mock alone: one that receives the value is a type the mock builds itself, not a public mock it calls.
+		static let receivingInType = Readers(rawValue: 1 << 3)
 	}
 
 	/// What the body, or a body it calls, reads and no item of the body answers.

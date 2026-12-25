@@ -1280,6 +1280,70 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// What fills the place of the `Lamp` that `Room` calls the public mock of builds a `Room` again. Only another public mock
+	/// that it calls, of `Switch`, reads the name of the `Room` it is built for, so a test can put a lamp of its own in place
+	/// of the call.
+	static let onlyPublicMockReadsNameInFillThatBuildsItsCallerAgain = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Switch: Instantiable {
+			    init(name: String?) {
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let name: String?
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Fixed: Shading { public init() {} }
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(name: String, lamp: Lamp) {
+			        self.name = name
+			        self.lamp = lamp
+			    }
+			    @Forwarded let name: String
+			    @Instantiated let lamp: Lamp
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(roomBuilder: Instantiator<Room>, switchBuilder: Instantiator<Switch>) {
+			        self.roomBuilder = roomBuilder
+			        self.switchBuilder = switchBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    @Instantiated let switchBuilder: Instantiator<Switch>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 2)
+		describe("House.mock, lamp of the test", House.mock(safeDIOverrides: .init(roomBuilder: .init(lamp: { _ in Lamp.mock(shadingBuilder: { Fixed() }) }))), rounds: 2)
+		"""# },
+	)
+
 	/// What fills the place of the `Lamp` that `Room` calls the public mock of calls it again in a `@Sendable` function, with
 	/// the builder that the mock of `Room` takes for the lamp’s other place.
 	static let fillCallsPublicMockAgainWithBuilderOfItsOtherPlace = Self(
