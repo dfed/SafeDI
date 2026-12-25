@@ -1,1 +1,1 @@
-running 2: 2 parts, 0 macbuilds, 0 values; load 40/27/25 on 18 cores; HELD 94 min: every matrix job, gate job c767ef088460-part-3-of-15-mini.2026-12-25T032756Z runs
+running 2: 2 parts, 0 macbuilds, 0 values; load 30/27/26 on 18 cores; HELD 95 min: every matrix job, gate job c767ef088460-part-3-of-15-mini.2026-12-25T032756Z runs
