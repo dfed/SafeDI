@@ -1015,7 +1015,7 @@ struct RootCode {
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let read = levelReadBeforeFillersMember(use, in: function)
 		let use = module.bodies[reads.functions[function].body].levelUses[Int(use)]
-		return use.memberOfFillersLevel.map { Self.source(readingMember: $0, of: read, isFunctionOfForwarded: use.isFunctionOfForwarded) } ?? read
+		return use.memberOfFillersLevel.map { Self.source(readingMember: $0, of: read, isFunctionOfForwarded: use.isFunctionOfForwarded, writtenIn: module.bodies[reads.functions[function].body].library) } ?? read
 	}
 
 	/// What `levelRead(_:in:)` reads before the member of the level of a library that fills the use's place
@@ -1026,7 +1026,7 @@ struct RootCode {
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
 		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
-		let level = Self.source(readingAlong: use.way, from: handed)
+		let level = Self.source(readingAlong: use.way, from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
 		}
@@ -1044,7 +1044,7 @@ struct RootCode {
 		}
 		let fields = enumCase.values?.fields ?? []
 		guard !use.isFunctionOfForwarded else {
-			return Self.source(readingMember: (scopeEnum, position), of: level, isFunctionOfForwarded: true)
+			return Self.source(readingMember: (scopeEnum, position), of: level, isFunctionOfForwarded: true, writtenIn: body.library)
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
@@ -1067,25 +1067,24 @@ struct RootCode {
 			arguments += values[(use?.extras.lowerBound ?? 0)...].map(\.value)
 			return "\(member)(\(arguments.joined(separator: ", ")))"
 		} else {
-			return "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" })))"
+			return "\(member)(\(Self.payload(of: enumCase, in: scopeEnum, holding: values.map { "\($0.label): \($0.value)" }, writtenIn: body.library)))"
 		}
 	}
 
 	/// What the member `step` of `level` returns, which takes no values, or, where the read `isFunctionOfForwarded`, the function
 	/// that hands the member what it takes.
-	private static func source(readingMember step: TypeBody.LevelStep, of level: String, isFunctionOfForwarded: Bool) -> String {
-		guard isFunctionOfForwarded else { return source(readingAlong: [step], from: level) }
+	private static func source(readingMember step: TypeBody.LevelStep, of level: String, isFunctionOfForwarded: Bool, writtenIn typeOfLibrary: TypeDescription?) -> String {
+		guard isFunctionOfForwarded else { return source(readingAlong: [step], from: level, writtenIn: typeOfLibrary) }
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = "\(level).\(enumCase.name)"
 		// The member of a carrier is the function; that of a builder struct takes the values in a struct, which is what the
 		// function takes too where the library is forwarded many.
-		return ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil || SeamCarrierValues.takesForwardedValuesInStruct(enumCase.values?.fields ?? []) ? member : "{ \(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: (enumCase.values?.fields ?? []).enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }))) }"
+		return ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil || SeamCarrierValues.takesForwardedValuesInStruct(enumCase.values?.fields ?? []) ? member : "{ \(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: (enumCase.values?.fields ?? []).enumerated().map { "\($1.property.label.spelledAsArgumentLabel): $\($0)" }, writtenIn: typeOfLibrary))) }"
 	}
 
 	/// The struct of the values that the member of `enumCase` takes, made of `arguments`.
-	private static func payload(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, holding arguments: [String]) -> String {
-		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
-		return "\(TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: []).asSource)(\(arguments.joined(separator: ", ")))"
+	private static func payload(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, holding arguments: [String], writtenIn typeOfLibrary: TypeDescription?) -> String {
+		"\(TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: spelling(of: scopeEnum, writtenIn: typeOfLibrary), generics: []).asSource)(\(arguments.joined(separator: ", ")))"
 	}
 
 	/// What binds that struct, once, so that the values are written once however many levels the function asks for.
@@ -1103,11 +1102,11 @@ struct RootCode {
 
 	/// The reads of the members of `way`, which take no values, one after another from the level `level`. A member that a closure
 	/// holds is called.
-	private static func source(readingAlong way: some Sequence<TypeBody.LevelStep>, from level: String) -> String {
+	private static func source(readingAlong way: some Sequence<TypeBody.LevelStep>, from level: String, writtenIn typeOfLibrary: TypeDescription?) -> String {
 		way.reduce(level) { level, step in
 			let enumCase = step.scopeEnum.cases[step.position]
 			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
-			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum)))")
+			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum, writtenIn: typeOfLibrary)))")
 		}
 	}
 
@@ -1135,7 +1134,7 @@ struct RootCode {
 			let isCarrier = ReservedName.seamCarrier(ofEnum: part.scopeEnum.type) != nil
 			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
 				let value = switch member {
-				case let .read(way): Self.source(readingAlong: way, from: handed)
+				case let .read(way): Self.source(readingAlong: way, from: handed, writtenIn: body.library)
 				case let .made(held): sources[held]
 				}
 				let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: part.scopeEnum.key.isSendable)
@@ -1154,11 +1153,16 @@ struct RootCode {
 		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
 	}
 
+	/// The type of `scopeEnum`, as code in the extension of the library type `typeOfLibrary` spells it, or that of an app’s root,
+	/// where that is `nil`: the levels of another library type are named by it.
+	private static func spelling(of scopeEnum: SeamSignature.ScopeEnum, writtenIn typeOfLibrary: TypeDescription?) -> TypeDescription {
+		scopeEnum.key.seamType == typeOfLibrary ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
+	}
+
 	/// What a member that takes no values is called with: nothing, or the struct of its values, which holds none.
-	private static func valuesOfNone(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum) -> String {
+	private static func valuesOfNone(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, writtenIn typeOfLibrary: TypeDescription?) -> String {
 		guard ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil, let name = enumCase.memberValuesTypeName else { return "" }
-		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
-		return "\(TypeDescription.nested(name: name, parentType: enumType, generics: []).asSource)()"
+		return "\(TypeDescription.nested(name: name, parentType: spelling(of: scopeEnum, writtenIn: typeOfLibrary), generics: []).asSource)()"
 	}
 
 	/// The use `use` of a level. A member of a level's function at a place held in an instantiator returns a builder, of what
@@ -1186,7 +1190,7 @@ struct RootCode {
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
 			nameInsideClosure: name,
-			callInsideClosure: memberOfFillersLevel.map { Self.source(readingAlong: [$0], from: level) } ?? level,
+			callInsideClosure: memberOfFillersLevel.map { Self.source(readingAlong: [$0], from: level, writtenIn: body.library) } ?? level,
 		)
 	}
 
