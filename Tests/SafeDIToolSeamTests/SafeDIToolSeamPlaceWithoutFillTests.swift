@@ -42,7 +42,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsPlaceThenFillsIt_whenLibrarysFileListsItsCaseAtAnotherSite() async throws {
+	mutating func generate_reportsPlaceThenFillsIt_whenLibrarysFileSaysItsOwnTreeFillsIt() async throws {
 		let library = try await executeSafeDIToolMultiModuleTest(modules: [Self.library], integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let module = try #require(library.modules["Lib"])
 		let file = try #require(module.moduleInfoFile)
@@ -52,7 +52,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		let compiled = try await executeSafeDIToolMultiModuleTest(modules: [Self.library, Self.app], integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(compiled.modules["App"]?.generatedFiles.values.sorted() == expected?.values.sorted())
 
-		try ModuleInfoFile(module: file.module, moduleName: "Lib", seamSignatures: file.seamSignatures.decoded.map(Self.listingPlacesAtAnotherSite), view: file.view)
+		try ModuleInfoFile(module: file.module, moduleName: "Lib", seamSignatures: file.seamSignatures.decoded.map(Self.listingPlacesAsFilled), view: file.view)
 			.moduleInfoData
 			.write(to: URL(fileURLWithPath: path))
 
@@ -204,16 +204,34 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) let detail: (any Detail)?"]),
 	])
 
-	/// `stored` with every case of a place naming a site that the signature holds no place at.
-	private static func listingPlacesAtAnotherSite(_ stored: StoredSeamSignature) -> StoredSeamSignature {
+	/// `stored` with every place listed as one that the library's own tree fills, though its builder still takes it.
+	private static func listingPlacesAsFilled(_ stored: StoredSeamSignature) -> StoredSeamSignature {
 		StoredSeamSignature(seamType: stored.seamType, signature: stored.signature.map { signature in
-			var signature = signature
-			for index in signature.scopeEnums.indices {
-				for position in signature.scopeEnums[index].cases.indices {
-					signature.scopeEnums[index].cases[position].kind = .place(sites: [SeamSignature.Hole.Site(seamType: stored.seamType, path: [])])
-				}
-			}
-			return signature
+			SeamSignature(
+				seamType: signature.seamType,
+				parameters: signature.parameters,
+				tiers: signature.tiers,
+				noTierParameters: signature.noTierParameters,
+				levelsRecord: LevelsRecord(
+					builders: signature.levelsRecord.builders,
+					levels: signature.levelsRecord.levels.map { level in
+						LevelsRecord.Level(
+							key: level.key,
+							moduleName: level.moduleName,
+							typeName: level.typeName,
+							rootTypeName: level.rootTypeName,
+							builderLabel: level.builderLabel,
+							takesValuesPositionally: level.takesValuesPositionally,
+							labelsWithheld: level.labelsWithheld,
+							members: level.members.map { member in
+								LevelsRecord.Member(name: member.name, property: member.property, kind: .place(nil), values: member.values, memberValuesTypeName: member.memberValuesTypeName)
+							},
+						)
+					},
+					librariesBeneath: signature.levelsRecord.librariesBeneath,
+				),
+				typesDeclaredEscaping: signature.typesDeclaredEscaping,
+			)
 		})
 	}
 

@@ -110,7 +110,7 @@ extension LevelsRecord {
 	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf librariesBeneath: LibrariesBeneath) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.replaced.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, replaced: $0.replaced) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced) },
 			librariesBeneath: librariesBeneath,
 		)
 		return Self(
@@ -142,18 +142,24 @@ extension LevelsRecord {
 
 	/// The labels a place's ways declare that its fill cannot read from the place, whatever the reason.
 	private struct LabelsNotHanded {
-		/// By the type that declares each.
+		/// By the type that declares each, those that a way to the place doesn’t carry as declared.
 		private(set) var withheldByType = [TypeDescription: Set<String>]()
+		/// Those that the place itself carries no value under on a way that withholds them.
+		private(set) var withheldWithoutField = Set<String>()
 		private(set) var replaced = Set<String>()
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
 			for way in hole.ways {
+				let carried = Dictionary(way.fields.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
 				for declaration in way.uncarriedDeclarations {
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
-					} else {
+					} else if carried[declaration.property.label] != declaration.property {
 						withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
+						if carried[declaration.property.label] == nil {
+							withheldWithoutField.insert(declaration.property.label)
+						}
 					}
 				}
 				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
