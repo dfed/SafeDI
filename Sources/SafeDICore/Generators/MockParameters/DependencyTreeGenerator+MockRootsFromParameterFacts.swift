@@ -65,6 +65,11 @@ extension DependencyTreeGenerator {
 		for (position, root) in promotedMockRoots.enumerated() {
 			do {
 				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
+				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
+				// forward is compared, as where a root is named from its own world.
+				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
+					throw error
+				}
 				if fillFindings[position] != nil {
 					try validateFills(ofMockRoot: root.promoted, recordFacts: &recordFacts)
 				}

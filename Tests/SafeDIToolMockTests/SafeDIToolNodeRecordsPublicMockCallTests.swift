@@ -5112,7 +5112,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Panel_MockConfiguration()))
 		            }
 		            let badgeBuilder = Instantiator<Badge> {
-		                __safeDI_badgeBuilder(safeDIBuilder: __safeDI_entered.configuration.badgeBuilder)
+		                __safeDI_badgeBuilder(safeDIBuilder: __safeDI_entered.isLeftOut ? (nil as (() -> Badge)?) : __safeDI_entered.configuration.badgeBuilder)
 		            }
 		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
