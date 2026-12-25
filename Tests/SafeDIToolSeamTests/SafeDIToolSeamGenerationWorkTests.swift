@@ -304,6 +304,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.makingRecordsOfAFilledCall,
 			.matchingMockWorldsRows,
 			.matchingReceivesWithParameters,
+			.mergingFillFindings,
 			.namingMockRoots,
 			.namingMockRootsLeftOutOfRows,
 			.namingValuesBindings,

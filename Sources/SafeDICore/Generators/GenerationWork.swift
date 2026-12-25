@@ -432,6 +432,10 @@ public struct GenerationWork: Sendable {
 		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
 		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
 		case readingFillTrees
+		/// Merging the findings of fills that differ only in the places they name
+		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
+		/// such findings.
+		case mergingFillFindings
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.
