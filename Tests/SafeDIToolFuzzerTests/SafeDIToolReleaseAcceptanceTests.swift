@@ -210,6 +210,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
 		"2.4.6": ([
+			// Two mocks, `S3526_T0` and `S3526_T4`: four more places get `items`, and nothing 2.4.6 passes is lost.
+			ListedSeed(corpus: .baseLarge, seed: 3_526, kind: .exemption, verdictClass: .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason),
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
