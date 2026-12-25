@@ -124,8 +124,13 @@ struct MockTypeHomes: Sendable {
 	/// The types among `types` that the mocks build as one property beneath their roots’ own children, whatever each root
 	/// and its children build of it themselves.
 	///
-	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and per
-	/// root with the edges among its own children.
+	/// Beneath its own children a root builds a type that the mocks share where one of them, or a type that no two mocks
+	/// share, builds it and the root doesn’t. Those are `MockWorldsTable.frontierDeclarations(ofWorld:)` of every root,
+	/// found without a walk per root.
+	///
+	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, per
+	/// root with the edges among its own children, and with the calls in the functions that each mock writes itself
+	/// (`childrenBuiltWithoutRoot`).
 	private static func typesBuiltAsOnePropertyBeneathChildren(among types: Set<TypeDescription>, in table: MockWorldsTable) -> Set<TypeDescription> {
 		guard !types.isEmpty else { return [] }
 		var visitCount = table.declarationCount
@@ -137,14 +142,14 @@ struct MockTypeHomes: Sendable {
 				rootsByChild[child, default: []].append(root)
 			}
 		}
-		var pending = [Int32]()
-		for parent in 0..<Int32(table.declarationCount) where childrenByRoot[parent] == nil {
+		var pending = childrenBuiltWithoutRoot(childrenByRoot, in: table, visitCount: &visitCount)
+		// What a shared parent beneath a root’s children builds is found from the parent.
+		for parent in rootsByChild.keys.sorted() where table.shareableByDeclaration[Int(parent)] {
 			let roots = rootsByChild[parent, default: []]
-			for child in table.edges(of: parent) where table.shareableByDeclaration[Int(child)] {
+			for child in table.edges(of: parent) {
 				let rootWithoutChild = roots.firstIndex { childrenByRoot[$0]?.contains(child) != true }
 				visitCount += rootWithoutChild ?? roots.count
-				// What a shareable parent beneath a root’s children builds is found from the parent.
-				if rootWithoutChild != nil || roots.isEmpty && !table.shareableByDeclaration[Int(parent)] {
+				if rootWithoutChild != nil {
 					pending.append(child)
 				}
 			}
@@ -162,6 +167,33 @@ struct MockTypeHomes: Sendable {
 		}
 		GenerationWork.record(visitCount, by: .findingHomesOfMockTypes)
 		return Set(countByType.lazy.filter { $0.value == 1 }.map(\.key))
+	}
+
+	/// The shared types that a type which no two mocks share builds beneath a root that doesn’t build them itself.
+	///
+	/// One walk per root, through the types that no mocks share. Each mock writes the functions of those itself, so the work
+	/// grows with what the mocks write: for each, with the calls in the functions of its own.
+	private static func childrenBuiltWithoutRoot(_ childrenByRoot: [Int32: Set<Int32>], in table: MockWorldsTable, visitCount: inout Int) -> [Int32] {
+		var isBuiltWithoutRoot = [Bool](repeating: false, count: table.declarationCount)
+		var lastRootLeadingTo = [Int32](repeating: -1, count: table.declarationCount)
+		var children = [Int32]()
+		for root in childrenByRoot.keys.sorted() {
+			var pending = [root]
+			while let parent = pending.popLast() {
+				for child in table.edges(of: parent) {
+					visitCount += 1
+					if !table.shareableByDeclaration[Int(child)] {
+						guard lastRootLeadingTo[Int(child)] != root else { continue }
+						lastRootLeadingTo[Int(child)] = root
+						pending.append(child)
+					} else if !isBuiltWithoutRoot[Int(child)], childrenByRoot[root]?.contains(child) != true {
+						isBuiltWithoutRoot[Int(child)] = true
+						children.append(child)
+					}
+				}
+			}
+		}
+		return children
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
@@ -241,7 +273,7 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), countedAs: .settlingReadsOfMock, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

@@ -1039,6 +1039,95 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A mock whose builder `leaf` hides the plain `leaf` from `Reader`, which receives it only if available, while `Basket`,
+	/// beside that builder, declares it as `attribute` and `type` say.
+	/// - Parameters:
+	///   - receivedType: What `Reader` receives, without its question mark.
+	///   - argument: What the program calls `mock()` with.
+	static func mockTakesValueForBasket(declaring attribute: String, type: String, whileReaderReceives receivedType: String = "Tag", passing argument: String) -> Self {
+		mockWhoseBuilderHidesValue(
+			receivedAs: receivedType,
+			fromBuilder: "Instantiator",
+			basket: #"""
+			    public init(leaf: \#(type)) {
+			        self.leaf = leaf
+			    }
+			    \#(attribute) public let leaf: \#(type)
+			"""#,
+			program: #"""
+			describe("basket", Screen.mock(\#(argument)).basket)
+			"""#,
+		)
+	}
+
+	/// The same mock where `Basket` declares nothing, so nothing reads the plain `leaf`. The program prints whether
+	/// `SafeDIOverrides.init` takes the value.
+	static func mockOfValueNothingReads(receivedAs receivedType: String, fromBuilder builder: String) -> Self {
+		mockWhoseBuilderHidesValue(
+			receivedAs: receivedType,
+			fromBuilder: builder,
+			basket: "    public init() {}",
+			program: #"""
+			print("offers a Tag:", "\(type(of: Screen.SafeDIOverrides.init))".contains("Tag"))
+			"""#,
+		)
+	}
+
+	private static func mockWhoseBuilderHidesValue(receivedAs receivedType: String, fromBuilder builder: String, basket: String, program: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: #"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(leafRow: Leaf, basket: Basket) {
+				        self.leafRow = leafRow
+				        self.basket = basket
+				    }
+				    @Instantiated public let leafRow: Leaf
+				    @Instantiated public let basket: Basket
+				}
+
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(reader: Reader) {
+				        self.reader = reader
+				    }
+				    @Instantiated public let reader: Reader
+				}
+
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(leaf: \#(receivedType)?, sub: Sub) {
+				        self.leaf = leaf
+				        self.sub = sub
+				    }
+				    @Received(onlyIfAvailable: true) public let leaf: \#(receivedType)?
+				    @Instantiated public let sub: Sub
+				}
+
+				@Instantiable
+				public final class Sub: Instantiable {
+				    public init(leaf: \#(builder)<Leaf>) {
+				        self.leaf = leaf
+				    }
+				    @Received public let leaf: \#(builder)<Leaf>
+				}
+
+				@Instantiable
+				public final class Basket: Instantiable {
+				\#(basket)
+				}
+
+				public final class Tag: Sendable {
+				    public init(_ name: String) { self.name = name }
+				    let name: String
+				}
+				"""#),
+			],
+			program: { _ in program },
+		)
+	}
+
 	/// dflt2-325 of the lost overrides: the type that receives the plain value stands beneath thread-safe builders.
 	static let mockOffersValueBesideThreadSafeBuilderOfItsLabel = Self(
 		modules: [

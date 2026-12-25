@@ -26,6 +26,7 @@ import Testing
 
 /// Which types a public mock builds are handed a value that `mock()` takes and otherwise builds after them
 /// (`TypeBodies.readParametersOfItemsBoundLater()`): those that production builds with the value of the type above.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -101,6 +102,25 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		)
 	}
 
+	/// `Detail` gets the answer `Screen` gets, `nil` as in production and in 2.4.6. Where `Screen` doesn’t read `holder`, `Detail`
+	/// gets the value passed in (`SafeDIToolMockPassedNilByPlaceTests`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNilToTypeBeneathReceivedTypeThatAlsoReadsTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt() async throws {
+		try await expectMockAgreesWithProduction(
+			fixture: [
+				Self.typeDeclaration("Holder", dependencies: [("@Received", "screen", "Screen")]),
+				Self.typeDeclaration("Detail", dependencies: [("@Received(onlyIfAvailable: true)", "holder", "Holder?")]),
+				Self.typeDeclaration("Screen", dependencies: [("@Instantiated", "detail", "Detail"), ("@Received(onlyIfAvailable: true)", "holder", "Holder?")]),
+				Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: [("@Received", "screen", "Screen"), ("@Received", "holder", "Holder")]),
+				Self.typeDeclaration("Root", attributeArguments: "(isRoot: true)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Instantiated", "holder", "Holder"), ("@Instantiated", "flowBuilder", "Instantiator<Flow>")]),
+			],
+			passing: "holder: Root().holder",
+			probes: ["flow.screen.holder == nil", "flow.screen.detail.holder == nil"],
+			agreeingOn: "Bool true",
+		)
+	}
+
 	/// `mock()` takes both `holder`s under names apart from their label.
 	@Test(arguments: ["Holder", "LazilyInstantiated<Holder>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -123,8 +143,6 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 			probes: [DifferentialValueProbe(name: "same holder", expression: "{ let flow = Flow.mock(holder_Holder: \(holderType == "Holder" ? holder : "\(holderType) { \(holder) }")); return flow.screen.detail.holder.map { $0 === flow.first.holder } ?? false }()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
 		#expect(description == """
 		probe same holder
 		Bool true
@@ -166,8 +184,6 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 				probes: probes.map { DifferentialValueProbe(name: $0, expression: "{ let flow = \(flow); return \($0) }()") },
 				filesToDelete: &filesToDelete,
 			)
-			// Nothing is described where compile verification is off.
-			guard let description else { return }
 			#expect(description == probes.map { "probe \($0)\n\(expected)\n" }.joined(), "\(flow)")
 		}
 	}

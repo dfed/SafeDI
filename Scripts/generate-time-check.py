@@ -1973,8 +1973,9 @@ GROWTH_ROWS = {
     "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (20, 40), {}),
     # RA and RL: 400 roots or seams against 800, each with types of its own, so what a module holds and writes doubles. A
     # tool that read every type of the module again for each root, to learn whether one of them holds a plain builder,
-    # executed 1.70 G and 4.50 G instructions for RA (2.65) and 2.60 G and 6.20 G for RL (2.38). Asked once per module it
-    # takes 1.10 G and 2.11 G (1.92), and 2.01 G and 3.85 G (1.91); 2.4.6 took 1.32 G and 2.56 G, and 2.07 G and 3.98 G.
+    # executed 1.64 G and 4.39 G instructions for RA (2.68). Asked once per module it takes 1.04 G and 2.00 G (1.92); 2.4.6
+    # took 1.32 G and 2.56 G. A seam's tree doesn't ask it, so RL takes 2.10 G and 4.00 G (1.91) either way; 2.4.6 took
+    # 2.07 G and 3.98 G. The row fails once each seam reads the whole module.
     "RA-app-roots-beside-each-other": (lambda roots: shape_app_roots(roots), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "RL-library-types-beside-each-other": (lambda seams: shape_i(seams), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),

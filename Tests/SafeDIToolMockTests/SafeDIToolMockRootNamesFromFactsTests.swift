@@ -1731,11 +1731,13 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 				@Instantiable
 				public final class Van: Instantiable, @unchecked Sendable {
-				    public init(bikeBuilder: Instantiator<Bike>) {
+				    public init(bikeBuilder: Instantiator<Bike>, wheel: Wheel) {
 				        self.bikeBuilder = bikeBuilder
+				        self.wheel = wheel
 				    }
 
 				    @Instantiated let bikeBuilder: Instantiator<Bike>
+				    @Instantiated let wheel: Wheel
 				}
 
 				@Instantiable
@@ -1747,14 +1749,24 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				    @Instantiated let van: LazilyInstantiated<Van>
 				}
 
+				@Instantiable
+				public final class Wheel: Instantiable, Sendable {
+				    public init(size: Int = 3) {
+				        self.size = size
+				    }
+
+				    public let size: Int
+				}
+
 				"""],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
 		// The screens' `van` is built in a `@Sendable` function, so every place of the ring beneath it is inside a
-		// `Sendable` scope, though the ring itself builds `van`, one key with the screens', for a plain wrapper.
-		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Bike", "Van"])
+		// `Sendable` scope, though the ring itself builds `van`, one key with the screens', for a plain wrapper. So is
+		// `Wheel`, which the ring builds outside itself.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Bike", "Van", "Wheel"])
 		#expect(report.sendableConfigurationsDifference == nil)
 		#expect(report.componentsFoldedForSendableConfigurations == 1)
 		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)

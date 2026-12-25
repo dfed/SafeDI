@@ -276,14 +276,14 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
 		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
 		            } }
-		            return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
 		        }
 		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
 		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
 		            let gaugeBuilder = Instantiator<Gauge> {
 		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
 		        }
 		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
 		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
@@ -584,14 +584,14 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
 		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
 		            } }
-		            return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
 		        }
 		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
 		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
 		            let gaugeBuilder = Instantiator<Gauge> {
 		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
 		        }
 		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
 		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }

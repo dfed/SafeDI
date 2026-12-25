@@ -244,13 +244,13 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		            let spinBuilder = Instantiator<Spin> {
 		                __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(mark, zoneBuilder, spinBuilder) } else { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(mark, zoneBuilder, spinBuilder) } else { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) }
 		        }
 		        func __safeDI_spinBuilder(__safeDI_entered: __safeDI_Entered<Spin.SafeDIMockConfiguration>) -> Spin {
 		            let anyZoneBuilder = ErasedInstantiator<(), AnyZone> {
 		                AnyZone(__safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.anyZoneBuilder)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Spin(anyZoneBuilder: anyZoneBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyZoneBuilder) } else { Spin(anyZoneBuilder: anyZoneBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyZoneBuilder) } else { Spin(anyZoneBuilder: anyZoneBuilder) }
 		        }
 		        let zoneBuilder = Instantiator<Zone> {
 		            __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.zoneBuilder))

@@ -27,6 +27,7 @@ import Testing
 /// on or, in one, builds with a wrong value, one for each reason, where the mocks build library types or types of another
 /// module inline. Each is judged as in `SafeDIToolMockLibraryTypesReleasedValueTests`: by the values its mocks hold with
 /// published 2.4.6's code.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 	// MARK: Initialization
 
@@ -405,8 +406,6 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 			running: application.program(order: order),
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is printed where compile verification is off.
-		guard let printed else { return }
 		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
 	}
 }

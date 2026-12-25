@@ -90,9 +90,18 @@ struct RootCode {
 	/// Whether the type of `body`, one of its calls or an alias reads the constant of each item. A mock root binds members of
 	/// a loop that only their mates read, which make each again. The work grows with what the body's calls hand over, which
 	/// the root writes.
+	///
+	/// The type reads the item of exactly the property a dependency declares, or, where there is none, the item of the
+	/// property's other form (`UnbuiltMockRoot.loopMembersBoundNowhere(of:inWorld:)`). A label alone doesn't tell: a mock may
+	/// take `x: X` and build a loop member `x: Instantiator<X>`.
 	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
-		let dependencyCount = body.scope.instantiable.dependencies.count
-		var areRead = body.items.map { $0.dependency < dependencyCount }
+		let dependencies = body.scope.instantiable.dependencies
+		let properties = Set(body.items.map(\.property))
+		var areRead = body.items.map { item in
+			guard item.dependency < dependencies.count else { return false }
+			let declared = dependencies[Int(item.dependency)].property
+			return properties.contains(declared) ? item.property == declared : item.property.asUnwrappedProperty == declared.asUnwrappedProperty
+		}
 		for answer in body.calls.flatMap(\.answers) + body.reads.map(\.answer) {
 			if case let .item(item) = answer {
 				areRead[Int(item)] = true
@@ -389,7 +398,8 @@ struct RootCode {
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
+			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].nameHandedOn(of:))
+				+ module.bodies[root.body].forwarded.indices.map(module.bodies[root.body].nameHandedOn(ofForwarded:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -550,11 +560,11 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: index)
 		}
-		lines += form.linesBeforeConstruction(ofBody: function.body)
-		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
+		let (linesBefore, value) = form.returning(construction(of: function.body, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
-		}
-		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
+		}, fromFunctionOfBody: function.body)
+		lines += linesBefore
+		lines.append((lines.isEmpty ? value : "return \(value)") + Self.comment(onConstructionOf: body))
 		return (parameters, lines)
 	}
 
@@ -588,9 +598,9 @@ struct RootCode {
 		} else {
 			.initializer(instantiable.concreteInstantiable)
 		}
-		let construction = form.spelled(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
+		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + linesBefore + ["return \(value)"])
 	}
 
 	/// The argument that hands a public mock `builder`, a closure `mock()` takes for the mock's places. A closure in place of
@@ -625,10 +635,10 @@ struct RootCode {
 		let place = TypeCodeCall(caller: Int(level), call: call)
 		let value: String
 		if callOfFill.isInPlace {
-			value = construction(of: Int(built), inPlaceAt: place, erasedTo: isErased ? erasedType : nil) { read in
+			value = form.spelled(construction(of: Int(built), erasedTo: isErased ? erasedType : nil) { read in
 				guard case let .row(row) = filling.reads[Int(read)].answer else { return Source() }
 				return source(ofRow: row)
-			}
+			}, ofBody: Int(built), inPlaceAt: place)
 		} else {
 			let called = reads.function(ofBody: built)
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
@@ -992,10 +1002,10 @@ struct RootCode {
 			let call = body.calls[Int(call)]
 			guard !call.isInPlace else {
 				let constructed = module.bodies[Int(built)]
-				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
+				return form.spelled(construction(of: Int(built), erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
 					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
-				}
+				}, ofBody: Int(built), inPlaceAt: place)
 			}
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, at: place, calling: called, in: function).map(\.spelled)
@@ -1011,7 +1021,7 @@ struct RootCode {
 	}
 
 	/// The construction of the type of the body `built`, each read of its construction function handed what `source` finds.
-	private func construction(of built: Int, inPlaceAt call: TypeCodeCall?, erasedTo erasedType: TypeDescription?, reading source: (_ read: Int32) -> Source) -> String {
+	private func construction(of built: Int, erasedTo erasedType: TypeDescription?, reading source: (_ read: Int32) -> Source) -> TypeConstruction {
 		let body = module.bodies[built]
 		let instantiable = body.scope.instantiable
 		let target: ConstructionTarget = if body.usesHandWrittenMock {
@@ -1031,8 +1041,7 @@ struct RootCode {
 				TypeConstruction.Argument(label: label, value: value)
 			}
 		}
-		let construction = TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
-		return form.spelled(construction, ofBody: built, inPlaceAt: call)
+		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}
 
 	/// What `call`, made at `place`, of the function `called` hands each parameter that is a row of its body, then what the
@@ -1288,7 +1297,7 @@ struct RootCode {
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)], isHandedOn: isHandedOn), form: form)
+			Source(expression: body.name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
@@ -1321,6 +1330,6 @@ public struct FunctionDeclaredOncePerModule: Sendable {
 extension GeneratedNameAllocator {
 	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
 	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
-		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1), spelling: { name.spelling($0 + 1) }) : claim(name)
 	}
 }

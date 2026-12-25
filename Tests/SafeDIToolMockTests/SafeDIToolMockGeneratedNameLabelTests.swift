@@ -48,9 +48,39 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 		// `mock()` declares `__safeDI_entered` and `__safeDI_enteredSendable`, and spells the types `__safeDI_Entered` and
 		// `__safeDI_SendableEntered`, for the loops of `Page` and `Row`. Each function would be named for one of the labels.
 		let fixtureFiles = [
-			"Leaf.swift": """
+			"Acorn.swift": """
 			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
+			public final class Acorn: Instantiable, Sendable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+			""",
+			"Birch.swift": """
+			@Instantiable
+			public final class Birch: Instantiable, Sendable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+			""",
+			"Cedar.swift": """
+			@Instantiable
+			public final class Cedar: Instantiable, Sendable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+			""",
+			"Dogwood.swift": """
+			@Instantiable
+			public final class Dogwood: Instantiable, Sendable {
 			    public init(number: Int = 1) {
 			        self.number = number
 			    }
@@ -71,7 +101,7 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 			"Root.swift": """
 			@Instantiable(isRoot: true, generateMock: true)
 			public final class Root: Instantiable {
-			    public init(entered: Leaf, Entered: Leaf, enteredSendable: Leaf, SendableEntered: Leaf, pageBuilder: Instantiator<Page>, rowBuilder: SendableInstantiator<Row>) {
+			    public init(entered: Acorn, Entered: Birch, enteredSendable: Cedar, SendableEntered: Dogwood, pageBuilder: Instantiator<Page>, rowBuilder: SendableInstantiator<Row>) {
 			        self.entered = entered
 			        self.Entered = Entered
 			        self.enteredSendable = enteredSendable
@@ -80,10 +110,10 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 			        self.rowBuilder = rowBuilder
 			    }
 
-			    @Instantiated let entered: Leaf
-			    @Instantiated let Entered: Leaf
-			    @Instantiated let enteredSendable: Leaf
-			    @Instantiated let SendableEntered: Leaf
+			    @Instantiated let entered: Acorn
+			    @Instantiated let Entered: Birch
+			    @Instantiated let enteredSendable: Cedar
+			    @Instantiated let SendableEntered: Dogwood
 			    @Instantiated let pageBuilder: Instantiator<Page>
 			    @Instantiated let rowBuilder: SendableInstantiator<Row>
 			}
@@ -112,10 +142,10 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            entered: Leaf.SafeDIMockConfiguration = .init(),
-		            Entered: Leaf.SafeDIMockConfiguration = .init(),
-		            enteredSendable: Leaf.SafeDIMockConfiguration = .init(),
-		            SendableEntered: Leaf.SafeDIMockConfiguration = .init(),
+		            entered: Acorn.SafeDIMockConfiguration = .init(),
+		            Entered: Birch.SafeDIMockConfiguration = .init(),
+		            enteredSendable: Cedar.SafeDIMockConfiguration = .init(),
+		            SendableEntered: Dogwood.SafeDIMockConfiguration = .init(),
 		            pageBuilder: Page.SafeDIMockConfiguration = .init(),
 		            rowBuilder: Row.SafeDIMockConfiguration = .init()
 		        ) {
@@ -129,10 +159,10 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 		            )
 		        }
 
-		        var entered: Leaf.SafeDIMockConfiguration { __safeDI_storage.entered }
-		        var Entered: Leaf.SafeDIMockConfiguration { __safeDI_storage.Entered }
-		        var enteredSendable: Leaf.SafeDIMockConfiguration { __safeDI_storage.enteredSendable }
-		        var SendableEntered: Leaf.SafeDIMockConfiguration { __safeDI_storage.SendableEntered }
+		        var entered: Acorn.SafeDIMockConfiguration { __safeDI_storage.entered }
+		        var Entered: Birch.SafeDIMockConfiguration { __safeDI_storage.Entered }
+		        var enteredSendable: Cedar.SafeDIMockConfiguration { __safeDI_storage.enteredSendable }
+		        var SendableEntered: Dogwood.SafeDIMockConfiguration { __safeDI_storage.SendableEntered }
 		        var pageBuilder: Page.SafeDIMockConfiguration { __safeDI_storage.pageBuilder }
 		        var rowBuilder: Row.SafeDIMockConfiguration { __safeDI_storage.rowBuilder }
 
@@ -140,10 +170,10 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                entered: Leaf.SafeDIMockConfiguration,
-		                Entered: Leaf.SafeDIMockConfiguration,
-		                enteredSendable: Leaf.SafeDIMockConfiguration,
-		                SendableEntered: Leaf.SafeDIMockConfiguration,
+		                entered: Acorn.SafeDIMockConfiguration,
+		                Entered: Birch.SafeDIMockConfiguration,
+		                enteredSendable: Cedar.SafeDIMockConfiguration,
+		                SendableEntered: Dogwood.SafeDIMockConfiguration,
 		                pageBuilder: Page.SafeDIMockConfiguration,
 		                rowBuilder: Row.SafeDIMockConfiguration
 		            ) {
@@ -155,10 +185,10 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 		                self.rowBuilder = rowBuilder
 		            }
 
-		            let entered: Leaf.SafeDIMockConfiguration
-		            let Entered: Leaf.SafeDIMockConfiguration
-		            let enteredSendable: Leaf.SafeDIMockConfiguration
-		            let SendableEntered: Leaf.SafeDIMockConfiguration
+		            let entered: Acorn.SafeDIMockConfiguration
+		            let Entered: Birch.SafeDIMockConfiguration
+		            let enteredSendable: Cedar.SafeDIMockConfiguration
+		            let SendableEntered: Dogwood.SafeDIMockConfiguration
 		            let pageBuilder: Page.SafeDIMockConfiguration
 		            let rowBuilder: Row.SafeDIMockConfiguration
 		        }
@@ -169,13 +199,22 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
-		        func __safeDI_entered_(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Leaf(number: safeDIOverrides.number) }
+		        func __safeDI_entered_(safeDIOverrides: Acorn.SafeDIMockConfiguration) -> Acorn {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Acorn(number: safeDIOverrides.number) }
 		        }
-		        let entered: Leaf = __safeDI_entered_(safeDIOverrides: safeDIOverrides.entered)
-		        let Entered: Leaf = __safeDI_entered_(safeDIOverrides: safeDIOverrides.Entered)
-		        let enteredSendable: Leaf = __safeDI_entered_(safeDIOverrides: safeDIOverrides.enteredSendable)
-		        let SendableEntered: Leaf = __safeDI_entered_(safeDIOverrides: safeDIOverrides.SendableEntered)
+		        let entered: Acorn = __safeDI_entered_(safeDIOverrides: safeDIOverrides.entered)
+		        func __safeDI_Entered_(safeDIOverrides: Birch.SafeDIMockConfiguration) -> Birch {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Birch(number: safeDIOverrides.number) }
+		        }
+		        let Entered: Birch = __safeDI_Entered_(safeDIOverrides: safeDIOverrides.Entered)
+		        func __safeDI_enteredSendable_(safeDIOverrides: Cedar.SafeDIMockConfiguration) -> Cedar {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Cedar(number: safeDIOverrides.number) }
+		        }
+		        let enteredSendable: Cedar = __safeDI_enteredSendable_(safeDIOverrides: safeDIOverrides.enteredSendable)
+		        func __safeDI_SendableEntered_(safeDIOverrides: Dogwood.SafeDIMockConfiguration) -> Dogwood {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Dogwood(number: safeDIOverrides.number) }
+		        }
+		        let SendableEntered: Dogwood = __safeDI_SendableEntered_(safeDIOverrides: safeDIOverrides.SendableEntered)
 		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
 		            let nextBuilder = Instantiator<Page> {
 		                __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, Page.SafeDIMockConfiguration(), nearestOfType: true))
@@ -208,26 +247,110 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 				DifferentialValueProbe(
 					name: "entered",
 					expression: "Root.mock(safeDIOverrides: .init(entered: .init(number: 2), Entered: .init(number: 3), enteredSendable: .init(number: 4), SendableEntered: .init(number: 5))).entered",
-					knownRightExpression: "Leaf(number: 2)",
+					knownRightExpression: "Acorn(number: 2)",
 				),
 				DifferentialValueProbe(
 					name: "Entered",
 					expression: "Root.mock(safeDIOverrides: .init(entered: .init(number: 2), Entered: .init(number: 3), enteredSendable: .init(number: 4), SendableEntered: .init(number: 5))).Entered",
-					knownRightExpression: "Leaf(number: 3)",
+					knownRightExpression: "Birch(number: 3)",
 				),
 				DifferentialValueProbe(
 					name: "enteredSendable",
 					expression: "Root.mock(safeDIOverrides: .init(entered: .init(number: 2), Entered: .init(number: 3), enteredSendable: .init(number: 4), SendableEntered: .init(number: 5))).enteredSendable",
-					knownRightExpression: "Leaf(number: 4)",
+					knownRightExpression: "Cedar(number: 4)",
 				),
 				DifferentialValueProbe(
 					name: "SendableEntered",
 					expression: "Root.mock(safeDIOverrides: .init(entered: .init(number: 2), Entered: .init(number: 3), enteredSendable: .init(number: 4), SendableEntered: .init(number: 5))).SendableEntered",
-					knownRightExpression: "Leaf(number: 5)",
+					knownRightExpression: "Dogwood(number: 5)",
 				),
 			],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesFunctionApartFromTheLocalThatHoldsOneOverride_whenLabelSpellsTheLocal() async throws {
+		// `mock()` reads the override that `Vault` and its `Shelf` read into `__safeDI_lamp_Lamp__override`, the name the function
+		// that builds `lamp_Lamp__override` would have.
+		let fixtureFiles = [
+			"Types.swift": """
+			public final class Lamp {
+			    public init(number: Int) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+
+			@Instantiable
+			public final class Vault: Instantiable {
+			    public init(lamp: Lamp?, shelf: Shelf) {
+			        self.lamp = lamp
+			        self.shelf = shelf
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) public let lamp: Lamp?
+			    @Instantiated public let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Finder: Instantiable {
+			    public init(found: Lamp?) {
+			        self.found = found
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true) public let found: Lamp?
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(lamp: Lamp?) {
+			        self.lamp = lamp
+			    }
+
+			    @Received(onlyIfAvailable: true) public let lamp: Lamp?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(lamp: Lamp?, finder: Finder, vault: Vault, lamp_Lamp__override: Leaf, lampBuilder: Instantiator<Leaf>) {
+			        self.lamp = lamp
+			        self.finder = finder
+			        self.vault = vault
+			        self.lamp_Lamp__override = lamp_Lamp__override
+			        self.lampBuilder = lampBuilder
+			    }
+
+			    @Forwarded public let lamp: Lamp?
+			    @Instantiated public let finder: Finder
+			    @Instantiated public let vault: Vault
+			    @Instantiated public let lamp_Lamp__override: Leaf
+			    @Instantiated public let lampBuilder: Instantiator<Leaf>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		let path = try DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles))
+		try await expectDifferentialValuesAgree(feature: path, knownRight: path, probes: [
+			DifferentialValueProbe(name: "lamp", expression: "Root.mock(lamp: Lamp(number: 7), safeDIOverrides: .init(lamp_Lamp__override: .init(number: 3), lamp_Lamp: Lamp(number: 2))).vault.shelf.lamp?.number", knownRightExpression: "Optional(2)"),
+			DifferentialValueProbe(name: "lamp_Lamp__override", expression: "Root.mock(lamp: Lamp(number: 7), safeDIOverrides: .init(lamp_Lamp__override: .init(number: 3), lamp_Lamp: Lamp(number: 2))).lamp_Lamp__override.number", knownRightExpression: "3"),
+		], filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -337,6 +460,203 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_numbersFunctions_whenFourTypesEachHaveALabelThatSpellsTheLocalOfABuildersOverrides() async throws {
+		// A mock’s own local may be `__safeDI_leafBuilder__overrides`, so no function has that name. The third and the fourth
+		// function are told apart by a number, not by one more underscore each.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Acorn.swift": """
+				@Instantiable
+				public final class Acorn: Instantiable, Sendable {
+				    public init(number: Int = 1) {
+				        self.number = number
+				    }
+
+				    public let number: Int
+				}
+				""",
+				"Birch.swift": """
+				@Instantiable
+				public final class Birch: Instantiable, Sendable {
+				    public init(number: Int = 1) {
+				        self.number = number
+				    }
+
+				    public let number: Int
+				}
+				""",
+				"Cedar.swift": """
+				@Instantiable
+				public final class Cedar: Instantiable, Sendable {
+				    public init(number: Int = 1) {
+				        self.number = number
+				    }
+
+				    public let number: Int
+				}
+				""",
+				"Dogwood.swift": """
+				@Instantiable
+				public final class Dogwood: Instantiable, Sendable {
+				    public init(number: Int = 1) {
+				        self.number = number
+				    }
+
+				    public let number: Int
+				}
+				""",
+				"FirstRow.swift": """
+				@Instantiable
+				public final class FirstRow: Instantiable {
+				    public init(leafBuilder__overrides: Acorn) {
+				        self.leafBuilder__overrides = leafBuilder__overrides
+				    }
+
+				    @Instantiated let leafBuilder__overrides: Acorn
+				}
+				""",
+				"SecondRow.swift": """
+				@Instantiable
+				public final class SecondRow: Instantiable {
+				    public init(leafBuilder__overrides: Birch) {
+				        self.leafBuilder__overrides = leafBuilder__overrides
+				    }
+
+				    @Instantiated let leafBuilder__overrides: Birch
+				}
+				""",
+				"ThirdRow.swift": """
+				@Instantiable
+				public final class ThirdRow: Instantiable {
+				    public init(leafBuilder__overrides: Cedar) {
+				        self.leafBuilder__overrides = leafBuilder__overrides
+				    }
+
+				    @Instantiated let leafBuilder__overrides: Cedar
+				}
+				""",
+				"FourthRow.swift": """
+				@Instantiable
+				public final class FourthRow: Instantiable {
+				    public init(leafBuilder__overrides: Dogwood) {
+				        self.leafBuilder__overrides = leafBuilder__overrides
+				    }
+
+				    @Instantiated let leafBuilder__overrides: Dogwood
+				}
+				""",
+				"Root.swift": """
+				@Instantiable(isRoot: true, generateMock: true)
+				public final class Root: Instantiable {
+				    public init(firstRow: FirstRow, secondRow: SecondRow, thirdRow: ThirdRow, fourthRow: FourthRow) {
+				        self.firstRow = firstRow
+				        self.secondRow = secondRow
+				        self.thirdRow = thirdRow
+				        self.fourthRow = fourthRow
+				    }
+
+				    @Instantiated let firstRow: FirstRow
+				    @Instantiated let secondRow: SecondRow
+				    @Instantiated let thirdRow: ThirdRow
+				    @Instantiated let fourthRow: FourthRow
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            firstRow: FirstRow.SafeDIMockConfiguration = .init(),
+		            secondRow: SecondRow.SafeDIMockConfiguration = .init(),
+		            thirdRow: ThirdRow.SafeDIMockConfiguration = .init(),
+		            fourthRow: FourthRow.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                firstRow: firstRow,
+		                secondRow: secondRow,
+		                thirdRow: thirdRow,
+		                fourthRow: fourthRow
+		            )
+		        }
+
+		        var firstRow: FirstRow.SafeDIMockConfiguration { __safeDI_storage.firstRow }
+		        var secondRow: SecondRow.SafeDIMockConfiguration { __safeDI_storage.secondRow }
+		        var thirdRow: ThirdRow.SafeDIMockConfiguration { __safeDI_storage.thirdRow }
+		        var fourthRow: FourthRow.SafeDIMockConfiguration { __safeDI_storage.fourthRow }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                firstRow: FirstRow.SafeDIMockConfiguration,
+		                secondRow: SecondRow.SafeDIMockConfiguration,
+		                thirdRow: ThirdRow.SafeDIMockConfiguration,
+		                fourthRow: FourthRow.SafeDIMockConfiguration
+		            ) {
+		                self.firstRow = firstRow
+		                self.secondRow = secondRow
+		                self.thirdRow = thirdRow
+		                self.fourthRow = fourthRow
+		            }
+
+		            let firstRow: FirstRow.SafeDIMockConfiguration
+		            let secondRow: SecondRow.SafeDIMockConfiguration
+		            let thirdRow: ThirdRow.SafeDIMockConfiguration
+		            let fourthRow: FourthRow.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leafBuilder__overrides_(safeDIOverrides: Acorn.SafeDIMockConfiguration) -> Acorn {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Acorn(number: safeDIOverrides.number) }
+		        }
+		        func __safeDI_firstRow(safeDIOverrides: FirstRow.SafeDIMockConfiguration) -> FirstRow {
+		            let leafBuilder__overrides: Acorn = __safeDI_leafBuilder__overrides_(safeDIOverrides: safeDIOverrides.leafBuilder__overrides)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder__overrides) } else { FirstRow(leafBuilder__overrides: leafBuilder__overrides) }
+		        }
+		        let firstRow: FirstRow = __safeDI_firstRow(safeDIOverrides: safeDIOverrides.firstRow)
+		        func __safeDI_leafBuilder__overrides_3(safeDIOverrides: Birch.SafeDIMockConfiguration) -> Birch {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Birch(number: safeDIOverrides.number) }
+		        }
+		        func __safeDI_secondRow(safeDIOverrides: SecondRow.SafeDIMockConfiguration) -> SecondRow {
+		            let leafBuilder__overrides: Birch = __safeDI_leafBuilder__overrides_3(safeDIOverrides: safeDIOverrides.leafBuilder__overrides)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder__overrides) } else { SecondRow(leafBuilder__overrides: leafBuilder__overrides) }
+		        }
+		        let secondRow: SecondRow = __safeDI_secondRow(safeDIOverrides: safeDIOverrides.secondRow)
+		        func __safeDI_leafBuilder__overrides_4(safeDIOverrides: Cedar.SafeDIMockConfiguration) -> Cedar {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Cedar(number: safeDIOverrides.number) }
+		        }
+		        func __safeDI_thirdRow(safeDIOverrides: ThirdRow.SafeDIMockConfiguration) -> ThirdRow {
+		            let leafBuilder__overrides: Cedar = __safeDI_leafBuilder__overrides_4(safeDIOverrides: safeDIOverrides.leafBuilder__overrides)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder__overrides) } else { ThirdRow(leafBuilder__overrides: leafBuilder__overrides) }
+		        }
+		        let thirdRow: ThirdRow = __safeDI_thirdRow(safeDIOverrides: safeDIOverrides.thirdRow)
+		        func __safeDI_leafBuilder__overrides_5(safeDIOverrides: Dogwood.SafeDIMockConfiguration) -> Dogwood {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.number) } else { Dogwood(number: safeDIOverrides.number) }
+		        }
+		        func __safeDI_fourthRow(safeDIOverrides: FourthRow.SafeDIMockConfiguration) -> FourthRow {
+		            let leafBuilder__overrides: Dogwood = __safeDI_leafBuilder__overrides_5(safeDIOverrides: safeDIOverrides.leafBuilder__overrides)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder__overrides) } else { FourthRow(leafBuilder__overrides: leafBuilder__overrides) }
+		        }
+		        let fourthRow: FourthRow = __safeDI_fourthRow(safeDIOverrides: safeDIOverrides.fourthRow)
+		        return Root(firstRow: firstRow, secondRow: secondRow, thirdRow: thirdRow, fourthRow: fourthRow)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private

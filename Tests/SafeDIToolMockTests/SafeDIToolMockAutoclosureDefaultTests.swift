@@ -941,8 +941,9 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        }
 			        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 			            let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.session))
+			            guard !__safeDI_entered.isLeftOut else { return Screen(session: session) }
 			            let __safeDI_pollInterval__default = __safeDI_entered.configuration.pollInterval
-			            return if __safeDI_entered.isLeftOut { Screen(session: session) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, __safeDI_pollInterval__default(), __safeDI_entered.configuration.title) } else { Screen(session: session, pollInterval: __safeDI_pollInterval__default(), title: __safeDI_entered.configuration.title) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, __safeDI_pollInterval__default(), __safeDI_entered.configuration.title) } else { Screen(session: session, pollInterval: __safeDI_pollInterval__default(), title: __safeDI_entered.configuration.title) }
 			        }
 			        let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.session))
 			        return Window(session: session, title: title)

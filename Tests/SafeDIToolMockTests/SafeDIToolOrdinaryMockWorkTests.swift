@@ -216,8 +216,73 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Room.swift": Self.file(types)]).work[.readingForwardedValuesOfOverrides, default: 0])
 		}
-		// Each lamp is one forwarded value and one override, and a mock is asked twice: for its bodies and for its text.
-		#expect(steps == [40, 80, 160])
+		// Each lamp is one forwarded value and one override. A mock is asked three times: for its bodies, for its text, and
+		// for the overrides its text binds alone, where a lamp is also one answer of the call that builds the desk.
+		#expect(steps == [70, 140, 280])
+	}
+
+	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
+	/// `Screen`'s mock leaves each cabinet without a lamp and hands one to the holder in it. Each has a shelf of its own that
+	/// reads the cabinet’s own badge.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeNeedsTheLabelsInAnotherForm(closesLoop: Bool) async throws {
+		var costs = [Cost]()
+		for cabinetCount in [20, 40, 80] {
+			let cabinets = 100..<100 + cabinetCount
+			let types = [
+				Self.type("Lamp"),
+				Self.type("Badge"),
+				Self.type("Gauge", ["@Received lamp: Instantiator<Lamp>"]),
+				Self.type("Meter", ["@Received(onlyIfAvailable:true) badge: Lamp?"]),
+				Self.type("Holder", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				Self.type("Shelf", ["@Received(onlyIfAvailable:true) badge: Badge?"]),
+				Self.type("Screen", ["@Instantiated cabinet: Cabinet100", "@Instantiated holder: Holder", "@Instantiated shelf: Shelf", "@Instantiated meter: Meter"], hasMock: true),
+			] + cabinets.map { cabinet in
+				Self.type("Cabinet\(cabinet)", [
+					"@Received(onlyIfAvailable:true) lamp: Lamp?",
+					"@Instantiated(onlyIfAvailable:true) badge: Badge?",
+					"@Instantiated gauge: Gauge",
+					"@Instantiated holder: Holder",
+					"@Instantiated shelf: Shelf",
+				] + (cabinet + 1 < cabinets.upperBound ? ["@Instantiated next: Cabinet\(cabinet + 1)"] : closesLoop ? ["@Instantiated next: Instantiator<Cabinet100>"] : []))
+			}
+			try await costs.append(cost(ofFiles: ["Screen.swift": Self.file(types)]))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = costs.map { $0.work[step, default: 0] }
+			return 100 * (counts[2] - counts[1]) > 202 * (counts[1] - counts[0])
+		}
+		#expect(stepsThatGrowFaster.map { step in "\(step.rawValue): \(costs.map { $0.work[step, default: 0] })" } == [])
+		// A number that tells names of one label apart gains a digit now and then.
+		#expect(100 * (costs[2].text.bytes - costs[1].text.bytes) <= 202 * (costs[1].text.bytes - costs[0].text.bytes))
+		#expect(costs[0].work[.answeringReadsFromAbove, default: 0] > 0)
+	}
+
+	/// Each vault builds a lamp only if available, which nothing builds, reads one past it, and builds the next vault, so each
+	/// function is asked whether its callers hand both alike. They don’t where `Screen`’s mock also takes a lamp for `Need`,
+	/// which only the outermost call shows, so the answer goes down the chain.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeCannotBuildTheValueReadPastIt(takesLamp: Bool) async throws {
+		var steps = [Int]()
+		for vaultCount in [20, 40, 80] {
+			let vaults = 100..<100 + vaultCount
+			let types = [
+				Self.type("Need", ["@Received lamp: Lamp"]),
+				Self.type("Alarm", ["@Received(onlyIfAvailable:true) lamp: Int?"]),
+				Self.type("Peek", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				Self.type("Screen", ["@Instantiated vault: Vault100"] + (takesLamp ? ["@Instantiated need: Need", "@Instantiated alarm: Alarm"] : []), hasMock: true),
+			] + vaults.map { vault in
+				Self.type("Vault\(vault)", [
+					"@Instantiated(onlyIfAvailable:true) lamp: Lamp?",
+					"@Instantiated peek: Peek",
+				] + (vault + 1 < vaults.upperBound ? ["@Instantiated next: Vault\(vault + 1)"] : []))
+			}
+			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
@@ -243,6 +308,175 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		for screenCount in [10, 20, 40] {
 			let types = [session, Self.type("Client"), Self.type("Store", ["@Instantiated session: Session"], hasMock: true)] + (0..<screenCount).map { screen in
 				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// No two mocks share `Store`, whose `Badge` reads a `Theme` that only `Page` has, so the mocks that lead to it are looked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheMocks_whenMocksBuildActorInTypeTheyDoNotShare() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		let badge = """
+		@Instantiable
+		public final class Badge: Instantiable {
+			public init(theme: Theme?) {
+				self.theme = theme
+			}
+
+			@Received(onlyIfAvailable: true) let theme: Theme?
+		}
+
+		"""
+		var steps = [Int]()
+		for screenCount in [10, 20, 40] {
+			let types = [session, Self.type("Client"), Self.type("Theme"), badge, Self.type("Footer", ["@Received theme: Theme"]), Self.type("Page", ["@Instantiated theme: Theme", "@Instantiated footer: Footer"], hasMock: true), Self.type("Store", ["@Instantiated session: Session", "@Instantiated badge: Badge"]), Self.type("Panel", ["@Instantiated store: Store"])] + (0..<screenCount).map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store", "@Instantiated panel: Panel"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// `Side` builds `Pair` again under more labels, and once as a protocol, so an override set at any of those places holds
+	/// for the others too. A call of the loop names that once and never lists the places.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesTextThatGrowsWithTheLabels_whenLoopBuildsOneTypeUnderMoreLabels() async throws {
+		var bytes = [Int]()
+		for labelCount in [20, 40, 80] {
+			let types = [
+				"public protocol Pairing {}\n",
+				Self.type("Hall", ["@Instantiated pairBuilder: Instantiator<Pair>"], hasMock: true),
+				Self.type("Pair", ["@Instantiated sideBuilder: Instantiator<Side>"], fulfilling: "Pairing"),
+				Self.type("Side", (100..<100 + labelCount).map { "@Instantiated pair\($0)Builder: Instantiator<Pair>" } + ["@Instantiated pairingBuilder: Instantiator<any Pairing>"]),
+			]
+			try await bytes.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).text.bytes)
+		}
+		// The places are numbered, so a few names take a digit more.
+		#expect(Double(bytes[2] - bytes[1]) < 2.1 * Double(bytes[1] - bytes[0]), "\(bytes)")
+	}
+
+	/// More types read one label, each as a type of its own, so the mock binds the label once for each. A read looks only at
+	/// the binding of its type.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenTypesReadOneLabelAsTypesOfTheirOwn() async throws {
+		for (attribute, suffix) in [("@Received", ""), ("@Received(onlyIfAvailable:true)", "?")] {
+			var steps = [Int]()
+			for readerCount in [20, 40, 80] {
+				let readers = 0..<readerCount
+				let types = readers.map { "public final class Token\($0) {}\n" }
+					+ [Self.type("Hall", readers.map { "@Instantiated reader\($0): Reader\($0)" }, hasMock: true)]
+					+ readers.map { Self.type("Reader\($0)", ["\(attribute) token: Token\($0)\(suffix)"]) }
+				try await steps.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+			}
+			#expect(steps[0] > 0)
+			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(attribute): \(steps)")
+		}
+	}
+
+	/// Each type has a public mock and builds the next, so each mock writes the functions of the whole chain beneath it, as many
+	/// as in 2.4.6. The mocks don’t share them yet, and settling them takes one step for each type a mock builds beneath itself.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesPublicMocksInWorkThatGrowsWithTheFunctionsReleasedWrites_whenMockedTypesBuildEachOther() async throws {
+		var functions = [Int]()
+		var steps = [Int]()
+		for typeCount in [10, 20, 40] {
+			let types = (0..<typeCount).map { number in
+				Self.type("Link\(number)", number + 1 < typeCount ? ["@Instantiated next: Link\(number + 1)"] : [], hasMock: true)
+					.replacingOccurrences(of: "generateMock: true", with: "generateMock: .public")
+			}
+			let cost = try await cost(ofFiles: ["Links.swift": Self.file(types)])
+			functions.append(cost.text.sharedFunctions + cost.text.localFunctions)
+			steps.append(cost.work[.settlingReadsOfRoot, default: 0])
+		}
+		#expect(functions == [54, 209, 819])
+		#expect(steps == [45, 190, 780])
+	}
+
+	/// `Page` alone leads to the chain of links, whose every link builds a part that `Catalog` builds too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsASharedType() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for linkCount in [10, 20, 40] {
+			let links = 0..<linkCount
+			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"], hasMock: true), Self.type("Catalog", ["@Instantiated session: Session"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.flatMap { link in
+				[
+					Self.type("Part\(link)"),
+					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// `Page` alone leads to the chain of links and builds every link’s part itself, and each part has a screen of its own too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsATypeOfAnotherMock() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for linkCount in [10, 20, 40] {
+			let links = 0..<linkCount
+			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated part\(screen): Part\(screen)"], hasMock: true)
+			} + links.flatMap { link in
+				[
+					Self.type("Part\(link)"),
+					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
+				]
 			}
 			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
 		}

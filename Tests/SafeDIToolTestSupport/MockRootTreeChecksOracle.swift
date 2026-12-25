@@ -101,7 +101,9 @@ enum MockRootTreeChecksOracle {
 				rootsInOrderAsked.append(comparison.root)
 			}
 		}
-		// A mock written from its types' bodies asks for no capture, so what the fold clears of one leaves nothing unchecked.
+		// A mock written from its types' bodies reports the captures its bodies hold (`RootCaptures`), as a production root
+		// does, and never reads the fold's answer. SafeDIToolMockSendableBuilderCaptureTests and
+		// SafeDIToolMockGenerationErrorTests compare what it reports.
 		let rootsFromTypeBodies = await mocksFromTypeBodies.reduce(into: Set<String>()) { $0.insert($1) }
 		for comparison in rootsInOrderAsked.compactMap({ lastFoldComparisonByRoot[$0] }) {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
