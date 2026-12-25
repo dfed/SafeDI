@@ -166,6 +166,26 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 		""")
 	}
 
+	/// Each module of a chain of library modules lists the module it depends on directly, as the Tuist plugin and the Bazel
+	/// rule list it, and the file of that one names the libraries beneath. A run that computed those again would compute the
+	/// chain once for each module of it.
+	@Test(arguments: [true, false], [5, 10])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_computesNoOtherModulesSignatures_whenModulesOfAChainListOnlyTheModuleTheyDependOn(isToldOfModulesBeneath: Bool, length: Int) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let layers = try await Self.countLayers {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.chainOfLibraryModules(length: length),
+				integration: .moduleInfo,
+				modulesBeneath: isToldOfModulesBeneath ? { $0 } : nil,
+				viewsReferToModules: isToldOfModulesBeneath,
+				filesToDelete: &files,
+			)
+		}
+		#expect(layers.filter { $0.key.contains("seam signatures") } == Dictionary((0..<length).map { ("Library\($0): seam signatures of Library\($0)", 1) }, uniquingKeysWith: +))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_provesNoAccess_whenModuleCallsForeignSeamAndGeneratesNoSeamOrPublicMock() async throws {
@@ -411,6 +431,23 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"@Instantiable(generateMock: true)\npublic struct Model: Instantiable {\n    public init() {}\n}",
 		].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 	]
+
+	/// `length` modules, each with one library type that binds a value and builds the one of the module before it, whose
+	/// first has a place. Each module depends on the one before it alone.
+	private static func chainOfLibraryModules(length: Int) -> [ModuleFixture] {
+		(0..<length).map { index in
+			let below = index == 0 ? "@Instantiated(fulfilledByType: \"Live\") let place: any Place" : "@Instantiated let library\(index - 1): Library\(index - 1)Type"
+			return ModuleFixture(
+				name: "Library\(index)",
+				packageName: "Shop",
+				swiftFileContent: (index == 0 ? ["public protocol Place: AnyObject {}"] : []) + [
+					seamFixtureType(named: "Value\(index)", declarations: []),
+					seamFixtureType(named: "Library\(index)Type", isSeam: true, declarations: ["@Instantiated let value\(index): Value\(index)", below]),
+				].map { index == 0 ? $0 : "import Library\(index - 1)\n\n" + $0 },
+				dependencies: index == 0 ? [] : ["Library\(index - 1)"],
+			)
+		}
+	}
 
 	/// How many times the runs `body` makes compute each layer, by the module of the run and the layer.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

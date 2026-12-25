@@ -133,12 +133,10 @@ extension DependencyTreeGenerator {
 			),
 			uniquingKeysWith: { first, _ in first },
 		)
-		/// The signatures read from files, by seam: their places are read once the signatures beneath are known.
-		var readSignatures = [TypeDescription: SeamSignature]()
+		// The signatures read from files: their places are read once the signatures beneath are known.
+		var signaturesInFiles = SignaturesInFiles(seamsByModuleName: seamsByModuleName)
 		for module in modulesWithStoredSignatures {
-			for stored in decodedStoredSignaturesByModuleName[module.moduleName] ?? [] where readSignatures[stored.seamType] == nil {
-				readSignatures[stored.seamType] = stored.signature
-			}
+			signaturesInFiles.hold(decodedStoredSignaturesByModuleName[module.moduleName] ?? [], ofModuleNamed: module.moduleName)
 		}
 		var librariesBeneath = LibrariesBeneath()
 		while let module = modulesToCompute.last {
@@ -158,11 +156,11 @@ extension DependencyTreeGenerator {
 				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read() where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
-				// A signature whose record names a library no file here holds has no places, and its module is computed.
-				storedSeamRoots = module.seams.compactMap { seam in
+				// A signature whose record names a library no file holds has no places, and its module is computed.
+				storedSeamRoots = try module.seams.compactMap { seam in
 					guard let stored = storedSignatureBySeam[seam.type] else { return nil }
 					guard stored.signature != nil else { return (type: seam.type, seamRoot: nil) }
-					return Self.signatureWithPlaces(of: seam.type, from: readSignatures, librariesBeneath: &librariesBeneath).map { (type: seam.type, seamRoot: ScopeGenerator.SeamRoot(signature: $0)) }
+					return try Self.signatureWithPlaces(of: seam.type, from: &signaturesInFiles, librariesBeneath: &librariesBeneath).map { (type: seam.type, seamRoot: ScopeGenerator.SeamRoot(signature: $0)) }
 				}
 			} else {
 				storedSeamRoots = []
@@ -235,12 +233,12 @@ extension DependencyTreeGenerator {
 
 	/// The signature `seamType`'s file holds, with the places its builders reach, read with what the records of the libraries
 	/// it names say (`LevelsRecord.librariesBeneath`), which `librariesBeneath` is given first, each once per run. It is `nil`
-	/// when one of those libraries is missing from `readSignatures` or names it in turn.
-	private static func signatureWithPlaces(of seamType: TypeDescription, from readSignatures: [TypeDescription: SeamSignature], librariesBeneath: inout LibrariesBeneath) -> SeamSignature? {
+	/// when no file this run reads holds the signature of one of those libraries, or when one names it in turn.
+	private static func signatureWithPlaces(of seamType: TypeDescription, from signaturesInFiles: inout SignaturesInFiles, librariesBeneath: inout LibrariesBeneath) throws -> SeamSignature? {
 		var pending = [seamType]
 		var opened = Set<TypeDescription>()
 		while let library = pending.last {
-			guard !librariesBeneath.holds(library), let record = readSignatures[library]?.levelsRecord else {
+			guard !librariesBeneath.holds(library), let record = try signaturesInFiles.signature(of: library)?.levelsRecord else {
 				pending.removeLast()
 				continue
 			}
@@ -253,7 +251,49 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		return librariesBeneath.holds(seamType) ? readSignatures[seamType]?.reading(librariesBeneath: librariesBeneath) : nil
+		return librariesBeneath.holds(seamType) ? try signaturesInFiles.signature(of: seamType)?.reading(librariesBeneath: librariesBeneath) : nil
+	}
+
+	/// The signatures the files of other modules hold. This module's trees reach the libraries they call, and a record names
+	/// libraries beneath those, whose signatures are read when a record first names one: a module lists the files of the
+	/// modules it depends on directly, and each file carries the modules beneath it, with their signatures.
+	private struct SignaturesInFiles {
+		init(seamsByModuleName: [String: [TypeDescription: SeamResolution.ForeignSeam]]) {
+			self.seamsByModuleName = seamsByModuleName
+		}
+
+		/// Holds `signatures`, those of the module named `moduleName`.
+		mutating func hold(_ signatures: [StoredSeamSignature], ofModuleNamed moduleName: String) {
+			modulesHeld.insert(moduleName)
+			for stored in signatures where signatureBySeam[stored.seamType] == nil {
+				signatureBySeam[stored.seamType] = stored.signature
+			}
+		}
+
+		/// The signature of `library`. It is `nil` for one that has none, and for one no file holds or two modules declare,
+		/// since a record names a library by its type alone.
+		mutating func signature(of library: TypeDescription) throws -> SeamSignature? {
+			if let signature = signatureBySeam[library] {
+				return signature
+			} else {
+				guard let moduleName = moduleNameOfSeam(library), !modulesHeld.contains(moduleName), let storedSignatures = seamsByModuleName[moduleName]?[library]?.storedSignatures else { return nil }
+				try hold(storedSignatures.read(), ofModuleNamed: moduleName)
+				return signatureBySeam[library]
+			}
+		}
+
+		private let seamsByModuleName: [String: [TypeDescription: SeamResolution.ForeignSeam]]
+		private var modulesHeld = Set<String>()
+		private var signatureBySeam = [TypeDescription: SeamSignature]()
+		/// The one module that declares each seam, or `nil` where two do.
+		private lazy var moduleNameBySeam = Dictionary(
+			seamsByModuleName.flatMap { moduleName, seams in seams.keys.map { (key: $0, value: String?.some(moduleName)) } },
+			uniquingKeysWith: { _, _ in nil },
+		)
+
+		private mutating func moduleNameOfSeam(_ seam: TypeDescription) -> String? {
+			moduleNameBySeam[seam].flatMap(\.self)
+		}
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
@@ -567,8 +607,8 @@ extension DependencyTreeGenerator {
 		// A signature's record names the libraries of other modules it calls in place of what their files say. A library whose
 		// signature this run computed is not read yet.
 		var librariesBeneath = librariesBeneath
-		for (seamType, seamRoot) in seamRoots where seams.foreignSeams[seamType] != nil && !librariesBeneath.holds(seamType) {
-			if let signature = seamRoot?.signature {
+		for seamType in seamRoots.keys.sorted() where seams.foreignSeams[seamType] != nil && !librariesBeneath.holds(seamType) {
+			if let signature = seamRoots[seamType].flatMap(\.self)?.signature {
 				librariesBeneath.add(signature.levelsRecord, of: seamType)
 			}
 		}
