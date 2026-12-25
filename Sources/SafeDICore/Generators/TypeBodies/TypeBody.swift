@@ -170,6 +170,7 @@ struct TypeBody: Sendable {
 		var boundProperty: Property {
 			isNeverNil ? property.asUnwrappedProperty : property
 		}
+
 		/// Where the item comes from: a mock root also makes values for types beneath its own.
 		var origin = ValueOrigin.declaredByType
 	}
