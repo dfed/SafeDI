@@ -75,7 +75,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	mutating func generate_givesEachRoundTheValuesItIsForwarded_whenLibraryHandsOnSomeOfItsValues(_ library: WideLibrary, reversed: Bool) async throws {
 		// The values `Screen` forwards aren't the first ones it hands its place, so structs named for how many values they hold
 		// need names apart.
-		try await expectChecksHold(in: Self.app(holding: library, reversed: reversed), named: library.testDescription)
+		try await expectChecksHold(for: Self.app(holding: library, reversed: reversed), named: library.testDescription)
 	}
 
 	// MARK: Private
