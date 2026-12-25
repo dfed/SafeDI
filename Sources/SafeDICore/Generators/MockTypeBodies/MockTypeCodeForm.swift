@@ -142,15 +142,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 	}
 
-	/// The function that writes the condition builds the item itself, so what a round of a loop repeats from an outer one
-	/// counts as no override of the item.
-	func isOverridden(at call: TypeCodeCall) -> String? {
-		guard !types.places.calls[call.caller][Int(call.call)].isCut else { return nil }
-		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
-		let override = override(at: call)
-		return "\(readsMemberOnlyWhereNotLeftOut(at: call) ? "(\(override))" : override)\(called.mockConstruction.hasConfiguration ? ".\(ReservedName.configurationBuilderPropertyName)" : "") != nil"
-	}
-
 	// MARK: What overrides a type
 
 	/// The configuration the body of the index `index` reads its members from: `mock()`'s overrides, or what its function takes.
@@ -165,13 +156,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// `typedNil` spells an override that is none where the call needs it to name its type.
 	private func member(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
 		let member = "\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
-		guard readsMemberOnlyWhereNotLeftOut(at: call) else { return member }
+		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) else { return member }
 		return "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
-	}
-
-	/// Whether the caller reads its member for what `call` builds only where the caller itself is not left out (`member(at:)`).
-	private func readsMemberOnlyWhereNotLeftOut(at call: TypeCodeCall) -> Bool {
-		types.places.mayBeLeftOut[call.caller] && (!types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call))
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
@@ -216,8 +202,16 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
 	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
 	func mayNameLocal(_ name: String) -> Bool {
-		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
+		[Self.overridesLocalSuffix, Self.overrideAloneSuffix].contains { name.spelledWithoutBackticks.hasSuffix($0) }
 	}
+
+	/// The local that holds the override offered as `name`, which `mock()` declares apart from the value the override stands in
+	/// front of (`TypeBody.OverrideAlone`).
+	static func localName(ofOverrideAlone name: String) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name))\(overrideAloneSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overrideAloneSuffix = "__override"
 
 	// MARK: Constructions
 
