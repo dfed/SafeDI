@@ -41,6 +41,7 @@ import Testing
 /// - An erased builder, and an `actor` that takes the lamp: `SafeDIToolMockCallsPublicMockReleasedValueTests` holds both.
 /// - A place of `Lamp`'s that `App` fills: the calling-mock draw (`GraphFuzzerCallingMockDraw`) holds those calls.
 /// - The integrations apart: `Kit` is a module without a dependency tree, so both integrations write `App` alike.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerPublicMockCallInLoopDraw {
 	/// "CallLoop" in ASCII.
 	static let randomSeedMask: UInt64 = 0x43616C6C4C6F6F70
