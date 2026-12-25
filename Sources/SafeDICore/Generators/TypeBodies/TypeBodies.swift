@@ -262,8 +262,10 @@ struct TypeBodies: Sendable {
 			}
 			let rowsRead = rowsReadByBody[row.body] ?? whatIsRead(ofBody: row.body, countingStepsIn: &steps)
 			rowsReadByBody[row.body] = rowsRead
-			steps += labels.count
-			if isType, labels.contains(where: { rowsRead.labelsBound.contains($0) }) {
+			// A level holds the label of every value bound before it, and a body binds few, so the shorter set is looked through.
+			let (fewer, more) = labels.count < rowsRead.labelsBound.count ? (labels, rowsRead.labelsBound) : (rowsRead.labelsBound, labels)
+			steps += fewer.count
+			if isType, fewer.contains(where: { more.contains($0) }) {
 				binding.append(row)
 				continue
 			}
