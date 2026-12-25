@@ -1814,8 +1814,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""" + (anotherRootReachesTheFill ? otherRoot : ""),
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
-			"note: `Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"`Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
 		])
 	}
 

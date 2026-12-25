@@ -1437,7 +1437,7 @@ extension DependencyTreeGenerator {
 					publicMockCalls[calledType]?.filledHoles = holes
 					publicMockCalls[calledType]?.filledPlaceFieldRuns = PublicMockCall.FilledPlaceFieldRuns(of: holes, interningIn: internerSpace)
 				}
-				placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByPublicMock: publicMockCalls.mapValues(\.holes))
+				placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, publicMockCalls: publicMockCalls)
 				typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, placeWays: placeWays)
 			}
 		}

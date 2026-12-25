@@ -66,9 +66,10 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_shapesBuildersOnce_whenNoParameterHasBuildersLabel() async throws {
 		// Four names the builders are claimed apart from are taken each time the builders are shaped: shaped again with
-		// nothing to name them apart from, the count was 25.
+		// nothing to name them apart from, the count was 13. Each level the builders pass is named once, however many ways lead
+		// to it.
 		let work = try await work(of: .namingSeamBuilders, memberCounts: [4], receivesMark: false)
-		#expect(work == [4: 21])
+		#expect(work == [4: 9])
 	}
 
 	@Test
@@ -112,9 +113,10 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsStepsToReenteringCallsOncePerBuild_whenLoopGrows() async throws {
 		// The edges of each build of a member, told apart by the members above it, are read once, however many walks pass the
-		// build: read again at each visit, they counted once per walk that passes it.
+		// build: read again at each visit, they counted once per walk that passes it. Two readers have a table of their own: the
+		// search for the ways that bring a place other declarations, and the places it leaves.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
-		#expect(work == [4: 61, 6: 181])
+		#expect(work == [4: 122, 6: 362])
 	}
 
 	@Test
@@ -233,7 +235,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 84)
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 90)
 	}
 
 	@Test(.mocksFromNodeRecords)

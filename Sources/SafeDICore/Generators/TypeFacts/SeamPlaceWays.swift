@@ -33,21 +33,21 @@ struct SeamPlaceWays {
 			instantiables: instantiables,
 			viewInstantiablesByModuleName: viewInstantiablesByModuleName,
 			holesByLibrary: signatures.reduce(into: [:]) { $0[$1.seamType] = $1.holes },
-			callsLibraries: true,
+			publicMockCalls: nil,
 		)
 	}
 
 	/// The ways to the places of the public mocks a module's mocks call. A mock builds the types of its tree itself, the
 	/// mocked type and a library's again too, and calls no more than another module's public mock. The declarations are
 	/// production's: a way through what a mock builds with a fake alone is not among them.
-	/// - Parameter holesByPublicMock: The places each public mock's builders reach (`PublicMockCall.holes`).
-	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByPublicMock: [TypeDescription: [SeamSignature.Hole]]) {
-		self.init(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByLibrary: holesByPublicMock, callsLibraries: false)
+	/// - Parameter publicMockCalls: The call of each public mock, whose places and enums tell what its tree leads to.
+	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], publicMockCalls: [TypeDescription: PublicMockCall]) {
+		self.init(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByLibrary: publicMockCalls.mapValues(\.holes), publicMockCalls: publicMockCalls)
 	}
 
-	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], callsLibraries: Bool) {
+	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], publicMockCalls: [TypeDescription: PublicMockCall]?) {
 		self.instantiables = instantiables
-		calledPublicMocksByPublicMock = callsLibraries ? nil : holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) }
+		calledPublicMocksByPublicMock = publicMockCalls.map { _ in holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) } }
 		let holesByPlaceByLibrary = holesByLibrary.mapValues { Dictionary(grouping: $0, by: Place.init) }
 		self.holesByPlaceByLibrary = holesByPlaceByLibrary
 		var viewInstantiableByType = [TypeDescription: Instantiable]()
@@ -57,6 +57,9 @@ struct SeamPlaceWays {
 			}
 		}
 		self.viewInstantiableByType = viewInstantiableByType
+		for (type, call) in publicMockCalls ?? [:] {
+			stepsForReceiversByPublicMock[type] = stepsForReceivers(ofPublicMockOf: type, scopeEnums: call.calledBuilders.scopeEnums)
+		}
 	}
 
 	/// The ways from `library` through the types of its tree, for an error that names some of its places. Work: each type
@@ -404,6 +407,61 @@ struct SeamPlaceWays {
 		calledPublicMocksByPublicMock != nil
 	}
 
+	/// The properties each public mock builds at its root for the types of its tree that receive them, where they lead to a
+	/// place: no declaration of the mocked type instantiates them.
+	private var stepsForReceiversByPublicMock = [TypeDescription: [Step]]()
+
+	/// The properties the public mock of `type` builds at its root for the types of its tree that receive them, by the cases
+	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has. A mock without such a case
+	/// has none. Work: each type of the mock's tree once.
+	private func stepsForReceivers(ofPublicMockOf type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum]) -> [Step] {
+		let root = Stop(type: type, seamType: type)
+		let instantiatedLabels = Set(steps(from: root, inTreeOf: type).map(\.property.label))
+		var builtTypesByLabel = [String: Set<TypeDescription>]()
+		for enumCase in scopeEnums.filter({ $0.key.describedType == nil && $0.key.seamType == type }).flatMap(\.cases) where !instantiatedLabels.contains(enumCase.name) {
+			switch enumCase.kind {
+			case let .nested(enumKey, _, _), let .inner(enumKey, _, _):
+				builtTypesByLabel[enumCase.name, default: []].insert(enumKey.describedType ?? enumKey.seamType)
+			case .place, .fill:
+				continue
+			}
+		}
+		guard !builtTypesByLabel.isEmpty else { return [] }
+		var found = [Step]()
+		var foundProperties = Set<Property>()
+		var visited: Set = [root]
+		var pending = [root]
+		while let stop = pending.popLast() {
+			let dependencies = instantiable(fulfilling: stop.type)?.dependencies ?? []
+			GenerationWork.record(dependencies.count, by: .findingPlaceWays)
+			var built = steps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
+			for dependency in dependencies {
+				guard let property = Self.propertyReceived(by: dependency)?.asUnwrappedProperty else { continue }
+				// The mocked type's own declaration is where it says what its mock builds; another receiver's says it of that type.
+				let step = step(building: property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: stop == root ? dependency.declarationLocation : nil, from: root, inTreeOf: type)
+				guard let next = step.stop else { continue }
+				// What the mock builds for a receiver can lead to no place itself and receive what does.
+				built.append(next)
+				if builtTypesByLabel[property.label]?.contains(next.type) == true, foundProperties.insert(property).inserted {
+					found.append(step)
+				}
+			}
+			pending += built.filter { visited.insert($0).inserted }
+		}
+		return found.sorted { $0.property < $1.property }
+	}
+
+	private static func propertyReceived(by dependency: Dependency) -> Property? {
+		switch dependency.source {
+		case .received:
+			dependency.property
+		case let .aliased(fulfillingProperty, _, _):
+			fulfillingProperty
+		case .instantiated, .forwarded:
+			nil
+		}
+	}
+
 	private func instantiable(fulfilling type: TypeDescription) -> Instantiable? {
 		DependencyTreeGenerator.productionInstantiable(fulfilling: type, in: instantiables) ?? viewInstantiableByType[type]
 	}
@@ -412,30 +470,39 @@ struct SeamPlaceWays {
 	/// nowhere, or in every tree where it is `nil`. A place of a library that `library` calls and that is none of its own is
 	/// one it fills, with a type it builds itself.
 	private func steps(from stop: Stop, inTreeOf library: TypeDescription?) -> [Step] {
-		let placesOfTree = library.flatMap { holesByPlaceByLibrary[$0] } ?? [:]
-		let placesOfStop = holesByPlaceByLibrary[stop.seamType] ?? [:]
-		return (instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
+		let instantiated: [Step] = (instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
 			guard case .instantiated = dependency.source else { return nil }
-			let place = Place(owner: stop, property: dependency.property)
-			let isPlace = placesOfTree[place] != nil
-			let builderOfFulfilling = if !isPlace, let library, placesOfStop[place] != nil {
-				library
-			} else {
-				stop.seamType
-			}
-			let built = instantiable(fulfilling: dependency.asInstantiatedType).map { fulfilling in
-				Stop(type: fulfilling.concreteInstantiable, seamType: treeBuilding(fulfilling, ledToBy: builderOfFulfilling, inTreeOf: library))
-			}
-			return Step(
-				owner: stop,
-				property: dependency.property,
-				declarationLocation: dependency.declarationLocation,
-				stop: built,
-				identity: ScopeGenerator.BuiltDeclaration(property: dependency.property, concreteType: built?.type ?? dependency.asInstantiatedType).identity,
-				isPlace: isPlace,
-			)
+			return step(building: dependency.property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: dependency.declarationLocation, from: stop, inTreeOf: library)
+		}
+		return if stop.type == library, stop.seamType == library, let stepsForReceivers = stepsForReceiversByPublicMock[stop.type] {
+			instantiated + stepsForReceivers
+		} else {
+			instantiated
 		}
 	}
+
+	/// The step from `stop` to `property`, in the tree of `library` (`steps(from:inTreeOf:)`).
+	private func step(building property: Property, asInstantiatedType instantiatedType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, from stop: Stop, inTreeOf library: TypeDescription?) -> Step {
+		let place = Place(owner: stop, property: property)
+		let isPlace = library.flatMap { holesByPlaceByLibrary[$0]?[place] } != nil
+		let builderOfFulfilling = if !isPlace, let library, holesByPlaceByLibrary[stop.seamType]?[place] != nil {
+			library
+		} else {
+			stop.seamType
+		}
+		let built = instantiable(fulfilling: instantiatedType).map { fulfilling in
+			Stop(type: fulfilling.concreteInstantiable, seamType: treeBuilding(fulfilling, ledToBy: builderOfFulfilling, inTreeOf: library))
+		}
+		return Step(
+			owner: stop,
+			property: property,
+			declarationLocation: declarationLocation,
+			stop: built,
+			identity: ScopeGenerator.BuiltDeclaration(property: property, concreteType: built?.type ?? instantiatedType).identity,
+			isPlace: isPlace,
+		)
+	}
+
 
 	/// The properties on a way to the place of `hole` through one that builds `declaration`, none building a declaration
 	/// another of them builds (`closedWay(to:through:among:)`), and none building a library itself: that calls its

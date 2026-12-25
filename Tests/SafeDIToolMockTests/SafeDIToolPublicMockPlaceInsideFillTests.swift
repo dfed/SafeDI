@@ -752,11 +752,11 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby` instantiates `lobbyBuilder: SendableInstantiator<Lobby>` here.
-			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
 			\(fixtures["Library"]!["Library.swift"]):29:5: note: `Room` instantiates `near: AnyShelf` here.
-			\(fixtures["Library"]!["Library.swift"]):30:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `far: LazilyInstantiated<AnyShelf>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> far -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> far). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `far` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):30:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `far: LazilyInstantiated<AnyShelf>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> far -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> far, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `far` on `Room` another label, so the cycle closes at `pageBuilder` itself.
 			\(fixtures["Library"]!["Library.swift"]):30:5: note: `Room` instantiates `far: LazilyInstantiated<AnyShelf>` here.
 			"""
 		}) {
@@ -838,6 +838,116 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	@Test
+	mutating func generate_throwsFillError_whenPublicMocksFillBuildsAgainWhatMockBuildsForReceiver() async {
+		// `Vault` instantiates `Mixer`, whose `keeper` the app fills, and no `Shelf`: its mock builds the `shelfBuilder` that
+		// `Guide` receives, which leads to the place by `Vault` again. `Guide` itself leads to no place.
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateMock: .public)
+			public final class Vault: Instantiable {
+			    package init(mixerBuilder: Instantiator<Mixer>, guideBuilder: Instantiator<Guide>) {
+			        self.mixerBuilder = mixerBuilder
+			        self.guideBuilder = guideBuilder
+			    }
+			    @Instantiated let mixerBuilder: Instantiator<Mixer>
+			    @Received let guideBuilder: Instantiator<Guide>
+			}
+
+			@Instantiable
+			public final class Mixer: Instantiable {
+			    public init(keeper: any Keeping) {
+			        self.keeper = keeper
+			    }
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+
+			@Instantiable
+			public final class Guide: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(vaultBuilder: Instantiator<Vault>) {
+			        self.vaultBuilder = vaultBuilder
+			    }
+			    @Instantiated let vaultBuilder: Instantiator<Vault>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Keeper: Keeping, Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			note: `Vault` instantiates `shelfBuilder: Instantiator<Shelf>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
+		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.
+		var stepsFound = [Int]()
+		for count in [4, 8, 12] {
+			let guides = (0..<count).map { index in
+				seamFixtureType(named: "Guide\(index)", isFinalClass: true, declarations: [index + 1 < count ? "@Received public let guide\(index + 1)Builder: Instantiator<Guide\(index + 1)>" : "@Received public let shelfBuilder: Instantiator<Shelf>"])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let mixerBuilder: Instantiator<Mixer>", "@Received public let guide0Builder: Instantiator<Guide0>"]),
+					seamFixtureType(named: "Mixer", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+				] + guides,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(stepsFound == [0, 0, 0])
 	}
 
 	/// `Vault`’s public mock takes a plain and a `@Sendable` builder for `keeper`, which both lead to the place by its shortest
@@ -1178,7 +1288,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(fillTreesRead == [1_002, 1_752, 3_252])
+		#expect(fillTreesRead == [1_058, 1_808, 3_308])
 	}
 
 	@Test
