@@ -52,8 +52,9 @@ extension MockTypeCodeForm {
 				"\(configuration).\(member)"
 			}
 		}
+		let defaultParameterByLabel = Dictionary(mockConstruction.defaultParameters.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		let withDefaults = Self.adding(body.mockConstruction.fieldArguments, to: construction, omitting: []) { field in
-			let hasProvider = mockConstruction.defaultParameters.first { $0.label == field.label }
+			let hasProvider = defaultParameterByLabel[field.label]
 				.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: []).hasPublicProvider } ?? false
 			return read(
 				"\(field.label.spelledAsMemberReference)\(storesFieldsAsClosures(index) ? "()" : "")",

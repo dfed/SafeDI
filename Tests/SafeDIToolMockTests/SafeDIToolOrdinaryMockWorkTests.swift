@@ -394,6 +394,31 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 	}
 
+	/// `Screen`, which the public mock binds first, builds readers that each receive a `holder` of a type of its own only if
+	/// available. Each holder receives the `Screen`, so the mock binds it later, and a read gets the parameter that takes it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenPublicMockTakesValuesOfOneLabelItBindsLater() async throws {
+		var steps = [Int]()
+		for readerCount in [10, 20, 40] {
+			let readers = 0..<readerCount
+			let types = [
+				Self.type("Hall", ["@Instantiated screen: Screen"] + readers.map { "@Instantiated user\($0): User\($0)" }, hasMock: true)
+					.replacingOccurrences(of: "generateMock: true", with: "generateMock: .public"),
+				Self.type("Screen", readers.map { "@Instantiated reader\($0): Reader\($0)" }),
+			] + readers.flatMap { reader in
+				[
+					Self.type("Reader\(reader)", ["@Received(onlyIfAvailable:true) holder: Holder\(reader)?"]),
+					Self.type("User\(reader)", ["@Received holder: Holder\(reader)"]),
+					Self.type("Holder\(reader)", ["@Received screen: Screen"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each type has a public mock and builds the next, so each mock writes the functions of the whole chain beneath it, as many
 	/// as in 2.4.6. The mocks don’t share them yet, and settling them takes one step for each type a mock builds beneath itself.
 	@Test
