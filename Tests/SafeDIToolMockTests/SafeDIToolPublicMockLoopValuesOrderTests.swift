@@ -46,6 +46,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_carriesDrawerBuilderInLampsValues_whenLampLeadsBackToThePlaceThroughTheDeskAlone() async throws {
 		// `Badge` can’t be built, so it is the mock’s place. `Lamp` reaches it only through another `Desk`.
+		// The last release hands each builder the same values.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [ModuleFixture(name: "App", packageName: "app", swiftFileContent: ["""
 			@Instantiable(generateMock: .public)

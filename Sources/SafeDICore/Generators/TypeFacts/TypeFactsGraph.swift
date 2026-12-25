@@ -3472,7 +3472,7 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first, but not in a public mock, whose builders a test may supply and read those values
+	/// further around a cycle, start first, but not in a mock, whose builders a test may supply and read those values
 	/// from: there the order stays as declared. A fact of the parent's type, so every declaration of it starts its children in
 	/// one order.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
