@@ -614,6 +614,8 @@ struct SwiftCompileResult {
 	let exitCode: Int32
 	let stdout: String
 	let stderr: String
+	/// The number of the signal that ended the process, which `exitCode` then holds too, or `nil` where it exited.
+	var terminatingSignal: Int32?
 }
 
 /// Fixture and generated files written into a scratch directory the way the compiler will see them.
@@ -842,6 +844,7 @@ private func runProcessOnAThreadOfItsOwn(_ executableURL: URL, arguments: [Strin
 		exitCode: terminationStatus,
 		stdout: (try? String(contentsOf: standardOutput, encoding: .utf8)) ?? "",
 		stderr: (try? String(contentsOf: standardError, encoding: .utf8)) ?? "",
+		terminatingSignal: exitedProcess.terminatingSignal,
 	)
 }
 
@@ -850,6 +853,8 @@ struct ExitedProcess {
 	/// The exit status of a process that exited, or the number of the signal that ended one that did not, as
 	/// `Process.terminationStatus` reports them.
 	let terminationStatus: Int32
+	/// The number of the signal that ended the process, or `nil` where it exited.
+	let terminatingSignal: Int32?
 	/// The user and system CPU time the process used, with that of every process it waited for (a compiler driver's
 	/// frontend, for example).
 	let cpuSeconds: Double
@@ -944,6 +949,7 @@ private func spawnAndWait(
 	cpuSeconds += Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1_000_000
 	return ExitedProcess(
 		terminationStatus: terminatingSignal == 0 ? (status >> 8) & 0xFF : terminatingSignal,
+		terminatingSignal: terminatingSignal == 0 ? nil : terminatingSignal,
 		cpuSeconds: cpuSeconds,
 	)
 }

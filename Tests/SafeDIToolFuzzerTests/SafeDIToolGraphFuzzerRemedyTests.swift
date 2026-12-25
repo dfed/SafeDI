@@ -2043,6 +2043,68 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		}
 	}
 
+	/// Seed 1509 of the seam corpus, made minimal.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func remedyRuns_leaveNoErrorAtTheReceive_whenTheLoopBeneathTheSeamDeclaresTheLazyValueAgain() async throws {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class S1_Root0: Instantiable {
+				public init(home: S1_Home) {
+					self.home = home
+				}
+
+				@Instantiated let home: S1_Home
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_Home: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: SendableInstantiator<S1_Screen>) {
+					self.tag = tag
+					self.screenBuilder = screenBuilder
+				}
+
+				@Instantiated let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let screenBuilder: SendableInstantiator<S1_Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Screen: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, stepBuilder: Instantiator<S1_Step>) {
+					self.tag = tag
+					self.stepBuilder = stepBuilder
+				}
+
+				@Received let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let stepBuilder: Instantiator<S1_Step>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S1_Step: Instantiable {
+				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: Instantiator<S1_Screen>) {
+					self.tag = tag
+					self.screenBuilder = screenBuilder
+				}
+
+				@Instantiated let tag: LazilyInstantiated<S1_Tag>
+				@Instantiated let screenBuilder: Instantiator<S1_Screen>
+			}
+			""",
+			Self.leaf("S1_Tag"),
+		])
+
+		let runs = try await Self.remedyRuns(of: fixture)
+
+		#expect(runs.map(\.remedy.kind) == [.declareAsSendableWrapper])
+		withKnownIssue("\(SafeDIToolGraphFuzzerTests.remedyWrapperHiddenOnSecondLapReason)") {
+			#expect(runs.map(\.errorsAtSite) == [[]])
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_leaveNoErrorAtTheReceive_whenTheSuggestedOnlyIfAvailableReceiveIsInsideASendableBuilder() async throws {
