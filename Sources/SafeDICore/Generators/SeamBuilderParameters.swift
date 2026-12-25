@@ -182,7 +182,7 @@ extension DependencyTreeGenerator {
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
 				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
 			}
-			let way = WayToSite(contents: contents, insideFills: unreadableInsideFills(fillContexts, placeFields: [], fillingModule: seamModule))
+			let way = WayToSite(contents: contents, insideFills: unreadableInsideFills(fillContexts, placeFields: [], fillingModule: seamModule), labelsToldAnew: placedSite.labelsToldAnew)
 			if let firstSite = placedSite.firstSite {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
@@ -240,7 +240,7 @@ extension DependencyTreeGenerator {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
 			let scopeTypeName = scopeTypeNames.name(of: ownSite)
 			let holeOfEachWay = ways.map { way in
-				ownSiteHole(
+				(hole: ownSiteHole(
 					of: seam,
 					at: ownSite,
 					builderLabel: builderLabels[index],
@@ -250,9 +250,9 @@ extension DependencyTreeGenerator {
 					additions: presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()],
 					seamTypeAccess: seamTypeAccess,
 					proof: proof,
-				)
+				), labelsTold: way.labelsToldAnew)
 			}
-			if let hole = SeamSignature.Hole.joining(holeOfEachWay) {
+			if let hole = SeamSignature.Hole.joining(telling: holeOfEachWay) {
 				holes.append(hole)
 			}
 		}
@@ -307,6 +307,8 @@ extension DependencyTreeGenerator {
 	private struct WayToSite {
 		let contents: SeamSiteWalk.HoleContents
 		let insideFills: (reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration], reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration])
+		/// The labels the route tells of, or `nil` for every label (`SeamSiteWalk.PlacedSite.labelsToldAnew`).
+		let labelsToldAnew: Set<String>?
 	}
 
 	/// The label a builder starts from, and the types it is named apart by where it collides.
@@ -586,6 +588,9 @@ extension DependencyTreeGenerator {
 						reenteringPlaceFields: way.reenteringPlaceFields + insideFills.reenteringPlaceFields,
 						isSendable: call.isInSendableFunction || hole.isSendable,
 					)
+					// The place keeps the hole of the first call that presents it, so what a cycle of a later call's seam hands it anew
+					// joins that hole here: the one builder of the place is handed the same values whichever call makes it.
+					additions[index].add(cycleReentryDeclarations: way.cycleReentryDeclarations)
 					// The call is made in the builder function of each scope above it that a cycle closes on, so the seam it
 					// builds, and the place inside, are built again beneath what the scopes between declare, as a place of this
 					// seam's own is (`fields(of:)`). A label the path binds inside the function is bound again at each level, and

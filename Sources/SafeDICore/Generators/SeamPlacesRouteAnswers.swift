@@ -69,11 +69,11 @@ extension SeamSignature.Places {
 			for label in labelsInBindingOrder {
 				guard let (position, index) = nearest[label] else { continue }
 				let level = route.levels[position]
-				let declaration = places.declaration(level: level, declaration: index)
-				guard declaration.isBoundBeforeNextProperty else {
+				guard places.isBoundBeforeNextProperty(level: level, declaration: index) else {
 					uncarried.append(.uncarried(level: level, declaration: index))
 					continue
 				}
+				let declaration = places.declaration(level: level, declaration: index)
 				let innermostFunction: Int? = if siteOpensSendableFunction {
 					Answer.siteFunction
 				} else {

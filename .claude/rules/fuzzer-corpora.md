@@ -47,6 +47,7 @@ paths:
 - **A `mockOnly` fake beside the production type**: `GraphFuzzerMockOnlyFakeDraw`, a template draw whose cells its doc comment lists.
 - `GraphFuzzerValueHandedOnDraw`, `GraphFuzzerLaterRoundValueDraw`: a library type's forwarded value, read at another's place or later.
 - `GraphFuzzerTwoPlacesOfOneLabelDraw`: a library type that fills two places of one label and of different types.
+- `GraphFuzzerPlaceOverSeveralWaysDraw`: a library’s place that several ways lead to, each binding what its fill reads differently.
 - **Modules beneath the seam's module** are in `fuzzer-seam-dependencies.md`.
 
 ## A run prints the pins it derives
