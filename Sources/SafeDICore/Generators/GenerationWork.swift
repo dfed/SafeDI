@@ -616,6 +616,11 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
+		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
+		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
+		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
+		/// each label. No step where a library has no such loop.
+		case findingValuesMadeAnew
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

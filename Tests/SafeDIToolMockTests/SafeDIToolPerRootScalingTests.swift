@@ -295,6 +295,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
+		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
