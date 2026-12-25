@@ -2003,8 +2003,13 @@ struct TypeBodies: Sendable {
 	private mutating func readParametersOfItemsBoundLater() {
 		var steps = 0
 		for root in roots where !bodies[root].parametersOfItems.isEmpty {
-			let parameters = bodies[root].forwarded.enumerated().filter { bodies[root].parametersOfItems.contains($0.element) }
-			let positionsByLabel = [String: [Int]](grouping: parameters.map(\.offset)) { bodies[root].forwarded[$0].label }
+			// By a property a row may ask for: the parameters that give it, in the order the mock takes them.
+			var positionsByProperty = [Property: [Int]]()
+			for (position, parameter) in bodies[root].forwarded.enumerated() where bodies[root].parametersOfItems.contains(parameter) {
+				for property in properties(givenBy: .forwarded(Int32(position)), in: bodies[root]) {
+					positionsByProperty[property, default: []].append(position)
+				}
+			}
 			let dependencies = bodies[root].scope.instantiable.dependencies
 			for (position, call) in bodies[root].calls.enumerated() {
 				let called = bodies[Int(call.body)]
@@ -2022,7 +2027,8 @@ struct TypeBodies: Sendable {
 					let value = values[Int(called.rows[row].value)]
 					// What only an override gives finds none here: a type beneath needs the label in another form.
 					guard !value.isGivenOnlyByOverride else { continue }
-					for parameter in positionsByLabel[value.property.label, default: []] {
+					for parameter in positionsByProperty[value.property, default: []] {
+						steps += 1
 						// An item is built only where its own parameter is `nil`.
 						guard bodies[root].forwarded[parameter] != ownParameter,
 						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
@@ -2305,8 +2311,9 @@ struct TypeBodies: Sendable {
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	/// - Parameter bindings: The bindings of the value's label that may give it, in the order `body` declares them.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding]) -> (TypeBody.Answer?, ReadForm) {
-		// Only the root decides whether it is `nil`, so no plain function between answers it.
-		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
+		// Only the root decides whether it is `nil`, so no plain function between answers it. A read past the type that can’t
+		// build the value finds there what a loop’s round evaluates (`valuesInOrder(_:for:at:in:)`).
+		guard !value.isUnprovidedInSendableFunction || value.passesUnprovided || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):
