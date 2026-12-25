@@ -1280,6 +1280,67 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock over a loop of `Bay`, `Dock` and `Crane`, in which `Bay` needs an `Engine` that `mock()` asks for. What
+	/// the mock publishes with `engine` holds the builders `Bay` declares before it.
+	static let publicMockOverLoopAsksForValueDeclaredAfterBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Engine {
+			    public init(power: Int) {
+			        self.power = power
+			    }
+			    let power: Int
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Harbor: Instantiable {
+			    public init(northCrane: Crane, southDock: Dock) {
+			        self.northCrane = northCrane
+			        self.southDock = southDock
+			    }
+			    @Instantiated let northCrane: Crane
+			    @Instantiated let southDock: Dock
+			}
+
+			@Instantiable
+			public final class Crane: Instantiable {
+			    public init(bayBuilder: Instantiator<Bay>) {
+			        self.bayBuilder = bayBuilder
+			    }
+			    @Instantiated let bayBuilder: Instantiator<Bay>
+			}
+
+			@Instantiable
+			public final class Bay: Instantiable {
+			    public init(engine: Engine, hookBuilder: Instantiator<Hook>, dockBuilder: Instantiator<Dock>) {
+			        self.engine = engine
+			        self.hookBuilder = hookBuilder
+			        self.dockBuilder = dockBuilder
+			    }
+			    @Instantiated let engine: Engine
+			    @Instantiated let hookBuilder: Instantiator<Hook>
+			    @Instantiated let dockBuilder: Instantiator<Dock>
+			}
+
+			@Instantiable
+			public final class Dock: Instantiable {
+			    public init(crane: LazilyInstantiated<Crane>) {
+			        self.crane = crane
+			    }
+			    @Instantiated let crane: LazilyInstantiated<Crane>
+			}
+
+			@Instantiable
+			public final class Hook: Instantiable {
+			    public init() {}
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Harbor.mock", Harbor.mock(engineBuilder: { Engine(power: 4) }), rounds: 2)
+		"""# },
+	)
+
 	/// A public mock builds `lamp` as a builder and as a value, and passes `nil` for the value to `Probe`, since `Gauge` above
 	/// it requires the builder. So only `dial` asks for the value to be built before it.
 	static let publicMockPassesNilToTypeBuiltBeforeValue = Self(

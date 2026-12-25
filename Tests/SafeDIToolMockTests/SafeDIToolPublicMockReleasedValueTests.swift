@@ -805,6 +805,29 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mock builds what stands before `engine` in the order in which it publishes it. It once built `engine` first and wrote
+	/// `nil` for a builder published with it, which didn’t compile.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsValueAfterBuildersPublishedWithIt_whenTypeOfLoopAsksForValueBesideBuilders(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockOverLoopAsksForValueDeclaredAfterBuilder,
+			order: order,
+			printed: #"""
+			Harbor.mock: Harbor 1
+			  northCrane: Crane 2
+			    bayBuilder(): Bay 3
+			      dockBuilder(): Dock 4
+			      engine: Engine 5 power=4
+			      hookBuilder(): Hook 6
+			  southDock: Dock 7
+			    crane(): Crane 8
+			      bayBuilder(): Bay 9
+			        engine: Engine 10 power=4
+			"""#,
+		)
+	}
+
 	/// `SafeDIOverrides.init` takes a value's override right before that of the first child that takes the value. A child that is passed `nil` for it stands before both, and the calls here compile only in that order.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
