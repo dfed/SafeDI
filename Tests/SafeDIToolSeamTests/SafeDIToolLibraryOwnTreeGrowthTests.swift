@@ -135,8 +135,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// A chain that leads to a loop, or stands beneath a type of one, compares the labels above each of its types, and each
-	/// type of this chain declares one: the count grows with the square of the depth, and no other step does. Twice the depth
-	/// is just under four times the count.
+	/// type of this chain declares one: the count grows up to the square of the depth, and no other step does.
 	@Test(arguments: [ChainAtALoop.leadingToIt, .beneathIt])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesTheLabelsAboveEachTypeOfTheChain_whenTheChainLeadsToALoopOrStandsBeneathOne(chain: ChainAtALoop) async throws {
@@ -146,8 +145,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		// The pass that marks the chain follows each of its types once, so its count grows with the depth.
 		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]).filter { $0 != .comparingFormsOfSeamWays } == [])
+		// These are upper limits, today’s counts, and should go down: item 99 of the 2.4.8 list compares only the labels that
+		// differ between two routes, after which the count grows with the depth. A change may lower them and never raise them.
+		let limits = chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]
+		#expect(zip(work, limits).allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] <= $1 })
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
