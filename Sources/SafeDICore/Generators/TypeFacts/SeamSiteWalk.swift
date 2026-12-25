@@ -221,7 +221,7 @@ struct SeamSiteWalk {
 		self.fillByEdge = fillByEdge
 		self.firstFillBuildingTheSame = firstFillBuildingTheSame
 		leadsOn = Self.variantsLeadingOn(in: view.tree, of: world)
-		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine)
+		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine, fillByEdge: fillByEdge)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
 		if let places {
@@ -441,8 +441,8 @@ struct SeamSiteWalk {
 		let declaration = world.declaration(of: key.variant)
 		let above = RouteAbove(key)
 		var reentered = [(reusedFill: Int32, hole: SeamSignature.Hole?)]()
-		for (index, edge) in world.edgeFacts(from: declaration).enumerated() where edge.isFill {
-			guard let reused = takenAbove(above, fillAtEdge: Int32(index), of: declaration), leadsOn[Int(reused.variant)] else { continue }
+		for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: key.variant)).enumerated() where edge.isFill {
+			guard let reused = takenAbove(above, fillAtEdge: Int32(index), of: declaration) ?? fillClosedOn(byEdge: Int32(index), of: key.variant, callee: callee, isCallEdge: edge.isCallEdge, above: above), leadsOn[Int(reused.variant)] else { continue }
 			reentered.append((reused.fill, filledHole(ofEdge: SeamPlacesLevelID(variant: key.variant, edge: Int32(index)))))
 		}
 		return reentered
@@ -907,6 +907,9 @@ struct SeamSiteWalk {
 		/// `wordCount` words per variant of `variants`.
 		let words: [UInt64]
 		let variants: TypeFactsTreeIDs
+		/// By the cycle identity of what a fill builds, the first fill some route builds in line: a call beneath it that fills
+		/// another place with the same type leads back into it.
+		let firstFillBuiltInLineByCycle: [CycleID: Int32]
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
 			words[variants.position(of: Int(variant)) * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
@@ -1065,6 +1068,14 @@ struct SeamSiteWalk {
 		fill(atEdge: edgeIndex, of: declaration).flatMap { above.fillsTakenAbove[world.takenFill(world.fills[Int($0)])] }
 	}
 
+	/// The fill whose function the fill at `edgeIndex` of the call `variant` leads back into, where it builds a type that a
+	/// fill above builds already for another place: `nil` where it builds the type itself.
+	private func fillClosedOn(byEdge edgeIndex: Int32, of variant: VariantID, callee: VariantID, isCallEdge: Bool, above: RouteAbove) -> (fill: Int32, variant: VariantID)? {
+		let cycle = world.cycle(of: world.declaration(of: callee))
+		guard isCallEdge, above.someFills.contains(cycle) || !buildsInLine[world.variants.callOffset(of: Int(variant)) + Int(edgeIndex)] else { return nil }
+		return reach.firstFillBuiltInLineByCycle[cycle].map { ($0, callee) }
+	}
+
 	private mutating func fillHoles(ofCall declaration: DeclarationID) -> [SeamSignature.Hole] {
 		if let known = fillHolesByCall[declaration] {
 			return known
@@ -1119,7 +1130,7 @@ struct SeamSiteWalk {
 	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
 	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
 	/// of recurring identities and fills.
-	private static func reachSets(of tree: TypeFactsTree, in world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>) -> ReachSets {
+	private static func reachSets(of tree: TypeFactsTree, in world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>, fillByEdge: [Int32: Int32]) -> ReachSets {
 		var nodeCountByCycle = [CycleID: Int]()
 		var cycleIsOnCycle = Set<CycleID>()
 		for declaration in tree.declarations.ids {
@@ -1148,6 +1159,7 @@ struct SeamSiteWalk {
 		let wordCount = max(1, (bitByCycle.count + bitByFill.count + 63) / 64)
 		var words = [UInt64](repeating: 0, count: tree.variants.count * wordCount)
 		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
+		var firstFillBuiltInLineByCycle = [CycleID: Int32]()
 		func set(_ bit: Int, of variant: Int) {
 			words[tree.variants.position(of: variant) * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
 		}
@@ -1163,8 +1175,13 @@ struct SeamSiteWalk {
 			}
 			// Only the calls some route builds in line: the walk goes beneath no other.
 			let callOffset = world.variants.callOffset(of: Int(variant))
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			for (index, callee) in world.calls(of: variant).enumerated() where callee >= 0 && buildsInLine[callOffset + index] {
 				callers[Int(callee)].append(variant)
+				if let fill = fillByEdge[Int32(edgeOffset + index)] {
+					let cycle = world.cycle(of: world.declaration(of: callee))
+					firstFillBuiltInLineByCycle[cycle] = min(fill, firstFillBuiltInLineByCycle[cycle] ?? fill)
+				}
 			}
 		}
 		var pending = Array(tree.variants.ids)
@@ -1185,7 +1202,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
-		return ReachSets(bitByCycle: bitByCycle, bitByFill: bitByFill, wordCount: wordCount, words: words, variants: tree.variants)
+		return ReachSets(bitByCycle: bitByCycle, bitByFill: bitByFill, wordCount: wordCount, words: words, variants: tree.variants, firstFillBuiltInLineByCycle: firstFillBuiltInLineByCycle)
 	}
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call.
