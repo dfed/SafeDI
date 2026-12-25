@@ -302,6 +302,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.matchingReceivesWithParameters,
 			.namingMockRoots,
 			.namingMockRootsLeftOutOfRows,
+			.namingValuesBindings,
 			.orderingCycleParameters,
 			.orderingPromotedChildren,
 			.placingHolesOnSeveralPaths,

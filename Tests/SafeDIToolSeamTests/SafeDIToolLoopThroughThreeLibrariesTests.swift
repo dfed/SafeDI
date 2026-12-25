@@ -65,44 +65,17 @@ struct SafeDIToolLoopThroughThreeLibrariesTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app(holder: "C", firstLibraryBuildsItself: true), reversed: reversed)
 	}
 
-	@Test(arguments: [false, true])
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesCodeThatCompiles_whenLoopClosesOverSendableBuilder(reversed: Bool) async throws {
-		// A later round gets `nil` for `gone`, as on 2.4.6: `C` builds `A` inside a `@Sendable` function, and `A` publishes no
-		// `Sendable` level that leads back to the places of its own initializer.
-		_ = try await executeSafeDIToolMultiModuleTest(
-			modules: Self.app(holder: "C", closingBuilder: "SendableErasedInstantiator").modules(reversed: reversed),
-			integration: .moduleInfo,
-			filesToDelete: &filesToDelete,
-		)
+	mutating func generate_buildsValueInEveryRound_whenLoopClosesOverSendableBuilder(requiresGone: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(holder: "C", requiresGone: requiresGone, closingBuilder: "SendableErasedInstantiator"), reversed: reversed)
 	}
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsLevelCannotBeHanded_whenLoopClosesOverSendableBuilderAndLibraryRequiresValue(reversed: Bool) async {
-		// The error stands where the module being built leads to the place, at the property of `A` that builds `B`, not at `gone` in
-		// `Middle`, whose file a project may not even have.
-		let modules = Self.app(holder: "C", requiresGone: true, closingBuilder: "SendableErasedInstantiator").modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Upper", diagnostics: { fixtures in
-			"""
-			\(fixtures["Upper"]!["Upper.swift"]):10:5: error: SafeDI cannot hand every `C` in `C`’s dependency tree what the caller of `C` builds for `gone: any Gone`: the tree builds `C` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Gone` in module `Upper` or a module it lists among its SafeDI dependencies, so `C`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test(arguments: [false, true])
-	mutating func generate_throwsLevelCannotBeHandedForFirstPlace_whenAnotherTypeOfTheLibraryDeclaresTheSamePlace(reversed: Bool) async {
-		// `Keeper`, which `C` builds, declares a `gone` too. The error names the one of `C`, once, and stands where `A` builds `B`.
-		let modules = Self.app(holder: "C", requiresGone: true, secondTypeDeclaresGone: true, closingBuilder: "SendableErasedInstantiator").modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Upper", diagnostics: { fixtures in
-			"""
-			\(fixtures["Upper"]!["Upper.swift"]):10:5: error: SafeDI cannot hand every `C` in `C`’s dependency tree what the caller of `C` builds for `gone: any Gone`: the tree builds `C` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Gone` in module `Upper` or a module it lists among its SafeDI dependencies, so `C`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_buildsValueInEveryRound_whenAnotherTypeOfTheLibraryDeclaresTheSamePlace(reversed: Bool) async throws {
+		// `Keeper`, which `C` builds, declares a `gone` too, so the app hands each round one for either.
+		try await expectSameValuesAsOneModule(Self.app(holder: "C", requiresGone: true, secondTypeDeclaresGone: true, closingBuilder: "SendableErasedInstantiator"), reversed: reversed)
 	}
 
 	// MARK: Private
