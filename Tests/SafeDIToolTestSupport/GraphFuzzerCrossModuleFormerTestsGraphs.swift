@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// MARK: - Cross-module matrix: FormerTests
+// MARK: - Cross-module matrix: former tests
 
 extension GraphFuzzerCrossModuleFormerTests {
 	/// The properties the apps' classes declare, one a line (`attribute#label#type`, and `#` and the initializer's parameter
@@ -417,7 +417,8 @@ extension GraphFuzzerCrossModuleFormerTests {
 
 	/// The declarations the apps hold, one a line, numbered from 0: `M~module~imports~sees`, which begins a module;
 	/// `C~arguments~name~conformances~access~properties`, an `@Instantiable` final class whose properties are numbers of
-	/// `propertyTable`; `R~text`, any other declaration as the test matrix wrote it, its line breaks spelled `^`.
+	/// `propertyTable`; `S~text`, any other `@Instantiable` class whose properties
+	/// the fuzzer reads from its text; `R~text`, any other declaration. A text is as the test wrote it, its line breaks spelled `^`.
 	static let declarationTable = """
 	M~Base~~
 	R~public protocol Api0: Sendable {}
@@ -692,11 +693,11 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: true)^public struct EpsilonScreen: Instantiable {^    public init(panel: Panel) {^        self.panel = panel^    }^^    @Instantiated public let panel: Panel^}
 	R~@Instantiable(generateMock: true)^public struct ZetaScreen: Instantiable {^    public init(panel: Panel) {^        self.panel = panel^    }^^    @Instantiated public let panel: Panel^}
 	R~@Instantiable^public struct Ticker: Instantiable {^    public init(logger: Logger?) {^        self.logger = logger^    }^^    @Received(onlyIfAvailable: true) public let logger: Logger?^}
-	R~@Instantiable(generateMock: true) public final class Root: Instantiable {^    @Instantiated let x: X^    @Instantiated let a: LazilyInstantiated<A>^    public init(x: X, a: LazilyInstantiated<A>) { self.x = x; self.a = a }^}
-	R~@Instantiable public final class X: Instantiable { public init() {} }
-	R~@Instantiable public final class A: Instantiable {^    @Received public let x: X^    @Instantiated public let b: B^    @Instantiated public let mBuilder: Instantiator<M>^    public init(x: X, b: B, mBuilder: Instantiator<M>) { self.x = x; self.b = b; self.mBuilder = mBuilder }^}
-	R~@Instantiable public final class B: Instantiable {^    @Received(onlyIfAvailable: true) public let x: X?^    public init(x: X?) { self.x = x }^}
-	R~@Instantiable public final class M: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let a: A^    public init(x: X, a: A) { self.x = x; self.a = a }^}
+	S~@Instantiable(generateMock: true)^public final class Root: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let a: LazilyInstantiated<A>^    public init(x: X, a: LazilyInstantiated<A>) { self.x = x; self.a = a }^}
+	C~~X~Instantiable~public~
+	S~@Instantiable^public final class A: Instantiable {^    @Received public let x: X^    @Instantiated public let b: B^    @Instantiated public let mBuilder: Instantiator<M>^    public init(x: X, b: B, mBuilder: Instantiator<M>) { self.x = x; self.b = b; self.mBuilder = mBuilder }^}
+	S~@Instantiable^public final class B: Instantiable {^    @Received(onlyIfAvailable: true) public let x: X?^    public init(x: X?) { self.x = x }^}
+	S~@Instantiable^public final class M: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let a: A^    public init(x: X, a: A) { self.x = x; self.a = a }^}
 	M~App~Base~
 	R~@Instantiable(generateMock: .public)^public struct Screen: Instantiable {^    init(api0: any Api0, api1: any Api1) {^        self.api0 = api0^        self.api1 = api1^    }^^    @Instantiated public let api0: any Api0^    @Instantiated public let api1: any Api1^}
 	R~#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
@@ -738,7 +739,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable(generateMock: .public)^public struct F: Instantiable {^    init(api: any Api) { self.api = api }^    @Instantiated public let api: any Api^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    @Instantiated public let f: F^    public init(f: F) {^        self.f = f^    }^}
 	S~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public final class A: Api, Instantiable {^    @Received public let x: X^    @Instantiated public let b: B^    @Instantiated public let sBuilder: Instantiator<S>^    public init(x: X, b: B, sBuilder: Instantiator<S>) { self.x = x; self.b = b; self.sBuilder = sBuilder }^}
-	R~@Instantiable public final class S: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let aBuilder: Instantiator<A>^    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }^}
+	S~@Instantiable^public final class S: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let aBuilder: Instantiator<A>^    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }^}
 	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    @Instantiated public let x: X^    @Instantiated public let f: F^    public init(x: X, f: F) {^        self.x = x^        self.f = f^    }^}
 	R~@Instantiable^public struct Chain0: Instantiable {^    public init(chain1: Chain1) {^        self.chain1 = chain1^    }^^    @Instantiated public let chain1: Chain1^}
 	R~@Instantiable^public struct Chain1: Instantiable {^    public init(chain2: Chain2) {^        self.chain2 = chain2^    }^^    @Instantiated public let chain2: Chain2^}
@@ -2282,8 +2283,9 @@ extension GraphFuzzerCrossModuleFormerTests {
 	"""
 
 	/// The apps, one a line: the numbers of their declarations in `declarationTable`, in order. A line's index is its seed.
-	/// The first 150 hold every value, and then the most pairs of values these many apps hold, each of the matrix's kits gives its apps; the rest follow in the set's order. A
-	/// new app goes at the end, so that the seeds of the others stay.
+	/// The first 150 hold every feature the apps have, and then the most pairs of features these many apps hold; the rest follow
+	/// in the recording's order. `Scripts/former-tests-apps.tsv` names the tests each seed comes from, and
+	/// `Scripts/write-former-tests-apps.py` wrote both. A new app goes at the end, so that the seeds of the others stay.
 	static let list = """
 	0 1 2 3 4 5 6 7 8 9 10
 	0 1 2 3 4 5 6 7 8 9 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30

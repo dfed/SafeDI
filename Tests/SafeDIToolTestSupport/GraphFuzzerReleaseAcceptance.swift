@@ -185,15 +185,20 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// How many mocks of `fixture`'s generated files have a required parameter of a type without a sample, so that no probe
-	/// calls them. The listed corpora's own probes leave such an entry out without counting it.
+	/// Counts the entries of a release's generated files for `fixture` that no probe calls: a mock with a required parameter
+	/// of a type without a sample, or, in a listed corpus, any entry whose call nothing writes.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mockWithoutSamplesCount(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) -> Int {
+	func uncalledEntryCounter(of fixture: GraphFuzzerFixture) throws -> (_ generatedFiles: [String: String]) -> Int {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
-			fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).mocksWithoutSamples.count
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
-			0
+			return { fixture.requiredParameterMockProbes(generatedFiles: $0).mocksWithoutSamples.count }
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills:
+			return { _ in 0 }
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
+			let source = try listedSource(forSeed: fixture.seed).source
+			return { generatedFiles in
+				source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: fixture.seed).count
+			}
 		}
 	}
 
@@ -657,7 +662,9 @@ enum GraphFuzzerReleaseAcceptance {
 		var verdict = verdict
 		switch result {
 		case let .success(comparison):
-			if comparison.differences.isEmpty {
+			if comparison.differences.isEmpty, verdict.rootProbeCount + verdict.mockProbeCount == 0 {
+				verdict = valuesNotCompared(verdict, because: "Both releases build the graph, but no probe compares a value of it.")
+			} else if comparison.differences.isEmpty {
 				if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
 					verdict.verdictClass = .valuesAgree
 				}
@@ -802,11 +809,12 @@ enum GraphFuzzerReleaseAcceptance {
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let isListedAsTrapping = current.tool == .inProcess && trappingSeeds.contains(seed)
 					let currentRun = try await run(isListedAsTrapping ? .currentTreeInItsOwnProcess() : current, over: fixture, filesToDelete: &filesToDelete)
+					let uncalledEntryCounter = try corpus.uncalledEntryCounter(of: fixture)
 					var classification = try classify(
 						older: olderRun,
 						current: currentRun,
 						comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil,
-						mocksWithoutSamples: { corpus.mockWithoutSamplesCount(of: fixture, generatedFiles: $0) },
+						mocksWithoutSamples: uncalledEntryCounter,
 						probes: { try corpus.probes(of: fixture, generatedFiles: $0) },
 					)
 					if isListedAsTrapping, !currentRun.isTrapped {
