@@ -369,8 +369,6 @@ struct TypeFactsGraph: Sendable {
 		let fillFields: [TypeFactsFillField]
 		let refusedFillDeclarations: [DeclarationID]
 		let fillSitePathLabels: [Int32]
-		let passUpOffsets: [Int32]
-		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
 		var readTable: TypeFactsSharedValues<Read>
@@ -579,9 +577,6 @@ struct TypeFactsGraph: Sendable {
 			self.fillFields = fillFields.trimmedToCount()
 			refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
 			self.fillSitePathLabels = fillSitePathLabels
-			let passUpColumns = TypeFactsGraph.passUpColumns(of: nodes)
-			passUpOffsets = passUpColumns.passUpOffsets
-			passUps = passUpColumns.passUps
 			self.fillHandedMemos = fillHandedMemos
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
 			moduleNames = ids.modules.values
@@ -2905,15 +2900,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.fillSitePathLabels
 	}
 
-	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
-	var passUpOffsets: [Int32] {
-		storage.fields.passUpOffsets
-	}
-
-	var passUps: [TypeFactsPassUp] {
-		storage.fields.passUps
-	}
-
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	var fillHandedMemos: [TypeFactsHandedMemo] {
@@ -3121,11 +3107,6 @@ struct TypeFactsGraph: Sendable {
 	/// The node's bindings, in the order its scope binds them.
 	func worldBindings(of index: Int) -> ArraySlice<TypeFactsWorldBinding> {
 		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
-	}
-
-	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
-	func passUps(of index: Int) -> ArraySlice<TypeFactsPassUp> {
-		passUps[Int(passUpOffsets[index])..<Int(passUpOffsets[index + 1])]
 	}
 
 	/// The node's parents, in the order the walk meets their edges to it.

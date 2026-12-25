@@ -1209,7 +1209,7 @@ extension DependencyTreeGenerator {
 		var world: SeamFactsView?
 		var assembledPlaces: SeamAssembledPlaces?
 		var siteWalk: SeamSiteWalk?
-		var holesAndPlaces = HolesAndPlaces()
+		var holes = [SeamSignature.Hole]()
 		var shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 		/// The seam's root or why it has none, once a step has found it.
 		var found: Result<ScopeGenerator.SeamRoot?, any Error>?
@@ -1332,7 +1332,7 @@ extension DependencyTreeGenerator {
 		step { reading in
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			do throws(PlacesNotReadFromFacts) {
-				reading.holesAndPlaces = try Self.ownHolesFromFacts(
+				reading.holes = try Self.ownHolesFromFacts(
 					of: reading.seam,
 					assembledPlaces: assembledPlaces,
 					factsView: world,
@@ -1350,11 +1350,11 @@ extension DependencyTreeGenerator {
 			}
 		}
 		step { reading in
-			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holes.isEmpty else { return }
 			reading.shapedBuilders = Self.shapedBuilders(
 				of: reading.seam,
 				generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters),
-				holesAndPlaces: reading.holesAndPlaces,
+				holes: reading.holes,
 				parameters: parameters.parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
 				proof: proof,
@@ -1371,7 +1371,6 @@ extension DependencyTreeGenerator {
 				of: reading.seam,
 				reads: reads,
 				parameters: parameters,
-				holesAndPlaces: reading.holesAndPlaces,
 				shapedBuilders: reading.shapedBuilders,
 				instantiables: instantiables,
 				generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers,
@@ -1778,8 +1777,6 @@ extension DependencyTreeGenerator {
 						callerModuleName: callerModule.moduleName,
 						seamPackageName: instantiable.packageName,
 						callerPackageName: callerModule.packageName,
-						places: signature.places,
-						caseIndexByHole: handed.caseIndexByHole,
 					),
 				)
 			} else {
@@ -2210,7 +2207,6 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		reads: SeamTreeReads,
 		parameters seamParameters: SeamParameters,
-		holesAndPlaces: HolesAndPlaces,
 		shapedBuilders: ShapedBuilders,
 		instantiables: [TypeDescription: Instantiable],
 		generatesPlainInitializers: Bool,
@@ -2324,8 +2320,6 @@ extension DependencyTreeGenerator {
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
-				places: holesAndPlaces.places,
-				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
 			),
 		)
 	}

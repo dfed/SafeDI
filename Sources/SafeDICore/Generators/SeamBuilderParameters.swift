@@ -47,18 +47,18 @@ extension DependencyTreeGenerator {
 	/// the inner seam's scope struct, as visible as that seam's type, and the property's type, which this seam's declarations
 	/// prove again, its owner's module among those admitted. A fact of the place, the same for every call that presents it, so
 	/// the case of each such call and the seam's hole of the place take one access.
-	static func accessOfBuilder(passingUp inner: SeamSignature.Hole, of seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable]) -> SeamSignature.Places.Case.Access {
+	static func accessOfBuilder(passingUp inner: SeamSignature.Hole, of seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable]) -> SeamSignature.Places.BuilderAccess {
 		let builderAccess = proof.access(
 			ofParameterTyped: .closure(arguments: [inner.scopeSeamType], isAsync: false, doesThrow: false, returnType: inner.property.typeDescription),
 			mentionedFrom: .declaration(seam),
 			admittedModules: Set([seam.moduleName, instantiables[inner.ownerType]?.moduleName]),
 		)
-		return SeamSignature.Places.Case.Access(level: min(builderAccess.level, seamTypeAccess), cause: builderAccess.cause)
+		return SeamSignature.Places.BuilderAccess(level: min(builderAccess.level, seamTypeAccess), cause: builderAccess.cause)
 	}
 
 	/// The seam's hole of a place a call of its tree passes up, `passedUp`, labeled `builderLabel`: the called seam's hole,
 	/// reached along the route to the call, which keeps every declaration of every call that presents the place.
-	static func passedUpHole(_ passedUp: PassedUpHole, builderLabel: String, internalName: String, access: SeamSignature.Places.Case.Access) -> SeamSignature.Hole {
+	static func passedUpHole(_ passedUp: PassedUpHole, builderLabel: String, internalName: String, access: SeamSignature.Places.BuilderAccess) -> SeamSignature.Hole {
 		let inner = passedUp.hole
 		var passedUpHole = SeamSignature.Hole(
 			ownerType: inner.ownerType,
@@ -94,18 +94,6 @@ extension DependencyTreeGenerator {
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
 		return passedUpHole
-	}
-
-	/// A seam's or a public mock's places: one hole per site, in builder-label order, and the place graph by case beside them,
-	/// with each own site's case. A place a call passes up has no case yet.
-	struct HolesAndPlaces {
-		var holes = [SeamSignature.Hole]()
-		var places = SeamSignature.Places(levels: [], cases: [])
-		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
-		/// The case of each of `holes`, or `-1` for a place a call passes up.
-		func caseIndices(of holes: [SeamSignature.Hole]) -> [Int] {
-			holes.map { caseIndexBySite[$0.site] ?? -1 }
-		}
 	}
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
@@ -156,7 +144,7 @@ extension DependencyTreeGenerator {
 		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
-	) throws(PlacesNotReadFromFacts) -> HolesAndPlaces {
+	) throws(PlacesNotReadFromFacts) -> [SeamSignature.Hole] {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
@@ -271,7 +259,7 @@ extension DependencyTreeGenerator {
 			))
 		}
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
-		return HolesAndPlaces(holes: order.map { holes[$0] })
+		return order.map { holes[$0] }
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths

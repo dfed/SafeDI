@@ -102,9 +102,6 @@ extension DependencyTreeGenerator {
 		/// The member call each step of the route of each of the seam's own sites makes, in the route's order
 		/// (`SeamSignature.Hole.RouteStep.Member`).
 		var routeMembersBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]()
-		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
-		var places = SeamSignature.Places(levels: [], cases: [])
-		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
 		/// The plain and the `@Sendable` label of each hole type the builders are named after, where every tier takes them
 		/// under the widest tier's; `nil` where a narrower tier relabels one.
 		var labelsEveryTierTakes: Set<String>?
@@ -165,7 +162,7 @@ extension DependencyTreeGenerator {
 	static func shapedBuilders<Node: SeamShapingNode>(
 		of seam: Instantiable,
 		generator: Node,
-		holesAndPlaces: HolesAndPlaces,
+		holes flatHoles: [SeamSignature.Hole],
 		parameters: [SeamSignature.Parameter],
 		otherParameters: [(label: String, access: AccessLevel)] = [],
 		treeFunctionNames: Set<String>,
@@ -178,7 +175,6 @@ extension DependencyTreeGenerator {
 		namesMemberBindings: Bool = true,
 		factsView _: SeamFactsView? = nil,
 	) -> ShapedBuilders {
-		let flatHoles = holesAndPlaces.holes
 		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:]) }
 		let seamType = seam.concreteInstantiable
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
@@ -405,8 +401,7 @@ extension DependencyTreeGenerator {
 				let rootEnum = SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: builderLabel, cases: cases)
 				let nestedByTypeEnums = byType.enums.filter { $0.rootTypeName != nil }
 				let reachedKeys = Self.enumKeysReached(from: key, in: Dictionary(([rootEnum] + nestedByTypeEnums).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
-				// The places the builder reaches, each by its own access: no seam numbers a case of its own
-				// (`SeamBuilderParameters.HolesAndPlaces.caseIndexBySite` has no entry), so each place is a case of its own.
+				// The places the builder reaches, each by its own access: each place is a case of its own.
 				for reachedEnum in [rootEnum] + nestedByTypeEnums where reachedKeys.contains(reachedEnum.key) {
 					for enumCase in reachedEnum.cases {
 						let sites: [SeamSignature.Hole.Site] = switch enumCase.kind {
@@ -417,7 +412,7 @@ extension DependencyTreeGenerator {
 						}
 						for site in sites {
 							guard let hole = holesBySite[site] else { continue }
-							let access = SeamSignature.Places.Case.Access(level: hole.tierAccess, cause: hole.accessCause)
+							let access = SeamSignature.Places.BuilderAccess(level: hole.tierAccess, cause: hole.accessCause)
 							if access.level < narrowest.level {
 								narrowest = (access.level, access.cause, nil)
 							}

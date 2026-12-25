@@ -80,10 +80,9 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_assemblesSamePlacesFromFactsAsWalk_whenHoleIsBeneathTwoHundredInstantiators(sendable: Bool) async throws {
-		// The places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) fold the cases beneath each level over
-		// a chain of two hundred nested builder functions, each a case level of the seam's enum: deeper than the 34 levels
-		// at which a recursive fold of its in-line calls overflowed a concurrency thread's stack in a release build.
+	mutating func run_listsOnePlace_whenHoleIsBeneathTwoHundredInstantiators(sendable: Bool) async throws {
+		// The places of `Host` are found through a chain of two hundred nested builder functions: deeper than the 34 levels at
+		// which a recursive walk of the calls beneath each level overflowed a concurrency thread's stack in a release build.
 		let carrierCount = 200
 		var files = [
 			"public protocol Gadget: Sendable {}",
@@ -95,24 +94,17 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 		])
-		let walked = try await executeSafeDIToolMultiModuleTest(
+		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: modules,
 			integration: .moduleInfo,
 			// The time the compiler takes for nested builder functions grows exponentially with their depth.
 			compileVerification: .skipped,
 			filesToDelete: &filesToDelete,
 		)
-		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: modules,
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(assembled.modules["Feature"]?.generatedFiles == walked.modules["Feature"]?.generatedFiles)
-		#expect(assembled.modules["App"]?.generatedFiles == walked.modules["App"]?.generatedFiles)
+		let generatedSeam = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
+		#expect(generatedSeam.split(separator: "\n").filter { $0.hasPrefix("    public init(") } == [
+			sendable ? "    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {" : "    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {",
+		])
 	}
 
 	// MARK: Private

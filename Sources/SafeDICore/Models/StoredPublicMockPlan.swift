@@ -34,11 +34,11 @@ public struct StoredPublicMockPlan: Codable, Sendable {
 		holes: [SeamSignature.Hole],
 		builders: [SeamSignature.Builder],
 		scopeEnums: [SeamSignature.ScopeEnum],
-		places: SeamSignature.Places = SeamSignature.Places(levels: [], cases: []),
-		caseIndexByHole: [Int] = [],
 		receivers: [Receiver],
 		typesDeclaredEscaping: [TypeDescription],
+		recordInFile: LevelsRecord? = nil,
 	) {
+		self.recordInFile = recordInFile
 		self.mockedType = mockedType
 		self.parameters = parameters
 		self.noTierParameters = noTierParameters
@@ -47,12 +47,13 @@ public struct StoredPublicMockPlan: Codable, Sendable {
 		self.holes = holes
 		self.builders = builders
 		self.scopeEnums = scopeEnums
-		self.places = places
-		self.caseIndexByHole = caseIndexByHole
 		self.receivers = receivers
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 	}
 
+	/// The record of the plan's builders as the module's file holds it, for a plan read from one, else `nil`. The places are
+	/// worked out from it for a caller, who needs less of them than the record says.
+	public let recordInFile: LevelsRecord?
 	/// The type whose public mock the plan is of.
 	public let mockedType: TypeDescription
 	/// The parameters of the narrowest tier, which takes every parameter, in signature order.
@@ -69,11 +70,6 @@ public struct StoredPublicMockPlan: Codable, Sendable {
 	public let builders: [SeamSignature.Builder]
 	/// Every enum the builders reach.
 	public let scopeEnums: [SeamSignature.ScopeEnum]
-	/// The mock's place graph by case, beside `holes` while readers move to it; empty unless the place graph is drafted
-	/// (`SeamSignature.places`).
-	public let places: SeamSignature.Places
-	/// The case of each of `holes` in `places`, -1 for a place a call passes up; empty where `places` is.
-	public let caseIndexByHole: [Int]
 	/// The declarations in the mock's tree that receive a parameter a tier can omit – one narrower than `public`, or on
 	/// no tier – in tree order, which the error about a value such a tier drops notes. No other receiver is read.
 	public let receivers: [Receiver]

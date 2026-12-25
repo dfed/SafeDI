@@ -34,8 +34,6 @@ import Testing
 /// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
 /// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
-/// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's report of its place graph's drafts
-/// (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
 enum NodeRecordsChecks {
 	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
 	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it
@@ -101,9 +99,6 @@ enum NodeRecordsChecks {
 			}
 			enclosingNamesObserver?(names)
 		}
-		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
-		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
-		let assemblesPlacesFromFacts = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
 		// Where `SAFEDI_MOCK_WORLDS_TABLE_ORACLE` is `1` and no test observes the table itself, every module's mock worlds'
 		// table is the oracle (`MockWorldsTableObservation`): each world's facts taken from the shared graph must equal those
 		// of the world built whole, and the shared graph those its worlds make added one per round. A sweep's switch, beside
@@ -115,22 +110,14 @@ enum NodeRecordsChecks {
 			}
 		} : nil)
 		return try await FillNamesObservation.$observer.withValue(namesObserver) {
-			guard assemblesPlacesFromFacts else {
-				return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-				} }
-			}
-			return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-					try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
-				} }
-			}
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+				try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+			} }
 		}
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots _: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
-		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
 				// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
@@ -146,16 +133,6 @@ enum NodeRecordsChecks {
 					}
 				}) {
 					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-						// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
-						// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
-						// row's, which reads the report's lines.
-						if let placesDraftDifferences = report.placesDraftDifferences {
-							if let placesDraftReportPath {
-								append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
-							}
-							enclosingObserver?(report)
-							return
-						}
 						// Where node records differ from the tree’s records only the report counts it: text no longer gates a
 						// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
 						if let reportPath {

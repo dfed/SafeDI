@@ -213,8 +213,6 @@ extension SeamSignature {
 			builders: builders,
 			scopeEnums: scopeEnums,
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			places: places,
-			caseIndexByHole: caseIndexByHole,
 			recordInFile: LevelsRecord(of: self, librariesBeneath: librariesBeneath),
 		)
 	}
@@ -233,7 +231,6 @@ extension SeamSignature {
 			builders: record.builders,
 			scopeEnums: scopeEnums,
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			caseIndexByHole: [Int](repeating: -1, count: holes.count),
 			recordInFile: record,
 		)
 	}
@@ -252,15 +249,15 @@ extension StoredPublicMockPlan {
 			holes: holes,
 			builders: levelsRecord.builders,
 			scopeEnums: scopeEnums,
-			caseIndexByHole: [Int](repeating: -1, count: holes.count),
 			receivers: receivers,
 			typesDeclaredEscaping: typesDeclaredEscaping,
+			recordInFile: levelsRecord,
 		)
 	}
 
 	/// What a module info file holds of the plan's builders.
 	public var levelsRecord: LevelsRecord {
-		LevelsRecord(of: self)
+		recordInFile ?? LevelsRecord(of: self)
 	}
 }
 

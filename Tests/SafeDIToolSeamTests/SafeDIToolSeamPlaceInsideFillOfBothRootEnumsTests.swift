@@ -90,10 +90,9 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsTheWalksErrorsInItsOrder_whenPlacesComeFromFacts() async {
+	mutating func generate_throwsErrorOfEachFillInSourceOrder_whenFillsOfBothRootEnumsEachBuildUnfilledPlace() async {
 		// `Panel`'s `service` and `tool`, whose cases both of `Inner`'s root enums reach, are each filled with a type whose
-		// tree builds a place `Middle` cannot fill. With the places from facts
-		// (`NodeRecordsObservation.assemblesPlacesFromFacts`), the errors are the walk's, in its order, with the switch on as off.
+		// tree builds a place `Middle` cannot fill: one error for each, in the order `Panel` declares the places.
 		let modules = Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
 			seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
 			seamFixtureType(named: "Tinker", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
@@ -111,11 +110,6 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		}
 		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: expectedDiagnostics) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: expectedDiagnostics) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
 		}
 	}
 

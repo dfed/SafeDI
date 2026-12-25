@@ -22,10 +22,10 @@ import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
-/// What every run of the multi-module harness checks of the records of library types and the place graphs of public mocks a
-/// module info file holds.
+/// What every run of the multi-module harness checks of the records of library types and public mocks (`LevelsRecord`) a module
+/// info file holds.
 enum StoredPlaceGraphChecks {
-	/// A record or place graph a run computed and the one a reader of the file it wrote decodes in its place, with what the
+	/// A record a run computed and the one a reader of the file it wrote decodes in its place, with what the
 	/// two are, as an issue names it.
 	struct Pair<Stored> {
 		let subject: String
@@ -33,7 +33,7 @@ enum StoredPlaceGraphChecks {
 		let read: Stored?
 	}
 
-	/// Records an issue for each record or place graph the module info file of the module named `moduleName` holds that does
+	/// Records an issue for each record the module info file of the module named `moduleName` holds that does
 	/// not read back as the one its run computed, for every multi-module test and every graph the fuzzer builds. Nothing
 	/// turns it off.
 	///
@@ -67,16 +67,16 @@ enum StoredPlaceGraphChecks {
 		}
 	}
 
-	/// Records an issue for each public mock whose place graph `file`, the module info file the run of the module named
-	/// `moduleName` wrote, holds as another graph than the one of `computedPlans`, the plans that run computed
+	/// Records an issue for each public mock whose record (`LevelsRecord`) `file`, the module info file the run of the module named
+	/// `moduleName` wrote, holds as another one than that of `computedPlans`, the plans that run computed
 	/// (`Generate.Output.publicMockPlansWrittenToModuleInfo`), for a plan the file holds that the run did not compute, and
 	/// for a file whose plans do not decode. A plan the run computed and the file leaves out is none: a file holds no plan
 	/// that nests more deeply than a reader reads (`ModulePublicMockPlans`).
 	static func expectGraphsReadBackAsComputed(ofPublicMockPlans computedPlans: [StoredPublicMockPlan], in file: ModuleInfoFile, writtenByRunOfModuleNamed moduleName: String, sourceLocation: SourceLocation) {
 		do {
-			let computedByMockedType = Dictionary(computedPlans.map { ($0.mockedType, $0.places) }, uniquingKeysWith: { first, _ in first })
+			let computedByMockedType = Dictionary(computedPlans.map { ($0.mockedType, $0.levelsRecord) }, uniquingKeysWith: { first, _ in first })
 			let pairs = try file.publicMockPlansReadBack.map { read in
-				Pair(subject: "the places of the public mock of `\(read.mockedType.asSource)`", computed: computedByMockedType[read.mockedType], read: read.places)
+				Pair(subject: "the record of the public mock of `\(read.mockedType.asSource)`", computed: computedByMockedType[read.mockedType], read: read.levelsRecord)
 			}
 			expectGraphsReadBackAsComputed(pairs, byRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		} catch {

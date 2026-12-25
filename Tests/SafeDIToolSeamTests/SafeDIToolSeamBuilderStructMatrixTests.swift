@@ -208,7 +208,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsLeafThroughEachRoute_whenRoutesJoiningLabelsAlikeReachOneLevelAndShorterFirstLabelIsDeclaredFirst() async throws {
 		// `a` then `b_c` then `leaf` and `a_b` then `c` then `leaf` join their labels alike and reach one level of `Leaf`, where
-		// the routes go by source order (`SeamPlacesDrafts.namingRoutes(to:in:of:buildsInLine:holdsPlace:)`). Either names the
+		// the routes go by source order. Either names the
 		// case alike, so the carriers and the walk are those of the declarations, each route building `Leaf` once.
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.routesJoiningLabelsAlike(homeDeclarations: ["@Instantiated public let a: A", "@Instantiated public let a_b: B"]), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete).modules["Feature"]?.generatedFiles["Feature.swift"]
 		#expect(output == generatedFileHeader + """

@@ -70,7 +70,7 @@ extension StoredPublicMockPlan: BinarySchemaMember {
 			],
 			// The record holds the builders, the levels and, by the level each is a member of, the places. A module that calls the
 			// mock works these out from it.
-			unwrittenProperties: ["holes", "places", "caseIndexByHole", "builders", "scopeEnums"],
+			unwrittenProperties: ["holes", "builders", "scopeEnums", "recordInFile"],
 		)
 	}
 

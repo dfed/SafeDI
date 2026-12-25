@@ -642,8 +642,6 @@ public actor DependencyTreeGenerator {
 		/// table is freed with the build. A production root, of a module with seams or without, or a seam's own root,
 		/// whose records a test only compares.
 		let rootScope: ConstructionScope?
-		/// For a seam's own tree, its root, held only where `rootScope` is; `nil` for every other root.
-		let ownSeamRoot: ScopeGenerator.SeamRoot?
 
 		/// Whether a root's scope is kept after its tree is built (`rootScope`): set where the run names what node records
 		/// refuse (`GenerationRequest.namesNodeRecordRefusals`).
@@ -677,14 +675,13 @@ public actor DependencyTreeGenerator {
 		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
 		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
 			self.built = built
 			self.fulfillers = fulfillers
 			self.rootScope = rootScope
-			self.ownSeamRoot = ownSeamRoot
 			self.treeForcers = treeForcers
 			self.sendableCaptures = sendableCaptures
 			self.seamTierOmissions = seamTierOmissions
@@ -1008,7 +1005,6 @@ public actor DependencyTreeGenerator {
 				built: .nodeRecords(NodeRecordsLayout(code: code, seamCallOmitsProvidedValue: job.seamTierOmissions != nil)),
 				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
-				ownSeamRoot: root.ownSeamRoot,
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],

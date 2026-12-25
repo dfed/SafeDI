@@ -460,12 +460,10 @@ struct SeamSiteWalk {
 		let route: SeamSignature.Places.Route?
 		/// Whether the hole is held in a `Sendable` wrapper, which opens its function.
 		let opensSendableFunction: Bool
-		/// Its own case in the graph, `nil` where none was assembled.
-		let caseIndex: Int?
 		/// The labels each level of its route takes as cycle parameters at its place
 		/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`).
 		let cycleParameterLabelsAtPosition: [[String]]?
-		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
+		/// What its hole holds, read off the graph along its route; `nil` where the route was not assembled.
 		let contents: HoleContents?
 		/// The fills of calls on its route, outermost first.
 		var fillsAround = [FillAroundSite]()
@@ -696,9 +694,7 @@ struct SeamSiteWalk {
 					hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
 				}
 			case let .place(site, hole):
-				let key = SeamPlacesCaseAssembly.OwnKey(declaration: world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
 				let route = places.route(of: walk, to: hole)
-				let caseIndex = places.ownCaseByKey[key]
 				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole)
 				let pathOnRoute = walk.sitePath(to: hole)
 				let firstSite = walk.ways.flatMap { siteByPlace[PlaceInScope(scope: $0.scope(ofVisit: walk.visit), edge: hole.level.edge)] }
@@ -707,30 +703,28 @@ struct SeamSiteWalk {
 					siteByPlace[PlaceInScope(scope: ways.scope(ofVisit: walk.visit), edge: hole.level.edge)] = sites.count
 				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
-				let contents = route.flatMap { route in
-					caseIndex.map { caseIndex in
-						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
-						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
-						for answer in answers.uncarried {
-							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
-							// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
-							// scope of the answer's level declares it.
-							if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
-								buildableTrees.append((uncarriedDeclarations.count, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
-							}
-							uncarriedDeclarations.append(uncarried)
+				let contents = route.map { route in
+					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
+					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
+					for answer in answers.uncarried {
+						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, along: route)
+						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
+						// scope of the answer's level declares it.
+						if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
+							buildableTrees.append((uncarriedDeclarations.count, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
 						}
-						return HoleContents(
-							declaredPathToOwner: query.declaredPathToOwner(along: route),
-							typesToOwner: query.typesToOwner(along: route),
-							stack: query.stack(along: route),
-							fields: answers.fields,
-							uncarriedDeclarations: uncarriedDeclarations,
-							declarationsHiddenByFields: answers.hiddenByFields,
-							calledCopyDeclarations: [],
-							cycleReentryDeclarations: places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo),
-						)
+						uncarriedDeclarations.append(uncarried)
 					}
+					return HoleContents(
+						declaredPathToOwner: query.declaredPathToOwner(along: route),
+						typesToOwner: query.typesToOwner(along: route),
+						stack: query.stack(along: route),
+						fields: answers.fields,
+						uncarriedDeclarations: uncarriedDeclarations,
+						declarationsHiddenByFields: answers.hiddenByFields,
+						calledCopyDeclarations: [],
+						cycleReentryDeclarations: places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo),
+					)
 				}
 				if !buildableTrees.isEmpty {
 					buildableTreesBySite[sites.count] = buildableTrees
@@ -741,7 +735,7 @@ struct SeamSiteWalk {
 					nodeByChild[ChildOfScope(scope: owner, property: property)] = placeNodes.count
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite)
 				sites.append((placed, contents, fillContexts(along: walk.route)))
 			case .enter:
 				if let step = walk.route.last {
@@ -821,7 +815,6 @@ struct SeamSiteWalk {
 				path: placed.path,
 				route: placed.route,
 				opensSendableFunction: placed.opensSendableFunction,
-				caseIndex: placed.caseIndex,
 				cycleParameterLabelsAtPosition: placed.cycleParameterLabelsAtPosition,
 				contents: HoleContents(
 					declaredPathToOwner: contents.declaredPathToOwner,

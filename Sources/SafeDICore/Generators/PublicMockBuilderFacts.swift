@@ -21,7 +21,7 @@
 // A public mock's builder parameters read from its mock root's world and records, never from its tree: the world fact whose
 // absence keeps a public mock's tree wherever it holds a hole, a call of another module's public mock, or a fill
 // (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.fillOrPlace` and
-// `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holesAndPlaces:…)` shapes them from the holes the
+// `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holes:…)` shapes them from the holes the
 // tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
 //
 // The public mock's own hole sites are read by the reader a seam's own sites are read by
@@ -122,10 +122,10 @@ extension DependencyTreeGenerator {
 		guard case let .success(holes) = readHoles else { throw DependencyTreeGeneratorError.notLaidOut(.mockPublicMockHolesDeclined(.siteNotInFacts), root: instantiable) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
-			var builders = Self.shapedBuilders(
+			Self.shapedBuilders(
 				of: instantiable,
 				generator: factsRoot,
-				holesAndPlaces: holes,
+				holes: holes,
 				parameters: rootLevel.parameters,
 				// The root level's fields are parameters of `mock()` already named apart by `parameters`.
 				otherParameters: otherParameters.filter { !rootLevelLabels.contains($0.label) },
@@ -138,16 +138,13 @@ extension DependencyTreeGenerator {
 				namesApartAtRoot: rootLevel.namesApart,
 				namesMemberBindings: namesMemberBindings,
 			)
-			builders.places = holes.places
-			builders.caseIndexBySite = holes.caseIndexBySite
-			return builders
 		}
 		let builders = shapedBuilders(namedApartFrom: [])
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes, as the
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = planParameters(builders).filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
 		let buildersNamedApart = builders.keepNames(besideParametersLabeled: otherParameters.map(\.label)) ? builders : shapedBuilders(namedApartFrom: otherParameters)
-		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
+		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? builders : buildersNamedApart
 	}
 
