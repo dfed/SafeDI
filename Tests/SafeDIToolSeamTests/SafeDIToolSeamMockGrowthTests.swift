@@ -203,7 +203,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: builders).replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")])]
 	}
 
-	/// A library type with a mock that builds `count` loops, in each of which one type declares `tag` as a lazy value and
+	/// A type with a public mock that builds `count` loops, in each of which one type declares `tag` as a lazy value and
 	/// another builds a reader of it only if available.
 	private static func mockOfCyclesThatSeeLazyValue(count: Int) -> [ModuleFixture] {
 		var types = [seamFixtureType(named: "Tag", declarations: [], conformances: ", Sendable")]
@@ -213,7 +213,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			types.append(seamFixtureType(named: "Owner\(cycle)", declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let page\(cycle)Builder: SendableInstantiator<Page\(cycle)>"], conformances: ", Sendable"))
 			types.append(seamFixtureType(named: "Reader\(cycle)", declarations: ["@Received(onlyIfAvailable: true) let tag: Tag?"], conformances: ", Sendable"))
 		}
-		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: (0..<count).map { "@Instantiated let entry\($0): SendableLazilyInstantiated<Entry\($0)>" }, conformances: ", Sendable").replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: true")])]
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [publiclyMocked(seamFixtureType(named: "Hub", isSeam: true, declarations: (0..<count).map { "@Instantiated let entry\($0): SendableLazilyInstantiated<Entry\($0)>" }, conformances: ", Sendable"))])]
 	}
 
 	/// `type`, a library type, with a public mock and an initializer that no other module can call.
