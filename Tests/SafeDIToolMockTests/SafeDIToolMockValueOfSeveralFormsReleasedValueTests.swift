@@ -1101,6 +1101,88 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Middle` stands between the mocked type and the `Sendable` builder of `Feed`, and `Client` beneath `Feed` needs the
+	/// label as a value. The `@Sendable` function that makes `Feed` can’t capture the override of the builder, which isn’t
+	/// `Sendable`, so `Feed` gets none, as from published SafeDI 2.4.6, and `Badge` gets it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoBuilderToTypeBuiltInSendableFunction_whenAnotherTypeBuildsItAndTypeBeneathNeedsValue(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "middle", "Middle"),
+					("@Instantiated", "badge", "Badge"),
+				]),
+				FixtureType("Middle", properties: [
+					("@Instantiated", "feedBuilder", "SendableInstantiator<Feed>"),
+				]),
+				FixtureType("Feed", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Instantiator<Mark>?"),
+					("@Instantiated", "client", "Client"),
+				]),
+				FixtureType("Client", properties: [
+					("@Received", "mark", "Mark"),
+				]),
+				FixtureType("Badge", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Instantiator<Mark>?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Instantiator__Mark: .init { Mark(name: "set") }))] {
+			    let feed = screen.middle.feedBuilder.instantiate()
+			    print(screen.badge.mark?.instantiate().name ?? "nil", feed.mark?.instantiate().name ?? "nil", feed.client.mark.name)
+			}
+			""",
+			printed: """
+			nil nil own
+			set nil own
+			""",
+		)
+	}
+
+	/// `Badge` reads the lazy form of a value that only an override gives, and `Client`, which needs the label as a builder,
+	/// builds `Feed` again. The `Badge` of each `Feed` gets a set value, also of the one `Client` builds, to which published
+	/// SafeDI 2.4.6 hands none. The `Badge` that `Client` builds itself gets `nil`, as from 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToLazyReadInLaterRounds_whenTypeInLoopNeedsLabelAsBuilder(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "feedBuilder", "Instantiator<Feed>"),
+				]),
+				FixtureType("Feed", properties: [
+					("@Instantiated", "badge", "Badge"),
+					("@Instantiated", "client", "Client"),
+				]),
+				FixtureType("Client", properties: [
+					("@Received", "mark", "Instantiator<Mark>"),
+					("@Instantiated", "backBuilder", "Instantiator<Feed>"),
+					("@Instantiated", "badge", "Badge"),
+				]),
+				FixtureType("Badge", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "LazilyInstantiated<Mark>?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Mark: Mark(name: "set")))] {
+			    let feed = screen.feedBuilder.instantiate()
+			    let back = feed.client.backBuilder.instantiate()
+			    print([feed.badge, feed.client.badge, back.badge, back.client.badge].map { $0.mark?.instance.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "nil", "nil"]
+			["set", "nil", "set", "nil"]
+			"""#,
+		)
+	}
+
 	/// `Screen` and `Other` build `Owner` through one property, and its `Reader` gets a set value in every round.
 	@Test(arguments: [false, true], ["SendableInstantiator<Owner>", "LazilyInstantiated<Owner>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
