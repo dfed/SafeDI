@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; load 101/81/69 on 10 cores
+running 2: 2 parts, 0 macbuilds, 0 values; shared build cdd143b6e19b879193174aaf40a8b427dbc4b0e7-release; load 104/87/72 on 10 cores
