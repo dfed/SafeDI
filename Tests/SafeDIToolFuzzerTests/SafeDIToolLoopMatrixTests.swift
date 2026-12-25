@@ -325,6 +325,87 @@ struct SafeDIToolLoopMatrixTests {
 	}
 
 	@Test
+	func probes_writeValuesNamedAfterTheParameter_whenEntryRequiresStandardLibraryValuesAndTuples() throws {
+		let source = try source(ofLine: "shape=two reader=b")
+		#expect(source.probes(generatedFiles: ["S7_Root+SafeDI.swift": """
+		extension S7_Root {
+			public init(
+				name: String,
+				count: Int,
+				leaves: [S7_Leaf],
+				pair: (first: S7_Leaf, String)
+			) {
+				fatalError()
+			}
+		}
+		"""], seed: 7).map(\.expression) == [
+			"S7_Root(name: \"name\", count: (\"count\").count, leaves: [differentialValueSample(S7_Leaf(), named: \"leaves\")], pair: (first: differentialValueSample(S7_Leaf(), named: \"pair\"), \"pair\"))",
+		])
+	}
+
+	@Test
+	func probes_callASeamsInitializerWithBuildersThatTellTheirPlace_whenItTakesCarriers() throws {
+		let source = try source(ofLine: "shape=two reader=b")
+		#expect(source.probes(generatedFiles: ["S7_Root+SafeDI.swift": """
+		extension S7_Root {
+			public final class __safeDI_InnerCarrier<__safeDI_Built> {
+				public let leaf: () -> __safeDI_Built
+			}
+
+			public final class __safeDI_LeafCarrier<__safeDI_Built> {
+				public let inner: __safeDI_InnerCarrier<__safeDI_Built>
+				public let leafBuilder: () -> Instantiator<S7_Leaf>.Builder
+			}
+
+			internal init(
+				__safeDI_leaf: __safeDI_LeafCarrier<S7_Leaf>
+			) {
+				fatalError()
+			}
+		}
+		"""], seed: 7) == [
+			DifferentialValueProbe(
+				name: "S7_Root(__safeDI_leaf: each place)",
+				expression: "{ @Sendable func builder1(_ place: String) -> S7_Root.__safeDI_InnerCarrier<S7_Leaf> { .init(leaf: { differentialValueSample(S7_Leaf(), named: place + \" > leaf\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(inner: builder1(place + \" > inner\"), leafBuilder: { { _ in differentialValueSample(S7_Leaf(), named: place + \" > leafBuilder\") } }) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
+			),
+		])
+	}
+
+	@Test
+	func probes_buildAnotherLibrarysBuilderTypeAtEachPlace_whenACarrierHoldsOne() throws {
+		let source = try source(ofLine: "shape=two reader=b")
+		#expect(source.probes(generatedFiles: ["S7_Root+SafeDI.swift": """
+		extension S7_A {
+			public final class __safeDI_PartCarrier<__safeDI_Built> {
+				public let part: () -> __safeDI_Built
+			}
+		}
+		extension S7_Root {
+			public enum Scope {
+				public struct __safeDI_Builder<__safeDI_Built> {
+					public let leaf: () -> __safeDI_Built
+				}
+			}
+
+			public final class __safeDI_LeafCarrier<__safeDI_Built> {
+				public let mid: S7_A.__safeDI_PartCarrier<Scope.__safeDI_Builder<__safeDI_Built>>
+			}
+
+			internal init(
+				__safeDI_leaf: __safeDI_LeafCarrier<S7_Leaf>
+			) {
+				fatalError()
+			}
+		}
+		"""], seed: 7) == [
+			DifferentialValueProbe(
+				name: "S7_Root(__safeDI_leaf: each place)",
+				expression: "{ @Sendable func builder2(_ place: String) -> S7_Root.Scope.__safeDI_Builder<S7_Leaf> { .init(leaf: { differentialValueSample(S7_Leaf(), named: place + \" > leaf\") }) }; @Sendable func builder1(_ place: String) -> S7_A.__safeDI_PartCarrier<S7_Root.Scope.__safeDI_Builder<S7_Leaf>> { .init(part: { builder2(place + \" > part\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(mid: builder1(place + \" > mid\")) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
+			),
+		])
+	}
+
+	@Test
 	func probes_callNoEntryThatRequiresAValueNoSampleStandsFor() throws {
 		let source = try source(ofLine: "shape=two reader=b")
 		#expect(source.probes(generatedFiles: ["S7_Root+SafeDI.swift": """

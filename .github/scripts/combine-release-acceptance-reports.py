@@ -19,6 +19,9 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
     stale <seed> <class> <reason>    (a listed seed that no longer shows its class)
+    failure|stale <seed> parameters <detail> (as above, of a parameter that a mock
+                                     or initializer no longer takes, whatever
+                                     the seed's class)
     problem <text>                   (anything wrong with the run itself)
     classes A=<n> B=<n> C=<n> D=<n> E=<n> F=<n> X=<n>
     rejections tool=<n> macro=<n> compile=<n>
@@ -79,17 +82,17 @@ if judges_whole_lists:
 # graphs of the pull-request parts, and 1250 and 1997 of the whole lists.
 # Cross-module connect: line 399 compared 879 of the pull-request part and 2901
 # of the whole list.
-# Cross-module above and openapp: line 399 compared 253 and 33 graphs of the
-# pull-request parts, and 2434 and 337 of the whole lists.
-# Cross-module types, manual and closures: line 399 compared 210, 235 and 88
-# graphs of the pull-request parts, and 1865, 757 and 88 of the whole lists.
+# Cross-module above and openapp: line 399 compared 269 and 34 graphs of the
+# pull-request parts, and 2500 and 365 of the whole lists.
+# Cross-module types, manual and closures: line 399 compared 210, 237 and 88
+# graphs of the pull-request parts, and 1867, 760 and 88 of the whole lists.
 # Cross-module reentry, recv and formmock: line 399 compared 103, 200 and 120
 # graphs of the pull-request parts, and 598, 1282 and 591 of the whole lists.
 # Cross-module landings: line 399 compared 230 graphs of the pull-request part,
 # and 1223 of the whole list.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 225, "cross-module-openapp": 29, "cross-module-types": 189, "cross-module-manual": 211, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207}
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 53, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 242, "cross-module-openapp": 30, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2170, "cross-module-openapp": 300, "cross-module-types": 1678, "cross-module-manual": 681, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100})
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}

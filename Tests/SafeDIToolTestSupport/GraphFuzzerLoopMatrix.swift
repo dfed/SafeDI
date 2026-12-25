@@ -533,7 +533,7 @@ struct GraphFuzzerLoopMatrixSource {
 	/// The class that fulfills each protocol and type alias, by its name.
 	let fulfillingTypeNames: [String: String]
 	/// The type each type alias the probes write a value of names, by the alias's name, where its text is the app's own
-	/// rather than the fuzzer's (`GraphFuzzerCrossModuleListedSet.readsDeclarationTexts`).
+	/// rather than the fuzzer's.
 	var typeAliases = [String: String]()
 
 	/// The type each generic type alias the probes write a value of names, such as `(Value) -> Void`, by the alias's name with
@@ -549,9 +549,6 @@ struct GraphFuzzerLoopMatrixSource {
 	var callsBuildersOfSeveralForwardedProperties = false
 	/// Whether an entry that requires an optional no sample stands for is called with `nil`, rather than skipped.
 	var passesNilWhereAnOptionalHasNoSample = false
-	/// Whether a builder handed over for a place names the sample it returns after the place, where the built type records
-	/// nothing itself, so that a mock that calls another place's builder builds another value.
-	var namesSampleAfterItsPlace = false
 }
 
 /// Builds a graph's source from its properties, or finds that they contradict each other.
@@ -1355,7 +1352,9 @@ extension GraphFuzzerLoopMatrixSource {
 	/// A public mock that takes a builder also has a `__safeDI_mock`, which another module's generated code calls with a
 	/// builder for each place the mocked tree builds the value at. Each is called once more with builders that tell the
 	/// place and what they were handed (`BuilderPlaces`), since a mock that calls one place's builder at another looks
-	/// right to a person, who passes one builder for all.
+	/// right to a person, who passes one builder for all. So is the initializer of a seam that leaves a place open, which
+	/// only the generated code of the module above calls: a root above reaches its places through builders of its own, which
+	/// build one value at every place.
 	///
 	/// No probe passes `safeDIOverrides`, or calls an entry that requires a value no sample stands for.
 	func probes(generatedFiles: [String: String], seed: UInt64) -> [DifferentialValueProbe] {
@@ -1430,17 +1429,20 @@ extension GraphFuzzerLoopMatrixSource {
 
 		let callee: String
 		let parameters: [Parameter]
-		/// Whether the entry is a public mock's `__safeDI_mock`.
+		/// Whether only generated code calls the entry, with a builder for each place it leaves open: a public mock's
+		/// `__safeDI_mock`, or a seam's initializer whose parameters' labels begin with `__safeDI_`.
 		let takesBuilderForEachPlace: Bool
 	}
 
-	/// A type generated code passes a public mock's builders in: one builder for each place, or another such type for what
-	/// lies beneath it.
+	/// A type generated code passes a public mock's or a seam's builders in: one builder for each place, or another such type
+	/// for what lies beneath it.
 	private struct BuilderType {
 		struct Member {
 			let label: String
-			let parameterCount: Int
-			/// What the builder returns: the type of another `BuilderType`, or the built value's placeholder.
+			/// How many values the builder takes, or `nil` for a member that holds another `BuilderType` itself, which a place
+			/// that is built at once, not by a builder, has.
+			let parameterCount: Int?
+			/// What the member is or its builder returns: another `BuilderType`, or the built value's placeholder.
 			let returnType: String
 		}
 
@@ -1450,6 +1452,21 @@ extension GraphFuzzerLoopMatrixSource {
 
 		static let name = "__safeDI_Builder"
 		static let builtTypePlaceholder = "__safeDI_Built"
+
+		init(extendedTypeName: String, members: MemberBlockItemListSyntax) {
+			self.extendedTypeName = extendedTypeName
+			self.members = members.compactMap { member in
+				guard let binding = member.decl.as(VariableDeclSyntax.self)?.bindings.first, let type = binding.typeAnnotation?.type else { return nil }
+				let function = type.as(FunctionTypeSyntax.self) ?? type.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self)
+				return Member(label: binding.pattern.trimmedDescription, parameterCount: function?.parameters.count, returnType: (function?.returnClause.type ?? type).trimmedDescription)
+			}
+		}
+
+		/// Whether a declaration of generated code is such a type: a mock's or a seam's scope nests a structure, `name`, and a
+		/// seam's extension declares a class for each place it leaves open, `__safeDI_EngineCarrier`.
+		static func isDeclared(byName name: String, genericParameters: GenericParameterClauseSyntax?) -> Bool {
+			name.hasPrefix("__safeDI_") && genericParameters?.parameters.first?.name.text == builtTypePlaceholder
+		}
 	}
 
 	private final class EntryCollector: SyntaxVisitor {
@@ -1468,45 +1485,40 @@ extension GraphFuzzerLoopMatrixSource {
 			for member in node.memberBlock.members {
 				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.text == "mock" || function.name.text == "__safeDI_mock" {
 					addEntry(calling: "\(typeName).\(function.name.text)", parameters: function.signature.parameterClause.parameters, takesBuilderForEachPlace: function.name.text == "__safeDI_mock")
-				} else if let enumeration = member.decl.as(EnumDeclSyntax.self) {
-					addBuilderTypes(in: enumeration, beneath: typeName, extendedTypeName: typeName)
 				} else if let initializer = member.decl.as(InitializerDeclSyntax.self) {
-					addEntry(calling: typeName, parameters: initializer.signature.parameterClause.parameters, takesBuilderForEachPlace: false)
+					let parameters = initializer.signature.parameterClause.parameters
+					addEntry(calling: typeName, parameters: parameters, takesBuilderForEachPlace: parameters.contains { $0.firstName.text.hasPrefix("__safeDI_") })
 				}
 			}
+			addBuilderTypes(in: node.memberBlock, beneath: typeName, extendedTypeName: typeName)
 			return .skipChildren
 		}
 
 		private let typeNames: Set<String>
 
-		/// Adds the entry, unless only generated code calls it: a parameter's label then begins with `__safeDI_`.
+		/// Adds the entry, unless it is a `mock()` only generated code calls: a parameter's label then begins with `__safeDI_`.
 		private func addEntry(calling callee: String, parameters: FunctionParameterListSyntax, takesBuilderForEachPlace: Bool) {
-			guard !parameters.contains(where: { $0.firstName.text.hasPrefix("__safeDI_") }) else { return }
+			guard takesBuilderForEachPlace || !parameters.contains(where: { $0.firstName.text.hasPrefix("__safeDI_") }) else { return }
 			entries.append(Entry(callee: callee, parameters: parameters.map { parameter in
 				Entry.Parameter(label: parameter.firstName.text, type: parameter.type, hasDefault: parameter.defaultValue != nil)
 			}, takesBuilderForEachPlace: takesBuilderForEachPlace))
 		}
 
-		private func addBuilderTypes(in enumeration: EnumDeclSyntax, beneath path: String, extendedTypeName: String) {
-			let path = "\(path).\(enumeration.name.text)"
-			for member in enumeration.memberBlock.members {
-				if let nested = member.decl.as(EnumDeclSyntax.self) {
-					addBuilderTypes(in: nested, beneath: path, extendedTypeName: extendedTypeName)
-				} else if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == BuilderType.name {
-					builderTypes["\(path).\(BuilderType.name)"] = BuilderType(extendedTypeName: extendedTypeName, members: structure.memberBlock.members.compactMap { member in
-						guard let binding = member.decl.as(VariableDeclSyntax.self)?.bindings.first,
-						      let type = binding.typeAnnotation?.type,
-						      let function = type.as(FunctionTypeSyntax.self) ?? type.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self)
-						else { return nil }
-						return BuilderType.Member(label: binding.pattern.trimmedDescription, parameterCount: function.parameters.count, returnType: function.returnClause.type.trimmedDescription)
-					})
+		private func addBuilderTypes(in memberBlock: MemberBlockSyntax, beneath path: String, extendedTypeName: String) {
+			for member in memberBlock.members {
+				if let enumeration = member.decl.as(EnumDeclSyntax.self) {
+					addBuilderTypes(in: enumeration.memberBlock, beneath: "\(path).\(enumeration.name.text)", extendedTypeName: extendedTypeName)
+				} else if let structure = member.decl.as(StructDeclSyntax.self), BuilderType.isDeclared(byName: structure.name.text, genericParameters: structure.genericParameterClause) {
+					builderTypes["\(path).\(structure.name.text)"] = BuilderType(extendedTypeName: extendedTypeName, members: structure.memberBlock.members)
+				} else if let carrier = member.decl.as(ClassDeclSyntax.self), BuilderType.isDeclared(byName: carrier.name.text, genericParameters: carrier.genericParameterClause) {
+					builderTypes["\(path).\(carrier.name.text)"] = BuilderType(extendedTypeName: extendedTypeName, members: carrier.memberBlock.members)
 				}
 			}
 		}
 	}
 
-	/// Writes the call of a public mock's `__safeDI_mock` whose builders each tell the place they are called for. A loop's
-	/// builder types name one another, so each is made by a local function, called when a builder beneath it is.
+	/// Writes the call of an entry that takes a builder for each place, whose builders each tell the place they are called
+	/// for. A loop's builder types name one another, so each is made by a local function, called when a builder beneath it is.
 	private struct BuilderPlaces {
 		init(builderTypes: [String: BuilderType], samples: Samples) {
 			self.builderTypes = builderTypes
@@ -1518,7 +1530,8 @@ extension GraphFuzzerLoopMatrixSource {
 			var arguments = [String]()
 			var names = [String]()
 			for parameter in entry.parameters where !parameter.hasDefault {
-				if let builder = expression(ofBuilderType: parameter.type.trimmedDescription, spelledBeneath: nil, builtType: nil, place: "\"\(parameter.label)\"") {
+				let type = resolved(parameter.type.trimmedDescription, spelledBeneath: String(entry.callee.prefix { $0 != "." }), building: BuilderType.builtTypePlaceholder)
+				if let builder = expression(ofBuilderType: type, place: "\"\(parameter.label)\"") {
 					arguments.append("\(parameter.label): \(builder)")
 					names.append("\(parameter.label): each place")
 				} else if let sample = samples.expression(of: parameter.type, named: parameter.label) {
@@ -1541,35 +1554,54 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// A value of the builder type `type`, `Path.__safeDI_Builder<T>`, whose places begin with `place`, an expression of a
 		/// string, or `nil` when the generated code declares no such type.
-		private mutating func expression(ofBuilderType type: String, spelledBeneath extendedTypeName: String?, builtType: String?, place: String) -> String? {
-			guard let argumentStart = type.firstIndex(of: "<"), type.hasSuffix(">") else { return nil }
-			let spelledName = String(type[..<argumentStart])
-			let name = extendedTypeName.map { "\($0).\(spelledName)" } ?? spelledName
-			let builtType = builtType ?? String(type[type.index(after: argumentStart)...].dropLast())
-			guard let functionName = functionNamesByType[name] ?? writtenFunctionName(forBuilderTypeNamed: name, builtType: builtType) else { return nil }
+		private mutating func expression(ofBuilderType type: String, place: String) -> String? {
+			guard let functionName = functionNamesByType[type] ?? writtenFunctionName(forBuilderType: type) else { return nil }
 			return "\(functionName)(\(place))"
 		}
 
-		/// The name of the function this writes for the builder type `name`, or `nil` when the generated code declares no such type.
-		private mutating func writtenFunctionName(forBuilderTypeNamed name: String, builtType: String) -> String? {
-			guard let builderType = builderTypes[name] else { return nil }
+		/// The name of the function this writes for the builder type `type`, or `nil` when the generated code declares no such type.
+		private mutating func writtenFunctionName(forBuilderType type: String) -> String? {
+			guard let (name, builtType) = Self.split(type), let builderType = builderTypes[name] else { return nil }
 			let functionName = "builder\(functionNamesByType.count)"
-			functionNamesByType[name] = functionName
+			functionNamesByType[type] = functionName
 			var arguments = [String]()
 			for member in builderType.members {
 				let place = "place + \" > \(member.label)\""
+				let returnType = resolved(member.returnType, spelledBeneath: builderType.extendedTypeName, building: builtType)
 				let built: String
-				if member.returnType == BuilderType.builtTypePlaceholder {
-					guard let value = samples.builtValue(ofTypeNamed: builtType, place: place, parameterCount: member.parameterCount) else { return nil }
+				if Self.split(returnType).map({ builderTypes.keys.contains($0.name) }) == true {
+					guard let value = expression(ofBuilderType: returnType, place: place) else { return nil }
+					built = member.parameterCount.map { Samples.closure(takingUnused: $0, returning: value) } ?? value
+				} else if member.returnType == BuilderType.builtTypePlaceholder, let parameterCount = member.parameterCount {
+					guard let value = samples.builtValue(ofTypeNamed: builtType, place: place, parameterCount: parameterCount) else { return nil }
 					built = value
+				} else if member.returnType.hasSuffix(".Builder"), let parameterCount = member.parameterCount {
+					// Where the place holds an instantiator, its builder is one of that instantiator, `Instantiator<T>.Builder`.
+					guard let value = samples.builtValue(ofTypeNamed: builtType, place: place, parameterCount: 1) else { return nil }
+					built = Samples.closure(takingUnused: parameterCount, returning: value)
 				} else {
-					guard let value = expression(ofBuilderType: member.returnType, spelledBeneath: builderType.extendedTypeName, builtType: builtType, place: place) else { return nil }
-					built = Samples.closure(takingUnused: member.parameterCount, returning: value)
+					return nil
 				}
 				arguments.append("\(member.label): \(built)")
 			}
-			functions.append("@Sendable func \(functionName)(_ place: String) -> \(name)<\(builtType)> { .init(\(arguments.joined(separator: ", "))) }")
+			functions.append("@Sendable func \(functionName)(_ place: String) -> \(type) { .init(\(arguments.joined(separator: ", "))) }")
 			return functionName
+		}
+
+		/// `type`, a type an extension of `extendedTypeName` spells, with the extension's own builder types spelled in full and
+		/// the placeholder replaced by `builtType`. What a library's builder type builds for a module above it may be another
+		/// builder type, of the places beneath: `Mid.__safeDI_PartCarrier<Scope.__safeDI_Builder<__safeDI_Built>>`.
+		private func resolved(_ type: String, spelledBeneath extendedTypeName: String, building builtType: String) -> String {
+			guard type != BuilderType.builtTypePlaceholder else { return builtType }
+			guard let (name, argument) = Self.split(type) else { return type }
+			let nameBeneath = "\(extendedTypeName).\(name)"
+			return "\(builderTypes.keys.contains(nameBeneath) ? nameBeneath : name)<\(resolved(argument, spelledBeneath: extendedTypeName, building: builtType))>"
+		}
+
+		/// The name and the generic arguments of `type`, or `nil` where it has none.
+		private static func split(_ type: String) -> (name: String, argument: String)? {
+			guard let argumentStart = type.firstIndex(of: "<"), type.hasSuffix(">") else { return nil }
+			return (String(type[..<argumentStart]), String(type[type.index(after: argumentStart)...].dropLast()))
 		}
 	}
 
@@ -1586,7 +1618,6 @@ extension GraphFuzzerLoopMatrixSource {
 			structureNames = source.structureNames
 			routeTypeNames = source.routeTypeNames
 			passesNilWhereAnOptionalHasNoSample = source.passesNilWhereAnOptionalHasNoSample
-			namesSampleAfterItsPlace = source.namesSampleAfterItsPlace
 		}
 
 		/// What the initializer of a class that records where its builder was called says, which a listed app's class of the
@@ -1598,7 +1629,7 @@ extension GraphFuzzerLoopMatrixSource {
 		/// A value of `type`, whose objects are samples named `name`, or `nil` when there is none, as for `SafeDIOverrides`.
 		/// An optional gets a value too.
 		func expression(of type: TypeSyntax, named name: String) -> String? {
-			expression(of: type, naming: { "differentialValueSample(\($0), named: \"\(name)\")" }, visiting: [])
+			expression(of: type, naming: "\"\(name)\"", visiting: [])
 		}
 
 		/// A closure that takes `parameterCount` arguments it doesn't read and returns `value`.
@@ -1608,15 +1639,14 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// A builder of a type `GraphFuzzerLoopMatrixSource.builtTypeNames` names, whose value tells `place` and the
 		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
-		/// its sample, which tells neither, or `place` alone where `namesSampleAfterItsPlace`; or `nil` where it has no sample.
-		/// A class made on a route tells `place` alone.
+		/// its sample, named `place`, which tells it alone; or `nil` where it has no sample. A class made on a route tells
+		/// `place` alone too.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
 			if routeTypeNames.contains(bareName(of: prefixedName)) {
 				return Self.closure(takingUnused: parameterCount, returning: "\(prefixedName)(route: \(place))")
 			}
 			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
-				let sampleName = namesSampleAfterItsPlace ? place : "\"built\""
-				return expression(of: type(prefixedName), naming: { "differentialValueSample(\($0), named: \(sampleName))" }, visiting: []).map { Self.closure(takingUnused: parameterCount, returning: $0) }
+				return expression(of: type(prefixedName), naming: place, visiting: []).map { Self.closure(takingUnused: parameterCount, returning: $0) }
 			}
 			let handed = (0..<parameterCount).map { "$\($0)" }
 			return "{ \(prefixedName)(place: \(place), handed: [\(handed.joined(separator: ", "))]) }"
@@ -1637,14 +1667,13 @@ extension GraphFuzzerLoopMatrixSource {
 		private let structureNames: Set<String>
 		private let routeTypeNames: Set<String>
 		private let passesNilWhereAnOptionalHasNoSample: Bool
-		private let namesSampleAfterItsPlace: Bool
 
 		/// - Parameters:
-		///   - naming: Marks an object the sample holds, or `nil` for what another sample holds, which the describer never
-		///     shows: a wrapper there builds nothing.
+		///   - naming: An expression of the name an object the sample holds is marked with, or `nil` for what another sample
+		///     holds, which the describer never shows: a wrapper there builds nothing.
 		///   - visiting: The types being built around this one. A type that takes itself by value, through a type that reads
 		///     it, has no sample.
-		private func expression(of type: TypeSyntax, naming: ((String) -> String)?, visiting: Set<String>) -> String? {
+		private func expression(of type: TypeSyntax, naming: String?, visiting: Set<String>) -> String? {
 			if let optional = type.as(OptionalTypeSyntax.self) {
 				guard naming != nil else { return "nil" }
 				return expression(of: optional.wrappedType, naming: naming, visiting: visiting) ?? (passesNilWhereAnOptionalHasNoSample ? "nil" : nil)
@@ -1657,6 +1686,13 @@ extension GraphFuzzerLoopMatrixSource {
 				return expression(of: existential.constraint, naming: naming, visiting: visiting)
 			} else if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first {
 				return expression(of: element.type, naming: naming, visiting: visiting)
+			} else if let tuple = type.as(TupleTypeSyntax.self) {
+				let elements = tuple.elements.compactMap { element in
+					expression(of: element.type, naming: naming, visiting: visiting).map { "\(element.firstName.map { "\($0.text): " } ?? "")\($0)" }
+				}
+				return elements.count == tuple.elements.count ? "(\(elements.joined(separator: ", ")))" : nil
+			} else if let array = type.as(ArrayTypeSyntax.self) {
+				return expression(of: array.element, naming: naming, visiting: visiting).map { "[\($0)]" }
 			} else if let function = type.as(FunctionTypeSyntax.self) {
 				let returnType = function.returnClause.type.trimmedDescription
 				let returned = returnType == "Void" || returnType == "()" ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
@@ -1667,7 +1703,7 @@ extension GraphFuzzerLoopMatrixSource {
 				// A structure a class nests, which a listed app's own text declares, beside a type of its name outside it.
 				if supportingTypeNames.contains("\(outerName).\(nestedName)") {
 					let built = "\(typeNamePrefix)\(outerName).\(typeNamePrefix)\(nestedName)()"
-					return naming.map { $0(built) } ?? built
+					return Self.marked(built, naming: naming)
 				}
 				return expression(ofTypeNamed: member.name.text, genericArguments: member.genericArgumentClause, naming: naming, visiting: visiting)
 			} else if let identifier = type.as(IdentifierTypeSyntax.self) {
@@ -1677,7 +1713,7 @@ extension GraphFuzzerLoopMatrixSource {
 			}
 		}
 
-		private func expression(ofTypeNamed prefixedName: String, genericArguments: GenericArgumentClauseSyntax?, naming: ((String) -> String)?, visiting: Set<String>) -> String? {
+		private func expression(ofTypeNamed prefixedName: String, genericArguments: GenericArgumentClauseSyntax?, naming: String?, visiting: Set<String>) -> String? {
 			// A public mock's builder type is no wrapper: only `BuilderPlaces` writes its value.
 			guard prefixedName != BuilderType.name else { return nil }
 			if let genericArguments {
@@ -1695,6 +1731,9 @@ extension GraphFuzzerLoopMatrixSource {
 			}
 			let name = bareName(of: prefixedName)
 			let built: String
+			if let value = Self.standardLibraryValue(ofTypeNamed: name, naming: naming) {
+				return value
+			}
 			if let aliased = typeAliases[name] {
 				return expression(of: type(aliased), naming: naming, visiting: visiting.union([name]))
 			} else if let fulfillingTypeName = fulfillingTypeNames[name] {
@@ -1716,7 +1755,25 @@ extension GraphFuzzerLoopMatrixSource {
 			} else {
 				return nil
 			}
-			return naming.map { $0(built) } ?? built
+			return Self.marked(built, naming: naming)
+		}
+
+		/// `built`, marked with the name `naming` is an expression of.
+		private static func marked(_ built: String, naming: String?) -> String {
+			naming.map { "differentialValueSample(\(built), named: \($0))" } ?? built
+		}
+
+		/// A value of `String` or `Int`, which no mark tells apart, so it is the name or its length; or `nil` for another type.
+		/// Without one the describer calls no builder that forwards such a value, and nothing beneath it is compared.
+		private static func standardLibraryValue(ofTypeNamed name: String, naming: String?) -> String? {
+			switch name {
+			case "String":
+				naming ?? "\"\""
+			case "Int":
+				naming.map { "(\($0)).count" } ?? "0"
+			default:
+				nil
+			}
 		}
 
 		/// The name the graph gives the type `name` names, with the seed's prefix as generated code has it, or without.
@@ -1743,7 +1800,7 @@ extension GraphFuzzerLoopMatrixSource {
 		private static let unreachableSample = "differentialValueUnreachableSample()"
 
 		/// An instantiator or a lazily instantiated value that builds a sample of what it names.
-		private func wrapperExpression(named name: String, genericArguments: [TypeSyntax], naming: ((String) -> String)?, visiting: Set<String>) -> String? {
+		private func wrapperExpression(named name: String, genericArguments: [TypeSyntax], naming: String?, visiting: Set<String>) -> String? {
 			// Any other generic type is the app's own, such as `Box<Int>`, which no sample stands for.
 			guard let builtType = genericArguments.last, name.hasSuffix("Instantiator") || name.hasSuffix("LazilyInstantiated") else { return nil }
 			let takesForwardedValue = genericArguments.count == 2

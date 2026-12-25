@@ -102,16 +102,24 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// How many calls above a wrapper tell its meetings apart when the corpus's values are compared
 	/// (`DifferentialValueLimits`), or `nil` where every meeting is traversed. The loop matrix's types meet one another
 	/// through every kind of builder in one loop, so its paths multiply at each lap. Five calls find every value known to
-	/// differ that traversing each meeting finds; three miss some. A landings app’s loop of six types needs six.
+	/// differ that traversing each meeting finds in a loop of up to five types; three miss some. A loop of six types, as
+	/// `landings` and the test matrix's random graphs have, needs six.
 	var traversalContextLength: Int? {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock:
+		case .loopMatrix:
 			5
-		case .crossModuleLandings:
+		case .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			6
 		}
+	}
+
+	/// `traversalContextLength` of a graph compared on its own, since its probe spends the batch's traversals. Where both
+	/// releases generate the same code, only their runtimes can build other values, which two calls show: some of these
+	/// graphs' types open one another in so many orders that six calls spend the isolated budget too, after ten minutes.
+	func isolatedTraversalContextLength(ofGraphWithSameGeneratedCode hasSameGeneratedCode: Bool) -> Int? {
+		traversalContextLength.map { hasSameGeneratedCode ? 2 : $0 }
 	}
 
 	/// Whether the corpus draws every graph with six or seven types (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
@@ -372,6 +380,10 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	/// What the verdict rests on: the first diagnostics of a rejection or failed compile, the new warnings, or the
 	/// differing values.
 	var details = ""
+	/// What a caller of the older release's generated code can write that this tree's doesn't take
+	/// (`GraphFuzzerOfferedParameters.losses(since:)`): a break beside the class, whatever the class, since no probe can
+	/// pass a parameter that only one release offers. Empty where one release rejects the graph.
+	var lostParameters: [String] = []
 
 	/// The verdict's class, with the older release's rejection reason after a slash.
 	var classDescription: String {
@@ -436,14 +448,16 @@ enum GraphFuzzerReleaseAcceptance {
 		case let .rejected(diagnostics):
 			return .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentRejects, details: quoted(errorLinesOf: diagnostics)))
 		case let .compiled(generatedFiles, toolWarnings, compilation):
+			let lostParameters = GraphFuzzerOfferedParameters(generatedFiles: generatedFiles).losses(since: GraphFuzzerOfferedParameters(generatedFiles: olderGeneratedFiles))
 			guard compilation.exitCode == 0 else {
 				let errors = compilation.messages(ofSeverity: .error, inGeneratedFiles: false) + compilation.messages(ofSeverity: .error, inGeneratedFiles: true)
 				return .decided(GraphFuzzerReleaseVerdict(
 					verdictClass: .currentDoesNotCompile,
 					details: quoted(errors.isEmpty ? ["The compiler located no error and exited with \(compilation.exitCode), as when it crashes."] : errors),
+					lostParameters: lostParameters,
 				))
 			}
-			var verdict = GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree)
+			var verdict = GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, lostParameters: lostParameters)
 			let newSourceDiagnostics = messages(
 				compilation.messages(ofSeverity: .warning, inGeneratedFiles: false) + toolWarnings.map(warningMessage(of:)),
 				notIn: olderCompilation.messages(ofSeverity: .warning, inGeneratedFiles: false) + olderToolWarnings.map(warningMessage(of:)),
@@ -660,9 +674,10 @@ enum GraphFuzzerReleaseAcceptance {
 		if !graphsSpendingTraversals.isEmpty {
 			let isolatedComparisons = try await withThrowingTaskGroup(of: (name: String, result: Result<DifferentialValueComparison, DifferentialValueOracleError>?, filesToDelete: [URL]).self) { group in
 				for graph in graphsSpendingTraversals {
+					let hasSameGeneratedCode = graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
 					group.addTask {
 						var filesToDelete = [URL]()
-						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.traversalContextLength), filesToDelete: &filesToDelete)?.first
+						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode)), filesToDelete: &filesToDelete)?.first
 						return (graph.name, comparison?.result, filesToDelete)
 					}
 				}

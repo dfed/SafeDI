@@ -371,6 +371,22 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func manualSource_readsPropertyOnce_whenEachBranchOfAConditionDeclaresIt() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 637).source
+		#expect(source.types.first { $0.name == "Reader" }?.properties.map(\.label) == ["anyABuilder"])
+	}
+
+	@Test
+	func manualProbes_passASuperclass_whenAMockRequiresOne() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 179).source
+		#expect(source.probes(generatedFiles: ["Root.swift": """
+		extension S179_Root {
+			public static func mock(leaf: S179_LeafBase) -> S179_Root {}
+		}
+		"""], seed: 179).map(\.expression) == ["S179_Root.mock(leaf: differentialValueSample(S179_LeafBase(), named: \"leaf\"))"])
+	}
+
+	@Test
 	func manualSource_readsPropertiesPastThePropertyWrapper_whenAppWrapsItsProperties() throws {
 		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 9).source.types.first { $0.name == "Root" })
 		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [
@@ -457,9 +473,9 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
-	func listedSource_namesTypeAliasesTheAppDeclares_whenSetResolvesThem() throws {
+	func listedSource_namesTypeAliases_whenAppDeclaresThem() throws {
 		#expect(try GraphFuzzerCrossModuleListedSet.types.source(forSeed: 698).source.typeAliases == ["Handler": "() -> Mark", "SendableHandler": "@Sendable () -> Mark"])
-		#expect(try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).source.typeAliases.isEmpty)
+		#expect(try GraphFuzzerCrossModuleListedSet.connect.source(forSeed: 717).source.typeAliases == ["Refresh": "() -> Void"])
 	}
 
 	@Test
