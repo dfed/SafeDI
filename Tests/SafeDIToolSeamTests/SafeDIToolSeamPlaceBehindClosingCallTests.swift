@@ -151,9 +151,6 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		#if canImport(Part)
 		import Part
 		#endif
-		#if canImport(SafeDI)
-		import SafeDI
-		#endif
 
 		extension Street {
 		    nonisolated public enum SafeDIScope_Leaf {
