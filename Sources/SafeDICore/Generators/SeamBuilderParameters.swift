@@ -450,9 +450,18 @@ extension DependencyTreeGenerator {
 		)
 		var hole = additions.presenting(siteHole)
 		hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
-		hole.reenteringCallDeclarations = adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
-		hole.reenteringPlaceFields = adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
-		hole.declarationsHiddenByFields = contents.declarationsHiddenByFields
+		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
+		let reenteringCallDeclarations = adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
+		if !reenteringCallDeclarations.isEmpty {
+			hole.reenteringCallDeclarations = reenteringCallDeclarations
+		}
+		let reenteringPlaceFields = adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
+		if !reenteringPlaceFields.isEmpty {
+			hole.reenteringPlaceFields = reenteringPlaceFields
+		}
+		if !contents.declarationsHiddenByFields.isEmpty {
+			hole.declarationsHiddenByFields = contents.declarationsHiddenByFields
+		}
 		return hole
 	}
 
@@ -801,7 +810,10 @@ extension DependencyTreeGenerator {
 				!fieldsHandedOn.contains { $0.property.label == declaration.property.label }
 			}
 			var presented = hole.addingUncarriedDeclarations(uncarried, isSendable: isSendable)
-			presented.fields += fieldsHandedOn
+			if !fieldsHandedOn.isEmpty {
+				presented.fields += fieldsHandedOn
+			}
+			guard !declarationsBoundOnPathsToCalls.isEmpty else { return presented }
 			presented.uncarriedDeclarations = presented.uncarriedDeclarations.map { declaration in
 				guard declaration.isBoundFromCallersArgument, let boundOnPath = declarationsBoundOnPathsToCalls[declaration.property.label] else { return declaration }
 				return boundOnPath
@@ -2808,6 +2820,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 extension SeamSignature.Hole {
 	/// This hole with `declarations` among the declarations a fill cannot read.
 	func addingUncarriedDeclarations(_ declarations: [UncarriedDeclaration], isSendable: Bool) -> SeamSignature.Hole {
+		guard !declarations.isEmpty || isSendable != self.isSendable else { return self }
 		var hole = self
 		hole.uncarriedDeclarations += declarations
 		hole.isSendable = isSendable

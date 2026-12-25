@@ -1276,9 +1276,7 @@ extension DependencyTreeGenerator {
 		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
 		step { reading in
 			guard reading.readsPlaces, let world = reading.world, let parameters = reading.parameters else { return }
-			reading.assembledPlaces = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-				SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
-			}
+			reading.assembledPlaces = SeamPlacesDrafts(world: world.world, tree: world.tree).assembledPlaces(parameters: parameters.parameters, access: SeamPlacesFieldAccess(proof: proof, seam: reading.seam, instantiables: instantiables), cycleParameters: cycleParameters)
 		}
 		// Made once for the holes of the seam's own sites and its builders.
 		step { reading in

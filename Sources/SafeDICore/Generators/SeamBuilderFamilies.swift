@@ -381,8 +381,7 @@ extension DependencyTreeGenerator {
 				}
 				innerScopeNodesByKey.merge(byType.innerScopeNodesByKey) { $0.union($1) }
 				for (site, enumPlace) in byType.enumPlaceBySite {
-					holesBySite[site]?.enumPlace = enumPlace
-					holesBySite[site]?.scopeTypeName = enumPlace.enumTypeName
+					holesBySite[site]?.setEnumPlace(enumPlace)
 				}
 			}
 			for isSendable in [false, true] {
@@ -459,16 +458,25 @@ extension DependencyTreeGenerator {
 		// Every place carries the names of the builder of its family, a fill's among them: a place in a `@Sendable` enum is
 		// built by the `@Sendable` builder, which its fill is handed to, so the fill is `@Sendable`.
 		let sitesInOrder = sortKeyBySite.map { (site: $0.key, sortKey: $0.value) }.sorted { $0.sortKey < $1.sortKey }.map(\.site)
+		var builderNamesByFamily = [SeamSignature.ScopeEnum.Key: SeamSignature.Hole.BuilderNames]()
 		for site in sitesInOrder {
 			guard let hole = holesBySite[site], hole.innerSeamType == nil else { continue }
 			let isSendable = hole.enumPlace?.isBuiltBySendableBuilder ?? false
 			let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.builderLabel = label(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.narrowerTierBuilderLabels = narrowerTierLabels(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.internalName = internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: label(of: hole.holeType, isSendable: isSendable))
-			if isSendable {
-				holesBySite[site]?.isSendable = true
+			let builder: SeamSignature.Hole.BuilderNames
+			if let namesOfFamily = builderNamesByFamily[key] {
+				builder = namesOfFamily
+			} else {
+				let builderLabel = label(of: hole.holeType, isSendable: isSendable)
+				builder = SeamSignature.Hole.BuilderNames(
+					label: builderLabel,
+					narrowerTierLabels: narrowerTierLabels(of: hole.holeType, isSendable: isSendable),
+					internalName: internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: builderLabel),
+					isSendable: isSendable,
+				)
+				builderNamesByFamily[key] = builder
 			}
+			holesBySite[site]?.setBuilder(builder)
 		}
 		// The functions that build the wrapper places come after the builders. Two places in separate scopes of the tree may
 		// share a function name, since neither function is in scope where the other is declared; none may equal a builder,
@@ -521,6 +529,9 @@ extension DependencyTreeGenerator {
 		}
 		for site in holesBySite.keys {
 			guard let hole = holesBySite[site], hole.innerSeamType == nil, let enumPlace = hole.enumPlace else { continue }
+			routeMembersBySite[site] = namedMembers(routeMembersBySite[site] ?? [], of: enumPlace.route, to: hole.sitePath, ofHoleType: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder)
+			// Only an inner scope on the route is named here, and few routes have one.
+			guard enumPlace.route.contains(where: { $0.innerScope != nil }) else { continue }
 			holesBySite[site]?.enumPlace = SeamSignature.Hole.EnumPlace(
 				nestedByTypeIn: enumPlace.enumTypeName,
 				rootEnumTypeName: enumPlace.rootEnumTypeName,
@@ -531,7 +542,6 @@ extension DependencyTreeGenerator {
 				route: namedRoute(enumPlace.route, to: hole.sitePath),
 				values: enumPlace.values,
 			)
-			routeMembersBySite[site] = namedMembers(routeMembersBySite[site] ?? [], of: enumPlace.route, to: hole.sitePath, ofHoleType: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder)
 		}
 		callRoutes = callRoutes.map { callRoute in
 			SeamSignature.CallRoute(

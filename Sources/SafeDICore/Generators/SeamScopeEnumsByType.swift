@@ -246,8 +246,9 @@ extension DependencyTreeGenerator {
 		}
 		/// Drafts the cases of `child`, a call made for `property` by `type` or that is `type`'s own build where it fills a
 		/// place, for each builder it fills with a type whose tree leads to a place, in the order the call takes its builders.
-		/// `fields` is what a plain case carries.
-		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
+		/// `fields` is what a plain case carries, and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
+		/// `@Sendable` case carries it on into a fill built in the function that binds it, which no case above does.
+		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
 			let plainFills = placeHolding.plainFillCasesByType[type, default: []]
 			let sendableOwnFills = placeHolding.sendableOwnFillCasesByType[type, default: []]
 			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
@@ -260,7 +261,13 @@ extension DependencyTreeGenerator {
 					handedUpKeyByFillOfProperty[FillOfProperty(type: type, property: property, innerKey: filledKey)] = handedUpKeys
 				}
 				// The level of a fulfiller that is filled itself carries what that library is forwarded.
-				fieldsForwardedByFilledKey[filledKey] = handedUpKeys.sendable == nil || leadsOnThroughOwnLevel(fulfiller) ? nil : fieldsForwarded(toCall: fulfiller)
+				let fieldsOfFulfiller = handedUpKeys.sendable == nil || leadsOnThroughOwnLevel(fulfiller) ? [] : fieldsForwarded(toCall: fulfiller) ?? []
+				// A fill in a `@Sendable` function of its own reads nothing bound outside that function.
+				let isInSendableFunctionOfItsOwn = child.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
+				let labelsOfFulfiller = Set(fieldsOfFulfiller.map(\.property.label))
+				let fieldsHandedOn = isInSendableFunctionOfItsOwn ? [] : fieldsOfOwnLevel.filter { !labelsOfFulfiller.contains($0.property.label) }
+				let carried = fieldsHandedOn + fieldsOfFulfiller
+				fieldsForwardedByFilledKey[filledKey] = carried.isEmpty ? nil : carried
 			}
 			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
 			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
@@ -295,7 +302,7 @@ extension DependencyTreeGenerator {
 					let property = fulfilling.property
 					var plainFillCases = [DraftCase]()
 					var sendableFillCases = [DraftCase]()
-					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, plainCases: &plainFillCases, sendableCases: &sendableFillCases)
+					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, fieldsOfOwnLevel: fieldsForwarded(toCall: fulfilling.call) ?? [], plainCases: &plainFillCases, sendableCases: &sendableFillCases)
 					if !placeHolding.plainFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: false) {
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
 					}
@@ -401,7 +408,7 @@ extension DependencyTreeGenerator {
 				}
 				// A call's cases for the builders it fills, after the call's own.
 				if !plainFills.isEmpty || !sendableOwnFills.isEmpty || !sendableBeneathFills.isEmpty {
-					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, plainCases: &plainCases, sendableCases: &sendableCases)
+					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, fieldsOfOwnLevel: [], plainCases: &plainCases, sendableCases: &sendableCases)
 				}
 			}
 			if !plainCases.isEmpty {

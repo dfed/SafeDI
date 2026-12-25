@@ -779,16 +779,6 @@ public actor DependencyTreeGenerator {
 		let recorded: FillFindingsFromFacts.Recorded
 	}
 
-	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
-	/// from its plan by type, where it has one. A root within the limit is built, checked and generated as before any
-	/// root was planned by type, at the same cost; only a tree that grows with its paths passes it.
-	static let scopeGeneratorLimitOfTodaysTree = 1_500
-
-	/// How many places for each scope a root reaches its tree per path must also hold before it is abandoned: a root
-	/// of thousands of types whose tree holds each a few times passes `scopeGeneratorLimitOfTodaysTree` without growing
-	/// with its paths, and abandoning its tree would cost more than it saves. Both numbers read declarations alone.
-	static let placesPerScopeOfTodaysTree = 8
-
 	/// Validates the dependency tree and builds the trees this module generates, computing the signatures of the seams
 	/// this module calls or generates once, here, and handing them down.
 	/// - Parameters:
@@ -935,7 +925,7 @@ public actor DependencyTreeGenerator {
 
 	/// The code of each of `rootsToWrite`, a module's roots and the library types it generates, laid out from the bodies of the types they
 	/// build, which are made once for the module: a root adds what its own calls hand over (`RootReads`) and the text it
-	/// writes. The roots are written in as many tasks as there are processors, since each only reads the bodies, and of
+	/// writes. The roots are written in several tasks at once, since each only reads the bodies, and of
 	/// the roots that fail, the error of the first in `rootsToWrite` is thrown.
 	/// - Parameters:
 	///   - bodies: The module's bodies, whose roots are `rootsToWrite`, in their order.
@@ -968,11 +958,11 @@ public actor DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
 		// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
 		let findsCaptures = namesNonSendableWrapperAndSendableBuilder
-		// A few runs of neighboring roots for each processor: a task for each root would cost a small library type more than
-		// writing it, and one run for each processor would leave the others waiting for the run with the largest roots.
+		// A few runs of neighboring roots for each task that writes at once: one run for each would leave the others waiting for
+		// the run with the largest roots.
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks write the roots at once; what they write depends on no completion order.
-		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
-		let runCount = min(jobs.count, width * 4)
+		let width = min(SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount, BoundedConcurrency.rootWritingWidth)
+		let runCount = min(jobs.count, max(bodies.bodies.count / BoundedConcurrency.bodiesPerRootWritingTask, 1), width * 4)
 		let runs = (0..<runCount).map { run in
 			(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)
 		}
