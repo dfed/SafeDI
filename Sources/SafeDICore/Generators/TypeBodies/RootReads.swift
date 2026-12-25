@@ -76,8 +76,13 @@ struct RootReads {
 		var isSending = false
 		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
 		var madeMember: LoopMember?
-		/// Whether the function only hands the value on to functions that make it themselves.
+		/// Whether the function only hands the value on to functions that make it themselves, or to none.
 		var isUnneeded = false
+
+		/// Whether the function makes the value itself.
+		var isMade: Bool {
+			madeMember != nil && !isUnneeded
+		}
 
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
@@ -377,7 +382,7 @@ struct RootReads {
 	/// A function that makes a member of a loop another function binds is declared in that function, beside the loop, and so is
 	/// each function that calls it.
 	private mutating func findMembersMadeForActors() {
-		let constructingActors = functions.indices.dropFirst().filter { constructsActor(bodies[functions[$0].body]) }
+		let constructingActors = functions.indices.dropFirst().filter { bodies[functions[$0].body].handsValuesToActor }
 		guard !constructingActors.isEmpty else { return }
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists else { return false }
@@ -394,27 +399,31 @@ struct RootReads {
 			return isChanged
 		}
 		var membersMade = Set<LoopMember>()
-		var toDeclareInside = [(function: Int, place: Place)]()
-		var notSendable = [(function: Int, binding: Int)]()
+		var makingRows = [(function: Int, row: Int, member: LoopMember)]()
 		for index in constructingActors {
 			let body = bodies[functions[index].body]
 			for (row, held) in body.rows.enumerated() {
 				let taken = functions[index].firstRow + row
 				guard case let .member(member) = rows[taken].origin, values[Int(held.value)].property.propertyType.isNonSendableWrapper else { continue }
-				let binding = bodies[functions[member.function].body]
 				rows[taken].madeMember = member
 				membersMade.insert(member)
-				if body.isSendable, !binding.isMadeInSendableFunction(member.item) {
-					notSendable.append((index, member.function))
-				}
-				if member.function > 0 {
-					toDeclareInside.append((index, Place(function: member.function, item: Int(binding.items[member.item].loop))))
-				}
+				makingRows.append((index, taken, member))
 			}
 		}
 		markRowsSentToActors(of: constructingActors)
 		guard !membersMade.isEmpty else { return }
 		leaveOutUnneededRows(of: membersMade)
+		var toDeclareInside = [(function: Int, place: Place)]()
+		var notSendable = [(function: Int, binding: Int)]()
+		for (index, row, member) in makingRows where !rows[row].isUnneeded {
+			let binding = bodies[functions[member.function].body]
+			if bodies[functions[index].body].isSendable, !binding.isMadeInSendableFunction(member.item) {
+				notSendable.append((index, member.function))
+			}
+			if member.function > 0 {
+				toDeclareInside.append((index, Place(function: member.function, item: Int(binding.items[member.item].loop))))
+			}
+		}
 		guard !toDeclareInside.isEmpty else { return }
 		var callers = [[Int]](repeating: [], count: functions.count)
 		for (caller, function) in functions.enumerated() {
@@ -425,17 +434,6 @@ struct RootReads {
 		}
 		declareInside(toDeclareInside, callers: callers)
 		leaveSendableOff(notSendable, callers: callers)
-	}
-
-	/// Whether the function of `body` hands the initializer of an `actor` something: its own type's, or that of a type it
-	/// constructs in place.
-	private func constructsActor(_ body: TypeBody) -> Bool {
-		switch body.kind {
-		case .type, .libraryCall:
-			body.constructsActorItself || body.calls.contains { $0.isInPlace && bodies[Int($0.body)].constructsActorItself }
-		case .level, .placeBuilder:
-			false
-		}
 	}
 
 	private func origin(of answer: TypeBody.Answer, in caller: Int) -> Origin {
@@ -478,7 +476,7 @@ struct RootReads {
 			let body = bodies[functions[index].body]
 			return body.rows.indices.filter { row in
 				let taken = rows[functions[index].firstRow + row]
-				return taken.isParameter && !taken.isHandedSharedValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && isTakenByActor(row, of: body)
+				return taken.isParameter && !taken.isHandedSharedValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && body.isRowTakenByActor[row]
 			}.map { (function: index, row: Int32($0)) }
 		}
 		guard !toVisit.isEmpty else { return }
@@ -502,22 +500,8 @@ struct RootReads {
 		}
 	}
 
-	/// Whether the initializer of an `actor` that the function of `body` calls takes the value of the row `row` itself, or in a
-	/// builder or lazy value of the actor’s own that isn’t `Sendable`.
-	private func isTakenByActor(_ row: Int, of body: TypeBody) -> Bool {
-		let isActor = body.scope.instantiable.declarationType == .actorType
-		return (isActor && body.reads(ofRow: row).contains { Int(body.reads[Int($0)].spot) == body.items.count })
-			|| body.uses(ofRow: row).contains { use in
-				let call = body.calls[Int(use.call)]
-				return if call.isInPlace {
-					bodies[Int(call.body)].scope.instantiable.declarationType == .actorType
-				} else {
-					isActor && Int(call.spot) < body.items.count && body.items[Int(call.spot)].property.propertyType.isNonSendableWrapper
-				}
-			}
-	}
-
-	/// Marks each row of `members` that its function neither reads nor hands to a function that takes it.
+	/// Marks each row of `members` that its function neither reads nor hands to a function that takes it, whether the function
+	/// would take the member or make it: Swift warns about a constant nothing reads.
 	private mutating func leaveOutUnneededRows(of members: Set<LoopMember>) {
 		var handedBy = [Int: [Int]]()
 		var needed = Set<Int>()
@@ -526,7 +510,7 @@ struct RootReads {
 			let body = bodies[function.body]
 			for row in body.rows.indices {
 				let taken = function.firstRow + row
-				guard rows[taken].madeMember == nil, case let .member(member) = rows[taken].origin, members.contains(member) else { continue }
+				guard case let .member(member) = rows[taken].origin, members.contains(member) else { continue }
 				candidates.append(taken)
 				if !body.reads(ofRow: row).isEmpty {
 					needed.insert(taken)

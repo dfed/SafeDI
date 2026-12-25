@@ -207,6 +207,7 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		findRowsTakenByActors()
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
@@ -607,7 +608,7 @@ struct TypeBodies: Sendable {
 		for read in body.reads.indices where labelsTakenInSendableClosures.contains(values[Int(body.reads[read].value)].property.label) {
 			body.reads[read].isInSendableClosure = true
 		}
-		if body.constructsActorItself {
+		if body.constructsActor {
 			let labelsTakenInPlainClosures = Set(call.parameters.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			for read in body.reads.indices where labelsTakenInPlainClosures.contains(values[Int(body.reads[read].value)].property.label) {
 				body.reads[read].isInClosureSentToActor = true
@@ -1614,6 +1615,37 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Finds the bodies whose functions call the initializer of an `actor`, and which of their rows it takes.
+	private mutating func findRowsTakenByActors() {
+		var steps = 0
+		for (index, body) in bodies.enumerated() {
+			switch body.kind {
+			case .type, .libraryCall:
+				break
+			case .level, .placeBuilder:
+				continue
+			}
+			let isActor = body.scope.instantiable.declarationType == .actorType
+			guard isActor || body.calls.contains(where: { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }) else { continue }
+			bodies[index].handsValuesToActor = true
+			bodies[index].isRowTakenByActor = body.rows.indices.map { row in
+				steps += 1 + body.reads(ofRow: row).count + body.uses(ofRow: row).count
+				return (isActor && body.reads(ofRow: row).contains { body.initializerTakes(body.reads[Int($0)]) })
+					|| body.uses(ofRow: row).contains { use in
+						let call = body.calls[Int(use.call)]
+						return if call.isInPlace {
+							bodies[Int(call.body)].scope.instantiable.declarationType == .actorType
+						} else {
+							isActor && Int(call.spot) < body.items.count && body.items[Int(call.spot)].property.propertyType.isNonSendableWrapper
+						}
+					}
+			}
+		}
+		if steps > 0 {
+			GenerationWork.record(steps, by: .findingRowsTakenByActors)
+		}
+	}
+
 	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that
 	/// hand it the value: a rename that erases its value reads the value as `ofType:` names it, and `Service.self` has no
 	/// `any` where the declaration, `any Service`, has one. The most explicit spelling is one of those the types write, so no
@@ -2021,7 +2053,7 @@ struct TypeBodies: Sendable {
 	/// It visits each answer of the module’s calls once, and each row at most once for each fact found of it, and nothing in a
 	/// module that builds no actor.
 	private mutating func handNothingToNextRoundBeneathActors() {
-		guard bodies.contains(where: \.constructsActorItself) else { return }
+		guard bodies.contains(where: \.constructsActor) else { return }
 		var steps = 0
 		// The rows that take their value from each row, by body and row.
 		var takers = bodies.map { [[(body: Int, call: Int, row: Int)]](repeating: [], count: $0.rows.count) }
@@ -2052,7 +2084,7 @@ struct TypeBodies: Sendable {
 			let body = bodies[index]
 			let label = values[Int(body.rows[row].value)].property.label
 			var handed = ways[index][row]
-			handed.isBeneathActor = handed.isBeneathActor || body.constructsActorItself
+			handed.isBeneathActor = handed.isBeneathActor || body.constructsActor
 			handed.isReachedPastNoDeclaration = handed.isReachedPastNoDeclaration && !body.ownNames.contains(label)
 			steps += 1 + takers[index][row].count
 			for taker in takers[index][row] {
@@ -2104,7 +2136,7 @@ struct TypeBodies: Sendable {
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
 	private mutating func markLevelsSentToActors() {
-		let actors = bodies.indices.filter { bodies[$0].constructsActorItself }
+		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
 		var steps = 0
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
@@ -2183,7 +2215,7 @@ struct TypeBodies: Sendable {
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
 				}
-				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActorItself, in: caller) {
+				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller) {
 					takers[held, default: []].append(taken)
 					toVisit.append(held)
 				}

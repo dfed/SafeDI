@@ -596,6 +596,9 @@ public struct GenerationWork: Sendable {
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.
 		case orderingRowsOfTypeBodies
+		/// Finding which rows of a module's bodies the initializers of `actor`s take, once for the module (`TypeBodies`): for
+		/// each body that constructs an `actor`, each of its rows, and each read and call of one. It is 0 where no body does.
+		case findingRowsTakenByActors
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
 		/// find the builders such functions make themselves or take as `sending`. It grows with what the root writes.
@@ -603,6 +606,9 @@ public struct GenerationWork: Sendable {
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
+		/// Writing the functions of one root, and those the module's file scope declares, each line at the depth it stands at
+		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it.
+		case writingFunctionLines
 		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
 		/// types, once for the module. Read again for every root, it grew with the roots times the types.

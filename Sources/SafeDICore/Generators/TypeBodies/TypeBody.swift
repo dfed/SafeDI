@@ -658,6 +658,12 @@ struct TypeBody: Sendable {
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
+	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
+	/// place. An extension’s `instantiate` method is no initializer of the type.
+	var handsValuesToActor = false
+	/// Whether the initializer of an `actor` that the function calls takes the value of each row itself, or in a builder or
+	/// lazy value of the actor’s own that isn’t `Sendable`, by row: empty in a body that hands an `actor` nothing.
+	var isRowTakenByActor = [Bool]()
 	/// The loop members made inside a `@Sendable` function, by item: empty in a body without a loop.
 	var isMadeInSendableFunction = [Bool]()
 
@@ -690,7 +696,7 @@ struct TypeBody: Sendable {
 
 	/// Whether the body’s own type is an `actor` that the body constructs by an initializer. An extension’s `instantiate`
 	/// method is no initializer of the type.
-	var constructsActorItself: Bool {
+	var constructsActor: Bool {
 		switch kind {
 		case .type, .libraryCall:
 			!isRoot && scope.instantiable.declarationType == .actorType
@@ -711,6 +717,15 @@ struct TypeBody: Sendable {
 	/// What reads `property`, one of `forwarded`.
 	func name(ofForwarded property: Property) -> String {
 		callsByForwarded[property] ?? property.label
+	}
+
+	/// Whether the type’s own initializer takes the value of `read`, one of the body's: as it is, or under a new name.
+	func initializerTakes(_ read: Read) -> Bool {
+		guard Int(read.spot) < items.count else { return true }
+		return switch items[Int(read.spot)].kind {
+		case let .alias(_, _, isErased, _): !isErased
+		case .built, .unavailable: false
+		}
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
