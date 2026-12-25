@@ -68,7 +68,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			try await bytes.append(output(ofLastOf: Self.chainOfMiddleLibraries(length)).moduleInfoBytes)
 		}
 		let growsNoFasterThanTheChain = Self.growsNoFasterThanTheChain(bytes)
-		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(growsNoFasterThanTheChain)
 		}
 		// Measured: 2,778, 4,166 and 7,399 bytes.
@@ -92,10 +92,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
 		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
-		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}
-		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
 	}
@@ -145,7 +145,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		// `Garage` hands each of its places every value bound before it, one by one and in order, as its `.safedi` lists them,
-		// until a place stores its position among its type’s declarations (piece 3’s head 4). So these two grow with the pairs of
+		// until a place stores its position among its type’s declarations (left to the release after 2.4.7). So these two grow with the pairs of
 		// calls, and are held to the exact counts. On the way through each call the walk holds the form of every label `Garage`
 		// declares, so that step is 22 times the calls squared and 56 for each call. The place
 		// beneath each call also says of every builder bound on the way to the call that a caller can’t read it.
@@ -275,7 +275,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			bytes.append(bytesOfPlaces)
 		}
 		let addsNoMoreForTheSameValues = Self.addsNoMoreForTheSameValues(bytes)
-		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (left to the release after 2.4.7).") {
 			#expect(addsNoMoreForTheSameValues)
 		}
 		// Measured: 8,730 and 12,765 bytes with 8 places, 26,797 and 31,963 with 32.
