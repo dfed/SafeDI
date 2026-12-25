@@ -49,7 +49,13 @@ struct MockUnprovidedValues: Sendable {
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		for body in module.bodies where body.isSendable && body.declaresUnprovidedValue {
-			let spotsHandedOn = Set(body.calls.flatMap(\.answers).compactMap { if case let .item(spot) = $0 { spot } else { nil } })
+			let spotsHandedOn = Set(body.calls.flatMap(\.answers).compactMap { answer in
+				if case let .item(spot) = answer {
+					spot
+				} else {
+					nil
+				}
+			})
 			valuesHandedOn.formUnion(body.reads.lazy.filter { $0.isUnprovided && spotsHandedOn.contains($0.spot) }.map(\.value))
 		}
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
