@@ -2801,7 +2801,15 @@ public struct SeamCall: Sendable {
 
 	/// Why the call hands `nil` at a case that a type of the module would fill, by the case (`Hole.fillCaseKey`): the error it
 	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
-	var reasonsLeftNil = [String: String]()
+	var reasonsLeftNil = [String: ReasonLeftNil]()
+
+	/// Why places are left `nil`, which can hold for many of them.
+	struct ReasonLeftNil {
+		/// Which of the module's reasons it is.
+		let index: Int
+		/// The message of the error it would be to fill them.
+		let message: String
+	}
 
 	/// The hole types of the places at those cases.
 	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
