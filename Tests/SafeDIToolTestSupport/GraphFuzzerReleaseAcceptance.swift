@@ -59,13 +59,30 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 /// A corpus release acceptance draws its graphs from: the base corpus, the seam corpus (`generateDependencyTree`) or the
 /// public mock corpus (`generateMockPublic`), each drawn as the graph fuzzer draws it, or the base corpus's graphs drawn
 /// with six or seven types (`base-large`), as the refusal hunts drew the graphs the corpora missed. The `loop-matrix`
-/// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists.
+/// corpus draws nothing: its seeds number the graphs `GraphFuzzerLoopMatrix.graphs` lists, and the `cross-module-filled` and
+/// `cross-module-fills` corpora's number the graphs `GraphFuzzerCrossModuleMatrix.graphs(of:)` lists of its family, and the
+/// `cross-module-connect`, `cross-module-above`, `cross-module-openapp`, `cross-module-types`, `cross-module-manual`,
+/// `cross-module-closures`, `cross-module-reentry`, `cross-module-recv`, `cross-module-formmock` and
+/// `cross-module-landings` corpora's the apps
+/// `GraphFuzzerCrossModuleListedSet` lists of its set.
 enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	case base
 	case baseLarge = "base-large"
 	case seam
 	case publicMock = "public-mock"
 	case loopMatrix = "loop-matrix"
+	case crossModuleFilled = "cross-module-filled"
+	case crossModuleFills = "cross-module-fills"
+	case crossModuleConnect = "cross-module-connect"
+	case crossModuleAbove = "cross-module-above"
+	case crossModuleOpenApp = "cross-module-openapp"
+	case crossModuleTypes = "cross-module-types"
+	case crossModuleManual = "cross-module-manual"
+	case crossModuleClosures = "cross-module-closures"
+	case crossModuleReentry = "cross-module-reentry"
+	case crossModuleReceived = "cross-module-recv"
+	case crossModuleFormMock = "cross-module-formmock"
+	case crossModuleLandings = "cross-module-landings"
 
 	/// The corpora that draw a graph for every seed.
 	static let drawnCorpora: [Self] = [.base, .baseLarge, .seam, .publicMock]
@@ -73,7 +90,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The generator features that draw the corpus's graphs.
 	var features: Set<GraphFuzzerGeneratorFeature> {
 		switch self {
-		case .base, .baseLarge, .loopMatrix:
+		case .base, .baseLarge, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			[]
 		case .seam:
 			[.generateDependencyTree]
@@ -85,13 +102,15 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// How many calls above a wrapper tell its meetings apart when the corpus's values are compared
 	/// (`DifferentialValueLimits`), or `nil` where every meeting is traversed. The loop matrix's types meet one another
 	/// through every kind of builder in one loop, so its paths multiply at each lap. Five calls find every value known to
-	/// differ that traversing each meeting finds; three miss some.
+	/// differ that traversing each meeting finds; three miss some. A landings app’s loop of six types needs six.
 	var traversalContextLength: Int? {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
 			nil
-		case .loopMatrix:
+		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock:
 			5
+		case .crossModuleLandings:
+			6
 		}
 	}
 
@@ -100,7 +119,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		switch self {
 		case .baseLarge:
 			true
-		case .base, .seam, .publicMock, .loopMatrix:
+		case .base, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			false
 		}
 	}
@@ -112,6 +131,10 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: features, drawsLargeGraphs: drawsLargeGraphs)
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: seed).fixture(seed: seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: seed).crossModuleFixture(seed: seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			try listedSource(forSeed: seed).fixture(seed: seed)
 		}
 	}
 
@@ -122,6 +145,10 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			fixture.differentialValueProbes(generatedFiles: generatedFiles)
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			try listedSource(forSeed: fixture.seed).source.probes(generatedFiles: generatedFiles, seed: fixture.seed)
 		}
 	}
 
@@ -139,7 +166,80 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 			fixture.placeInFillInnerScreenSamples
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
+		case .crossModuleFilled, .crossModuleFills:
+			try crossModuleSource(forSeed: fixture.seed).forwardedPropertiesSamples(seed: fixture.seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			try listedSource(forSeed: fixture.seed).source.forwardedPropertiesSamples(seed: fixture.seed)
 		}
+	}
+
+	/// The cross-module matrix family the corpus lists, or `nil` for a corpus of another kind.
+	var crossModuleFamily: GraphFuzzerCrossModuleMatrixFamily? {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			nil
+		case .crossModuleFilled:
+			.filled
+		case .crossModuleFills:
+			.fills
+		}
+	}
+
+	/// The seeds of the corpus's listed graphs on which this tree's generator traps, which release acceptance does not run
+	/// this tree over.
+	var seedsTrappingThisTree: Set<UInt64> {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix:
+			[]
+		case .crossModuleFilled:
+			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .filled)
+		case .crossModuleFills:
+			GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of: .fills)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+			listedSet?.seedsTrappingThisTree ?? []
+		}
+	}
+
+	/// The cross-module matrix's listed set the corpus judges, or `nil` for a corpus of another kind.
+	var listedSet: GraphFuzzerCrossModuleListedSet? {
+		switch self {
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills:
+			nil
+		case .crossModuleConnect:
+			.connect
+		case .crossModuleAbove:
+			.above
+		case .crossModuleOpenApp:
+			.openApp
+		case .crossModuleTypes:
+			.types
+		case .crossModuleManual:
+			.manual
+		case .crossModuleClosures:
+			.closures
+		case .crossModuleReentry:
+			.reentry
+		case .crossModuleReceived:
+			.received
+		case .crossModuleFormMock:
+			.formMock
+		case .crossModuleLandings:
+			.landings
+		}
+	}
+
+	private func listedSource(forSeed seed: UInt64) throws -> GraphFuzzerCrossModuleListedApp {
+		guard let listedSet else {
+			throw GraphFuzzerInfrastructureError(description: "The \(rawValue) corpus lists no app of a listed set.")
+		}
+		return try listedSet.source(forSeed: seed)
+	}
+
+	private func crossModuleSource(forSeed seed: UInt64) throws -> GraphFuzzerLoopMatrixSource {
+		guard let family = crossModuleFamily else {
+			throw GraphFuzzerInfrastructureError(description: "The \(rawValue) corpus lists no cross-module matrix graph.")
+		}
+		return try GraphFuzzerCrossModuleMatrix.source(forSeed: seed, of: family)
 	}
 }
 
@@ -239,6 +339,9 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	case newSourceDiagnostic = "new-source-diagnostic"
 	/// Both releases' generated code draws a warning: no break, but a defect the older release shares.
 	case sharedGeneratedWarning = "shared-generated-warning"
+	/// This tree's generated code draws a warning the older release's did not, and its values differ too: class F, which
+	/// a corpus that compares values past such a warning reports over E.
+	case newGeneratedWarning = "new-generated-warning"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -285,7 +388,8 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 enum GraphFuzzerReleaseClassification: Equatable {
 	case decided(GraphFuzzerReleaseVerdict)
 	/// Both releases accept the graph and compile its code cleanly: the values decide between B and F. The verdict holds
-	/// the annotations and probe counts so far.
+	/// the annotations and probe counts so far. Where it is already E, a new generated warning, the values decide
+	/// between E and F.
 	case comparesValues(GraphFuzzerReleaseVerdict, probes: [DifferentialValueProbe])
 }
 
@@ -297,10 +401,15 @@ enum GraphFuzzerReleaseAcceptance {
 	/// - Parameters:
 	///   - older: The older release's run.
 	///   - current: This tree's run.
+	///   - comparesValuesPastNewGeneratedWarnings: Whether a graph whose generated code draws a new warning still has its
+	///     values compared, so that a wrong value is F rather than hidden behind E. The cross-module matrix's listed sets
+	///     compare them, as the test matrix does: the warning about a builder generated and never called comes with wrong
+	///     values in many of its apps.
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
 		current: GraphFuzzerReleaseRun,
+		comparesValuesPastNewGeneratedWarnings: Bool = false,
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
@@ -344,12 +453,14 @@ enum GraphFuzzerReleaseAcceptance {
 			}
 			let generatedWarnings = compilation.messages(ofSeverity: .warning, inGeneratedFiles: true)
 			let newGeneratedWarnings = messages(generatedWarnings, notIn: olderCompilation.messages(ofSeverity: .warning, inGeneratedFiles: true))
-			guard newGeneratedWarnings.isEmpty else {
+			if !newGeneratedWarnings.isEmpty {
 				verdict.verdictClass = .currentDrawsNewGeneratedWarning
 				verdict.details = quoted(newGeneratedWarnings)
-				return .decided(verdict)
+				guard comparesValuesPastNewGeneratedWarnings else {
+					return .decided(verdict)
+				}
 			}
-			if !generatedWarnings.isEmpty {
+			if newGeneratedWarnings.isEmpty, !generatedWarnings.isEmpty {
 				verdict.annotations.append(.sharedGeneratedWarning)
 			}
 			let currentProbes = try probes(generatedFiles)
@@ -390,14 +501,21 @@ enum GraphFuzzerReleaseAcceptance {
 		switch result {
 		case let .success(comparison):
 			if comparison.differences.isEmpty {
-				verdict.verdictClass = .valuesAgree
+				if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
+					verdict.verdictClass = .valuesAgree
+				}
 			} else {
+				if verdict.verdictClass == .currentDrawsNewGeneratedWarning {
+					verdict.annotations.append(.newGeneratedWarning)
+				}
 				verdict.verdictClass = .valuesDiffer
 				verdict.details = comparison.differences.map(\.description).joined(separator: "\n")
 			}
 		case let .failure(error):
-			verdict.verdictClass = .valuesNotCompared
-			verdict.details = "\(error)"
+			if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
+				verdict.verdictClass = .valuesNotCompared
+				verdict.details = "\(error)"
+			}
 		}
 		return verdict
 	}
@@ -506,8 +624,9 @@ enum GraphFuzzerReleaseAcceptance {
 					var filesToDelete = [URL]()
 					let fixture = try corpus.fixture(forSeed: seed)
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
-					let currentRun = try await run(current, over: fixture, filesToDelete: &filesToDelete)
-					let classification = try classify(older: olderRun, current: currentRun) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					let trapsThisTree = current.tool == .inProcess && corpus.seedsTrappingThisTree.contains(seed)
+					let currentRun = trapsThisTree ? GraphFuzzerCrossModuleMatrix.trappingRun : try await run(current, over: fixture, filesToDelete: &filesToDelete)
+					let classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
 					guard case let .comparesValues(_, probes) = classification,
 					      case let .compiled(olderGeneratedFiles, _, _) = olderRun.outcome,
 					      case let .compiled(currentGeneratedFiles, _, _) = currentRun.outcome
@@ -566,6 +685,9 @@ enum GraphFuzzerReleaseAcceptance {
 				return (seed, verdict)
 			case let .comparesValues(verdict, _):
 				guard let graph, let result = comparisonByName[graph.name] else {
+					guard verdict.verdictClass != .currentDrawsNewGeneratedWarning else {
+						return (seed, verdict)
+					}
 					var verdict = verdict
 					verdict.verdictClass = .valuesNotCompared
 					verdict.details = "The comparator returned no comparison: compile verification is off (SAFEDI_SKIP_COMPILE_CHECK)."
@@ -675,6 +797,10 @@ enum GraphFuzzerReleaseAcceptance {
 			]
 			if !fixture.modulesOmittingPackageName.contains(module) {
 				arguments += ["--package-name", module.packageName]
+			}
+			let conditions = GraphFuzzerModule.activeCompilationConditions(declaredIn: modules.indices.lazy.filter { modules[$0] == module }.map { fixture.swiftFileContent[$0] })
+			if !conditions.isEmpty {
+				arguments += ["--active-compilation-conditions"] + conditions
 			}
 			let dependencies = dependencyLists[module] ?? []
 			if !dependencies.isEmpty {
