@@ -487,7 +487,9 @@ extension DependencyTreeGenerator {
 					if number > 2 {
 						name = "\(name)_\(number)".spelledAsJoinedIdentifier
 					}
+					GenerationWork.record(1, by: .namingMembersOfLevels)
 					while !takenCaseNames.insert(name).inserted {
+						GenerationWork.record(1, by: .namingMembersOfLevels)
 						name = "\(name)_".spelledAsJoinedIdentifier
 					}
 					return name

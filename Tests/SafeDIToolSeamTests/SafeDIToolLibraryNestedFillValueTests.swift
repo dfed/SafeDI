@@ -208,9 +208,9 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelBesideOneLabeledLikeAMember(reversed: Bool) async throws {
+	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelBesideOnesLabeledLikeAMember(reversed: Bool) async throws {
 		// The level of `TitledRow` in `Home`’s tree names the second and the third member of `row` apart, and a place that is
-		// labeled `row_` itself keeps its label. `WideList`’s row is of another protocol.
+		// labeled `row_` or `row_3` itself keeps its label. `WideList`’s row is of another protocol.
 		try await expectSameValuesAsOneModule(
 			text: Self.rowsText(
 				lists: [
@@ -218,12 +218,35 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 					("LongList", "row", "", "LazilyInstantiated<any Row>"),
 					("WideList", "row", "(fulfilledByType: \"TitledRow\")", "ErasedInstantiator<(), any Tile>"),
 					("SideList", "row_", "", "any Row"),
+					("LastList", "row_3", "", "any Row"),
 				],
 			),
 			openedValues: """
 			{
 				let home = Root().home
-				let rows: [Any] = [home.shortList.row, home.longList.row.instance, home.wideList.row.instantiate(), home.sideList.row_]
+				let rows: [Any] = [home.shortList.row, home.longList.row.instance, home.wideList.row.instantiate(), home.sideList.row_, home.lastList.row_3]
+				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge as Any, ($0.label as! BadgedLabel).badge as Any] }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelInSendableFunctions(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.rowsText(
+				lists: [
+					("ShortList", "row", "(fulfilledByType: \"TitledRow\")", "SendableErasedInstantiator<(), any Row>"),
+					("LongList", "row", "(fulfilledByType: \"TitledRow\")", "SendableErasedInstantiator<(), any Tile>"),
+					("WideList", "row", "", "SendableLazilyInstantiated<any Row>"),
+				],
+			),
+			openedValues: """
+			{
+				let home = Root().home
+				let rows: [Any] = [home.shortList.row.instantiate(), home.longList.row.instantiate(), home.wideList.row.instance]
 				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge as Any, ($0.label as! BadgedLabel).badge as Any] }
 			}()
 			""",

@@ -28,7 +28,9 @@
 /// `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether the four stars beneath a home, two beneath each list’s row, hold the user that this home,
-/// or that row, was opened with, in the first home and in the two opened after it.
+/// or that row, was opened with, in the first home and in the two opened after it. The two rows of a home hold equal values, so
+/// a place that read the other place’s member would pass: the draw guards that the members have names of their own, and
+/// `SafeDIToolLibraryNestedFillValueTests` which one each place reads.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Without a loop and with one: drawn (`starOpensHome`), the star of the long list’s label opens the next `Home`.
