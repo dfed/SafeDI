@@ -277,6 +277,22 @@ public struct GenerationWork: Sendable {
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
+		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`) and its own: each
+		/// place passed up and, once for a call and once for each own place inside a fill, each declaration read that the fills
+		/// around it hide from a fill inside them. So it grows with the own places inside fills times the hidden values, as in
+		/// 2.4.6. The lists a place stores of its own are `listingHiddenValuesOfPlaces`.
+		case presentingPassedUpPlaces
+		/// Making the lists a place stores for the module's `.safedi` file, of what its fill cannot read
+		/// (`SeamSignature.Hole.uncarriedDeclarations` and the two beside it): each of the place's fields, whose labels its
+		/// lists leave out, and each declaration of a list that differs from the call's, among them those on the path to the
+		/// call, whose reason names the place. Each label looked up among those on the path is one more. Every place stores its
+		/// own lists, as in 2.4.6, so this grows with the places times the hidden values, and with the calls that present one
+		/// place, each of which presents its values again. Not counted: writing the file.
+		case listingHiddenValuesOfPlaces
+		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read
+		/// (`DependencyTreeGenerator.SiteAdditions`): each declaration kept. A place keeps the first of each label, so this
+		/// grows with the places times the hidden values, as in 2.4.6, and not with the calls that present one place.
+		case keepingHiddenValuesOfPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
