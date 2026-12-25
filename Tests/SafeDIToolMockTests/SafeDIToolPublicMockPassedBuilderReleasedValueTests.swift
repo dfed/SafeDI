@@ -29,6 +29,7 @@ import Testing
 /// type’s own is read, and another type’s own where that type builds the label nearer. Every expected value is what
 /// published SafeDI 2.4.6 gives for the same fixture, except where a test says otherwise. `reversed` reverses the order of the
 /// fixture's files.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -1028,8 +1029,6 @@ struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 	private mutating func expect(_ expected: String, modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [DifferentialValueProbe("probe()")], filesToDelete: &filesToDelete)
-		if compileVerificationIsEnabled {
-			#expect(description == "probe probe()\nString \"\(expected)\"\n", sourceLocation: sourceLocation)
-		}
+		#expect(description == "probe probe()\nString \"\(expected)\"\n", sourceLocation: sourceLocation)
 	}
 }

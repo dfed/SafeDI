@@ -27,7 +27,8 @@ import Testing
 /// with what published SafeDI 2.4.6 built from the same app, for the mock code of 2.4.7. Each app is compiled in Swift 6
 /// mode with its generated code and a program that goes through what each mock built, and the print is compared with
 /// 2.4.6's, which is written in the test and is the same in both orders of each type's properties. No test reads the
-/// generator's own text. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+/// generator's own text. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and no test runs.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -807,8 +808,6 @@ struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 			running: application.program(order: order),
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is printed where compile verification is off.
-		guard let printed else { return }
 		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
 	}
 

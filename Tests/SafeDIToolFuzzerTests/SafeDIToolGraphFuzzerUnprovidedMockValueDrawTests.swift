@@ -56,6 +56,8 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 			} when: {
 				draw.hallMockIsPublic && draw.hallEdge == .value && draw.guestEdge == .sendableInstantiator
+			} matching: { issue in
+				issue.comments.contains { $0.rawValue.contains("SafeDI cannot yet generate code for `V\(draw.seed)_Hall`: mock built after records refused (publicMockForm). Please file an issue with this graph.") }
 			}
 		}
 	}
