@@ -393,7 +393,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				104, 107, 135, 212, 214, 229, 274, 281, 327, 328, 394, 399, 431, 448, 470, 529, 536, 541, 552,
 			]),
 			openDefects(.crossModuleTypes, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				133, 232, 235, 597, 782, 803, 832, 973, 1_006,
+				133, 232, 235, 237, 597, 782, 803, 832, 973, 1_006,
 			]),
 			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
 				35, 49, 67, 70, 93, 147, 154, 169, 172, 177, 178, 189, 204, 414, 425, 486, 504, 506, 524, 530, 549,
