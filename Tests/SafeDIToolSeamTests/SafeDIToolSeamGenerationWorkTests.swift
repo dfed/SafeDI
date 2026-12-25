@@ -176,6 +176,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the routes of filled calls, listing their variants, asking which labels a call answers `nil`, gathering what
 		// fills refer to, joining the names a seam binds and settling the value reads of views run only while a mock's world is
 		// laid out from its node records, which no seam shape here does.
+		// Finding what an actor takes runs only where a type is an `actor`, which no seam shape here declares:
+		// `SafeDIToolTypeBodyWorkTests` counts it.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
@@ -238,6 +240,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRootEnumOfAFamily,
 			.findingRootFunctions,
 			.findingRoutesOfFilledCalls,
+			.findingRowsTakenByActors,
 			.findingSeamReceivers,
 			.findingSeamReentrySteps,
 			.findingSendableAutoclosureExtractionNodes,
