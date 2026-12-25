@@ -20540,7 +20540,7 @@ enum GraphFuzzerOracle {
 				let code = integrationSpecificTrailingComments.reduce(line) { code, comment in
 					code.range(of: comment).map { code[..<$0.lowerBound] } ?? code
 				}
-				if integrationComparedBlockStarts.contains(where: { code.hasPrefix($0) }) || typeOfItsModuleStarts.contains(where: { code.hasPrefix($0) }) {
+				if integrationComparedBlockStarts.contains(where: { code.hasPrefix($0) }) {
 					endBlock()
 				}
 				block.append(code)
@@ -20630,11 +20630,6 @@ enum GraphFuzzerOracle {
 		"// Any modifications made to this file will be overwritten on subsequent builds.",
 		"// Please refrain from editing this file directly.",
 	]
-
-	/// How the first line of a type SafeDI declares once for a module, at file scope, begins, such as the places a mock's
-	/// cycles enter. It begins a compared block too: a public mock's configurations stand before it unconditionally, and the
-	/// extensions that build the types stand between them in the plugin flow's file and in files of their own in the other.
-	static let typeOfItsModuleStarts = ["nonisolated final class __safeDI_", "nonisolated struct __safeDI_"]
 
 	/// The comment lines generated code carries in one flow and not the other: the comment naming the types SafeDI counts
 	/// as `public` because it reads no declaration of them, which a run without a target graph writes, since it may not
