@@ -74,5 +74,5 @@ struct MockContext {
 	let loopReentries: LoopReentryAnswers
 	/// The bodies of the types the module's mocks build, which every mock root is written from; `nil` where the module
 	/// holds something they do not build yet, and each root is laid out from its node records.
-	let typeBodies: MockTypeBodies?
+	let typeBodies: MockTypeBodies
 }
