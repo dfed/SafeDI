@@ -170,6 +170,31 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
 	}
 
+	/// More values than a level takes one by one travel in one struct for each library type, whichever way leads to the place.
+	@Test(arguments: ["value8", "value0"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsWay_whenLibraryIsForwardedManyValuesOnEveryWay(declaredAgain: String, reversed: Bool) async throws {
+		let app = LibraryOwnTreeApp(
+			name: "many-forwarded-values-on-every-way",
+			text: Self.manyForwardedValuesText(declaringAgain: declaredAgain),
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			[Root().panel.screenBuilder, Root().panel.corner.screenBuilder].flatMap { screenBuilder in
+				let values = (\(Self.valueIndices.map { "value\($0): Value\($0)()" }.joined(separator: ", ")))
+				let screen = screenBuilder.instantiate(values)
+				let badge = screen.headerBuilder.instantiate().badge as! Badge
+				let footer = screen.footerBuilder.instantiate()
+				let footerBadge = footer.header.badge as! Badge
+				return [badge.\(declaredAgain) === values.\(declaredAgain), badge.value4 === values.value4, footerBadge.\(declaredAgain) === footer.\(declaredAgain), footerBadge.value4 === values.value4]
+			}
+			""",
+		)
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	/// The graph draws a place once for each way there, however often the library names it.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -188,6 +213,107 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static let valueIndices = 0..<9
+
+	/// A panel opens a screen from two places, and the screen leads to the header’s badge straight and through a footer, which
+	/// declares `label` again.
+	private static func manyForwardedValuesText(declaringAgain label: String) -> String {
+		"""
+		// module: Base package: shop
+
+		\(valueIndices.map { index in
+			"""
+			@Instantiable
+			public final class Value\(index): Instantiable, Sendable {
+			    public init() {}
+			}
+			"""
+		}.joined(separator: "\n\n"))
+
+		public protocol Badging: Sendable {}
+
+		@Instantiable
+		public final class Header: Instantiable, @unchecked Sendable {
+		    public init(badge: any Badging) {
+		        self.badge = badge
+		    }
+
+		    @Instantiated(fulfilledByType: "Badge") public let badge: any Badging
+		}
+
+		@Instantiable
+		public final class Footer: Instantiable, @unchecked Sendable {
+		    public init(\(label): \(label.capitalized), header: Header) {
+		        self.\(label) = \(label)
+		        self.header = header
+		    }
+
+		    @Instantiated public let \(label): \(label.capitalized)
+		    @Instantiated public let header: Header
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(\(valueIndices.map { "value\($0): Value\($0)" }.joined(separator: ", ")), headerBuilder: SendableInstantiator<Header>, footerBuilder: SendableInstantiator<Footer>) {
+		\(valueIndices.map { "        self.value\($0) = value\($0)" }.joined(separator: "\n"))
+		        self.headerBuilder = headerBuilder
+		        self.footerBuilder = footerBuilder
+		    }
+
+		\(valueIndices.map { "    @Forwarded public let value\($0): Value\($0)" }.joined(separator: "\n"))
+		    @Instantiated public let headerBuilder: SendableInstantiator<Header>
+		    @Instantiated public let footerBuilder: SendableInstantiator<Footer>
+		}
+
+		// module: Middle package: shop
+		import Base
+
+		@Instantiable
+		public final class Corner: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: SendableInstantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Panel: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: SendableInstantiator<Screen>, corner: Corner) {
+		        self.screenBuilder = screenBuilder
+		        self.corner = corner
+		    }
+
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		    @Instantiated public let corner: Corner
+		}
+
+		// module: App package: shop
+		import Base
+		import Middle
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+		public final class Badge: Instantiable, Badging {
+		    public init(\(label): \(label.capitalized), value4: Value4) {
+		        self.\(label) = \(label)
+		        self.value4 = value4
+		    }
+
+		    @Received public let \(label): \(label.capitalized)
+		    @Received public let value4: Value4
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated public let panel: Panel
+		}
+		"""
+	}
 
 	private static func app(_ name: String, stampsCreation: Bool = false, opening openedValues: String? = nil) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(
