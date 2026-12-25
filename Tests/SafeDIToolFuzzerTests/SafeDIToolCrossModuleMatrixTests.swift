@@ -490,7 +490,6 @@ struct SafeDIToolCrossModuleMatrixTests {
 	func forwardedPropertiesSamples_numberEachOpening_whenTypeForwardsAnInteger() throws {
 		let samples = try GraphFuzzerCrossModuleMatrix.source(forSeed: 13, of: .filled).forwardedPropertiesSamples(seed: 13)
 		#expect(samples == [
-			.callingErasedInstantiators,
 			DifferentialValueSample(type: "S13_S.ForwardedProperties", expression: "differentialValueOpeningNumber()"),
 		])
 	}

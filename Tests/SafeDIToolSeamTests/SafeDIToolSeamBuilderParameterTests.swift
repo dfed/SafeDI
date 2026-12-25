@@ -1049,7 +1049,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			}
 			""",
 		])
-		// The comparator does not call an erased instantiator, so the probes call each one.
+		// Further probes call each erased instantiator with a value of their own.
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]), probes: [
 			DifferentialValueProbe("Root()"),
 			DifferentialValueProbe(#"Root().serviceW.erasedUserServiceBuilder.instantiate("first")"#),
@@ -1946,7 +1946,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			}
 			""",
 		])
-		// The comparator does not call an erased instantiator, so the probe calls the fill's twice down.
+		// A further probe calls the fill's builder on its own, twice down.
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [Self.canonicalRoot]), probes: [
 			DifferentialValueProbe("Root()"),
 			DifferentialValueProbe("Root().service.aBuilder.instantiate().userServiceBuilder.instantiate()"),
@@ -2853,7 +2853,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		    }
 		}
 		"""])
-		// The comparator does not call an erased instantiator, so the probes call the router at each site, whose
+		// Further probes call the router on its own at each site, whose
 		// `flowBuilder` the comparator calls, building a second `Flow` with its own scopes.
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]), probes: [
 			DifferentialValueProbe("Root()"),

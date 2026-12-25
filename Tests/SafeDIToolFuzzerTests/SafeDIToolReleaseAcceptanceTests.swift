@@ -262,7 +262,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				719, 727, 737, 749, 755, 765, 773, 784, 822, 883, 892, 896, 909, 923, 938, 1_022, 1_034, 1_073, 1_078,
 				1_109, 1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279, 1_282, 1_305, 1_322, 1_364,
 			]),
-			openDefects(.crossModuleFilled, .valuesNotCompared, reason: readsValueBeforeItIsMadeReason, seeds: [
+			openDefects(.crossModuleFilled, readsValueBeforeItIsMadeClass, reason: readsValueBeforeItIsMadeReason, seeds: [
 				15, 85,
 			]),
 			openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
@@ -351,7 +351,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				572, 619, 649, 658, 951, 1_235, 1_316, 2_804, 2_830, 2_831, 2_859,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				216, 1_052, 1_057, 1_078, 1_196, 1_206, 1_403, 1_411, 2_429, 2_877,
+				216, 1_052, 1_057, 1_078, 1_196, 1_206, 1_309, 1_403, 1_411, 2_429, 2_877, 3_049,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				398, 406, 407, 414, 415, 417, 434, 438, 454, 471, 472, 482, 483, 486, 488, 492, 497, 499, 502, 505, 511,
@@ -578,7 +578,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let generatorTrapsReason = "this tree’s generator traps on the graph"
 	/// A root’s initializer reads a value inside the function that builds that value, before it is assigned, and the
 	/// probe crashes.
-	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
+	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made: it crashes, or doesn’t compile from Swift 6.3 on"
+	/// Swift 6.2 compiles the read and the probe crashes, so no values are compared. Swift 6.3 and later refuse it:
+	/// “closure captures 'x' before it is declared”.
+	static let readsValueBeforeItIsMadeClass: GraphFuzzerReleaseAcceptanceClass = {
+		#if compiler(>=6.3)
+			.currentDoesNotCompile
+		#else
+			.valuesNotCompared
+		#endif
+	}()
+
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.

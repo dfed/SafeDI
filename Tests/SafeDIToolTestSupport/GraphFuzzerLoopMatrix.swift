@@ -1399,11 +1399,10 @@ extension GraphFuzzerLoopMatrixSource {
 		return probes
 	}
 
-	/// The sample each instantiator whose type is forwarded the label is called with. Erased instantiators are called too,
-	/// since a loop of them would otherwise be compared no further than its first.
+	/// The sample each instantiator whose type is forwarded the label is called with.
 	func forwardedPropertiesSamples(seed: UInt64) -> [DifferentialValueSample] {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
-		return [.callingErasedInstantiators] + types.compactMap { type in
+		return types.compactMap { type in
 			let forwarded = type.properties.filter { $0.attribute == "@Forwarded" }
 			guard let property = forwarded.first else { return nil }
 			func sample(of property: Property) -> String? {
