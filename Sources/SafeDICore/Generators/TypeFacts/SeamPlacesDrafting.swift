@@ -138,9 +138,6 @@ struct SeamPlacesDrafts: Sendable {
 	enum Targets: Sendable {
 		/// The seam's own places: its holes, and the calls that pass places up.
 		case places
-		/// The calls of seams' tiers that omit a parameter, or pass one no tier takes, which `SeamTierOmissionsFromPlaces`
-		/// judges. Their drafts hold no site and no case.
-		case callsOmittingParameters
 		/// The calls of other modules' public mocks whose tier omits a parameter, which `PublicMockTierOmissionsFromPlaces`
 		/// judges. Their drafts hold no site and no case.
 		case publicMockCallsOmittingParameters
@@ -162,7 +159,7 @@ struct SeamPlacesDrafts: Sendable {
 			switch (targets, node.key.leaf) {
 			case (.places, .hole):
 				return true
-			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias), (.publicMockCallsOmittingParameters, .hole), (.publicMockCallsOmittingParameters, .alias):
+			case (.places, .alias), (.publicMockCallsOmittingParameters, .hole), (.publicMockCallsOmittingParameters, .alias):
 				return false
 			case (.places, .none):
 				return node.scope.holeArguments.contains { argument in
@@ -173,8 +170,6 @@ struct SeamPlacesDrafts: Sendable {
 						false
 					}
 				}
-			case (.callsOmittingParameters, .none):
-				return node.scope.seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
 			case (.publicMockCallsOmittingParameters, .none):
 				return node.scope.publicMockCall.map { !$0.omittedParameters.isEmpty } ?? false
 			}
@@ -344,14 +339,14 @@ struct SeamPlacesDrafts: Sendable {
 			Dependency.DeclarationLocation.precedesInSourceOrder(Self.declarationLocation(of: lhs, in: world), Self.declarationLocation(of: rhs, in: world))
 		}
 		// Each case's naming route: the least route of its family to its owner in builder-label order.
-		let naming = Self.namingRoutes(
+		let namingRoutes = Self.namingRoutes(
 			to: cases.map { draftCase in (draftCase.sites.map(\.owner), draftCase.siteOpensSendableFunction ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
 			in: tree,
 			of: world,
 			buildsInLine: buildsInLine,
 			holdsPlace: holdsPlace,
 		)
-		let namedCases = zip(cases, naming.routes).map { draftCase, namingRoute in
+		let namedCases = zip(cases, namingRoutes).map { draftCase, namingRoute in
 			SeamPlacesCaseDraft(
 				owner: namingRoute.last ?? draftCase.owner,
 				isBuiltInSendableFunction: draftCase.isBuiltInSendableFunction,
@@ -375,7 +370,6 @@ struct SeamPlacesDrafts: Sendable {
 		// (`namingRoutes(to:in:of:buildsInLine:holdsPlace:)`); a `@Sendable` case reads the plain slot too only where its hole is
 		// held `@Sendable`, which leaves its owner no plain case.
 		self.cases = namedCases.sorted { routePrecedes($0.namingRoute, $1.namingRoute) }
-		namingWork = naming.work
 		self.buildsInLine = buildsInLine
 		self.closesCycle = closesCycle
 		self.arrivals = arrivals
@@ -404,9 +398,6 @@ struct SeamPlacesDrafts: Sendable {
 	let families: TypeFactsTreeColumn<SeamPlacesFamilies>
 	/// The variants the walk reached, in the order it reached them.
 	let variantOrder: [VariantID]
-	/// The characters of the naming routes' label strings the fold built, and the candidates it compared: a growth row's
-	/// count of the fold's work.
-	let namingWork: Int
 	let world: TypeFactsGraph
 	/// The tree of `world` the drafts are of.
 	let tree: TypeFactsTree
@@ -525,7 +516,7 @@ struct SeamPlacesDrafts: Sendable {
 	/// prefix of the other (`panel` sorts before `panelMaker`, `panel_widget` after `panelMaker_widget`), and a later route
 	/// that some kept one does not prefix sorts after it under every extension. So each call is followed once per route
 	/// kept at its variant, one where no labels nest, and each piece of its labels is a trie node visited once.
-	static func namingRoutes(to owners: [(owners: [SeamPlacesLevelID], family: SeamPlacesRouteFamily)], in tree: TypeFactsTree, of world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>, holdsPlace: TypeFactsTreeColumn<Bool>) -> (routes: [[SeamPlacesLevelID]], work: Int) {
+	static func namingRoutes(to owners: [(owners: [SeamPlacesLevelID], family: SeamPlacesRouteFamily)], in tree: TypeFactsTree, of world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>, holdsPlace: TypeFactsTreeColumn<Bool>) -> [[SeamPlacesLevelID]] {
 		// The calls cut: those a depth-first walk from the root over the calls that build in line meets back to a variant
 		// above it.
 		let root = tree.rootVariant
@@ -713,7 +704,8 @@ struct SeamPlacesDrafts: Sendable {
 			guard let least = reached.min(by: { $0.order < $1.order }) else { return [] }
 			return route(endingAt: least.route) + [least.owner]
 		}
-		return (routes, work)
+		GenerationWork.record(work, by: .namingPlacesByTheirRoutes)
+		return routes
 	}
 
 	/// Where each call builds its callee in line and where it closes a cycle, as the tree unfolds it
@@ -797,11 +789,6 @@ struct SeamPlacesDrafts: Sendable {
 			}
 		}
 		return (buildsInLine, closesCycle, arrivals)
-	}
-
-	/// The naming fold's work beside the seam's size, which a growth row reads (the places-draft report). Test only.
-	func namingReport() -> String {
-		"report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(tree.variants.count) variants, \(tree.calls.count) calls"
 	}
 }
 

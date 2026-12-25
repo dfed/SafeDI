@@ -24,10 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The fold that names the cases of a seam's place graph drafted from its facts world (`SeamPlacesDrafts.namingRoutes`)
-/// does work in proportion to the seam's calls and the steps of the routes that name its cases: `Hub`, a seam in
-/// `Feature`, builds a chain of types whose last holds `api: any Api`, which only `App` fulfills, or a lattice of types
-/// each built both to its right and beneath, each holding one or the far corner alone, which the most routes meet on.
+/// Finding the routes that name the cases of a library type’s places (`SeamPlacesDrafts.namingRoutes`) takes work in
+/// proportion to the types of the library’s tree: `Hub`, a library type, builds a chain of types whose last
+/// holds `api: any Api`, or a lattice of types each built both to its right and beneath, each holding one or the far corner
+/// alone, which the most routes meet on.
 struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -39,96 +39,76 @@ struct SafeDIToolSeamPlaceNamingGrowthTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [8, 16, 32])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func namingRoutes_workInProportionToCallsAndRouteSteps_whenSeamsTreeIsChainWhoseLastTypeHoldsPlace(length: Int) async throws {
-		var feature = ["public protocol Api {}"]
-		for index in 0..<length {
-			let next = index + 1 < length ? "@Instantiated public let next: C\(index + 1)" : "@Instantiated public let api: any Api"
-			feature.append(seamFixtureType(named: "C\(index)", declarations: [next]))
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_namesPlaceInProportionToTheChain_whenLibrarysTreeIsChainWhoseLastTypeHoldsPlace() async throws {
+		var work = [Int]()
+		for length in [8, 16, 32] {
+			var feature = ["public protocol Api {}"]
+			for index in 0..<length {
+				let next = index + 1 < length ? "@Instantiated public let next: C\(index + 1)" : "@Instantiated public let api: any Api"
+				feature.append(seamFixtureType(named: "C\(index)", declarations: [next]))
+			}
+			feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let first: C0"]))
+			try await work.append(namingWork(of: feature))
 		}
-		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let first: C0"]))
-		let naming = try await namingOfHub(feature: feature)
-		#expect(naming.cases == 1)
-		#expect(naming.work <= 4 * (naming.calls + naming.routeSteps), "\(naming.work) work for \(naming.calls) calls and \(naming.routeSteps) route steps")
+		// 32 steps for each type, and 8.
+		#expect(work == [264, 520, 1_032])
 	}
 
-	@Test(arguments: [3, 4, 5])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func namingRoutes_workInProportionToCallsAndRouteSteps_whenSeamsTreeIsLatticeOfTypesThatEachHoldPlace(side: Int) async throws {
-		var feature = ["public protocol Api {}"]
-		for row in 0..<side {
-			for column in 0..<side {
-				var declarations = ["@Instantiated public let api: any Api"]
-				if column + 1 < side {
-					declarations.append("@Instantiated public let right: L\(row)x\(column + 1)")
-				}
-				if row + 1 < side {
-					declarations.append("@Instantiated public let down: L\(row + 1)x\(column)")
-				}
-				feature.append(seamFixtureType(named: "L\(row)x\(column)", declarations: declarations))
-			}
+	/// The lattice has `side` times `side` types, each with a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_namesPlacesInProportionToTheTypes_whenEachTypeOfLatticeHoldsPlace() async throws {
+		var work = [Int]()
+		for side in [3, 4, 5, 6] {
+			try await work.append(namingWork(of: Self.lattice(side: side, holdsPlace: { _, _ in true })))
 		}
-		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let corner: L0x0"]))
-		let naming = try await namingOfHub(feature: feature)
-		#expect(naming.cases >= side * side)
-		#expect(naming.work <= 4 * (naming.calls + naming.routeSteps), "\(naming.work) work for \(naming.calls) calls and \(naming.routeSteps) route steps")
+		#expect(work == [588, 1_268, 2_220, 3_444])
 	}
 
-	@Test(arguments: [3, 4, 5])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func namingRoutes_workInProportionToCalls_whenSeamsTreeIsLatticeWhoseFarCornerAloneHoldsPlace(side: Int) async throws {
-		var feature = ["public protocol Api {}"]
-		for row in 0..<side {
-			for column in 0..<side {
-				var declarations = row + 1 == side && column + 1 == side ? ["@Instantiated public let api: any Api"] : []
-				if column + 1 < side {
-					declarations.append("@Instantiated public let right: L\(row)x\(column + 1)")
-				}
-				if row + 1 < side {
-					declarations.append("@Instantiated public let down: L\(row + 1)x\(column)")
-				}
-				feature.append(seamFixtureType(named: "L\(row)x\(column)", declarations: declarations))
-			}
+	/// The lattice has `side` times `side` types, and the number of ways to its far corner grows by about four with each side.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_namesPlaceInProportionToTheTypes_whenFarCornerOfLatticeAloneHoldsPlace() async throws {
+		var work = [Int]()
+		for side in [3, 4, 5, 6] {
+			try await work.append(namingWork(of: Self.lattice(side: side, holdsPlace: { $0 + 1 == side && $1 + 1 == side })))
 		}
-		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let corner: L0x0"]))
-		let naming = try await namingOfHub(feature: feature)
-		#expect(naming.cases >= 1)
-		#expect(naming.work <= 8 * (naming.calls + naming.routeSteps), "\(naming.work) work for \(naming.calls) calls and \(naming.routeSteps) route steps")
+		// 136 times the types, less 272 times the side, and 180: as many as where each type holds a place.
+		#expect(work == [588, 1_268, 2_220, 3_444])
 	}
 
-	/// The naming fold's line of `Hub`'s drafts report (`SeamPlacesDrafts.namingReport()`).
-	private mutating func namingOfHub(feature: [String]) async throws -> (work: Int, cases: Int, routeSteps: Int, calls: Int) {
-		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
-			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
-		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: naming: ") {
-				continuation.yield(line)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-				],
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		// "report: naming: W work, C cases, S route steps, V variants, N calls"
-		let numbers = try #require(lines.first).split(separator: " ").compactMap { Int($0) }
-		try #require(numbers.count == 5)
-		return (numbers[0], numbers[1], numbers[2], numbers[4])
-	}
+	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Hub` over a lattice of types, each built by the one to its left and the one above it.
+	private static func lattice(side: Int, holdsPlace: (_ row: Int, _ column: Int) -> Bool) -> [String] {
+		var feature = ["public protocol Api {}"]
+		for row in 0..<side {
+			for column in 0..<side {
+				var declarations = holdsPlace(row, column) ? ["@Instantiated public let api: any Api"] : []
+				if column + 1 < side {
+					declarations.append("@Instantiated public let right: L\(row)x\(column + 1)")
+				}
+				if row + 1 < side {
+					declarations.append("@Instantiated public let down: L\(row + 1)x\(column)")
+				}
+				feature.append(seamFixtureType(named: "L\(row)x\(column)", declarations: declarations))
+			}
+		}
+		feature.append(seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let corner: L0x0"]))
+		return feature
+	}
+
+	/// The work of naming places by their routes in a run over `feature`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func namingWork(of feature: [String]) async throws -> Int {
+		let work = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		return work.recorded.filter { $0.step == .namingPlacesByTheirRoutes }.reduce(0) { $0 + $1.elementCount }
+	}
 }

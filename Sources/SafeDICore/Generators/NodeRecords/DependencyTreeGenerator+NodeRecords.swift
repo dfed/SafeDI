@@ -58,17 +58,9 @@ extension DependencyTreeGenerator {
 		return nil
 	}
 
-	/// The error of the first fill `walk` passes, in edge order, whose hole is an erased instantiator whose first generic
-	/// argument is not the `@Forwarded` properties of the type that fills it, which the tree reported where it built the
-	/// fill, seeing through the modules of the seam that holds the hole (`SeamSignature.Hole.declaringModuleNames`). Read
-	/// before a seam world root's records are made, which do not check a production fill's place, and for a seam's own root
-	/// its records do not lay out.
-	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(in walk: TypeFactsWalk, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
-		erasedInstantiatorForwardedPropertiesMismatchAtHole(of: walk.fillHoles, in: walk.graph, declaredTypeNames: declaredTypeNames)
-	}
-
 	/// The error of the first of `fillHoles`, fill edges of `graph` in edge order, whose hole is an erased instantiator
-	/// that does not forward the properties of the type that fills it (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`).
+	/// that does not forward the properties of the type that fills it, seen through the modules of the library that holds the
+	/// hole (`SeamSignature.Hole.declaringModuleNames`).
 	static func erasedInstantiatorForwardedPropertiesMismatchAtHole(of fillHoles: [(edge: Int32, hole: SeamSignature.Hole)], in graph: OrderedGraph<TypeFactsDeclaration>, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
 		for (edge, hole) in fillHoles {
 			let filler = graph.nodes[Int(graph.edgeTargets[Int(edge)])]
@@ -103,7 +95,6 @@ extension DependencyTreeGenerator {
 	static func plannedRootCode(of rootInfo: RootScopeInfo) -> GeneratedCode {
 		switch rootInfo.built {
 		case let .nodeRecords(layout):
-			reportPlacesDraft(of: rootInfo)
 			let root = rootInfo.instantiable.concreteInstantiable.asSource
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
 			if let observer = NodeRecordsObservation.observer {
@@ -111,29 +102,6 @@ extension DependencyTreeGenerator {
 			}
 			return layout.code
 		}
-	}
-
-	/// Hands a test that observes node records the report of the drafts of the place graph of `rootInfo`, a seam's own
-	/// root laid out from its records or its tree: the naming fold's work and the assembled cases. A run a test observes keeps every root's
-	/// scope (`RootScopeInfo.kept(_:)`), so every seam's own root is reported.
-	private static func reportPlacesDraft(of rootInfo: RootScopeInfo) {
-		if let observer = NodeRecordsObservation.observer, let ownSeamRoot = rootInfo.ownSeamRoot, let rootScope = rootInfo.rootScope {
-			observer(placesDraftReport(of: rootInfo.instantiable, rootScope: rootScope, parameters: ownSeamRoot.signature.parameters))
-		}
-	}
-
-	/// The report, of its own, of the drafts of `seam`'s place graph, read off the facts world of its own root, `rootScope`.
-	/// A seam's signature stores no places, so the drafts are compared with nothing.
-	private static func placesDraftReport(of seam: Instantiable, rootScope: ConstructionScope, parameters: [SeamSignature.Parameter]) -> NodeRecordsReport {
-		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treeForcers: [])
-		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
-		report.placesDraftDifferences = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-			let drafts = SeamPlacesDrafts(world: world, tree: world.tree(ofRoot: 0))
-			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
-			return [drafts.namingReport()] + assembly.caseReport(of: drafts)
-		}
-		return report
 	}
 
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'

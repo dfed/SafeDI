@@ -61,7 +61,6 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	@Test
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
-			.seamOwnRootTree(.signatureReadsTree),
 			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
 			.seamOwnRootTree(.ownSitesNotReadFromFacts),
 			.cycleVariantTreeView,
@@ -74,7 +73,6 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.drawnGraphTree,
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
-			"seam own root tree: signature reads tree",
 			"seam own root tree: passed-up places not read from facts",
 			"seam own root tree: own sites not read from facts",
 			"cycle variant tree view: ",

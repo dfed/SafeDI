@@ -2905,7 +2905,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == seam && report.placesDraftDifferences == nil {
+		for await report in stream where report.root == seam {
 			reports.append(report)
 		}
 		return reports

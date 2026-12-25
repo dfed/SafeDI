@@ -38,11 +38,6 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// Why a seam's places are not read from its facts (`ownHolesFromFacts`), so that its signature's pass builds its tree.
-	struct PlacesNotReadFromFacts: Error {
-		let reason: SeamOwnRootTreeReason
-	}
-
 	/// The access of the builder a seam takes for a place a call presents, `inner`, and what proves it: the builder's type names
 	/// the inner seam's scope struct, as visible as that seam's type, and the property's type, which this seam's declarations
 	/// prove again, its owner's module among those admitted. A fact of the place, the same for every call that presents it, so
@@ -142,7 +137,8 @@ extension DependencyTreeGenerator {
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
-	/// - Throws: `PlacesNotReadFromFacts`, with the reason the tree's walk is needed: the facts hold no contents for a site,
+	///   - refusal: Why `seam`, or the public mock of it, is not laid out where its facts don't give its places.
+	/// - Throws: `DependencyTreeGeneratorError.notLaidOut`, with the `refusal`: the facts hold no contents for a site,
 	///   no declaration of its owner, no dependency of its owner that instantiates its property, or no route to a call; or the
 	///   fold of a fill around a site closes a cycle, or the fill's hole is not found.
 	static func ownHolesFromFacts(
@@ -156,7 +152,8 @@ extension DependencyTreeGenerator {
 		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
-	) throws(PlacesNotReadFromFacts) -> HolesAndPlaces {
+		refusal: (SeamOwnRootTreeReason) -> TreeFallback,
+	) throws -> HolesAndPlaces {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
@@ -190,7 +187,7 @@ extension DependencyTreeGenerator {
 		// What the types that hold `placedSite` cannot read inside the fills of calls around it: what the calls inside those
 		// fills hide from them, as the tree's walk finds (`fillContexts(of:hiddenByCall:)`). The copies of its place those
 		// calls take are in its contents.
-		func unreadableInsideFills(of placedSite: SeamSiteWalk.PlacedSite) throws(PlacesNotReadFromFacts) -> UnreadableInsideFills {
+		func unreadableInsideFills(of placedSite: SeamSiteWalk.PlacedSite) throws -> UnreadableInsideFills {
 			var fillsAroundSite = [FillOfCall]()
 			var hiddenFromFills = [(declaredLabels: Set<String>, hidden: HiddenFromFill)]()
 			for fillAround in placedSite.fillsAround {
@@ -200,7 +197,7 @@ extension DependencyTreeGenerator {
 				hidingsByCall[callInsideFills] = fold
 				// The fold answers a fill's tree that closes a cycle too, where the parameters of every place of a function count; and
 				// each fill fills a hole of its call's.
-				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
+				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				let fill = FillOfCall(call: callInsideFills, key: ScopeGenerator.fillKey(of: fillHole))
 				let hiddenFromFill = hiddenByFill[fill] ?? HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
 				hiddenByFill[fill] = hiddenFromFill
@@ -219,7 +216,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		for placedSite in placedSites {
-			guard let contents = placedSite.contents, let property = placedSite.path.last else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
+			guard let contents = placedSite.contents, let property = placedSite.path.last else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 			let insideFills: UnreadableInsideFills
 			if let unreadableBefore = unreadableByOwnerVisit[placedSite.ownerVisit] {
 				insideFills = unreadableBefore
@@ -238,7 +235,7 @@ extension DependencyTreeGenerator {
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
-				guard let ownerDeclaration = instantiables[ownerType], ownerDeclaration.concreteInstantiable == ownerType else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
+				guard let ownerDeclaration = instantiables[ownerType], ownerDeclaration.concreteInstantiable == ownerType else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.ownSitesNotReadFromFacts), root: seam) }
 				owner = ownerDeclaration
 			} else {
 				owner = seam
@@ -268,7 +265,7 @@ extension DependencyTreeGenerator {
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
 		if callsSeam {
-			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw PlacesNotReadFromFacts(reason: .passedUpPlacesNotReadFromFacts) }
+			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.passedUpPlacesNotReadFromFacts), root: seam) }
 			calls = callsFromFacts
 		} else {
 			calls = []

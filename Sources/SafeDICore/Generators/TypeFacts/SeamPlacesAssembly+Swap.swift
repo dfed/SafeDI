@@ -19,9 +19,7 @@
 // SOFTWARE.
 
 // A seam's whole place graph assembled from its facts drafts. Every run builds it for a seam whose tree holds a place or
-// passes a builder up, for `holes(of:)` to read its fields by case. Where a test turns the switch on
-// (`NodeRecordsObservation.assemblesPlacesFromFacts`), it also replaces the walk's graph, which is what the oracle runs the
-// generator on. The per-case additions the facts do not give yet (the called copies, the declarations replaced on paths
+// passes a builder up, for `holes(of:)` to read its fields by case. The per-case additions the facts do not give yet (the called copies, the declarations replaced on paths
 // to calls, the re-entering declarations) are then carried over from the walk's case each assembled case matches.
 
 /// A seam's place graph assembled from its facts drafts, without the per-case additions the walk's cases carry.

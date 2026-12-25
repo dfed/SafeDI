@@ -297,7 +297,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.keyingRowsReorderedByPlaces,
 			.leavingOutFormsPlaceDeclares,
 			.judgingPublicMockTierOmissionsFromPlaces,
-			.judgingSeamTierOmissionsFromPlaces,
+			.judgingValuesTiersOmit,
 			.layingOutMockRootSendableNamesPerPath,
 			.layingOutMockWorldsSendableNamesPerPath,
 			.layingOutRootBodyNested,

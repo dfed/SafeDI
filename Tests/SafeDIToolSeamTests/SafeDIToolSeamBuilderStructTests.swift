@@ -556,28 +556,10 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesCaseOfPlaceReachedAgainThroughLoopOfBuilders_whenPlacesComeFromFacts() async throws {
-		// `Hub`'s `T` and `C` each build the other, so the walk keeps `Hub`'s place in two cases, one reached again through
-		// the loop, whose fill reads `C`'s `mark`, where the facts hold one. With the places from facts
-		// (`NodeRecordsObservation.assemblesPlacesFromFacts`) both cases are carried with the walk's levels, so the place
-		// `Shell` passes up from each names a case of `Hub`'s graph: the graph answers what the walk does
-		// (`SeamPlaceLevelChecks`), and the code is the walk's.
-		let modules = Self.fixtures["tangle"] ?? []
-		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-
-		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesWhatTheWalkGenerates_whenPlacesComeFromFactsAndFourLayersOfThreeLeadToOnePlace() async throws {
+	mutating func generate_writesOneStructPerLevel_whenFourLayersOfThreeLeadToOnePlace() async throws {
 		// `Host`, a seam, builds three `Row`s, each three `Card`s, each three `Tile`s, each three `Panel`s, each of which builds
 		// a `gadget` nothing in the module fulfills: eighty-one routes to one place, whose levels beneath `Host`'s are each
-		// reached along several routes. With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) the
-		// code is the walk's.
+		// reached along several routes and written once.
 		func layer(named name: String, building built: String, labeled label: String) -> String {
 			seamFixtureType(named: name, isSeam: name == "Host", declarations: (1...3).map { "@Instantiated let \(label)\($0): \(built)" })
 		}
@@ -591,12 +573,10 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 				seamFixtureType(named: "Panel", declarations: ["@Instantiated let gadget: any Gadget"]),
 			]),
 		]
-		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 
-		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+		let code = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
+		#expect(code.split(separator: "\n").filter { $0.contains(" class ") }.map { $0.trimmingCharacters(in: .whitespaces) } == ["", "_Row", "_Card", "_Tile", "_Panel"].map { "nonisolated public final class __safeDI_GadgetCarrier\($0)<__safeDI_Built> {" })
 	}
 
 	@Test

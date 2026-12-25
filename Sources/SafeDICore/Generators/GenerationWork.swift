@@ -296,6 +296,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
+		/// Finding the route that names each case of a seam's places
+		/// (`SeamPlacesDrafts.namingRoutes(to:in:of:buildsInLine:holdsPlace:)`): each piece of the labels the trie of the
+		/// routes holds, with its characters, each route that arrives at a node, and each comparison of two pieces.
+		case namingPlacesByTheirRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
@@ -431,9 +435,9 @@ public struct GenerationWork: Sendable {
 		/// of the records it stops at read from above (`ReadsFromAboveFold`): each record the fold reaches, and each record
 		/// whose reads from above are folded, once per module's mock roots.
 		case foldingPromotedTreesHiddenReceives
-		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
-		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
-		case judgingSeamTierOmissionsFromPlaces
+		/// Judging the values that the tiers a module's roots call library types on omit (`TypeBodies.valuesTiersOmit`): each
+		/// call of a body above a call that omits a parameter, and each property of the body, once for each parameter omitted.
+		case judgingValuesTiersOmit
 		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
 		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
 		/// call that omits a parameter reads.
@@ -708,10 +712,6 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
 		/// types, once for the module. Read again for every root, it grew with the roots times the types.
 		case findingWrappersAndSendableBuilders
-		/// Finding whether a table of scopes holds a call of a seam tier that omits a parameter
-		/// (`ScopeTable.holdsSeamCallOmittingParameter`): each record put over the map's, once, as it is put there. Read again
-		/// for every root, it grew with the roots times the module's types.
-		case findingSeamCallsOmittingParameters
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part

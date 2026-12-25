@@ -86,7 +86,7 @@ extension SeamPlacesLevelAssembly {
 			))
 		}
 		let passedUp = drafts.passedUpCases()
-		let naming = SeamPlacesDrafts.namingRoutes(
+		let namingRoutes = SeamPlacesDrafts.namingRoutes(
 			// A case a `@Sendable` fill's root passes up is in that function on every route to the call, as one whose site opens one.
 			to: passedUp.map(\.draft).map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction || SeamPlacesDrafts.edgeFillsInSendableFunction(draftCase.owner, in: drafts.world) ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
 			in: drafts.tree,
@@ -98,7 +98,7 @@ extension SeamPlacesLevelAssembly {
 		let seamType = world.graph.nodes[Int(world.declaration(of: drafts.tree.rootVariant))].scope.instantiable.concreteInstantiable
 		// The builders each passed-up case's call passes, by the case's index: where its reference leads.
 		var calledBuildersByCase = [Int: CalledBuilders]()
-		for (passedUpCase, route) in zip(passedUp, naming.routes) {
+		for (passedUpCase, route) in zip(passedUp, namingRoutes) {
 			let (draftCase, calledCase, calledBuilders) = (passedUpCase.draft, passedUpCase.calledCase, passedUpCase.calledBuilders)
 			// The owner is a level whose next edge is a call that passes places up (`passedUpCases()`), which has a level of the
 			// called seam.
@@ -197,36 +197,5 @@ extension SeamPlacesLevelAssembly {
 			current = passedUp
 		}
 		return current
-	}
-
-	/// Each case of a graph spelled by its kind, family and owner level's key, its naming route's keys, and the first case
-	/// presenting the same places: what tells cases of two graphs of one seam apart, whatever their levels' indices.
-	static func spellings(of cases: [SeamSignature.Places.Case], levels: [SeamSignature.Places.Level]) -> [String] {
-		cases.map { placeCase in
-			let route = placeCase.namingRoute.map { levels.indices.contains($0) ? spelledKey(levels[$0].key) : "out of range" }.joined(separator: " / ")
-			let first = placeCase.firstCasePresentingSamePlaces.map { cases.indices.contains($0) ? head(of: cases[$0], levels: levels) : "out of range" } ?? "none"
-			return "\(head(of: placeCase, levels: levels)); route \(route); first presenting \(first)"
-		}
-	}
-
-	/// A case's kind, family and owner level's key: what a case of the facts is keyed by (owner declaration, hole edge and
-	/// family, or the call's level, family and called case), whatever route reaches it.
-	static func head(of placeCase: SeamSignature.Places.Case, levels: [SeamSignature.Places.Level]) -> String {
-		let kind = placeCase.passedUp.map { "passed up \($0.seamType.asSource)\($0.isPublicMock ? " (public mock)" : "") case \($0.caseIndex)" } ?? "own"
-		let family = "\(placeCase.isBuiltInSendableFunction ? "sendable" : "plain")\(placeCase.siteOpensSendableFunction ? ", site opening" : "")"
-		return "\(kind), \(family), owner \(levels.indices.contains(placeCase.ownerLevel) ? spelledKey(levels[placeCase.ownerLevel].key) : "out of range")"
-	}
-
-	private static func spelledKey(_ key: SeamSignature.Places.LevelKey) -> String {
-		"\(key.builtType?.asSource ?? "fill") before \(key.nextProperty?.label ?? "none")"
-	}
-
-	/// The cases assembled from `drafts`, each spelled by its kind, family, owner level and naming route, by the levels'
-	/// keys, and the first case presenting the same places by its spelling. The first line is a count report. No graph is
-	/// stored to compare them with: a seam's signature holds no place graph of its own walk since the place tree was deleted.
-	/// Test only.
-	func caseReport(of drafts: SeamPlacesDrafts) -> [String] {
-		let assembledCases = cases(of: drafts).cases
-		return ["report: assembled cases: \(assembledCases.count) assembled"] + Self.spellings(of: assembledCases, levels: levels).map { "assembled cases: \($0)" }
 	}
 }

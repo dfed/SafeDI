@@ -89,10 +89,6 @@ enum TreeFallback: Hashable, Sendable {
 
 /// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass.
 enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// Its signature's pass built it: the tree holds what its facts do not read
-	/// (`DependencyTreeGenerator.treeReadFromFacts(of:declaredTypeNames:)`), a test reads every signature from its tree, or
-	/// a test observes the places of a seam whose own sites the facts read.
-	case signatureReadsTree
 	/// Its signature's pass built it after the facts of its tree gave no hole of one of its own sites
 	/// (`DependencyTreeGenerator.ownHolesFromFacts`).
 	case ownSitesNotReadFromFacts
@@ -102,8 +98,6 @@ enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
 
 	var description: String {
 		switch self {
-		case .signatureReadsTree:
-			"signature reads tree"
 		case .ownSitesNotReadFromFacts:
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:

@@ -18,40 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The tier omission errors written from facts (item 6 of the 2.4.7 deletion plan): at each call of a seam's tier, or of
-/// another module's public mock's tier, each parameter the tier omits that the call's leaf would be handed a binding for
+/// The tier omission errors written from facts (item 6 of the 2.4.7 deletion plan): at each call of another
+/// module's public mock's tier, each parameter the tier omits that the call's leaf would be handed a binding for
 /// built inline, found from a root's world instead of a walk of its tree. A finding is the type the walk found, so the
-/// message code that printed the walk's prints it (`DependencyTreeGeneratorError.seamTierOmitsProvidedValue`,
-/// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics stayed as they were.
+/// message code that printed the walk's prints it (`DependencyTreeGeneratorError.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics stayed as they were.
 ///
-/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`. Mocks: `publicMockTierOmissionsAndOmittingCalls(world:)`.
+/// Production roots are judged from the module's bodies (`TypeBodies.valuesTiersOmit`).
 enum TierOmissionsFromFacts {
-	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, or no tier takes,
-	/// that the call's leaf would be handed a binding for rather than `nil`, each once, with the receives that make its
-	/// provider a parameter of the seam, read from `world`, the root's world built with `forMockGeneration: false`.
-	/// - Parameters:
-	///   - instantiable: The root's type.
-	///   - seamSignature: The signature of the seam whose own tree this is, whose parameters its root declares first;
-	///     `nil` for any other root.
-	///   - world: The root's world.
-	///   - isReadableFile: Whether the run can read a file a declaration records.
-	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
-	static func seamTierOmissions(
-		of instantiable: Instantiable,
-		seamSignature: SeamSignature?,
-		world: TypeFactsGraph,
-		isReadableFile: (String) -> Bool,
-		isOwnFile: (String) -> Bool,
-	) -> [ScopeGenerator.SeamTierOmission] {
-		SeamTierOmissionsFromPlaces.omissions(ofTreeIn: world, root: instantiable, parameters: seamSignature?.parameters ?? [], isReadableFile: isReadableFile, isOwnFile: isOwnFile).map { omission in
-			// A provider no type declares is a parameter of the seam, which the seam's signature names the receives of.
-			guard omission.providerDeclaringType == nil else { return omission }
-			var omission = omission
-			omission.providerReceivers = seamSignature?.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
-			return omission
-		}
-	}
-
 	/// Every value the mock tree `world` was built from holds for a parameter a tier of another module's public mock it
 	/// calls omits, each once, beside the calls in the tree whose tiers omit a parameter, in the tree's order
 	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), from which a public mock left unbuilt reads

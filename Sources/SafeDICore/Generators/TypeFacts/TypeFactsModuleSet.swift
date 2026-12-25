@@ -32,17 +32,5 @@ struct TypeFactsModuleSet {
 		TypeFactsModuleDeclarations(roots: roots, recordFacts: &recordFacts)
 	}
 
-	/// The world `scope` roots, built now and held by no one here: only the tier omission check, of a module with seams, asks
-	/// for one.
-	mutating func world(rootedAt scope: ConstructionScope) -> TypeFactsGraph {
-		TypeFactsGraph(
-			walk: TypeFactsWalk(root: scope),
-			forMockGeneration: false,
-			mockRootNames: MockRootNames(),
-			seeds: nil,
-			recordFacts: &recordFacts,
-		)
-	}
-
 	private var recordFacts = TypeFactsRecordFacts.ByRecord()
 }

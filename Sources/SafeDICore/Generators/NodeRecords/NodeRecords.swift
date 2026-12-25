@@ -4765,7 +4765,7 @@ struct NodeRecords: Sendable {
 	/// the place (`ErasedInstantiatorForwardedPropertiesMismatchError`), which the records cannot, so the world keeps its
 	/// tree, in a run no test observes too, which builds no tree beside a root's records. A production fill's place is not
 	/// checked here: the tree checked it seeing through its hole's modules, and a seam world's root throws its error before
-	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(in:declaredTypeNames:)`). A mock world's
+	/// its records are made (`erasedInstantiatorForwardedPropertiesMismatchAtHole(of:in:declaredTypeNames:)`). A mock world's
 	/// fill is checked here without them.
 	private static func checkForwardsBuiltTypesProperties(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, declaredTypeNames: DeclaredTypeNames?) throws(NodeRecordRefusal) {
 		switch world.kind(of: declaration) {

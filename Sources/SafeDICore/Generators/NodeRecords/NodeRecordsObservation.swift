@@ -45,10 +45,6 @@ public enum NodeRecordsObservation {
 		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
 	}
 
-	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
-	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.
-	@TaskLocal public static var assemblesPlacesFromFacts = false
-
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
@@ -211,10 +207,6 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
 	public var isMockRoot = false
-	/// On a report of its own for a seam's own root, `nil` on every other: each way the drafts of its place graph, read
-	/// off its facts world alone (`SeamPlacesDrafting`), differ from its stored places, a line opening `report:` a count
-	/// and every other a difference. The other fields are empty there.
-	public var placesDraftDifferences: [String]?
 }
 
 /// What node records are made of for a mock root, where a test observes them: the root of the mock root's world, and the

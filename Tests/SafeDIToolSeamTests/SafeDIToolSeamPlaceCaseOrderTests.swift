@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The cases of a seam's place graph assembled from its facts world (`SeamPlacesDrafts`), as the drafts report counts
-/// them (`SeamPlacesCaseAssembly.caseReport(of:)`).
+/// The places a library type’s stored signature lists, each by the route that names it (`SeamPlacesDrafts.namingRoutes`), and
+/// their order.
 struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -39,10 +39,10 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_assembleOneCase_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
+	mutating func generate_listsPlaceOnce_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
 		// `DefaultFirst` builds `SubB` again in a `SendableInstantiator`'s `@Sendable` function, which refers to the fill of
-		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a case of that family
-		// alone, whose naming route reaches it through the fill. The drafts assemble that one case.
+		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a place in that
+		// function alone, which `Host` lists once, by the route through the fill.
 		let modules = [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol First {}",
@@ -62,14 +62,15 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
-		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 assembled")
+		let routes = try await routesOfPlaces(ofModule: "Middle", in: modules)
+		#expect(routes == ["top.SubB.second.api"])
 	}
 
 	@Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func drafts_nameCaseByRouteFirstInSourceOrder_whenThreeRoutesWhoseLabelsJoinAlikeReachOneVariant(order: [Int]) async throws {
+	mutating func generate_namesPlaceByRouteFirstInSourceOrder_whenThreeRoutesWhoseLabelsJoinAlikeReachOneType(order: [Int]) async throws {
 		// `a_b_c`, `a` then `b_c`, and `a` then `b` then `c` all join to `a_b_c`, and `a_b` then `c` reaches the variant of
-		// `Z` the route through `a` and `b` does, so the routes that reach one variant tie on their labels: the case is named
+		// `Z` the route through `a` and `b` does, so the routes that reach one variant tie on their labels: the place is named
 		// by the one whose first parting step `Hub` declares first.
 		let hubDeclarations = ["@Instantiated public let a: Y", "@Instantiated public let a_b_c: X", "@Instantiated public let a_b: Z"]
 		let feature = [
@@ -79,64 +80,31 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 			seamFixtureType(named: "Y", declarations: ["@Instantiated public let b_c: X", "@Instantiated public let b: Z"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
 		]
-		// Each case is named by the route that first reaches its `X` in source order, and the cases come in that order: `Z`'s
+		// Each place is named by the route that first reaches its `X` in source order, and the places come in that order: `Z`'s
 		// `X` by `a` then `b` where `Hub` declares `a` before `a_b`, else by `a_b`.
 		let aPrecedesAB = (order.firstIndex(of: 0) ?? 0) < (order.firstIndex(of: 2) ?? 0)
 		let routes = order.flatMap { index in
 			switch index {
-			case 0: ["a / Y before b_c"] + (aPrecedesAB ? ["a / Y before b / Z before c"] : [])
-			case 1: ["a_b_c"]
-			default: aPrecedesAB ? [] : ["a_b / Z before c"]
+			case 0: ["a.b_c.api"] + (aPrecedesAB ? ["a.b.c.api"] : [])
+			case 1: ["a_b_c.api"]
+			default: aPrecedesAB ? [] : ["a_b.c.api"]
 			}
 		}
-		#expect(try await assembledCaseLinesOfHub(feature: feature) == ["report: assembled cases: 3 assembled"] + routes.map { "assembled cases: own, plain, owner X before api; route Hub before \($0) / X before api; first presenting none" })
-	}
-
-	/// Every assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
-	/// (`SeamPlacesCaseAssembly`): the count first, then each case's spelling.
-	private mutating func assembledCaseLinesOfHub(feature: [String]) async throws -> [String] {
-		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
-			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
+		let liveApi = SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: [])
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
-		let modules = [
+		#expect(try await routesOfPlaces(ofModule: "Feature", in: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-		]
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") || line.hasPrefix("assembled cases: ") {
-				continuation.yield(line)
-			}
-		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		return lines
+		]) == routes)
 	}
 
-	/// The assembled-cases line of `seam`'s drafts report (`SeamPlacesCaseAssembly`).
-	private mutating func assembledCases(ofSeam seam: String, modules: [ModuleFixture]) async throws -> String {
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == seam else { return }
-			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") {
-				continuation.yield(line)
-			}
-		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var lines = [String]()
-		for await line in stream {
-			lines.append(line)
-		}
-		try #require(lines.count == 1)
-		return lines[0]
+	// MARK: Private
+
+	/// The labels of the route to each place that the one library type of `module` lists, in its order.
+	private mutating func routesOfPlaces(ofModule module: String, in modules: [ModuleFixture]) async throws -> [String] {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let signature = try #require(output.modules[module]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+		return signature.holes.map { $0.sitePath.map(\.label).joined(separator: ".") }
 	}
 
 	private var filesToDelete: [URL]

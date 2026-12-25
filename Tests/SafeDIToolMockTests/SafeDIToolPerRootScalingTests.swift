@@ -334,6 +334,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.namingPlacesByTheirRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -380,7 +381,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
-		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.judgingValuesTiersOmit: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
@@ -495,7 +496,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
-		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// Each line a root writes is written once.

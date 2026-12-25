@@ -255,6 +255,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(count.names > 0)
 	}
 
+	/// The initializer `Panel` offers another package leaves `token` out, whose type is internal. Whether a type above the
+	/// call holds a `token` is asked once for the module: every root’s chain to `Panel` is the same one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForAnOmittedValueOnceForTheModule_whenMoreRootsAndLongerChainsLeadToTheLibrary() async throws {
+		var work = [Int]()
+		for count in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.rootsOverAChainToLibraryThatOmitsAValue(count))[.judgingValuesTiersOmit, default: 0])
+		}
+		// Four for each step of the chain, however many roots stand above it.
+		#expect(work == [32, 64, 128])
+	}
+
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
 	/// once for all its roots: of every file it knows, whether the file is its own (`askingWhetherFileIsOwn`), and of every
 	/// type it knows, whether one names a wrapper that is not `Sendable` or a `Sendable` builder
@@ -837,6 +850,34 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let library = [placeProtocol("Place"), seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let place: any Place"])]
 			+ (0..<count).map { finalClass("Unrelated\($0)", $0 + 1 < count ? ["@Instantiated let next: Unrelated\($0 + 1)"] : []) }
 		return [module("Lib", library), module("App", [fill("Fill", of: "Place", []), root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	/// `count` roots over one chain of `count` types, whose last builds `Panel` of another package.
+	private static func rootsOverAChainToLibraryThatOmitsAValue(_ count: Int) -> [ModuleFixture] {
+		let library = ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: [
+			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let badge: Badge"]),
+			"""
+			@Instantiable
+			public struct Badge: Instantiable {
+			    init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			struct Token: Instantiable {
+			    init() {}
+			}
+			""",
+		])
+		let chain = (0..<count).map { index in
+			finalClass("Step\(index)", [index + 1 < count ? "@Instantiated let step\(index + 1): Step\(index + 1)" : "@Instantiated let panel: Panel"])
+		}
+		let roots = (0..<count).map { root("Root\($0)", ["@Instantiated let step0: Step0"]) }
+		return [library, module("App", chain + roots, importing: ["Feature"])]
 	}
 
 	private static func placeProtocol(_ name: String) -> String {

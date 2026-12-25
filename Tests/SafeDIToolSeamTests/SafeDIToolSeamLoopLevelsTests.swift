@@ -1592,7 +1592,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Home" && report.placesDraftDifferences == nil {
+		for await report in stream where report.root == "Home" {
 			reports.append(report)
 		}
 		return reports

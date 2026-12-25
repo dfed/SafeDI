@@ -35,7 +35,7 @@ enum PublicMockTierOmissionsFromPlaces {
 		var levels = TierOmissionLevels(world: world, assembly: drafts.assembledLevels(parameters: [], solvesCycleFunctionParameters: true, declaresRootForwardedProperties: true), workStep: .judgingPublicMockTierOmissionsFromPlaces)
 		var omissions = [ScopeGenerator.PublicMockTierOmission]()
 		var omittingCalls = [PublicMockCall]()
-		for (index, call) in levels.callLevels(inFills: true) {
+		for (index, call) in levels.callLevels() {
 			guard let publicMockCall = call.scope.publicMockCall else { continue }
 			if !publicMockCall.omittedParameters.isEmpty {
 				omittingCalls.append(publicMockCall)
