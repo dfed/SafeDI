@@ -540,11 +540,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				3,
 			]),
-			openDefects(.crossModuleFormerTests, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				626, 627, 628, 629,
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: opensLoopLevelsInEachRoundReason, seeds: [
+				25, 26, 144, 176, 499, 512, 514, 535,
 			]),
-			openDefects(.crossModuleFormerTests, .currentRejects, reason: cannotGenerateYetReason, seeds: [
-				635,
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: onlyIfAvailableGetsNearestValueReason, seeds: [
+				553, 570, 572, 575, 581, 583, 584, 586, 587, 588, 590, 591,
+			]),
+			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: buildsPropertiesWithoutAPlaceFirstReason, seeds: [
+				682,
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
@@ -616,6 +619,19 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
 	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed, as the manual promises, where 2.4.6 ignores it"
+	/// A loop of a library type or of a public mock opens the builder levels that generated code hands on in each of its
+	/// rounds, since a level may be handed a value that changes with the round, where 2.4.6 hands the first round's levels
+	/// on. The probe's builder tells the levels it was reached through, so only that text differs: every instance and every
+	/// other value is equal, and the closure that builds the value runs as often as with 2.4.6.
+	static let opensLoopLevelsInEachRoundReason = "a loop opens its builder levels anew in each round, for values that change with the round, where 2.4.6 reuses the first round’s"
+	/// A type a mock builds deep in a loop through another module's public mock receives a label only if available. 2.4.6 hands
+	/// it a farther declaration's value or `nil`, by the order of the properties, where the nearest declaration's is
+	/// available: 2.4.6’s defect, which this tree fixed. As one module's production tree 2.4.6 hands on the nearest too.
+	static let onlyIfAvailableGetsNearestValueReason = "a receive only if available gets the nearest declaration’s value, where 2.4.6 passes a farther one’s or nil"
+	/// Every value is equal. A type that fills a library's place declares a property whose tree holds an open place before one
+	/// whose tree holds none, and neither receives the other. This tree builds the one without a place first, as the manual
+	/// says (“Trees a seam builds differently”), and 2.4.6 builds them as declared.
+	static let buildsPropertiesWithoutAPlaceFirstReason = "a fill’s property without an open place is built before one that holds a place, as the manual says, where 2.4.6 builds them as declared"
 	/// A mock ignores a builder it is handed and builds its own value, where 2.4.6 calls the builder.
 	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
 	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
