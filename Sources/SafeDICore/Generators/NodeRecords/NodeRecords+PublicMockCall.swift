@@ -159,7 +159,7 @@ extension NodeRecords {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
 			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).subtracting(world.rootLevelNames.labelsPassedNilByPublicMockCalls).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
-			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, sharesCallsWithOtherBodies: fill.facts.labelsReceived.isDisjoint(with: world.rootLevelNames.labelsPassedNilByPublicMockCalls)) {
+			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
 			}
 		}
@@ -194,10 +194,7 @@ extension NodeRecords {
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
 	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
 	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	///
-	/// One record writes a leaf call of a public mock that a body outside the fill makes too, and reads no override for
-	/// either. Where `sharesCallsWithOtherBodies` is `false`, the walk writes such a call.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts, sharesCallsWithOtherBodies: Bool) -> Bool {
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
@@ -220,8 +217,7 @@ extension NodeRecords {
 		// A call of another module's public mock that reaches a level an enclosing call fills is laid out with the functions
 		// that call declares, wherever its parents are, as the walk lays it out: the call itself, which the fill's tree builds
 		// again, is one. A leaf call that fills no builder and passes none up, which another fill's tree or the root's builds
-		// too, is written in each body that builds it, reading no override inside the fill, as the walk writes it
-		// (`publicMockCallInputs`, whose slot is `nil` inside a fill's tree). A node on a cycle that a body outside the tree
+		// too, is written in each body that builds it, and its place inside the fill drops its override, as such a leaf's does. A node on a cycle that a body outside the tree
 		// builds too is a node of the mock's cycle, whose one function the fill's place enters with no configuration
 		// (`FilledCallRecordsMemo.readsNoOverrideBeneathFill(_:in:)`). A node that another fill, or a node built only beneath
 		// fills, builds too reads no override there either: a copy of the fill's tree beneath a call the tree builds again
@@ -240,7 +236,7 @@ extension NodeRecords {
 				|| world.isOnCycle(node)
 				|| world.construction(of: node) == .fill
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
-				|| sharesCallsWithOtherBodies && world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
+				|| isLeafPublicMockCall(node, in: world)
 		}
 	}
 
@@ -301,8 +297,13 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether `node` is a call of another module's public mock that builds no child, fills no builder and passes none up.
+	static func isLeafPublicMockCall(_ node: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
+	}
+
 	/// Whether `node` builds no child and instantiates no place.
-	private static func isLeafWithoutPlace(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+	private static func isLeafWithoutPlace(_ node: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		world.edges(from: node).isEmpty && world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
 	}
 
@@ -521,7 +522,8 @@ extension NodeRecords {
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`, whose function makes again each member of a loop
 	/// of builders the call is a member of (`loopRebindings`) and then binds again each receive it names apart
 	/// (`receivesBoundAgain`), as the walk's function does, so that the call passes the member it makes again. A call inside a
-	/// fill's tree (`isInsideFillTree`) reads no override, as a filled call there does (`publicMockFilledCallRecord`).
+	/// fill's tree (`isInsideFillTree`) reads no override, as a filled call there does (`publicMockFilledCallRecord`), unless
+	/// a body outside every fill makes it too and only its places in the fills drop it (`readsNoOverrideInsideFillTree`).
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -533,8 +535,9 @@ extension NodeRecords {
 		ownStructRoute: PublicMockCallRoute?,
 		loopRebindings: [GeneratedCode],
 		isInsideFillTree: Bool,
+		readsNoOverrideInsideFillTree: Bool,
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
-		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, isInsideFillTree: isInsideFillTree, ownStructRoute: ownStructRoute)
+		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, isInsideFillTree: isInsideFillTree, readsNoOverrideInsideFillTree: readsNoOverrideInsideFillTree, ownStructRoute: ownStructRoute)
 		return publicMockCallRecord(from: inputs, filledBuilderValues: [:], overrideFills: [:])
 	}
 
@@ -564,6 +567,7 @@ extension NodeRecords {
 		takesOverrideFills: Bool,
 		isSpelledInPlace: Bool,
 		isInsideFillTree: Bool,
+		readsNoOverrideInsideFillTree: Bool,
 		ownStructRoute: PublicMockCallRoute?,
 	) throws(NodeRecordRefusal) -> PublicMockCallInputs {
 		let scope = world.scope(of: declaration)
@@ -626,7 +630,9 @@ extension NodeRecords {
 		}
 		// A fill's node that calls a public mock reads no override, nor does a call inside a fill's tree: no configuration holds
 		// a field for a place a fill builds, and the walk calls the mock with none.
-		let fillsAPlace = world.construction(of: declaration) == .fill || isInsideFillTree
+		// A leaf call that a body outside every fill makes too reads its override there, and its place in a fill's tree drops it
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:isWrittenInsideFillOnly:)`).
+		let fillsAPlace = world.construction(of: declaration) == .fill || isInsideFillTree && readsNoOverrideInsideFillTree
 		/// The slot as the call reads it: a call spelled in place declares its function in the body that builds it, after the
 		/// local a `@Sendable` function's override is read into (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
 		/// so its function captures what a function the root's body declares would be handed, and is handed nothing.
