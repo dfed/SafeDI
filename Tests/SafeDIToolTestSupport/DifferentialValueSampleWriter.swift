@@ -235,28 +235,29 @@ struct DifferentialValueSampleWriter {
 				argument(index).map { (name, $0) }
 			})
 			return expression(building: declaration, genericArguments: genericArguments, visiting: visiting)
-		}
-		switch named.name.droppingPrefix("Swift.") ?? named.name.droppingPrefix("Foundation.") ?? named.name.droppingPrefix("SafeDI.") ?? named.name {
-		case "Instantiator", "SendableInstantiator", "ErasedInstantiator", "SendableErasedInstantiator":
-			// A builder a sample holds, or one handed to generated code, which passes it on: the describer never calls it.
-			return "differentialValueSample(\(named.name) { _ in differentialValueUnreachableSample() })"
-		case "LazilyInstantiated", "SendableLazilyInstantiated":
-			return argument(0).map { "\(named.name) { \($0) }" }
-		case "Optional":
-			return argument(0) ?? "nil"
-		case "Array", "Set", "ContiguousArray":
-			return argument(0).map { "[\($0)]" }
-		case "Dictionary":
-			guard let key = argument(0), let value = argument(1) else { return nil }
-			return "[\(key): \(value)]"
-		case "Void":
-			return "()"
-		case "Bool":
-			return "(differentialValueOpeningNumber() % 2 == 1)"
-		case "AnyObject":
-			return "differentialValueSample(DifferentialValueSampleObject())"
-		case let name:
-			return Self.numberedExpression(ofStandardType: name)
+		} else {
+			switch named.name.droppingPrefix("Swift.") ?? named.name.droppingPrefix("Foundation.") ?? named.name.droppingPrefix("SafeDI.") ?? named.name {
+			case "Instantiator", "SendableInstantiator", "ErasedInstantiator", "SendableErasedInstantiator":
+				// A builder a sample holds, or one handed to generated code, which passes it on: the describer never calls it.
+				return "differentialValueSample(\(named.name) { _ in differentialValueUnreachableSample() })"
+			case "LazilyInstantiated", "SendableLazilyInstantiated":
+				return argument(0).map { "\(named.name) { \($0) }" }
+			case "Optional":
+				return argument(0) ?? "nil"
+			case "Array", "Set", "ContiguousArray":
+				return argument(0).map { "[\($0)]" }
+			case "Dictionary":
+				guard let key = argument(0), let value = argument(1) else { return nil }
+				return "[\(key): \(value)]"
+			case "Void":
+				return "()"
+			case "Bool":
+				return "(differentialValueOpeningNumber() % 2 == 1)"
+			case "AnyObject":
+				return "differentialValueSample(DifferentialValueSampleObject())"
+			case let name:
+				return Self.numberedExpression(ofStandardType: name)
+			}
 		}
 	}
 

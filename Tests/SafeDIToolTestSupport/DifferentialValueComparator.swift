@@ -2843,9 +2843,9 @@ extension GraphFuzzerFixture {
 	/// `.public` type that takes `name: String? = …`, by one passing it a value (`publicMockTypesTakingOwnOptionalName`).
 	/// A mock with a required parameter has no probe: the comparator has no value to pass it, and a feature that needs
 	/// one judged passes probes of its own.
-	/// A root's builder of a tree the comparator does not traverse – `spellSeamBuilder`, `spellHostBuilder` and
-	/// `aliasSeamBuilder`, instantiators whose types forward a value – gets a probe calling it with a sample value,
-	/// so that the seam's tree beneath, and the seam call's arguments, are judged too.
+	/// A root's `spellSeamBuilder`, `spellHostBuilder` and `aliasSeamBuilder`, instantiators whose types forward a value,
+	/// each get a probe calling it with a sample value of its own, so that the seam's tree beneath, and the seam call's
+	/// arguments, are judged too.
 	func differentialValueProbes(generatedFiles: [String: String]) -> [DifferentialValueProbe] {
 		var probes = [DifferentialValueProbe]()
 		let spelledType = swiftFileContent.lazy.flatMap(GraphFuzzerSourceLine.lines).compactMap { line -> String? in
