@@ -34,6 +34,7 @@ paths:
   - the several forms in a loop draw’s: its 40 seeds in one compile and one value batch, and five firing checks;
   - the label after a cycle member and mutual loop mates draws' (`SafeDIToolGraphFuzzerLabelAfterCycleMemberDrawTests`; `GraphFuzzerMutualLoopMatesOracle`, both integrations: each floor's 60 seeds as one batch, its re-finding seeds, five and ten, a no-probe batch, three firing checks' compiles, and its fix graph against 2.4.5);
   - the `mockOnly` fake draw's (`SafeDIToolGraphFuzzerMockOnlyFakeDrawTests`: its floor's 120 seeds as one batch, 35 s, and two small batches);
+  - the kept type of a loop’s name draw’s (`SafeDIToolGraphFuzzerKeptTypeOfLoopNameDrawTests`: its four re-finding seeds, twice each, 14 s);
   - the loop owner again draw's (`SafeDIToolGraphFuzzerLoopOwnerAgainDrawTests`: its floor's 50 seeds as one batch, its two re-finding batches, its three firing checks' compiles, a no-probe batch, and three comparisons with 2.4.5: each fix's smallest graph, and seed 0's probe);
   - the loop mates draw's (`SafeDIToolGraphFuzzerLoopMatesDrawTests`: its floor's 27 seeds as one batch, about 41 s, its re-finding batch, three firing checks' compiles, a no-probe batch, and its fix graph against 2.4.5). The chain draw's: the same on its 39 seeds at one lap and seeds 2 and 3 at two, about 50 s, and 27, 122 and 2624 at three, 50 s more;
   - the spelling draw's (`SafeDIToolGraphFuzzerSpellingDrawTests`: its selection’s refusals, uncompiled, 115 s, and 459 accepted apps, a batch a family, 125 s);
