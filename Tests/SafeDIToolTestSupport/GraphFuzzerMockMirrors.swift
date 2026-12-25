@@ -2541,7 +2541,11 @@ extension GraphFuzzerMockOverrides {
 		let splitFirst = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(first)
 		let splitSecond = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(second)
 		guard splitFirst != splitSecond, !matchOnceHomesMerge(splitFirst, splitSecond) else { return true }
-		return GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(splitFirst) == GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(splitSecond)
+		// Copies of one function for two places of one label share a name, so the texts with the function whole are read too
+		// (base corpus seed 3559).
+		return [(splitFirst, splitSecond), (first, second)].contains { first, second in
+			GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(first) == GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(second)
+		}
 	}
 
 	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
