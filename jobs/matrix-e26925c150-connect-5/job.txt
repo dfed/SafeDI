@@ -1,5 +1,0 @@
-kind matrix
-set connect
-texts 21
-limit 5400
-asked 2026-12-25T15:21:06Z
