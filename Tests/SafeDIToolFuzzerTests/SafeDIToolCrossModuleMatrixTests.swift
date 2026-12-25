@@ -254,7 +254,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 522)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 699)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -527,8 +527,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 			// A class that inherits from one of the app's has its stamp.
 			typesWithoutOneMark += visitor.classes.filter { $0.markCount != (classNames.isDisjoint(with: $0.inheritedNames) ? 1 : 0) }.map { "\(seed) \($0.name)" }
 		}
-		#expect(structureCount == 3_175)
-		#expect(classCount == 1_947)
+		#expect(structureCount == 3_460)
+		#expect(classCount == 2_600)
 		#expect(typesWithoutOneMark == [])
 	}
 

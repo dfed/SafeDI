@@ -219,7 +219,7 @@ jobs:
   # pair of values and most triples, or all 676, 1,499 and 591. Its landings apps
   # take one shard: the 240 that hold every value and most pairs, or all 1,281.
   # Its former tests' apps take one shard: the 150 that hold every value and most
-  # pairs, or all 522.
+  # pairs, or all 699.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]

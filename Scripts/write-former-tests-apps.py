@@ -6,7 +6,7 @@ Usage: write-former-tests-apps.py RECORDING.jsonl [--check]
 The set holds the apps that only tests of the former generator used, the one that built a tree for each root. Each line of
 RECORDING.jsonl is one app those tests generated code for: `id`, `tests` (`Suite/test` of each that used it), `types` (how
 many `@Instantiable` declarations it has) and `text`, its sources with a line `// module: NAME package: NAME` before each
-module's. It writes
+module's. A line with `"later": true` holds an app found after the others had their seeds: its seed comes after theirs. It writes
 
 - `Tests/SafeDIToolTestSupport/GraphFuzzerCrossModuleFormerTestsGraphs.swift`, the apps, in which a line's index is its seed;
 - `Scripts/former-tests-apps.tsv`, each seed with each test it comes from, and below them each app left out, with the reason.
@@ -32,6 +32,11 @@ NOT_COMPILABLE = frozenset("""
 old-15 old-53 old-61 old-65 old-68 old-72 old-86 old-89 old-91 old-241 old-244 old-251 old-252
 old-253 old-277 old-330 old-423 old-668
 """.split())
+# The larger sizes of an app whose layers each build the layer above again: its values double with each layer, and the comparison
+# of the second size already takes gigabytes. The smallest size, `read-168`, is in the list.
+LARGER_SIZES = frozenset("read-166 read-167 read-169 read-170".split())
+# Apps that 2.4.6 refuses, a library beside a form of the app it doesn't belong to.
+REFUSED_BY_LAST_RELEASE = frozenset("read-79 read-86 read-90".split())
 SEPARATOR = "\x01"
 SAFEDI_ATTRIBUTES = ("@Instantiated", "@Received", "@Forwarded")
 
@@ -83,9 +88,11 @@ def with_sorted_imports(text):
 
 def with_stored_parameters(text):
     """The app with each initializer that ends in `fatalError`, or whose body is empty, storing its parameters instead, so that
-    a probe can build the type."""
+    a probe can build the type; and with a property for each parameter no property holds, which shows what generated code
+    passes for it."""
     declarations = []
     for declaration in re.split(r"(?m)(?<=^\}\n)", text):
+        declaration = with_property_for_each_parameter(declaration)
         stored_names = set(re.findall(r"(?m)^    .*\b(?:let|var) (\w+):", declaration))
 
         def storing_initializer(initializer):
@@ -98,6 +105,29 @@ def with_stored_parameters(text):
         declaration = re.sub(r"(?m)^(    (?:public )?)init\((.*)\) \{\n        fatalError\([^\n]*\)\n    \}", storing_initializer, declaration)
         declarations.append(re.sub(r"(?m)^(    (?:public )?)init\((.+)\) \{\}$", storing_initializer, declaration))
     return "".join(declarations)
+
+
+def with_property_for_each_parameter(declaration):
+    """The type with a property for each labelled parameter of its initializers that none of its properties holds, and with each
+    initializer that has a body of its own storing it."""
+    held_names = set(re.findall(r"(?m)^    .*\b(?:let|var) (\w+)\b", declaration))
+    added = {}
+
+    def storing_initializer(initializer):
+        names = []
+        for parameter in split_arguments(initializer[2]):
+            label, _, parameter_type = parameter.partition(": ")
+            if not re.fullmatch(r"\w+", label) or label in held_names or parameter_type.startswith("some "):
+                continue
+            added[label] = parameter_type.split(" = ")[0].removeprefix("@escaping ")
+            names.append(label)
+        if not names or initializer[3] == "}" or initializer[4].startswith("        fatalError("):
+            return initializer[0]
+        return f"{initializer[1]}init({initializer[2]}) {{\n" + "".join(f"        self.{name} = {name}\n" for name in names) + initializer[4]
+
+    declaration = re.sub(r"(?m)^(    (?:public )?)init\((.+)\) \{(\}?)\n(.*)", storing_initializer, declaration)
+    properties = "".join(f"    let {name}: {property_type}\n" for name, property_type in added.items())
+    return re.sub(r"(?m)^(    (?:public )?init\()", lambda match: properties + match[1], declaration, count=1)
 
 
 def with_declarations_apart(text):
@@ -344,6 +374,12 @@ def main():
             if app["id"] in NOT_COMPILABLE:
                 left_out.append((app, "its own text doesn't compile, or the macro rejects it"))
                 continue
+            if app["id"] in LARGER_SIZES:
+                left_out.append((app, "a larger size of an app in the list, with too many values to compare"))
+                continue
+            if app["id"] in REFUSED_BY_LAST_RELEASE:
+                left_out.append((app, "2.4.6 refuses it"))
+                continue
             if "additionalDirectoriesToInclude" in app["text"]:
                 left_out.append((app, "it adds directories, which the listed sets have no form for"))
                 continue
@@ -353,7 +389,9 @@ def main():
                 same["tests"] += app["tests"]
                 continue
             apps.append(app)
-    order, pull_request_count = seeds_in_order(apps)
+    first_apps = [index for index, app in enumerate(apps) if not app.get("later")]
+    first_order, pull_request_count = seeds_in_order([apps[index] for index in first_apps])
+    order = [first_apps[index] for index in first_order] + [index for index, app in enumerate(apps) if app.get("later")]
     license_text = "".join(itertools.takewhile(lambda line: line.startswith("//"), GRAPHS.read_text().splitlines(keepends=True)))
     rows = [f"{seed}\t{test}\n" for seed, index in enumerate(order) for test in sorted(set(apps[index]["tests"]))]
     rows += [f"left out: {reason}\t{test}\n" for app, reason in left_out for test in sorted(set(app["tests"]))]
