@@ -172,16 +172,17 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		let fiveLayers = try await work(of: Self.backLinkedLayers(layerCount: 5, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
 		// `Layer0x0`'s mock builds every layer, and no record the walk can reach is on a cycle of constant instantiations or
 		// receives a value still being built, so the cycle check walks nothing, and the search counts each layer's records
-		// and edges once. Walking every path through the layers, the step counted 255 at four layers and 1,329 at five.
+		// and edges, and each label a mock root's child may have, once. Walking every path through the layers, the step
+		// counted 255 at four layers and 1,329 at five.
 		#expect(fourLayers == [
 			.promotingMockRoot: 12,
 			.walkingMockRootCycleSubtrees: 0,
-			.findingMockRootCycleErrorSites: 23,
+			.findingMockRootCycleErrorSites: 25,
 		])
 		#expect(fiveLayers == [
 			.promotingMockRoot: 14,
 			.walkingMockRootCycleSubtrees: 0,
-			.findingMockRootCycleErrorSites: 31,
+			.findingMockRootCycleErrorSites: 33,
 		])
 	}
 
@@ -220,6 +221,36 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		// The promotion's walks of `Root`'s tree, with the layers skipped where the cycle check meets them. Walking every path
 		// through the layers before it reached `tail`, the step counted 1,336.
 		#expect(promotingMockRoot == 21)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenCallsIntoALoopAndTheValuesItsTypeReceivesDouble() async throws {
+		// `Hub` receives each value and builds each caller, which builds `Hub` again. No value's subtree receives anything, so
+		// no value is searched for through the loop: each adds the same, and so does each caller. A search per value that read
+		// `Hub`'s declarations at each caller's edge up to it grew with the calls times the values times both together.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [40, 10], [10, 20], [10, 40], [20, 20], [40, 40]] {
+			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1]), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [
+			[10, 10]: 92, [20, 10]: 122, [40, 10]: 182,
+			[10, 20]: 152, [10, 40]: 272,
+			[20, 20]: 182, [40, 40]: 362,
+		], "Two, three for each caller and six for each value")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_readsEachTypesDeclarationsOnceInTheSearchForErrors_whenEachValueOpensAPageThatForwardsTheValuesToTheLoop() async throws {
+		// The shape above, where each value also opens a `Page`, which is forwarded the values and opens `Hub`: a path leads
+		// from each value's entry to its receiver, so each is searched for, over each edge of the loop, and `Page`'s
+		// declaration, the nearest, settles it. Each type's declarations are read once for all of them.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [10, 20], [20, 20]] {
+			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1], valuesOpenPage: true), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [[10, 10]: 506, [20, 10]: 876, [10, 20]: 936, [20, 20]: 1_606])
 	}
 
 	@Test
@@ -438,6 +469,19 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			}
 		}
 		return fixtures
+	}
+
+	/// `Screen`, which generates a mock and builds `Hub` and `valueCount` values; `Hub`, which receives each value and builds
+	/// `callCount` callers; and the callers, each of which holds a builder of `Hub`. Where `valuesOpenPage`, each value holds
+	/// a builder of `Page`, which is forwarded each value and holds a builder of `Hub`.
+	private static func callsIntoLoop(callCount: Int, valueCount: Int, valuesOpenPage: Bool = false) -> [String] {
+		let hubBuilder = "@Instantiated let hubBuilder: Instantiator<Hub>"
+		return [
+			declaration("@Instantiable(generateMock: true)", named: "Screen", properties: ["@Instantiated let hub: Hub"] + (0..<valueCount).map { "@Instantiated let value\($0): Value\($0)" }),
+			declaration("@Instantiable", named: "Hub", properties: (0..<valueCount).map { "@Received let value\($0): Value\($0)" } + (0..<callCount).map { "@Instantiated let caller\($0): Caller\($0)" }),
+		] + (0..<callCount).map { declaration("@Instantiable", named: "Caller\($0)", properties: [hubBuilder]) }
+			+ (0..<valueCount).map { declaration("@Instantiable", named: "Value\($0)", properties: valuesOpenPage ? ["@Instantiated let pageBuilder: Instantiator<Page>"] : []) }
+			+ (valuesOpenPage ? [declaration("@Instantiable", named: "Page", properties: (0..<valueCount).map { "@Forwarded let value\($0): Value\($0)" } + [hubBuilder])] : [])
 	}
 
 	/// The messages of the error `generate` throws for a module of `fixtures`, run as a build runs it. The test harness's
