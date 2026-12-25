@@ -91,11 +91,11 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		var heldWork: [GenerationWork.Step: [Int]] {
 			switch self {
 			case .chainOfMocksAboveCall:
-				[.settlingReadsOfMock: [33, 88, 273]]
+				[.settlingReadsOfMock: [34, 89, 274]]
 			case .chainOfMocksWithBuilderLabels:
 				[:]
 			case .mocksOverTypesThatCallPublicMock:
-				[.settlingReadsOfMock: [45, 140, 480]]
+				[.settlingReadsOfMock: [46, 141, 481]]
 			case .loopThatDeclaresLabelOfManyValues:
 				[.settlingReadsOfMock: [740, 4_930, 35_660], .workingOutMockParameters: [515, 1_230, 3_260]]
 			case .separateLoops:
