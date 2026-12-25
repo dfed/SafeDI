@@ -51,8 +51,10 @@ struct SafeDIToolGraphFuzzerValueHandedOnDrawTests {
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerValueHandedOnDraw.draw(seed:))
 		for isDrawn in [false, true] {
-			#expect(draws.contains { $0.userIsDeclaredFirst == isDrawn }, "first \(isDrawn)")
-			#expect(draws.contains { $0.panelIsInLoop == isDrawn }, "loop \(isDrawn)")
+			#expect(draws.count { $0.userIsDeclaredFirst == isDrawn } >= 10, "first \(isDrawn)")
+			#expect(draws.count { $0.panelIsInLoop == isDrawn } >= 10, "loop \(isDrawn)")
+			#expect(draws.count { $0.readIsOnlyIfAvailable == isDrawn } >= 10, "only if available \(isDrawn)")
+			#expect(draws.count { $0.shellForwardsUser == isDrawn } >= 10, "shell \(isDrawn)")
 			for readIsOnlyIfAvailable in [false, true] {
 				#expect(draws.contains { $0.shellForwardsUser == isDrawn && $0.readIsOnlyIfAvailable == readIsOnlyIfAvailable }, "shell \(isDrawn) only if available \(readIsOnlyIfAvailable)")
 			}

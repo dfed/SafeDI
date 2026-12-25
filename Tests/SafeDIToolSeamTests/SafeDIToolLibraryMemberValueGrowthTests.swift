@@ -265,14 +265,11 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 	private static func growsNoFasterThan(_ sizes: [Int], _ counts: [Int]) -> Bool {
 		let increases = zip(counts, counts.dropFirst()).map { $1 - $0 }
 		let sizeIncreases = zip(sizes, sizes.dropFirst()).map { $1 - $0 }
-		for index in 1..<increases.count {
+		return (1..<increases.count).allSatisfy { index in
 			let increase = increases[index] * sizeIncreases[index - 1]
 			let allowed = increases[index - 1] * sizeIncreases[index]
-			if increase * 10 > allowed * 11 {
-				return false
-			}
+			return increase * 10 <= allowed * 11
 		}
-		return true
 	}
 
 	// MARK: Private
