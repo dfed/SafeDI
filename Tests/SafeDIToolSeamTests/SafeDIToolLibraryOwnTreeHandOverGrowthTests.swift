@@ -124,10 +124,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			}
 			bytes.append(bytesOfPlaces)
 		}
-		let addsNoMoreForTheSameValues = Self.addsNoMoreForTheSameValues(bytes)
-		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
-			#expect(addsNoMoreForTheSameValues)
-		}
+		#expect(Self.addsNoMoreForTheSameValues(bytes))
 	}
 
 	// MARK: Shapes
