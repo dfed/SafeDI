@@ -512,10 +512,6 @@ struct RootReads {
 		var candidates = [Int]()
 		for function in functions {
 			let body = bodies[function.body]
-			// A level's function hands its closure what the closure reads.
-			if case .placeBuilder = body.kind {
-				continue
-			}
 			for row in body.rows.indices {
 				let taken = function.firstRow + row
 				guard rows[taken].madeMember == nil, case let .member(member) = rows[taken].origin, members.contains(member) else { continue }
