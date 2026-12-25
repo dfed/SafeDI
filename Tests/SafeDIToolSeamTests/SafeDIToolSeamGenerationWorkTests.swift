@@ -326,6 +326,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.placingRoutesToHolesOnSeveralPaths,
 			.presentingPassedUpPlaces,
 			.presentingPassedUpPlacesByTreeWalk,
+			.printingLostValues,
 			.promotingMockRoot,
 			.readingFillTrees,
 			.readingFormsWhereAvailable,
