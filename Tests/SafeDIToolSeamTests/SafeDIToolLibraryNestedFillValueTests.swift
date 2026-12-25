@@ -134,6 +134,81 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsBothPlacesOfOneType_whenRowAndItsLabelLeaveOneEach(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.rowAndLabelBadgeText,
+			openedValues: """
+			{
+				let row = Root().home.list.rowBuilder.instantiate(Token()) as! TitledRow
+				return [row.badge as Any, (row.label as! BadgedLabel).badge as Any]
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsThreadSafeLazyPlacesOfOneType_whenRowAndItsLabelLeaveOneEach(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.lazyBadgesText,
+			openedValues: """
+			{
+				let row = Root().home.list.rowBuilder.instantiate(Token()) as! TitledRow
+				return [row.badge.instance as Any, (row.label.instance as! BadgedLabel).badge.instance as Any]
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorItsLevel_whenRowIsAlsoBuiltOutsideTheList(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.rowOutsideListText,
+			openedValues: """
+			{
+				let home = Root().home
+				let rows = [home.list.rowBuilder.instantiate(Token()) as! TitledRow, home.rowBuilder.instantiate(Token())]
+				return rows.map { $0.label }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorItsLevel_whenSendableBuildersLeadToIt(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.builtActorText,
+			openedValues: "(Root().home.list.rowBuilder.instantiate(Token()) as! TitledRow).label.instantiate(Token())",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfOneFillInEveryRound_whenFillsOfBothPlacesBuildTheLibraryAgain(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: Self.twoFillsBuildListText,
+			openedValues: """
+			{
+				let home = Root().home
+				let list = home.listBuilder.instantiate()
+				let row = list.first.instance as! GiftedRow
+				let rows = [row, home.rowBuilder.instantiate(), row.listBuilder.instantiate().first.instance as! GiftedRow]
+				let plainRow = list.second.instantiate() as! PlainRow
+				return (rows + [plainRow.listBuilder.instantiate().first.instance as! GiftedRow]).map { $0.gift as Any }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
 	// MARK: Apps
 
 	/// What the row hands the label of `actorText(handing:isInLoop:)`.
@@ -670,6 +745,416 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 	    @Instantiated public let home: Home
 	    @Instantiated public let clock: LazilyInstantiated<Clock>
+	}
+	"""
+
+	/// The row leaves a badge open beside its label, whose library leaves one of the same type open.
+	private static let rowAndLabelBadgeText = """
+	// module: Base package: shop
+
+	public protocol Row: Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(rowBuilder: SendableErasedInstantiator<Token, any Row>) {
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: SendableErasedInstantiator<Token, any Row>
+	}
+
+	// module: Middle package: shop
+	import Base
+
+	public protocol Label: Sendable {}
+	public protocol Badging: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Row).self])
+	public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+	    public init(token: Token, badge: (any Badging)?, label: any Label) {
+	        self.token = token
+	        self.badge = badge
+	        self.label = label
+	    }
+
+	    @Forwarded public let token: Token
+	    @Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+	    @Instantiated public let label: any Label
+	}
+
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+	public final class BadgedLabel: Instantiable, Label, @unchecked Sendable {
+	    public init(token: Token, badge: (any Badging)?) {
+	        self.token = token
+	        self.badge = badge
+	    }
+
+	    @Received public let token: Token
+	    @Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(list: List) {
+	        self.list = list
+	    }
+
+	    @Instantiated public let list: List
+	}
+
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+	public final class Badge: Instantiable, Badging, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(home: Home) {
+	        self.home = home
+	    }
+
+	    @Instantiated public let home: Home
+	}
+	"""
+
+	/// Like `rowAndLabelBadgeText`, with every place a `SendableLazilyInstantiated`.
+	private static let lazyBadgesText = """
+	// module: Base package: shop
+
+	public protocol Row: Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(rowBuilder: SendableErasedInstantiator<Token, any Row>) {
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: SendableErasedInstantiator<Token, any Row>
+	}
+
+	// module: Middle package: shop
+	import Base
+
+	public protocol Label: Sendable {}
+	public protocol Badging: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Row).self])
+	public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+	    public init(token: Token, badge: SendableLazilyInstantiated<any Badging>, label: SendableLazilyInstantiated<any Label>) {
+	        self.token = token
+	        self.badge = badge
+	        self.label = label
+	    }
+
+	    @Forwarded public let token: Token
+	    @Instantiated public let badge: SendableLazilyInstantiated<any Badging>
+	    @Instantiated public let label: SendableLazilyInstantiated<any Label>
+	}
+
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+	public final class BadgedLabel: Instantiable, Label, @unchecked Sendable {
+	    public init(token: Token, badge: SendableLazilyInstantiated<any Badging>) {
+	        self.token = token
+	        self.badge = badge
+	    }
+
+	    @Received public let token: Token
+	    @Instantiated public let badge: SendableLazilyInstantiated<any Badging>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(list: List) {
+	        self.list = list
+	    }
+
+	    @Instantiated public let list: List
+	}
+
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+	public final class Badge: Instantiable, Badging, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(home: Home) {
+	        self.home = home
+	    }
+
+	    @Instantiated public let home: Home
+	}
+	"""
+
+	/// `Home` builds rows itself beside the list’s, so the row’s label, an actor, is filled inside a fill and outside one.
+	private static let rowOutsideListText = """
+	// module: Base package: shop
+
+	public protocol Row: Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(rowBuilder: SendableErasedInstantiator<Token, any Row>) {
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: SendableErasedInstantiator<Token, any Row>
+	}
+
+	// module: Middle package: shop
+	import Base
+
+	public protocol Label: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Row).self])
+	public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+	    public init(token: Token, label: any Label) {
+	        self.token = token
+	        self.label = label
+	    }
+
+	    @Forwarded public let token: Token
+	    @Instantiated public let label: any Label
+	}
+
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Badging: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+	public actor BadgedLabel: Instantiable, Label {
+	    public init(token: Token, badge: (any Badging)?) {
+	        self.token = token
+	        self.badge = badge
+	    }
+
+	    @Received public let token: Token
+	    @Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(list: List, rowBuilder: SendableInstantiator<TitledRow>) {
+	        self.list = list
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated public let list: List
+	    @Instantiated public let rowBuilder: SendableInstantiator<TitledRow>
+	}
+
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+	public final class Badge: Instantiable, Badging, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(home: Home) {
+	        self.home = home
+	    }
+
+	    @Instantiated public let home: Home
+	}
+	"""
+
+	/// The row builds its label, an actor, with a `Sendable` builder that forwards the token.
+	private static let builtActorText = """
+	// module: Base package: shop
+
+	public protocol Row: Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(rowBuilder: SendableErasedInstantiator<Token, any Row>) {
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "TitledRow") public let rowBuilder: SendableErasedInstantiator<Token, any Row>
+	}
+
+	// module: Middle package: shop
+	import Base
+
+	public protocol Label: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Row).self])
+	public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+	    public init(token: Token, label: SendableErasedInstantiator<Token, any Label>) {
+	        self.token = token
+	        self.label = label
+	    }
+
+	    @Forwarded public let token: Token
+	    @Instantiated(fulfilledByType: "BadgedLabel") public let label: SendableErasedInstantiator<Token, any Label>
+	}
+
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Badging: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Label).self])
+	public actor BadgedLabel: Instantiable, Label {
+	    public init(token: Token, badge: (any Badging)?) {
+	        self.token = token
+	        self.badge = badge
+	    }
+
+	    @Forwarded public let token: Token
+	    @Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(list: List) {
+	        self.list = list
+	    }
+
+	    @Instantiated public let list: List
+	}
+
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Badging).self])
+	public final class Badge: Instantiable, Badging, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(home: Home) {
+	        self.home = home
+	    }
+
+	    @Instantiated public let home: Home
+	}
+	"""
+
+	/// Both fills of a list build a list again, and one leaves a gift open. `Home` builds a list with a `Sendable` builder and that
+	/// row by itself.
+	private static let twoFillsBuildListText = """
+	// module: Base package: shop
+
+	public protocol Row: Sendable {}
+
+	public protocol Header: Sendable {}
+
+	public protocol Gift: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class List: Instantiable, @unchecked Sendable {
+	    public init(first: LazilyInstantiated<any Header>, second: ErasedInstantiator<(), any Row>) {
+	        self.first = first
+	        self.second = second
+	    }
+
+	    @Instantiated(fulfilledByType: "GiftedRow") public let first: LazilyInstantiated<any Header>
+
+	    @Instantiated(fulfilledByType: "PlainRow") public let second: ErasedInstantiator<(), any Row>
+	}
+
+	// module: Middle package: shop
+	import Base
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Home: Instantiable, @unchecked Sendable {
+	    public init(listBuilder: SendableInstantiator<List>, rowBuilder: Instantiator<GiftedRow>) {
+	        self.listBuilder = listBuilder
+	        self.rowBuilder = rowBuilder
+	    }
+
+	    @Instantiated public let listBuilder: SendableInstantiator<List>
+
+	    @Instantiated public let rowBuilder: Instantiator<GiftedRow>
+	}
+
+	@Instantiable
+	public final class GiftedRow: Instantiable, Header, @unchecked Sendable {
+	    public init(listBuilder: Instantiator<List>, gift: (any Gift)?) {
+	        self.listBuilder = listBuilder
+	        self.gift = gift
+	    }
+
+	    @Instantiated public let listBuilder: Instantiator<List>
+
+	    @Instantiated(onlyIfAvailable: true) public let gift: (any Gift)?
+	}
+
+	@Instantiable
+	public final class PlainRow: Instantiable, Row, @unchecked Sendable {
+	    public init(listBuilder: Instantiator<List>) {
+	        self.listBuilder = listBuilder
+	    }
+
+	    @Instantiated public let listBuilder: Instantiator<List>
+	}
+
+	// module: App package: shop
+	import Base
+	import Middle
+
+	@Instantiable(fulfillingAdditionalTypes: [Gift.self])
+	public final class Present: Instantiable, Gift, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(home: Home) {
+	        self.home = home
+	    }
+
+	    @Instantiated public let home: Home
 	}
 	"""
 

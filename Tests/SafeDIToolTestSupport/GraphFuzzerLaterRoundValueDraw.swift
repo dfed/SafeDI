@@ -57,6 +57,8 @@ import Foundation
 ///   ever read another's value there.
 /// - A value the library builds: SafeDI refuses a fill that reads it.
 /// - A mock: it builds the library's types itself and hands their places nothing.
+/// - A type reached under two parents, only one of which provides the label: every way to the place leads through the library
+///   type that forwards the value.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
