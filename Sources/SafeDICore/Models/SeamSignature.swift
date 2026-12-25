@@ -2079,20 +2079,22 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// The instantiator of the seam's tree that holds the value of the place the case is; `nil` for any other case.
+			private var instantiatorHoldingPlace: Property? {
+				switch kind {
+				case let .place(sites): sites.first?.path.last.flatMap { $0.propertyType.isAnyInstantiator ? $0 : nil }
+				case .nested, .inner, .fill: nil
+				}
+			}
+
 			/// Whether the case is a place whose value an instantiator of the seam's tree holds.
 			var isHeldInInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.propertyType.isAnyInstantiator == true
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace != nil
 			}
 
 			/// Whether the instantiator that holds the place's value takes one of its own, which it forwards.
 			var isHandedValueByInstantiator: Bool {
-				switch kind {
-				case let .place(sites): sites.first?.path.last?.typeDescription.forwardedTypeOfWrapper != nil
-				case .nested, .inner, .fill: false
-				}
+				instantiatorHoldingPlace?.typeDescription.forwardedTypeOfWrapper != nil
 			}
 
 			public let name: String
