@@ -114,26 +114,25 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 		        placeType_PlaceProvidingBuilder: (() -> any PlaceProviding)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shop {
-		        func __safeDI_screenBuilder() -> \(reader) {
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope_placeBuilder(vendingBuilder: ErasedInstantiator<(), any Vending>) -> ErasedInstantiator<(), any PlaceProviding>.Builder {
-		                func __safeDI_placeBuilder() -> PlaceType {
-		                    PlaceType(vendingBuilder: vendingBuilder)
-		                }
-		                return { _ in __safeDI_placeBuilder() }
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.__safeDI_Builder<any PlaceProviding> {
-		                .init(vendingBuilder: { _ in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Badge_Scope() })
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Badge_Scope() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Badge_Scope.__safeDI_Builder<any PlaceProviding> {
-		                .init(innerWriterBuilder: { _ in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope() })
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Writer_Scope.__safeDI_Builder<any PlaceProviding> {
-		                .init(placeBuilder: { values in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope_placeBuilder(vendingBuilder: values.vendingBuilder) })
-		            }
-		            _ = \(reader).__safeDI_\(reader)_mock_\(fingerprint).self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return \(reader).__safeDI_mock(placeType_PlaceProvidingBuilder: placeType_PlaceProvidingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_placeType_PlaceProvidingBuilder_\(reader)(), safeDIOverrides: safeDIOverrides.screenBuilder)
+		        func __safeDI_placeType_PlaceProvidingBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.__safeDI_Builder<any PlaceProviding> {
+		            .init(vendingBuilder: { _ in __safeDI_vendingBuilder() })
 		        }
-		        let screenBuilder = Instantiator<\(reader)>(__safeDI_screenBuilder)
+		        func __safeDI_vendingBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Badge_Scope.__safeDI_Builder<any PlaceProviding> {
+		            .init(innerWriterBuilder: { _ in __safeDI_innerWriterBuilder() })
+		        }
+		        func __safeDI_innerWriterBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Writer_Scope.__safeDI_Builder<any PlaceProviding> {
+		            .init(placeBuilder: { values in { [values_vendingBuilder = values.vendingBuilder] _ in __safeDI_placeBuilder(vendingBuilder: values_vendingBuilder) } })
+		        }
+		        func __safeDI_placeBuilder(vendingBuilder: ErasedInstantiator<(), any Vending>) -> PlaceType {
+		            PlaceType(vendingBuilder: vendingBuilder)
+		        }
+		        func __safeDI_screenBuilder(safeDIOverrides: \(reader).SafeDIOverrides) -> \(reader) {
+		            _ = \(reader).__safeDI_\(reader)_mock_\(fingerprint).self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return \(reader).__safeDI_mock(placeType_PlaceProvidingBuilder: placeType_PlaceProvidingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_placeType_PlaceProvidingBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let screenBuilder = Instantiator<\(reader)> {
+		            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+		        }
 		        return Shop(screenBuilder: screenBuilder)
 		    }
 		}
