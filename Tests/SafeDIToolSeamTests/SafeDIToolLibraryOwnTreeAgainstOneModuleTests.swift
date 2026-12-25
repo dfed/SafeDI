@@ -143,12 +143,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		#expect(error.first == app.rejection(reversed: reversed))
 	}
 
-	@Test(arguments: sendableFamilyWithValueNotSendable, [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges only what compiles"), arguments: sendableFamilyWithValueNotSendable, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNothingThatRuns_whenOneModuleCannotCaptureTheValueInSendableFunction(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		// One module captures the value in the `@Sendable` function and doesn't compile; the split app may be refused or
 		// generate code that fails alike, but never builds.
-		guard compileVerificationIsEnabled else { return }
 		let oneModule = try await executeSafeDIToolMultiModuleTest(modules: app.oneModule(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		#expect(try #require(oneModule.compilation).failure != nil)
 		do {

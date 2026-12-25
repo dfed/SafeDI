@@ -2189,7 +2189,9 @@ enum DifferentialValueOracle {
 
 		/// `name` with the protocols of each composition in alphabetical order: the runtime lists them by the modules that
 		/// declare them, so one composition reads `Zebra & Apple` where the app is split and `Apple & Zebra` in one module. A composition
-		/// with a generic class among its members is ordered by the words around ` & ` alone, alike in both builds.
+		/// with a generic class among its members is ordered by the words around ` & ` alone, alike in both builds, and one with
+		/// a private protocol, whose name ends in ` in _…)`, isn’t ordered
+		/// (`compare_acceptsAGraphSplitAcrossModules_whenATypeNamesACompositionOfTheModulesProtocols`).
 		private func orderingCompositions(in name: String) -> String {
 			guard name.contains("&") else { return name }
 			var result = ""

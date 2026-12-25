@@ -616,6 +616,10 @@ public struct GenerationWork: Sendable {
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
 		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
+		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
+		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per case of the place's own property, so the step
+		/// grows with the places, never with the places of one label times each other.
+		case findingMembersOfFillersLevels
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each row a call of the loop hands on.

@@ -206,6 +206,142 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelBesideOneLabeledLikeAMember(reversed: Bool) async throws {
+		// The level of `TitledRow` in `Home`’s tree names the second and the third member of `row` apart, and a place that is
+		// labeled `row_` itself keeps its label. `WideList`’s row is of another protocol.
+		try await expectSameValuesAsOneModule(
+			text: Self.rowsText(
+				lists: [
+					("ShortList", "row", "", "any Row"),
+					("LongList", "row", "", "LazilyInstantiated<any Row>"),
+					("WideList", "row", "(fulfilledByType: \"TitledRow\")", "ErasedInstantiator<(), any Tile>"),
+					("SideList", "row_", "", "any Row"),
+				],
+			),
+			openedValues: """
+			{
+				let home = Root().home
+				let rows: [Any] = [home.shortList.row, home.longList.row.instance, home.wideList.row.instantiate(), home.sideList.row_]
+				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge as Any, ($0.label as! BadgedLabel).badge as Any] }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesMembersOfPlacesOfOneLabelApart_whenOneLibraryFillsPlacesOfTwoTypes(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.twoRowsText(secondRow: .lazy), openedValues: nil).modules(reversed: false), integration: integration, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Upper"]?.generatedFiles == [integration == .moduleInfo ? "Upper.swift" : "Upper+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		extension Home {
+		    nonisolated public enum SafeDIScope_Badging {
+		        nonisolated public struct shortList_rowBuilder_Values {}
+
+		        nonisolated public struct longList_rowBuilder_Values {
+		            public let shortList: ShortList
+		        }
+
+		        nonisolated public enum TitledRow_Scope {
+		            nonisolated public struct row_Values: Sendable {}
+
+		            nonisolated public struct row_labelBuilder_Values: Sendable {}
+
+		            nonisolated public struct row__Values: Sendable {}
+
+		            nonisolated public struct row_labelBuilder__Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let row: (row_Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
+		                public let row_labelBuilder: (row_labelBuilder_Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let row_: (row__Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
+		                public let row_labelBuilder_: (row_labelBuilder__Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		                public init(row: @escaping (row_Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder: @escaping (row_labelBuilder_Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>, row_: @escaping (row__Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder_: @escaping (row_labelBuilder__Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                    self.row = row
+		                    self.row_labelBuilder = row_labelBuilder
+		                    self.row_ = row_
+		                    self.row_labelBuilder_ = row_labelBuilder_
+		                }
+		            }
+		        }
+
+		        nonisolated public enum BadgedLabel_Scope {
+		            nonisolated public struct badge_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let badge: (badge_Values) -> __safeDI_Built
+
+		                public init(badge: @escaping (badge_Values) -> __safeDI_Built) {
+		                    self.badge = badge
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let shortList_rowBuilder: (shortList_rowBuilder_Values) -> ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let longList_rowBuilder: (longList_rowBuilder_Values) -> LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(shortList_rowBuilder: @escaping (shortList_rowBuilder_Values) -> ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>, longList_rowBuilder: @escaping (longList_rowBuilder_Values) -> LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.shortList_rowBuilder = shortList_rowBuilder
+		                self.longList_rowBuilder = longList_rowBuilder
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badgingBuilder: SafeDIScope_Badging.__safeDI_Builder<any Badging>) {
+		        @inline(never) func __safeDI_rowBuilder(up: ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> ShortList.__safeDI_RowCarrier<any Row> {
+		            .init(row: { __safeDI_row(up: up.row().row_(SafeDIScope_Badging.TitledRow_Scope.row__Values()), up_above: up.row().row_labelBuilder_(SafeDIScope_Badging.TitledRow_Scope.row_labelBuilder__Values())) })
+		        }
+		        @inline(never) func __safeDI_row(up: TitledRow.__safeDI_BadgingCarrier<any Badging>, up_above: TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> TitledRow {
+		            _ = TitledRow.__safeDI_TitledRow_4E9C11D7AD1907D9.self\(integration.seamCallComment(type: "TitledRow", declaringModule: "Middle"))
+		            return TitledRow(__safeDI_badgingBuilder: up, __safeDI_labelBuilder: __safeDI_labelBuilder(up: up_above))
+		        }
+		        @inline(never) func __safeDI_labelBuilder(up: TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> TitledRow.__safeDI_LabelCarrier<any Label> {
+		            .init(label: { values_badge in __safeDI_label(up: up.label(values_badge)) })
+		        }
+		        @inline(never) func __safeDI_label(up: SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>) -> BadgedLabel {
+		            let badge: any Badging = up.badge(SafeDIScope_Badging.BadgedLabel_Scope.badge_Values())
+		            return BadgedLabel(badge: badge)
+		        }
+		        @inline(never) func __safeDI_shortList(up: ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> ShortList {
+		            _ = ShortList.__safeDI_ShortList_858B4A098C83E00D.self\(integration.seamCallComment(type: "ShortList", declaringModule: "Base"))
+		            return ShortList(__safeDI_rowBuilder: __safeDI_rowBuilder(up: up))
+		        }
+		        let shortList: ShortList = __safeDI_shortList(up: __safeDI_badgingBuilder.shortList_rowBuilder(SafeDIScope_Badging.shortList_rowBuilder_Values()))
+		        @inline(never) func __safeDI_rowBuilder_(up: LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> LongList.__safeDI_RowCarrier<any Row> {
+		            .init(row: { __safeDI_row(up: up.row().row(SafeDIScope_Badging.TitledRow_Scope.row_Values()), up_above: up.row().row_labelBuilder(SafeDIScope_Badging.TitledRow_Scope.row_labelBuilder_Values())) })
+		        }
+		        @inline(never) func __safeDI_longList(up: LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> LongList {
+		            _ = LongList.__safeDI_LongList_E383E48A58E22E0B.self\(integration.seamCallComment(type: "LongList", declaringModule: "Base"))
+		            return LongList(__safeDI_rowBuilder: __safeDI_rowBuilder_(up: up))
+		        }
+		        let longList: LongList = __safeDI_longList(up: __safeDI_badgingBuilder.longList_rowBuilder(SafeDIScope_Badging.longList_rowBuilder_Values(shortList: shortList)))
+		        self.init(shortList: shortList, longList: longList)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_3A4864D29AC0F9AB {}
+		}
+		"""])
+	}
+
 	// MARK: Apps
 
 	/// How `LongList` of `twoRowsText(secondRow:)` holds its row, beside the plain one of `ShortList`.
@@ -248,28 +384,31 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 	}
 
 	private static func twoRowsText(secondRow: SecondRow) -> String {
-		"""
+		rowsText(lists: [("ShortList", "row", "", "any Row"), ("LongList", "row", secondRow.arguments, secondRow.type)])
+	}
+
+	/// An app whose `Home` builds each of `lists`, library types with a place each, all of which `TitledRow` fills.
+	private static func rowsText(lists: [(name: String, label: String, arguments: String, type: String)]) -> String {
+		let properties = lists.map { (label: $0.name.prefix(1).lowercased() + $0.name.dropFirst(), type: $0.name) }
+		return """
 		// module: Base package: shop
 
 		public protocol Row: Sendable {}
 
-		@Instantiable(generateDependencyTree: true)
-		public final class ShortList: Instantiable, @unchecked Sendable {
-		    public init(row: any Row) {
-		        self.row = row
-		    }
+		public protocol Tile: Sendable {}
 
-		    @Instantiated public let row: any Row
-		}
+		\(lists.map { list in
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class \(list.name): Instantiable, @unchecked Sendable {
+			    public init(\(list.label): \(list.type)) {
+			        self.\(list.label) = \(list.label)
+			    }
 
-		@Instantiable(generateDependencyTree: true)
-		public final class LongList: Instantiable, @unchecked Sendable {
-		    public init(row: \(secondRow.type)) {
-		        self.row = row
-		    }
-
-		    @Instantiated\(secondRow.arguments) public let row: \(secondRow.type)
-		}
+			    @Instantiated\(list.arguments) public let \(list.label): \(list.type)
+			}
+			"""
+		}.joined(separator: "\n\n"))
 
 		// module: Middle package: shop
 		import Base
@@ -278,8 +417,8 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		public protocol Label: Sendable {}
 
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Row.self])
-		public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Row.self, Tile.self])
+		public final class TitledRow: Instantiable, Row, Tile, @unchecked Sendable {
 		    public init(badge: any Badging, label: any Label) {
 		        self.badge = badge
 		        self.label = label
@@ -304,13 +443,11 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true)
 		public final class Home: Instantiable, @unchecked Sendable {
-		    public init(shortList: ShortList, longList: LongList) {
-		        self.shortList = shortList
-		        self.longList = longList
+		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		        \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "\n        "))
 		    }
 
-		    @Instantiated public let shortList: ShortList
-		    @Instantiated public let longList: LongList
+		    \(properties.map { "@Instantiated public let \($0.label): \($0.type)" }.joined(separator: "\n    "))
 		}
 
 		// module: App package: shop
@@ -1204,9 +1341,13 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(text: String, openedValues: String?, reversed: Bool) async throws {
-		let app = LibraryOwnTreeApp(name: "nested-fill", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: openedValues)
+		let app = Self.app(text: text, openedValues: openedValues)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	private static func app(text: String, openedValues: String?) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "nested-fill", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: openedValues)
 	}
 }

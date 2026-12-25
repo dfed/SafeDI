@@ -458,21 +458,34 @@ extension DependencyTreeGenerator {
 			// The cases keep their labels, but for the case of a library that fills two places of one label and of different types:
 			// the second place's takes `_`. A `<label>_Sendable` case, and a call's case for a builder it fills,
 			// `<label>_<builder>` or `<label>_<builder>_<Seam>`, take `_` while another case of their enum has their name, in case
-			// order.
+			// order. From the third case of one name on, a case takes its number too, so that no name grows with the cases.
 			for current in familyDescribed {
 				let cases = draftCases(of: current.type, isSendable: isSendable)
 				var takenCaseNames = Set(cases.filter { !$0.isSendableBeneath && $0.filledBuilder == nil }.map(\.property.label.spelledAsIdentifier))
-				var labelsOfCases = Set<String>()
+				/// How many cases so far would have each name: those that keep their labels, and those named after what they lead to.
+				/// At most one entry per case, for this enum alone.
+				var numberOfCasesByLabel = [String: Int]()
+				var numberOfCasesByJoinedName = [String: Int]()
 				caseNamesByDescribed[current] = cases.map { draftCase in
 					let label = draftCase.property.label.spelledWithoutBackticks
 					var name: String
+					let number: Int
 					if case let .fill(_, builderLabel, passingUpSeamStem, _, _) = draftCase.kind {
 						name = "\(label)_\(builderLabel.spelledWithoutBackticks)\(passingUpSeamStem.map { "_\($0)" } ?? "")\(draftCase.isSendableBeneath ? "_Sendable" : "")".spelledAsIdentifier
+						number = numberOfCasesByJoinedName[name, default: 0] + 1
+						numberOfCasesByJoinedName[name] = number
 					} else if draftCase.isSendableBeneath {
 						name = "\(label)_Sendable".spelledAsIdentifier
+						number = numberOfCasesByJoinedName[name, default: 0] + 1
+						numberOfCasesByJoinedName[name] = number
 					} else {
 						name = draftCase.property.label.spelledAsIdentifier
-						guard !labelsOfCases.insert(name).inserted else { return name }
+						number = numberOfCasesByLabel[name, default: 0] + 1
+						numberOfCasesByLabel[name] = number
+						guard number > 1 else { return name }
+					}
+					if number > 2 {
+						name = "\(name)_\(number)".spelledAsJoinedIdentifier
 					}
 					while !takenCaseNames.insert(name).inserted {
 						name = "\(name)_".spelledAsJoinedIdentifier

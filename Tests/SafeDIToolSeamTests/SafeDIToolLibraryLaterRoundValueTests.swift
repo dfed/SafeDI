@@ -76,6 +76,14 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule("screen-fills-place-of-deck", reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_opensLevelAgainInEachRound_whenLoopOfTheLibraryHandsPlaceTheValueOfTheRound(reversed: Bool) async throws {
+		// `House`’s own tree holds the loop of `Screen` and `Shelf`, and only its first round is opened with a level of the app. A
+		// tree that handed the first round’s level for `Shelf` on would compile, and give every badge the first screen’s user.
+		try await expectSameValuesAsOneModule("shelf-in-loop-of-the-library", reversed: reversed)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_publishesLevelAsFunctionOfForwardedValue_whenLibraryTypeBuildsAnotherThatForwards() async throws {
@@ -300,7 +308,7 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: """
 			{
-				let first = Root().screenBuilder.instantiate(\(values.replacingOccurrences(of: "$0", with: "\"A\"")))
+				let first = Root()\(name == "shelf-in-loop-of-the-library" ? ".house" : "").screenBuilder.instantiate(\(values.replacingOccurrences(of: "$0", with: "\"A\"")))
 				let second = \(next.replacingOccurrences(of: "$0", with: "first")).instantiate(\(values.replacingOccurrences(of: "$0", with: "\"B\"")))
 				let third = \(next.replacingOccurrences(of: "$0", with: "second")).instantiate(\(values.replacingOccurrences(of: "$0", with: "\"C\"")))
 				return [first, second, third] as [Any]
@@ -313,6 +321,71 @@ struct SafeDIToolLibraryLaterRoundValueTests: ~Copyable {
 	private static let sources: [String: (next: String, text: String)] = [
 		"panel-that-hands-on-closure": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: closureText(typed: "@Sendable () -> User")),
 		"panel-that-hands-on-named-closure": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: closureText(typed: "UserMaker")),
+		"shelf-in-loop-of-the-library": (next: "$0.shelfBuilder.instantiate().screenBuilder", text: """
+		// module: Kit package: shop
+
+		public final class User: Sendable {
+		    public init(name: String) {
+		        self.name = name
+		    }
+
+		    public let name: String
+		}
+
+		public protocol Badging {}
+
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(user: User, shelfBuilder: Instantiator<Shelf>) {
+		        self.user = user
+		        self.shelfBuilder = shelfBuilder
+		    }
+
+		    @Forwarded public let user: User
+		    @Instantiated public let shelfBuilder: Instantiator<Shelf>
+		}
+
+		@Instantiable
+		public final class Shelf: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>, badge: any Badging) {
+		        self.screenBuilder = screenBuilder
+		        self.badge = badge
+		    }
+
+		    @Instantiated public let screenBuilder: Instantiator<Screen>
+		    @Instantiated public let badge: any Badging
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: Instantiator<Screen>
+		}
+
+		// module: App package: shop
+		import Kit
+
+		@Instantiable(fulfillingAdditionalTypes: [Badging.self])
+		public final class Badge: Instantiable, Badging {
+		    public init(user: User) {
+		        self.user = user
+		    }
+
+		    @Received public let user: User
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(house: House) {
+		        self.house = house
+		    }
+
+		    @Instantiated public let house: House
+		}
+		"""),
 		"panel-beneath-lazy-place": (next: "($0.badge.instance as! Badge).panel.screenBuilder", text: """
 		// module: Kit package: shop
 

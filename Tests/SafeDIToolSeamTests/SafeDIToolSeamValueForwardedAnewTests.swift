@@ -152,13 +152,21 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [["LeftDesk", "RightDesk"], ["LeftDesk"], ["RightDesk"]], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValuesInThreeRounds_whenTypesShareTheOneThatBuildsTheLibrary(declaring: [String], isReversed: Bool) async throws {
+		var app = [
+			Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let left: LeftDesk", "@Instantiated public let right: RightDesk"], isReversed: isReversed),
+			Self.type("Between", ["@Instantiated public let door: Door"]),
+			Loop.root,
+		]
+		for desk in ["LeftDesk", "RightDesk"] {
+			var members = ["@Instantiated public let between: Between"]
+			if declaring.contains(desk) {
+				members.insert("@Instantiated public let pass: Pass", at: 0)
+			}
+			app.append(Self.type(desk, members, isReversed: isReversed))
+		}
 		let modules = [
 			Self.module("Feature", Loop.values + [Self.roomWithLazyGuest(isReversed: isReversed), Self.door]),
-			Self.module("App", [
-				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let left: LeftDesk", "@Instantiated public let right: RightDesk"], isReversed: isReversed),
-			] + ["LeftDesk", "RightDesk"].map { desk in
-				Self.type(desk, (declaring.contains(desk) ? ["@Instantiated public let pass: Pass"] : []) + ["@Instantiated public let between: Between"], isReversed: isReversed)
-			} + [Self.type("Between", ["@Instantiated public let door: Door"]), Loop.root], importing: ["Feature"]),
+			Self.module("App", app, importing: ["Feature"]),
 		]
 		try await Self.expectSeamBuildsInlineValues(modules, probes: [
 			Self.guestsOfThreeRooms(first: "Root().roomBuilder", next: "(round == 0 ? guest.left.between : guest.right.between).door.roomBuilder"),
