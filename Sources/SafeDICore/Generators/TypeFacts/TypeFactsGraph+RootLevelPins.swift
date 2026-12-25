@@ -87,7 +87,8 @@ extension TypeFactsGraph {
 	/// 2.4.6 does, and passes it to nothing (`TypeFactsReceives.offeredUnread`).
 	///
 	/// Its work is that of the world's receive folds over the pinnable receives' columns, four folds more, and one pass
-	/// over the root's children, and, where the root offers a value nothing reads, one over the graph; it is built only for a world whose pins pin something, and dies with the graph.
+	/// over the root's children, and, where the root offers a value nothing reads, one over the graph. Each mock root whose
+	/// pins pin something does it, over the declarations its world holds, and it dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,

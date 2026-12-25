@@ -527,12 +527,12 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            .init(wing: __safeDI_wing())
 		        }
 		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
 		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token> { values_token.instance }) })
+		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token.instance) })
 		        }
 		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
