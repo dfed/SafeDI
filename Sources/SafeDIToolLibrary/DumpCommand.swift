@@ -24,6 +24,7 @@ import Foundation
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 struct Dump: ParsableCommand {
 	static let configuration = CommandConfiguration(
+		commandName: "dump",
 		abstract: "Print a `.safedi` module info file or the cache `scan` writes for `generate` as JSON, or explain why SafeDITool cannot read it.",
 	)
 

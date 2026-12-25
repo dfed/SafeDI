@@ -30,7 +30,7 @@ enum PublicMockTierOmissionsFromPlaces {
 	/// node's own call, then the calls in the trees of the fills it passes, depth first. Both come from one pass over the
 	/// levels drafted for this mock, once.
 	static func omissionsAndOmittingCalls(ofTreeIn world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {
-		let drafts = SeamPlacesDrafts(world: world, targets: .publicMockCallsOmittingParameters)
+		let drafts = SeamPlacesDrafts(world: world, tree: world.tree(ofRoot: 0), targets: .publicMockCallsOmittingParameters)
 		guard !drafts.levels.isEmpty else { return ([], []) }
 		var levels = TierOmissionLevels(world: world, assembly: drafts.assembledLevels(parameters: [], solvesCycleFunctionParameters: true, declaresRootForwardedProperties: true), workStep: .judgingPublicMockTierOmissionsFromPlaces)
 		var omissions = [ScopeGenerator.PublicMockTierOmission]()

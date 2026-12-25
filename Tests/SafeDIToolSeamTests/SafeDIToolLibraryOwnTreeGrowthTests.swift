@@ -51,9 +51,15 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
 		}
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
-		withKnownIssue("The library’s own module writes its signature and lays out its own root once for each way to a place, until its file and its own text are written once per type and place (piece 3’s heads 3 and 4).") {
-			#expect(stepsThatGrowFaster == [])
+		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
+		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
+		// with the layers squared.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .comparingFormsOfSeamWays])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
 		}
+		#expect(stepsThatGrowFasterThanTheSquare == [])
 	}
 
 	@Test
@@ -65,9 +71,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let moduleInfoGrowsByAsMuch = (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes).isAtMost(1, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes)
 		let codeGrowsByAsMuch = (sizes[2].codeBytes - sizes[1].codeBytes).isAtMost(1, times: sizes[1].codeBytes - sizes[0].codeBytes)
-		withKnownIssue("A library’s `.safedi` lists its places once for each way there, until it stores one record of levels per type (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(moduleInfoGrowsByAsMuch)
 		}
+		// Until then two further layers add at most half as much again as the two before them, as a square does.
+		#expect((2 * (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes)).isAtMost(3, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes))
 		#expect(codeGrowsByAsMuch)
 	}
 
@@ -84,6 +92,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
+	/// Each library type of the chain has a place of its own, which it and those above it pass on. Each type’s places are read
+	/// once for the types that fill them, however many types above call it: N(N - 1) / 2 places, as many as the types below
+	/// the last list. Reading them again at each level grew with the cube of the chain.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsThePlacesOfEachLibraryTypeOnce_whenEachOfAChainHoldsAPlace() async throws {
+		var placesRead = [Int]()
+		for length in [8, 16, 32] {
+			try await placesRead.append(countedWork(of: [Self.chainOfLibraryTypes(length, eachHoldsAPlace: true)])[.findingFulfillersOfPlaces, default: 0])
+		}
+		#expect(placesRead == [28, 120, 496])
+	}
+
 	/// The value the app supplies stands at the bottom of a chain of types beneath one library type, so the library's work
 	/// follows the depth.
 	@Test
@@ -97,14 +118,44 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
-	/// Library types that stand on the same chain, which holds a place, each add the same work.
+	/// The chain stands beside two types that build each other, so the scopes of the loop are visited on several routes and
+	/// those of the chain on one: what the labels above a type of the chain do is never compared.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace() async throws {
+	mutating func generate_worksInProportionToTheDepth_whenThePlaceStandsDeepBesideALoop() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let counts = [50, 200, 400]
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: .beside)]))
+		}
+		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
+	/// A chain that leads to a loop, or stands beneath a type of one, compares the labels above each of its types, and each
+	/// type of this chain declares one: the count grows with the square of the depth, and no other step does. Twice the depth
+	/// is just under four times the count.
+	@Test(arguments: [ChainAtALoop.leadingToIt, .beneathIt])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesTheLabelsAboveEachTypeOfTheChain_whenTheChainLeadsToALoopOrStandsBeneathOne(chain: ChainAtALoop) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: chain)]))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
+	}
+
+	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
+	/// (`DependencyTreeGenerator.settledTogether`) on the one task that settles them: the first sizes grow inside one group, the
+	/// others are whole groups.
+	@Test(arguments: [[16, 32, 64], [64, 128, 256]])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace(counts: [Int]) async throws {
+		var work = [[GenerationWork.Step: Int]]()
 		for count in counts {
-			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)]))
+			try await work.append(SeamSignatureObservation.$width.withValue(1) {
+				try await countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)])
+			})
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
@@ -125,7 +176,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces])
+		// `Home` calls each room, on a path that declares all the rooms.
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
@@ -152,8 +205,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in libraryCounts {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
-		#expect(work[0][.findingPropertiesFillsBind, default: 0] > 0)
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts) == [])
+		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
+		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
+		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
@@ -317,25 +372,53 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// `length` library types, each building the one before it and two types of its own.
-	private static func chainOfLibraryTypes(_ length: Int) -> ModuleFixture {
+	private static func chainOfLibraryTypes(_ length: Int, eachHoldsAPlace: Bool = false) -> ModuleFixture {
 		var types = [String]()
 		for index in 0..<length {
+			if eachHoldsAPlace {
+				types.append(placeProtocol("Place\(index)"))
+			}
 			types.append(finalClass("Part\(index)x0", ["@Instantiated let part\(index)x1: Part\(index)x1"]))
 			types.append(finalClass("Part\(index)x1"))
 			let libraryBefore = index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []
-			let declarations = libraryBefore + ["@Instantiated let part\(index)x0: Part\(index)x0"]
+			let place = eachHoldsAPlace ? ["@Instantiated let place\(index): any Place\(index)"] : []
+			let declarations = libraryBefore + place + ["@Instantiated let part\(index)x0: Part\(index)x0"]
 			types.append(seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: declarations))
 		}
 		return module(types)
 	}
 
-	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills.
-	private static func placeBeneathChain(libraryTypes: Int, depth: Int) -> ModuleFixture {
+	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills or, with
+	/// `loop` leading to it, builds two types that build each other. With another `loop`, the chain stands beside or beneath those.
+	private static func placeBeneathChain(libraryTypes: Int, depth: Int, loop: ChainAtALoop? = nil) -> ModuleFixture {
+		let place = #"@Instantiated(fulfilledByType: "Filler") let api: any Api"#
+		let entersLoop = ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"]
+		let buildsChain = "@Instantiated let shared0: Shared0"
+		let chainEnd = loop == .leadingToIt ? entersLoop : [place]
+		let loopTypes = loop == nil ? [] : [
+			finalClass("Ping", [loop == .beneathIt ? buildsChain : place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
+			finalClass("Pong", ["@Instantiated let pingBuilder: Instantiator<Ping>"]),
+		]
 		let chain = (0..<depth).map { index in
-			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [#"@Instantiated(fulfilledByType: "Filler") let api: any Api"#])
+			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : chainEnd)
 		}
-		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shared0: Shared0"]) }
-		return module([placeProtocol("Api")] + chain + libraries)
+		let declarations = switch loop {
+		case nil, .leadingToIt:
+			[buildsChain]
+		case .beside:
+			[buildsChain] + entersLoop
+		case .beneathIt:
+			entersLoop
+		}
+		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: declarations) }
+		return module([placeProtocol("Api")] + chain + loopTypes + libraries)
+	}
+
+	/// Where a chain stands to two types that build each other.
+	enum ChainAtALoop {
+		case beside
+		case leadingToIt
+		case beneathIt
 	}
 
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which

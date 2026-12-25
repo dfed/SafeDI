@@ -107,21 +107,6 @@ final class Scope: Hashable {
 	/// each place the builders it passes reach, in the order they reach them. Empty for every other scope.
 	var holeArguments = [HoleArgument]()
 
-	/// `holeArguments` for each place the called seam publishes, in the order it publishes them, where the call holds one
-	/// place per case of the seam's enums (`CalledBuilders.everyPlace`): a place is filled with what fills its case.
-	var argumentsOfEveryPlace: [HoleArgument] {
-		guard let everyPlace = calledBuilders?.everyPlace else { return holeArguments }
-		var fulfillingScopeByCaseKey = [String: Scope]()
-		for case let .fill(hole, fulfillingScope) in holeArguments {
-			fulfillingScopeByCaseKey[hole.fillCaseKey] = fulfillingScope
-		}
-		return everyPlace.holes.map { publishedPlace in
-			// The call passes each builder under the label of the tier it calls, as `holeArguments` has it.
-			let hole = seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
-			return fulfillingScopeByCaseKey[hole.fillCaseKey].map { .fill(hole, $0) } ?? .passUp(hole)
-		}
-	}
-
 	/// For a scope that calls another module's public mock, by each filled place's site, what the tree of the type that
 	/// fills it receives: the forms its fill reads, which type the fill's parameters (see `parameterField(of:reading:)`).
 	/// Empty for every other scope.
@@ -241,7 +226,8 @@ final class Scope: Hashable {
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
 	private(set) lazy var createdBindings: [Property: Property] = {
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -264,7 +250,7 @@ final class Scope: Hashable {
 	private(set) lazy var instantiatedDependenciesNotGenerated: [Dependency] = {
 		// A mock root can generate the dependency as the `LazilyInstantiated` its tree receives. One set, not a scan of the
 		// children per dependency: a record freezes this for every scope of its map, a root of a thousand children included.
-		var generatedProperties = Set<Property>()
+		var generatedProperties = Set<Property>(minimumCapacity: propertiesToGenerate.count)
 		for propertyToGenerate in propertiesToGenerate {
 			generatedProperties.insert(propertyToGenerate.property)
 			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
@@ -466,8 +452,15 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// field any place of the case carries, each from the case or from the dispatchers that lead to it, in the form every
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
-		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+		let waysOfArguments = holeArguments.map { argument in
+			if case let .fill(hole, _, _) = argument {
+				hole.ways
+			} else {
+				[SeamSignature.Hole]()
+			}
+		}
+		for case let (.fill(hole, _, _), ways) in zip(holeArguments, waysOfArguments) where hole.enumPlace != nil {
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += ways
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -539,12 +532,15 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		var functionNameByCaseKey = [String: String]()
-		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
+		for case let (.fill(hole, fulfillingScope, fillContext), ways) in zip(holeArguments, waysOfArguments) where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
 			let key = ScopeGenerator.fillKey(of: hole)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
-				fillsOfThisCall.append((Fill(hole: hole, key: key, functionName: functionName, fields: hole.fields, emitsCode: false, caseHoles: [hole]), fulfillingScope, fillContext))
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
+				}
 				continue
 			}
 			let functionName = names.claim(ScopeGenerator.fillFunctionName(of: hole))
@@ -575,6 +571,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				}
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
+			// What the place holds on another way to it is judged as a further place of its case.
+			for way in ways.dropFirst() {
+				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
+			}
 		}
 		if let madeDispatchers {
 			dispatchersOfThisCall = madeDispatchers

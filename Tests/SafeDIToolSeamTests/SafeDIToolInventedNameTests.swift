@@ -129,9 +129,17 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 
 		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
 		/// the code invents or the one it takes instead, and the label the name is invented for.
-		static let ofParameters = [InventedName.Kind.function, .maker, .run].flatMap { kind in
-			all.filter { $0.kind == kind } + (kind == .run ? [] : labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) })
-		}
+		static let ofParameters: [InventedLabel] = {
+			let kinds: [InventedName.Kind] = [.function, .maker, .run]
+			var labels = [InventedLabel]()
+			for kind in kinds {
+				labels += all.filter { $0.kind == kind }
+				if kind != .run {
+					labels += labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) }
+				}
+			}
+			return labels
+		}()
 	}
 
 	/// The labels the apps of `app(_:reversed:)` make the code invent a name of the kind `kind` for.

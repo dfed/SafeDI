@@ -627,6 +627,8 @@ extension DependencyTreeGenerator {
 		/// cycle closes on and the cycle-closing scope, which bind the parameters of the function the cycle closes on,
 		/// that no scope the function builds above `scope` declares again.
 		let newLabels: Set<String>
+		/// The closest declaration of each of `newLabels`, handed on from scope to scope, since nothing between changes it.
+		let newDeclarationByLabel: [String: DependencyTreeGeneratorError.LabelDeclaration]
 		/// Those of `receivableProperties` that were not receivable where `scope` was first built: provided by a scope
 		/// between, and by no scope the function builds above `scope`.
 		let newReceivableProperties: Set<Property>
@@ -2536,6 +2538,7 @@ extension DependencyTreeGenerator {
 				closestDeclarationDepthByLabel: closestDeclarationDepthByLabel,
 				receivableProperties: receivableProperties,
 				newLabels: Set(newDeclarationByLabel.keys),
+				newDeclarationByLabel: newDeclarationByLabel,
 				newReceivableProperties: newReceivableProperties,
 				closedOnStackCount: closedOnDepth,
 			)]
@@ -2594,8 +2597,11 @@ extension DependencyTreeGenerator {
 				var childClosestDeclarationByLabel = scopeToWalk.closestDeclarationByLabel
 				var childClosestDeclarationDepthByLabel = scopeToWalk.closestDeclarationDepthByLabel
 				var childNewLabels = scopeToWalk.newLabels
+				var childNewDeclarationByLabel = scopeToWalk.newDeclarationByLabel
 				enterDeclarations(of: walkedScope, into: &childClosestDeclarationByLabel) {
-					childNewLabels.remove($0)
+					if childNewLabels.remove($0) != nil {
+						childNewDeclarationByLabel[$0] = nil
+					}
 					childClosestDeclarationDepthByLabel[$0] = instantiationStack.count
 				}
 				let nearestDeclaration: (String) -> (properties: [Property], depth: Int)? = { label in
@@ -2634,10 +2640,6 @@ extension DependencyTreeGenerator {
 						if let childClosedOnIndex = instantiationStack.indices.first(where: {
 							instantiationStack[$0] == childProperty && childParentTypeStack[$0] == childScope.instantiable.concreteInstantiable
 						}) {
-							var childNewDeclarationByLabel = [String: DependencyTreeGeneratorError.LabelDeclaration]()
-							for label in childNewLabels {
-								childNewDeclarationByLabel[label] = childClosestDeclarationByLabel[label]
-							}
 							guard treesBuiltAgain.insert(TreeBuiltAgain(
 								cycleClosingScopeParent: walkedScope,
 								closedOnProperty: childProperty,
@@ -2654,6 +2656,7 @@ extension DependencyTreeGenerator {
 								// As the tree of any child is given them, without the property it builds.
 								receivableProperties: childReceivableProperties.subtracting(childPropertyToGenerate.receivableProperties),
 								newLabels: childNewLabels,
+								newDeclarationByLabel: childNewDeclarationByLabel,
 								newReceivableProperties: childNewReceivableProperties,
 								closedOnStackCount: instantiationStack.count - childClosedOnIndex,
 							))
@@ -2674,6 +2677,7 @@ extension DependencyTreeGenerator {
 								closestDeclarationDepthByLabel: childClosestDeclarationDepthByLabel,
 								receivableProperties: receivablePropertiesInChildTree,
 								newLabels: childNewLabels,
+								newDeclarationByLabel: childNewDeclarationByLabel,
 								newReceivableProperties: childNewReceivableProperties,
 								closedOnStackCount: scopeToWalk.closedOnStackCount,
 							))

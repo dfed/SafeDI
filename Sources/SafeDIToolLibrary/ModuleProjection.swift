@@ -37,7 +37,8 @@ import SafeDICore
 /// public mock plans the module's run stored. What it leaves out, no declaration of another module can name, so a run of
 /// another module reads only its stored signatures and plans and its nameable declarations, except where it computes a
 /// signature or a plan of the module, or walks the tree of one of the module's seams that takes a builder, or reports an
-/// error; `generate` then runs again reading the module's own file (`ModuleProjectionInsufficiency`).
+/// error; `generate` then reads the module's own file (`ModuleProjectionInsufficiency`), running again from the start
+/// unless the selection of the modules beneath is what asked.
 struct ModuleProjection: Sendable {
 	/// The projection of `file`, whose run stored `seamSignatures`: its `projectedOwnEntry`.
 	init(of file: ModuleInfoFile, seamSignatures: [StoredSeamSignature]) {

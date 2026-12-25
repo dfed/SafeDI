@@ -566,8 +566,9 @@ struct FrozenApp {
 		return "Root()"
 	}
 
-	/// Each module, depending on every module its own dependencies reach, as SwiftPM hands the plugin.
-	func modules(reversed: Bool) -> [ModuleFixture] {
+	/// Each module, depending on every module its own dependencies reach, as SwiftPM hands the plugin, with the files
+	/// `addedFiles` gives for the name of each module SafeDI runs for.
+	func modules(reversed: Bool, addedFiles: (_ moduleName: String) -> [String: String] = { _ in [:] }) -> [ModuleFixture] {
 		let byName = Dictionary(uniqueKeysWithValues: frozenModules.map { ($0.name, $0) })
 		func reached(from name: String, into reachedNames: inout [String]) {
 			for dependency in byName[name]!.dependencies where !reachedNames.contains(dependency) {
@@ -581,7 +582,7 @@ struct FrozenApp {
 			return ModuleFixture(
 				name: module.name,
 				packageName: module.packageName,
-				swiftFileContentByFilePath: files(of: module, reversed: reversed),
+				swiftFileContentByFilePath: files(of: module, reversed: reversed).merging(module.runsSafeDI ? addedFiles(module.name) : [:]) { _, added in added },
 				dependencies: frozenModules.map(\.name).filter { reachedNames.contains($0) },
 				activeCompilationConditions: ["DEBUG"],
 				runsSafeDI: module.runsSafeDI,

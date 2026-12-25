@@ -98,7 +98,7 @@ extension SeamPlacesDrafts {
 			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
 			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
-			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: world)
+			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: tree, of: world)
 			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings).declaration }
 			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
@@ -148,10 +148,10 @@ extension SeamPlacesDrafts {
 			var declaredSegmentByParent = [[SeamSignature.Hole.DeclaredProperty]]()
 		}
 		var lists = [[SeamSignature.Places.Declaration]]()
-		var listIndexByKey = [ListKey: Int]()
-		var listIndexByVariantListKey = [VariantListKey: Int]()
+		var listIndexByKey = TableByKey<ListKey, Int>()
+		var listIndexByVariantListKey = TableByKey<VariantListKey, Int>()
 		var assembled = [AssembledLevel]()
-		var levelIndexByKey = [LevelKey: Int]()
+		var levelIndexByKey = TableByKey<LevelKey, Int>()
 		// The level each drafted level is built in line as, which its children's levels are enclosed by.
 		var inLineLevelByDraft = [SeamPlacesLevelID: Int]()
 		var levelsByDraft = [SeamPlacesLevelID: [Int]]()
@@ -209,7 +209,7 @@ extension SeamPlacesDrafts {
 			let caseHolesByKey = caseHolesByKeyByCall[entry.call.variant] ?? {
 				var caseHolesByKey = [String: [SeamSignature.Hole]]()
 				for case let .fill(fillHole, _, _) in scope.holeArguments where fillHole.enumPlace != nil {
-					caseHolesByKey[ScopeGenerator.fillCaseKey(of: fillHole), default: []].append(fillHole)
+					caseHolesByKey[ScopeGenerator.fillCaseKey(of: fillHole), default: []] += fillHole.ways
 				}
 				caseHolesByKeyByCall[entry.call.variant] = caseHolesByKey
 				return caseHolesByKey
@@ -279,7 +279,7 @@ extension SeamPlacesDrafts {
 			if let known = listIndexByKey[listKey] {
 				return known
 			}
-			listIndexByKey[listKey] = lists.count
+			listIndexByKey.setValue(lists.count, for: listKey)
 			lists.append(declarations)
 			return lists.count - 1
 		}
@@ -303,7 +303,7 @@ extension SeamPlacesDrafts {
 				continue
 			}
 			entryLevelByCall[entry.call] = assembled.count
-			levelIndexByKey[levelKey] = assembled.count
+			levelIndexByKey.setValue(assembled.count, for: levelKey)
 			entryLevelsByFillVariant[variant, default: []].append(assembled.count)
 			assembled.append(AssembledLevel(
 				draft: callDraft,
@@ -343,10 +343,10 @@ extension SeamPlacesDrafts {
 					listIndex = known
 				} else {
 					listIndex = lists.count
-					listIndexByKey[listKey] = listIndex
+					listIndexByKey.setValue(listIndex, for: listKey)
 					lists.append(listDeclarations)
 				}
-				listIndexByVariantListKey[variantListKey] = listIndex
+				listIndexByVariantListKey.setValue(listIndex, for: variantListKey)
 			}
 			let next = world.graph.nodes[Int(target(of: draft.id))]
 			let key = SeamSignature.Places.LevelKey(builtType: builtType, nextProperty: next.key.isFill ? nil : next.property, isSeamRoot: draft.id.variant == rootVariant, isInFill: isInFill.contains(draft.id.variant), filledType: nil)
@@ -364,7 +364,7 @@ extension SeamPlacesDrafts {
 					index = known
 				} else {
 					index = assembled.count
-					levelIndexByKey[levelKey] = index
+					levelIndexByKey.setValue(index, for: levelKey)
 					assembled.append(AssembledLevel(
 						draft: draft,
 						key: key,
@@ -408,7 +408,7 @@ extension SeamPlacesDrafts {
 				listIndex = known
 			} else {
 				listIndex = lists.count
-				listIndexByKey[listKey] = listIndex
+				listIndexByKey.setValue(listIndex, for: listKey)
 				lists.append([])
 			}
 			// A fill whose fulfiller is a seam call is that call: its level is in the fill.
@@ -419,7 +419,7 @@ extension SeamPlacesDrafts {
 				index = known
 			} else {
 				index = assembled.count
-				levelIndexByKey[levelKey] = index
+				levelIndexByKey.setValue(index, for: levelKey)
 				assembled.append(AssembledLevel(
 					draft: draft,
 					key: key,

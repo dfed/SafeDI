@@ -23,6 +23,7 @@ filegroup(
             "Models/ImportStatement.swift",
             "Models/SafeDIToolManifest.swift",
             "Models/Scope.swift",
+            "Models/SeamHoleWays.swift",
             "Models/SeamPlaces.swift",
             "Models/SeamPlacesBuilder.swift",
             "Models/SeamPlacesQuery.swift",

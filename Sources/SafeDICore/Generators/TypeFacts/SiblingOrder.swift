@@ -342,15 +342,25 @@ enum SiblingOrder {
 	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
 	private static func orderedIndices(startingFrom startIndices: [Int], of children: [Child], graph: Graph, unitByIndex: [Int], dependencies: [Set<Int>], membersByUnit: [Int: [Int]]) -> [Int] {
 		var orderedIndices = [Int]()
-		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
-		for start in startIndices where unfulfilled.contains(start) {
-			unfulfilled.remove(start)
+		orderedIndices.reserveCapacity(children.count)
+		var isUnfulfilled = children.map { $0.property < 0 }
+		for sibling in graph.siblings {
+			isUnfulfilled[unitByIndex[sibling.index]] = true
+		}
+		for start in startIndices where isUnfulfilled[start] {
+			isUnfulfilled[start] = false
+			// Most children wait on no sibling and are on no loop, so they are listed without a path.
+			guard !dependencies[start].isEmpty || membersByUnit[start] != nil else {
+				orderedIndices.append(start)
+				continue
+			}
 			var path = [(index: start, dependencies: dependencies[start].sorted(), next: 0)]
 			while let (index, sortedDependencies, next) = path.last {
 				if next < sortedDependencies.count {
 					path[path.count - 1].next += 1
 					let dependency = sortedDependencies[next]
-					if unfulfilled.remove(dependency) != nil {
+					if isUnfulfilled[dependency] {
+						isUnfulfilled[dependency] = false
 						path.append((index: dependency, dependencies: dependencies[dependency].sorted(), next: 0))
 					}
 				} else {
@@ -377,13 +387,11 @@ enum SiblingOrder {
 	/// `ScopeGenerator.siblingGraph(of:requiredOnlyIfAvailableAliasProperties:)`, from the children's union facts.
 	static func siblingGraph(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Graph {
 		var graph = Graph()
-		var listed = Set<Int32>()
-		for (index, child) in children.enumerated() where child.property >= 0 && listed.insert(child.property).inserted {
+		graph.siblings.reserveCapacity(children.count)
+		var siblingIndexByProperty = [Int32: Int](minimumCapacity: children.count)
+		for (index, child) in children.enumerated() where child.property >= 0 && siblingIndexByProperty[child.property] == nil {
+			siblingIndexByProperty[child.property] = index
 			graph.siblings.append((child.property, child.instance, index))
-		}
-		var siblingIndexByProperty = [Int32: Int]()
-		for sibling in graph.siblings {
-			siblingIndexByProperty[sibling.property] = sibling.index
 		}
 		var lazySiblingsByInstance = [Int32: [Int]]()
 		for sibling in graph.siblings where sibling.instance >= 0 && siblingIndexByProperty[sibling.instance] == nil {

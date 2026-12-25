@@ -1,0 +1,656 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// The ways a library's walk goes down to a scope it already reached. Every route to a scope builds the same subtree, so one
+// way tells everything of its places but what the scopes above hand down, and that is a fact of each label alone: which
+// declaration of the label is nearest, and what lies between it and the scope. The walk goes down again only on a way that
+// brings some label in a form no way before it brought, so the facts of every label are met on a real route, and layers of
+// types that multiply the ways to a place do not multiply the visits.
+//
+// In a loop, what a scope builds differs with the loop's types above it: a call of one of them closes the loop. The sets of
+// such types double with each layer of a loop, so a scope is one however many of them stand above it, and the walk goes down
+// again on a way that lacks a type every way before had above: that way builds what the others closed.
+
+/// A scope the walk enters, whichever types of a loop stand above it (`SeamRouteKey.cyclesAbove`).
+struct SeamRouteScope: Hashable, Sendable {
+	let variant: VariantID
+	let fillEdge: Int32
+	let fillsTakenAbove: [SeamRouteKey.FillTaken]
+	/// Whether a `@Sendable` function encloses the scope.
+	let isInSendableFunction: Bool
+
+	init(_ key: SeamRouteKey, isInSendableFunction: Bool) {
+		variant = key.variant
+		fillEdge = key.fillEdge
+		fillsTakenAbove = key.fillsTakenAbove
+		self.isInSendableFunction = isInSendableFunction
+	}
+}
+
+/// The scopes a walk of a seam's tree enters, each once however many routes lead to it, as its first route builds it. No
+/// scope is beneath itself on a route, as the walk ends.
+struct SeamRouteGraph {
+	struct Scope {
+		/// The key of the scope on its first route.
+		let key: SeamRouteKey
+		let isInSendableFunction: Bool
+		/// The edges to the scopes beneath it that the walk enters on its first route, in build order.
+		var children = [Child]()
+	}
+
+	struct Child {
+		/// The child's index among the key's children (`SeamSiteWalk.children(of:)`).
+		let index: Int
+		let step: SeamSiteWalkStep.OwnPart
+		/// The key of the scope the child builds, on the route to the child.
+		let key: SeamRouteKey
+		let scope: Int
+	}
+
+	/// In the order a walk that enters each scope once first reaches them, the root first.
+	let scopes: [Scope]
+	let numberByScope: [SeamRouteScope: Int]
+	/// Each scope but the root by the scope and the child it is first reached through: the first of all its routes in the
+	/// walk's order leads through them.
+	let firstReachedThrough: [(scope: Int, child: Int)?]
+	/// The scopes, each after every scope that leads to it.
+	let fromTheRootDown: [Int]
+	/// How many edges lead to each scope.
+	let callerCounts: [Int]
+}
+
+/// The visits a walk makes of the scopes of a seam's tree: one for each scope on its first route, and one more on each route
+/// that brings some label in a form no visit before it did.
+struct SeamSiteWays {
+	/// A visit of a scope, beneath the visit of the scope the route comes from.
+	private struct Visit {
+		let scope: Int
+		/// The key of the scope on the visit's route.
+		let key: SeamRouteKey
+		let parent: Int
+		let step: SeamSiteWalkStep?
+		/// The form each label reaches the scope in, before the scope binds anything itself.
+		let forms: [String: Form]
+		/// The fills the route enters, by number.
+		let fills: Int
+	}
+
+	/// How a label reaches a scope: its nearest declaration, what encloses the scope beneath it, and what a cycle hands on.
+	/// Each a number of something told apart by its content (`Numbered`), `none` where there is none.
+	private struct Form: Hashable {
+		static let none = -1
+
+		/// The nearest declaration, as far as a place beneath tells two apart: one bound before the next property is the same
+		/// before every property, and one bound after it for the same reason is the same after every property. Which property
+		/// that is, only an error's remedy names (`SeamSignature.Hole.joining(_:)`): told apart by it, each property of a type
+		/// that leads to a shared scope would bring every label built after it in a form of its own.
+		var declaration = none
+		/// The innermost `@Sendable` function beneath the declaration.
+		var sendableFunction = none
+		/// The declaration the nearest one, a fill's field, hides.
+		var hiddenDeclaration = none
+		/// What the outermost cycle around the scope that hands the label on declares.
+		var reentry = none
+		/// Whether a `@Sendable` function encloses the scope beneath that cycle's function.
+		var isInFunctionBeneathReentry = false
+	}
+
+	/// What of a declaration a scope's levels bind a label by, read off the scope's list once: a scope has a level for each
+	/// property that leads on, each with the same list.
+	private struct ListedDeclaration {
+		init(_ declaration: SeamSignature.Places.Declaration) {
+			label = declaration.field.property.label
+			isBoundBeforeNextProperty = declaration.isBoundBeforeNextProperty
+			child = declaration.child
+			isForBuildingSite = declaration.reason == .instantiatorBuildingSite
+			isCycleParameter = declaration.isCycleParameter
+			hides = declaration.fillFieldHiding != nil
+		}
+
+		let label: String
+		let isCycleParameter: Bool
+		/// Whether it is a fill's field that hides a declaration.
+		let hides: Bool
+
+		/// How `level` binds it before its next property.
+		func placement(in level: SeamSignature.Places.Level) -> SeamSignature.Places.ChildFacts.Placement {
+			let placement = if let child, let next = level.nextPosition {
+				child.placement(before: next, of: level)
+			} else {
+				isBoundBeforeNextProperty ? SeamSignature.Places.ChildFacts.Placement.bound : .laterAsDeclared
+			}
+			return placement == .laterAsDeclared && isForBuildingSite ? .instantiatorBuildingSite : placement
+		}
+
+		private let isBoundBeforeNextProperty: Bool
+		private let child: SeamSignature.Places.ChildFacts?
+		private let isForBuildingSite: Bool
+	}
+
+	/// What a cycle that closes on a scope declares of one label.
+	private struct Reentry: Hashable {
+		let closedOnType: TypeDescription
+		let closedOnDeclaringDeclaration: DeclarationID
+		let property: Property
+		let declaringType: TypeDescription
+		let declarationLocation: Dependency.DeclarationLocation?
+		let parameterTakingType: TypeDescription?
+		let reenteringType: TypeDescription
+	}
+
+	/// Distinct values, each numbered by the order it is first asked for.
+	private struct Numbered<Value: Hashable> {
+		private var numbers = [Value: Int]()
+
+		mutating func number(of value: Value) -> Int {
+			if let number = numbers[value] {
+				return number
+			} else {
+				numbers[value] = numbers.count
+				return numbers.count - 1
+			}
+		}
+	}
+
+	/// A route the walk enters fills on: the fills of the route above, and the last one.
+	private struct FillsOnRoute: Hashable {
+		let above: Int
+		let fill: Int32
+	}
+
+	/// What the walk does at the scope a child builds.
+	enum Arrival {
+		/// The walk enters the scope, on `visit`.
+		case entering(visit: Int)
+		/// The walk passes the scope by, whose first visit is `firstVisit`: every label reaches it in a form some visit brings.
+		case visitedBefore(firstVisit: Int)
+	}
+
+	/// What the walk does at the scope the child at `index` of the scope `visit` visits builds, or `nil` where that child
+	/// builds none the walk enters.
+	func arrival(atChild index: Int, beneath visit: Int) -> Arrival? {
+		if let childVisit = childVisits[visit][index] {
+			.entering(visit: childVisit)
+		} else {
+			child(at: index, in: childrenByVisit[visit]).map { .visitedBefore(firstVisit: firstVisitByScope[$0.scope]) }
+		}
+	}
+
+	/// The one of `children` at `index`, or `nil` where the walk enters none there. They stand in the order of their indices,
+	/// so a search in halves finds it.
+	private func child(at index: Int, in children: [SeamRouteGraph.Child]) -> SeamRouteGraph.Child? {
+		var candidates = children[...]
+		while candidates.count > 1 {
+			let middle = candidates.startIndex + candidates.count / 2
+			candidates = children[middle].index <= index ? candidates[middle...] : candidates[..<middle]
+		}
+		return candidates.first { $0.index == index }
+	}
+
+	/// The scope `visit` visits, by its number in the graph.
+	func scope(ofVisit visit: Int) -> Int {
+		visits[visit].scope
+	}
+
+	/// Whether the walk visits the scope of `visit` on no other route.
+	func isOnlyVisitOfItsScope(_ visit: Int) -> Bool {
+		visitCountByScope[visits[visit].scope] == 1
+	}
+
+	/// The forms the labels reach one scope in on the visits looked at so far.
+	struct FormsTold {
+		/// The labels that reach the scope on `visit` in a form not looked at yet, or `nil` where it is the first visit, or
+		/// enters other fills than that.
+		mutating func labelsToldAnew(on visit: Int, of ways: SeamSiteWays) -> Set<String>? {
+			let visit = ways.visits[visit]
+			GenerationWork.record(visit.forms.count, by: .comparingFormsOfSeamWays)
+			guard let first else {
+				first = visit
+				return nil
+			}
+			guard visit.fills == first.fills else { return nil }
+			// Of two visits, no third asks what the second told.
+			let isAskedAgain = ways.visitCountByScope[visit.scope] > 2
+			var labels = Set<String>()
+			for (label, form) in visit.forms where form != first.forms[label] && (!isAskedAgain || laterForms.insert(ToldForm(label: label, form: form)).inserted) {
+				labels.insert(label)
+			}
+			for label in first.forms.keys where visit.forms[label] == nil && (!isAskedAgain || laterForms.insert(ToldForm(label: label, form: nil)).inserted) {
+				labels.insert(label)
+			}
+			return labels
+		}
+
+		private struct ToldForm: Hashable {
+			let label: String
+			let form: Form?
+		}
+
+		private var first: Visit?
+		/// The forms other than the first visit's.
+		private var laterForms = Set<ToldForm>()
+	}
+
+	/// The key whose subtree stands for that of a scope the walk builds with `key`: `key` where some visit has it, and else
+	/// that of the visit of the scope that builds most nearly what `key` does, or `nil` where the walk visits no such scope.
+	/// Readers that ask per type, not per route, read each scope as its visits build it.
+	func keyVisited(for key: SeamRouteKey) -> SeamRouteKey? {
+		guard !keysVisited.contains(key) else { return key }
+		// A visit that closes no loop `key` does not builds all that `key` does.
+		func distance(_ visited: SeamRouteKey) -> (Int, Int) {
+			(visited.cyclesAbove.count { !key.cyclesAbove.contains($0) }, key.cyclesAbove.count { !visited.cyclesAbove.contains($0) })
+		}
+		let visited = [false, true].flatMap { keysByScope[SeamRouteScope(key, isInSendableFunction: $0)] ?? [] }
+		return visited.min { distance($0) < distance($1) }
+	}
+
+	/// - Parameter walk: The seam's walk, whose graph `graph` is.
+	/// - Parameter places: The seam's place graph, whose levels say what each scope binds.
+	init(of graph: SeamRouteGraph, walk: inout SeamSiteWalk, in places: SeamAssembledPlaces) {
+		var builder = Builder(graph: graph, places: places)
+		builder.visitEachScope(of: &walk)
+		visits = builder.visits
+		visitCountByScope = builder.visitsByScope.map(\.count)
+		childVisits = builder.childVisits
+		childrenByVisit = builder.childrenByVisit
+		firstVisitByScope = builder.firstVisitByScope
+		keysVisited = Set(builder.visits.map(\.key))
+		keysByScope = builder.numberByScope.mapValues { builder.visitsByScope[$0].map { builder.visits[$0].key } }
+	}
+
+	private let visits: [Visit]
+	private let visitCountByScope: [Int]
+	/// By visit, the visit of each child the walk enters from it, by the child's index.
+	private let childVisits: [[Int: Int]]
+	/// By visit, the children that build a scope the walk visits.
+	private let childrenByVisit: [[SeamRouteGraph.Child]]
+	private let firstVisitByScope: [Int]
+	private let keysVisited: Set<SeamRouteKey>
+	/// By scope, the key of each of its visits, in their order.
+	private let keysByScope: [SeamRouteScope: [SeamRouteKey]]
+
+	private struct Builder {
+		private let graph: SeamRouteGraph
+		private let places: SeamAssembledPlaces
+		private(set) var visits = [Visit]()
+		private(set) var childVisits = [[Int: Int]]()
+		private(set) var childrenByVisit = [[SeamRouteGraph.Child]]()
+		private(set) var firstVisitByScope: [Int]
+		/// The graph's scopes, then those only a later visit's route builds.
+		private(set) var numberByScope: [SeamRouteScope: Int]
+		private(set) var visitsByScope: [[Int]]
+		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
+		/// earlier visit again.
+		private var broughtByScope = [Int: Set<Brought>]()
+		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
+		/// on the way to it compared.
+		private let leadsToSharedScope: [Bool]
+		private var listedDeclarations = [Int: [ListedDeclaration]]()
+		/// By list, the number of its first declaration among those of every list.
+		private let firstDeclarationByList: [Int]
+		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
+		private var reentries = Numbered<Reentry>()
+		private var fillsOnRoutes = Numbered<FillsOnRoute>()
+		private var reentryMemo = SeamCycleReentryMemo()
+		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
+			self.graph = graph
+			self.places = places
+			var declarationCount = 0
+			firstDeclarationByList = places.places.declarationLists.map { list in
+				defer { declarationCount += list.count }
+				return declarationCount
+			}
+			numberByScope = graph.numberByScope
+			firstVisitByScope = Array(repeating: -1, count: graph.scopes.count)
+			visitsByScope = Array(repeating: [], count: graph.scopes.count)
+			// A later visit of a scope in a loop can lead to any type of the loop, and so to what is beneath it, though one edge
+			// leads there on the first routes: the loop's scopes are those with a type of a loop above them that they build
+			// again, and those of such types. A chain beside the loop is met on its one route.
+			let world = places.drafts.world
+			var typesOfLoops = Set<CycleID>()
+			for scope in graph.scopes {
+				typesOfLoops.formUnion(scope.key.cyclesAbove)
+				typesOfLoops.formUnion(scope.key.fillCyclesAbove)
+			}
+			// The later visit can build a type in a scope that no first route leads there through: a first route closes the loop
+			// before it, and meets the scope beneath a type beside the loop. So what is beneath is told by declaration.
+			let declarations = graph.scopes.map { world.declaration(of: $0.key.variant) }
+			var scopesByDeclaration = [DeclarationID: [Int]]()
+			for (scope, declaration) in declarations.enumerated() {
+				scopesByDeclaration[declaration, default: []].append(scope)
+			}
+			var sharedDeclarations = Set<DeclarationID>()
+			var declarationsToFollow = [DeclarationID]()
+			for (scope, declaration) in declarations.enumerated() {
+				let key = graph.scopes[scope].key
+				let isScopeShared = graph.callerCounts[scope] > 1 || !key.cyclesAbove.isEmpty || !key.fillCyclesAbove.isEmpty
+				if isScopeShared || typesOfLoops.contains(world.cycle(of: declaration)), sharedDeclarations.insert(declaration).inserted {
+					declarationsToFollow.append(declaration)
+				}
+			}
+			while let declaration = declarationsToFollow.popLast() {
+				for scope in scopesByDeclaration[declaration, default: []] {
+					for child in graph.scopes[scope].children where sharedDeclarations.insert(declarations[child.scope]).inserted {
+						declarationsToFollow.append(declarations[child.scope])
+					}
+				}
+			}
+			var leadsToSharedScope = declarations.map(sharedDeclarations.contains)
+			for scope in graph.fromTheRootDown.reversed() where graph.scopes[scope].children.contains(where: { leadsToSharedScope[$0.scope] }) {
+				leadsToSharedScope[scope] = true
+			}
+			self.leadsToSharedScope = leadsToSharedScope
+		}
+
+		/// Visits each scope once every scope that leads to it on its first route has its visits; then the scopes that later
+		/// visits lead to after theirs, for as long as one brings something new.
+		mutating func visitEachScope(of walk: inout SeamSiteWalk) {
+			// Each route to a scope through a visit of a scope that leads to it, by the scope it leads to.
+			var routesByScope = [[Route]](repeating: [], count: graph.scopes.count)
+			var isVisited = [Bool](repeating: false, count: graph.scopes.count)
+			// The scopes with routes met after their visits, in the order of those routes.
+			var scopesReachedLate = [Int]()
+			func follow(_ builder: inout Self, visitsFrom firstNewVisit: Int) {
+				for visit in builder.visits.indices[firstNewVisit...] {
+					for child in builder.childrenByVisit[visit] {
+						while routesByScope.count <= child.scope {
+							routesByScope.append([])
+							isVisited.append(true)
+						}
+						if isVisited[child.scope], routesByScope[child.scope].isEmpty {
+							scopesReachedLate.append(child.scope)
+						}
+						routesByScope[child.scope].append(Route(parent: visit, child: child))
+					}
+				}
+			}
+			for scope in graph.fromTheRootDown {
+				let firstNewVisit = visits.count
+				if let firstReachedThrough = graph.firstReachedThrough[scope] {
+					let firstParent = firstVisitByScope[firstReachedThrough.scope]
+					let firstIndex = graph.scopes[firstReachedThrough.scope].children[firstReachedThrough.child].index
+					visit(scope, along: routesByScope[scope], firstRoute: { $0.parent == firstParent && $0.child.index == firstIndex }, of: &walk)
+				} else {
+					let root = graph.scopes[scope]
+					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: leadsToSharedScope[scope] ? formsHandedOn(by: root.key.variant, on: [], from: [:]) : [:], fills: Form.none), of: &walk)
+				}
+				routesByScope[scope] = []
+				isVisited[scope] = true
+				follow(&self, visitsFrom: firstNewVisit)
+			}
+			var next = 0
+			while next < scopesReachedLate.count {
+				let scope = scopesReachedLate[next]
+				next += 1
+				let routes = routesByScope[scope]
+				routesByScope[scope] = []
+				let firstNewVisit = visits.count
+				let isNew = firstVisitByScope[scope] < 0
+				visit(scope, along: routes, firstRoute: { _ in isNew }, of: &walk)
+				follow(&self, visitsFrom: firstNewVisit)
+			}
+		}
+
+		/// A route to the scope `child` builds, through the visit `parent`.
+		private struct Route {
+			let parent: Int
+			let child: SeamRouteGraph.Child
+		}
+
+		/// Something a visit of a scope brings: a label in a form, or a type of a loop that does not stand above it.
+		private enum Brought: Hashable {
+			case label(String, form: Form?, fills: Int)
+			case fills(Int)
+			case absent(CycleID)
+			case absentFromFills(CycleID)
+		}
+
+		/// What `visit` brings that `first`, the scope's first visit, does not: with other fills around the scope, every label.
+		private func broughtUnlike(_ first: Visit, by visit: Visit) -> Set<Brought> {
+			var brought = Set<Brought>()
+			let hasOtherFills = visit.fills != first.fills
+			if hasOtherFills {
+				brought.insert(.fills(visit.fills))
+			}
+			for (label, form) in visit.forms where hasOtherFills || first.forms[label] != form {
+				brought.insert(.label(label, form: form, fills: visit.fills))
+			}
+			for label in first.forms.keys where visit.forms[label] == nil {
+				brought.insert(.label(label, form: nil, fills: visit.fills))
+			}
+			if visit.key != first.key {
+				brought.formUnion(first.key.cyclesAbove.filter { !visit.key.cyclesAbove.contains($0) }.map(Brought.absent))
+				brought.formUnion(first.key.fillCyclesAbove.filter { !visit.key.fillCyclesAbove.contains($0) }.map(Brought.absentFromFills))
+			}
+			return brought
+		}
+
+		private mutating func add(_ visit: Visit, of walk: inout SeamSiteWalk) -> Int {
+			visits.append(visit)
+			childVisits.append([:])
+			let isInGraph = graph.scopes.indices.contains(visit.scope) && graph.scopes[visit.scope].key == visit.key
+			childrenByVisit.append(isInGraph ? graph.scopes[visit.scope].children : children(of: visit, in: &walk))
+			visitsByScope[visit.scope].append(visits.count - 1)
+			if firstVisitByScope[visit.scope] < 0 {
+				firstVisitByScope[visit.scope] = visits.count - 1
+			}
+			return visits.count - 1
+		}
+
+		/// The children of the scope `visit` visits that build a scope on its route, which a scope's first route may close.
+		private mutating func children(of visit: Visit, in walk: inout SeamSiteWalk) -> [SeamRouteGraph.Child] {
+			let isInSendableFunction = visit.step?.isInSendableFunction ?? false
+			var children = [SeamRouteGraph.Child]()
+			for (index, child) in walk.children(of: visit.key).enumerated() {
+				guard let key = walk.keyEntered(by: child) else { continue }
+				let scope = SeamRouteScope(key, isInSendableFunction: isInSendableFunction || child.step.opensSendableFunction)
+				let number = numberByScope[scope] ?? firstVisitByScope.count
+				if number == firstVisitByScope.count {
+					numberByScope[scope] = number
+					firstVisitByScope.append(-1)
+					visitsByScope.append([])
+				}
+				children.append(SeamRouteGraph.Child(index: index, step: child.step, key: key, scope: number))
+			}
+			return children
+		}
+
+		/// Visits `scope` on its first route, where it has no visit yet, and on routes of `routes` that each bring what no visit
+		/// before did, whichever brings the most such next, so that few visits bring everything.
+		private mutating func visit(_ scope: Int, along routes: [Route], firstRoute: (Route) -> Bool, of walk: inout SeamSiteWalk) {
+			GenerationWork.record(routes.count, by: .findingSeamWays)
+			var candidates = [(visit: Visit, childIndex: Int)]()
+			var first: (visit: Visit, childIndex: Int)?
+			for route in routes {
+				let arriving = arrival(at: scope, along: route)
+				if first == nil, firstRoute(route) {
+					first = arriving
+				} else {
+					candidates.append(arriving)
+				}
+			}
+			if let first {
+				_ = enter(first, of: &walk)
+			}
+			guard !candidates.isEmpty else { return }
+			let firstVisit = visits[firstVisitByScope[scope]]
+			// Taken out while it grows, so that it is changed in place.
+			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
+			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
+			// visits several routes that each repeat most of another's forms.
+			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore) }
+			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
+			var routesByBrought = [Brought: [Int]]()
+			for (route, brought) in brought.enumerated() {
+				for something in brought {
+					routesByBrought[something, default: []].append(route)
+				}
+			}
+			var newCounts = brought.map(\.count)
+			var routesByCount = [[Int]](repeating: [], count: (newCounts.max() ?? 0) + 1)
+			for (route, count) in newCounts.enumerated() {
+				routesByCount[count].append(route)
+			}
+			// Each thing brought is taken off the routes that bring it once, so the work follows what the routes bring. A route
+			// that brings fewer new things by the time it is met waits among the routes that bring as many.
+			for count in routesByCount.indices.reversed() where count > 0 {
+				for route in routesByCount[count].sorted() {
+					if newCounts[route] == count {
+						_ = enter(candidates[route], of: &walk)
+						for something in brought[route] {
+							broughtBefore.insert(something)
+							for other in routesByBrought.removeValue(forKey: something) ?? [] {
+								newCounts[other] -= 1
+							}
+						}
+					} else {
+						routesByCount[newCounts[route]].append(route)
+					}
+				}
+			}
+			if !broughtBefore.isEmpty {
+				broughtByScope[scope] = broughtBefore
+			}
+		}
+
+		private mutating func enter(_ arriving: (visit: Visit, childIndex: Int), of walk: inout SeamSiteWalk) -> Int {
+			let visit = add(arriving.visit, of: &walk)
+			childVisits[arriving.visit.parent][arriving.childIndex] = visit
+			return visit
+		}
+
+		private mutating func arrival(at scope: Int, along route: Route) -> (visit: Visit, childIndex: Int) {
+			let parent = visits[route.parent]
+			let child = route.child
+			let step = child.step.step(after: parent.step)
+			var fills = parent.fills
+			if case let .fill(fill, _) = step.kind {
+				fills = fillsOnRoutes.number(of: FillsOnRoute(above: fills, fill: fill))
+			}
+			let forms: [String: Form]
+			if !leadsToSharedScope.indices.contains(scope) || leadsToSharedScope[scope] {
+				let route = steps(to: route.parent) + [step]
+				forms = formsHandedOn(by: child.key.variant, on: route, from: parent.forms)
+				GenerationWork.record(forms.count + route.count, by: .comparingFormsOfSeamWays)
+			} else {
+				forms = [:]
+			}
+			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills), child.index)
+		}
+
+		private func steps(to visit: Int) -> [SeamSiteWalkStep] {
+			// Only a cycle's parameters and what it hands on read the route above.
+			guard places.variantCycleParameters != nil else { return [] }
+			var steps = [SeamSiteWalkStep]()
+			var visited = visits[visit]
+			while let step = visited.step {
+				steps.append(step)
+				visited = visits[visited.parent]
+			}
+			return steps.reversed()
+		}
+
+		/// The forms the labels reach the scope of `variant` in at the end of `route`, given those they reach the scope its last
+		/// step leaves in: what that scope binds, then what a cycle that closes on the scope of `variant` hands on.
+		private mutating func formsHandedOn(by variant: VariantID, on route: [SeamSiteWalkStep], from above: [String: Form]) -> [String: Form] {
+			var forms = above
+			if let step = route.last, let levels = places.levels(of: [step]) {
+				let labelsTaken = cycleParameterLabelsTaken(atEndOf: route)
+				for (position, level) in levels.enumerated() {
+					if let function = places.places.levels[level].opensSendableFunction {
+						let number = sendableFunctions.number(of: function)
+						for label in forms.keys {
+							forms[label]?.sendableFunction = number
+							forms[label]?.isInFunctionBeneathReentry = true
+						}
+					}
+					let bindingLevel = places.places.levels[level]
+					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
+					for (index, bound) in declarations(ofList: bindingLevel.declarationList).enumerated() {
+						if bound.isCycleParameter, position == 0, let labelsTaken, !labelsTaken.contains(bound.label) {
+							continue
+						}
+						forms[bound.label] = Form(
+							declaration: (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + bound.placement(in: bindingLevel).rawValue,
+							hiddenDeclaration: bound.hides ? forms[bound.label]?.declaration ?? Form.none : Form.none,
+						)
+					}
+				}
+			}
+			guard places.variantCycleParameters != nil else { return forms }
+			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, memo: &reentryMemo) where closedOn.frame == route.count {
+				for between in closedOn.declarationsBetween where forms[between.property.label, default: Form()].reentry == Form.none {
+					forms[between.property.label, default: Form()].reentry = reentries.number(of: Reentry(closedOnType: closedOn.builtType, closedOnDeclaringDeclaration: closedOn.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
+					forms[between.property.label]?.isInFunctionBeneathReentry = false
+				}
+			}
+			return forms
+		}
+
+		/// The labels the function the last step of `route` leaves takes as cycle parameters at its place on the route, or `nil`
+		/// where no function takes one.
+		private func cycleParameterLabelsTaken(atEndOf route: [SeamSiteWalkStep]) -> Set<String>? {
+			guard let variantCycleParameters = places.variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
+			let world = places.drafts.world
+			let declarations = route.compactMap { step -> DeclarationID? in
+				if case .filled = step.kind {
+					nil
+				} else {
+					world.declaration(of: step.level.variant)
+				}
+			}
+			return Set(variantCycleParameters.parameterLabelsAtEachPlace(along: declarations, in: world).last ?? [])
+		}
+
+		private mutating func declarations(ofList list: Int) -> [ListedDeclaration] {
+			if let listed = listedDeclarations[list] {
+				return listed
+			} else {
+				let listed = places.places.declarationLists[list].map(ListedDeclaration.init)
+				listedDeclarations[list] = listed
+				return listed
+			}
+		}
+	}
+}
+
+/// The labels that reach each scope on a visit in a form they reach it in on no visit before, in the order a walk makes the
+/// visits: what a place in the scope holds of any other label, an earlier visit told.
+struct SeamLabelsToldAnew {
+	init(on ways: SeamSiteWays) {
+		self.ways = ways
+	}
+
+	/// The labels told anew on `visit`, or `nil` for every label: on the first visit of the scope the walk makes, and where
+	/// the route enters other fills than the first, which bind labels of their own around the place.
+	mutating func labels(onVisit visit: Int) -> Set<String>? {
+		if let known = labelsByVisit[visit] {
+			return known
+		} else {
+			let labels = ways.isOnlyVisitOfItsScope(visit) ? nil : told[ways.scope(ofVisit: visit), default: SeamSiteWays.FormsTold()].labelsToldAnew(on: visit, of: ways)
+			labelsByVisit[visit] = .some(labels)
+			return labels
+		}
+	}
+
+	private let ways: SeamSiteWays
+	private var labelsByVisit = [Int: Set<String>?]()
+	private var told = [Int: SeamSiteWays.FormsTold]()
+}

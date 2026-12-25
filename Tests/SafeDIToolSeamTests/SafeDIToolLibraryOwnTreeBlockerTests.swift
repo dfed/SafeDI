@@ -251,6 +251,14 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorSendableLevel_whenItsFillIsForwardedAValueAndBuildsTheActorAgain(reversed: Bool) async throws {
+		// `BrassLamp` hands `Harbor` a level that captures the function which hands on the place of `buoyBuilder` for a `tide`.
+		// Where that function isn’t `@Sendable`, Swift 6.2 reports "sending value of non-Sendable type" for the level.
+		try await expectSameValuesAsOneModule(Self.app("actor-in-loop-with-fill-that-is-forwarded-value"), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsLibraryAgainBehindSendableBuilder_whenOnlyPlaceItsFillLeavesOpenIsBuiltIfAvailable(reversed: Bool) async throws {
 		// Nothing hands `Coast` a level for `BrassLamp`’s `buoy`, so there is none that `harborBuilder`’s `@Sendable` function would
 		// have to capture.

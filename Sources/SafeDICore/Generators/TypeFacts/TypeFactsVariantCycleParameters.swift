@@ -171,7 +171,7 @@ extension TypeFactsGraph {
 			// A variant met at several places takes what any of them takes (the definition's section 2), each label once, in
 			// the order the walk meets them; each place of a variant is visited once.
 			var visitedPlaces = Set<[Int32]>()
-			var variantsToVisit = [(variant: rootVariant(0), path: [DeclarationID]())]
+			var variantsToVisit = (0..<rootCount).reversed().map { (variant: rootVariant($0), path: [DeclarationID]()) }
 			while let (variant, path) = variantsToVisit.popLast() {
 				let declaration = declaration(of: variant)
 				let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))

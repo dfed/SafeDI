@@ -446,14 +446,20 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// scan's cache sound without any condition joining `consultedCompilationConditions`.
 	public var isInsideCompilerDecidedBlock: Bool {
 		get { storage.fields.isInsideCompilerDecidedBlock }
-		set { updateFields { $0.isInsideCompilerDecidedBlock = newValue } }
+		set {
+			guard newValue != storage.fields.isInsideCompilerDecidedBlock else { return }
+			updateFields { $0.isInsideCompilerDecidedBlock = newValue }
+		}
 	}
 
 	/// Whether the type’s declaration lists `Sendable` among what it conforms to, which requires each stored property
 	/// to be of a `Sendable` type. `@unchecked Sendable` is not counted, since it accepts a property of any type.
 	public var conformanceListNamesSendable: Bool {
 		get { storage.fields.conformanceListNamesSendable }
-		set { updateFields { $0.conformanceListNamesSendable = newValue } }
+		set {
+			guard newValue != storage.fields.conformanceListNamesSendable else { return }
+			updateFields { $0.conformanceListNamesSendable = newValue }
+		}
 	}
 
 	/// Whether the type’s declaration lists `@unchecked Sendable` among what it conforms to.
@@ -481,7 +487,10 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// module’s generation may not read it. Advice that depends on whether the type is `Sendable` names both forms.
 	public var conformanceListNamesOtherTypes: Bool {
 		get { storage.fields.conformanceListNamesOtherTypes }
-		set { updateFields { $0.conformanceListNamesOtherTypes = newValue } }
+		set {
+			guard newValue != storage.fields.conformanceListNamesOtherTypes else { return }
+			updateFields { $0.conformanceListNamesOtherTypes = newValue }
+		}
 	}
 
 	/// The labels of the dependencies the declaration's members declare in the `#if` clauses SafeDITool's evaluation did
@@ -491,14 +500,20 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// of it is sound.
 	public var dependencyLabelsInUnselectedClauses: [DependencyLabelInUnselectedClause] {
 		get { storage.fields.dependencyLabelsInUnselectedClauses }
-		set { updateFields { $0.dependencyLabelsInUnselectedClauses = newValue } }
+		set {
+			guard !(newValue.isEmpty && storage.fields.dependencyLabelsInUnselectedClauses.isEmpty) else { return }
+			updateFields { $0.dependencyLabelsInUnselectedClauses = newValue }
+		}
 	}
 
 	/// The labels of `dependencies` declared inside an `#if` block, in declaration order: those a hand-written mock moved
 	/// into another clause may not find. Covered by the same consulted conditions as `dependencyLabelsInUnselectedClauses`.
 	public var dependencyLabelsInsideConditionalBlocks: [String] {
 		get { storage.fields.dependencyLabelsInsideConditionalBlocks }
-		set { updateFields { $0.dependencyLabelsInsideConditionalBlocks = newValue } }
+		set {
+			guard newValue != storage.fields.dependencyLabelsInsideConditionalBlocks else { return }
+			updateFields { $0.dependencyLabelsInsideConditionalBlocks = newValue }
+		}
 	}
 
 	/// A dependency label a member declares in an `#if` clause SafeDITool's evaluation did not select, with that clause.
@@ -536,7 +551,10 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// `declarationLocation.filePath` keeps the path exactly as parsed for diagnostics.
 	public var sourceFilePath: String? {
 		get { storage.fields.sourceFilePath }
-		set { updateFields { $0.sourceFilePath = newValue } }
+		set {
+			guard newValue != storage.fields.sourceFilePath else { return }
+			updateFields { $0.sourceFilePath = newValue }
+		}
 	}
 
 	/// Where the decorated declaration begins in source: its first attribute, as for `Dependency.declarationLocation`.
@@ -556,11 +574,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		storage.fields.rarelySetFields
 	}
 
-	/// Sets the rarely set fields to what `update` makes of them, keeping no box while every one is `nil`.
+	/// Sets the rarely set fields to what `update` makes of them, keeping no box while every one is `nil`, and the same
+	/// `Storage` where every one stays `nil`. Other equal fields are set all the same: two types `==` calls equal can be
+	/// spelled apart.
 	private mutating func updateRarelySetFields(_ update: (inout RarelySetFields) -> Void) {
 		var fields = rarelySetFields?.fields ?? RarelySetFields()
 		update(&fields)
-		updateFields { $0.rarelySetFields = RarelySetFieldsBox(holding: fields) }
+		let updated = RarelySetFieldsBox(holding: fields)
+		guard rarelySetFields != nil || updated != nil else { return }
+		updateFields { $0.rarelySetFields = updated }
 	}
 
 	// MARK: Storage
@@ -569,7 +591,8 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	/// and signatures many times per type, and copying the fields themselves retained and released each of them.
 	private var storage: Storage
 
-	/// Sets the fields to what `update` makes of them, in a new `Storage`, which is never changed once made.
+	/// Sets the fields to what `update` makes of them, in a new `Storage`, which is never changed once made. It copies every
+	/// field, so a setter most declarations are given a field's default through sets nothing where that changes nothing.
 	private mutating func updateFields(_ update: (inout Fields) -> Void) {
 		var fields = storage.fields
 		update(&fields)
