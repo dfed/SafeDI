@@ -2112,7 +2112,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(runs(seamFile: "let first = S7_Reader(token: nil, mark: nil)").nilArgumentFailure?.details.prefix { $0 != "\n" } == "`S7_Reader(token:)` is passed `nil` 1 times with the seam and 0 without it.")
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func results_findsNilPassedInPlaceOfAValue_whenInlinePassesNilAtAnotherPlaceOfTheSameFunction() async throws {
 		// In seam corpus seed 330, `HoleRouteImpl` reads `holeRouteToken` at two places: beneath `HoleRouteDesk`, which
