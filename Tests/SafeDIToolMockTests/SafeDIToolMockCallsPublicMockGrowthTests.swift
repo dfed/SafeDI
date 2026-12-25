@@ -91,7 +91,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 			}
 			visits.append(workTotals.recorded.filter { $0.step == .findingInlinePlacesOfMockTypes }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(visits == [176, 206, 266])
+		#expect(visits == [86, 104, 140])
 	}
 
 	// MARK: Private
