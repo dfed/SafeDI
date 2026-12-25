@@ -384,11 +384,31 @@ struct TypeBodies: Sendable {
 	/// Leaves the calls out whose fills take something of the called module's that the called mock doesn't take itself, or a
 	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
 	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter. A place
-	/// that the mock publishes itself doesn't either where the fill is `@Sendable`.
+	/// that the mock publishes itself doesn't either where the fill is `@Sendable`. A fill that leads back to the call takes
+	/// what it reads of the call's caller as a parameter, which differs from round to round, so it is no function over the
+	/// place alone.
 	///
-	/// The work grows with what the fills of the calls take.
+	/// The work grows with the calls of the bodies and what the fills of the calls take.
 	private mutating func leaveOutClosuresInPlaceOfCallsMissingValues() {
-		var steps = 0
+		guard bodies.contains(where: { $0.mockConstruction.override == .closureInPlaceOfCall }) else { return }
+		// The calls of one public mock count as one, a thread-safe one and one inside a fill too.
+		var callByScope = [ObjectIdentifier: Int]()
+		let nodes = bodies.indices.map { index in
+			if case .libraryCall = bodies[index].kind {
+				let scope = ObjectIdentifier(bodies[index].scope.identity)
+				let call = callByScope[scope] ?? index
+				callByScope[scope] = call
+				return call
+			} else {
+				return index
+			}
+		}
+		var arrows = [Set<Int>](repeating: [], count: bodies.count)
+		for (index, body) in bodies.enumerated() {
+			arrows[nodes[index]].formUnion(body.calls.map { nodes[Int($0.body)] })
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: arrows)
+		var steps = bodies.reduce(0) { $0 + 1 + $1.calls.count }
 		for index in bodies.indices where bodies[index].mockConstruction.override == .closureInPlaceOfCall {
 			let body = bodies[index]
 			let labelsOfBuilders = Set(body.builderArguments.map(\.label))
@@ -401,12 +421,16 @@ struct TypeBodies: Sendable {
 				} else {
 					false
 				}
+				let leadsBackToCall = loops[Int(made.body)] == loops[nodes[index]]
 				return level.calls.flatMap(\.answers).allSatisfy { answer in
 					switch answer {
 					case let .field(member, field):
 						let field = level.members[Int(member)].fields[Int(field)]
 						return parameters[field.label] == field.typeDescription
-					case .row, .nothing:
+					case let .row(row):
+						// A builder for a place that the mock publishes is the same in every round.
+						return !leadsBackToCall || values[Int(level.rows[Int(row)].value)].level != nil
+					case .nothing:
 						return true
 					case let .level(use):
 						// A place that the mock publishes itself: a `@Sendable` fill reads the mock's own builder for it, as in
