@@ -42,6 +42,14 @@ struct TypeBody: Sendable {
 		/// Whether the read is of what a mock binds in front of an item that a type declares only if available
 		/// (`Item.rowInFront`).
 		var isInFrontOfDeclared = false
+		/// Whether a type built in a `@Sendable` function makes that read, so that the function captures what it finds.
+		var isInFrontInSendableFunction = false
+		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
+		/// lazy wrapper that another type declares under the label is another value.
+		var isTakenForItself = false
+		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
+		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
+		var isRenamedBesideReceive = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -106,7 +114,7 @@ struct TypeBody: Sendable {
 	struct Read: Sendable {
 		/// The item the read is made for, or the number of items where the type's own initializer reads.
 		let spot: Int32
-		let value: Int32
+		var value: Int32
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
 		let isRequired: Bool

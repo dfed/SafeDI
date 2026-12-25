@@ -148,7 +148,7 @@ struct MockTypeBodies: Sendable {
 				bindings.namesHandedOn[property] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
 				bindings.overridesAlone[bindings.values.count] = TypeBody.OverrideAlone(
-					name: "\(ScopeGenerator.functionName(toBuildPropertyNamed: override.name))__override".spelledAsJoinedIdentifier,
+					name: MockTypeCodeForm.localName(ofOverrideAlone: override.name),
 					memberName: override.name,
 				)
 				bindings.values.append(property)

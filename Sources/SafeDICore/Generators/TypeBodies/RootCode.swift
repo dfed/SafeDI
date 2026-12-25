@@ -889,7 +889,7 @@ struct RootCode {
 			inFront.expression
 		}
 		let isOverridden: String? = switch item.kind {
-		case let .built(_, call, _): form.isOverridden(at: TypeCodeCall(caller: caller, call: call))
+		case let .built(_, call, _): (form as? any OverridableTypeCodeForm)?.isOverridden(at: TypeCodeCall(caller: caller, call: call))
 		case .alias, .unavailable: nil
 		}
 		return ["let \(Property(label: nearestNames[function][spot], typeDescription: item.property.typeDescription).asUnwrappedProperty.asOptionalProperty.asSource) = \(isOverridden.map { "\($0) ? \(name) : \(otherwise)" } ?? otherwise)"]
