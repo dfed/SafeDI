@@ -40,7 +40,7 @@ struct DifferentialValueSampleWriter {
 	init(path: DifferentialValuePath) {
 		var collector = DeclarationCollector(moduleNames: Set(path.modules.map(\.name)))
 		// A path that forwards nothing needs no sample, and parsing is most of what writing one costs.
-		let forwardsValues = path.modules.contains { $0.fixtureFiles.values.contains { $0.contains("@Forwarded") } }
+		let forwardsValues = path.modules.contains { $0.fixtureFiles.values.contains { $0.contains("@Forwarded") || $0.contains("@SafeDI.Forwarded") } }
 		for module in path.modules where forwardsValues {
 			let activeConditions = Set(module.activeCompilationConditions + ["DEBUG", module.mockConditionalCompilation].compactMap(\.self))
 			for (_, contents) in module.fixtureFiles.sorted(by: { $0.key < $1.key }) {
@@ -516,7 +516,7 @@ struct DifferentialValueSampleWriter {
 		/// Reads a stored property: whether a builder forwards it, and what an implicit initializer takes for it.
 		private static func read(_ variable: VariableDeclSyntax, into declaration: inout Declaration) {
 			guard !variable.modifiers.contains(where: { ["static", "class", "lazy"].contains($0.name.text) }) else { return }
-			let isForwarded = variable.attributes.contains { $0.as(AttributeSyntax.self).flatMap { NamedType($0.attributeName) }?.name == "Forwarded" }
+			let isForwarded = variable.attributes.contains { $0.as(AttributeSyntax.self).flatMap { NamedType($0.attributeName) }.map { ["Forwarded", "SafeDI.Forwarded"].contains($0.name) } ?? false }
 			for binding in variable.bindings where binding.accessorBlock == nil {
 				guard let label = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { continue }
 				if let type = binding.typeAnnotation?.type {

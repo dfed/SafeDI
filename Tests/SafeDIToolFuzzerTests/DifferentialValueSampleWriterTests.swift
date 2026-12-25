@@ -181,6 +181,34 @@ struct DifferentialValueSampleWriterTests: ~Copyable {
 		""")
 	}
 
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles generated code."), arguments: ["Forwarded", "SafeDI.Forwarded"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_opensAScreen_whenAForwardedPropertysAttributeIsSpelledThroughItsModule(otherAttribute: String) async throws {
+		let description = try await Self.description(ofBuilder: "Instantiator<Screen>", madeBy: "Instantiator { Screen(count: $0.count, name: $0.name) }", declarations: """
+		@Instantiable
+		public final class Screen: Instantiable {
+		    public init(count: Int, name: String) {
+		        self.count = count
+		        self.name = name
+		    }
+		    @\(otherAttribute) let count: Int
+		    @SafeDI.Forwarded let name: String
+		}
+		""", filesToDelete: &filesToDelete)
+		#expect(description == """
+		probe Root.make()
+		<1> Root
+		  builder: Instantiator<Screen>
+		    instantiate(sample): <2> Screen
+		      count: <3> Int (sample)
+		      name: <4> String (sample)
+		    instantiate(sample) again: <5> Screen
+		      count: <6> Int (sample)
+		      name: <7> String (sample)
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
