@@ -259,7 +259,8 @@ final class ScopeRecord: Sendable {
 					+ forwardedLazilyInstantiatedInstanceProperties,
 			).filter { !declaredPropertySet.contains($0) },
 		)
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -1010,11 +1011,16 @@ extension ScopeTable {
 final class FrozenModuleDeclarations: Sendable {
 	/// A declaration of a base record built as a property, by the record's position, the property's raw ID, and how it is
 	/// built.
-	struct Child: Hashable, Sendable {
+	struct Child {
 		let record: Int32
 		let property: Int32
 		let erasedToConcreteExistential: Bool
 		let isFill: Bool
+
+		/// The child as a key: its record with its two flags in the lowest bits, and its property.
+		fileprivate var key: RowPair {
+			RowPair(first: record << 2 | (erasedToConcreteExistential ? 2 : 0) | (isFill ? 1 : 0), second: property)
+		}
 	}
 
 	/// The module ID of the declaration slot `slot` of the base record at `record` makes, or -1 for a slot that makes none:
@@ -1026,7 +1032,7 @@ final class FrozenModuleDeclarations: Sendable {
 	/// The module ID of `child` where a base record makes it, or -1 where none does: a root's own child no base record
 	/// builds as that property is numbered by the module's serial builder.
 	func id(of child: Child) -> Int32 {
-		idByChild[child] ?? -1
+		idByChild[child.key] ?? -1
 	}
 
 	/// No declarations: the numbering of a table frozen from no map.
@@ -1041,7 +1047,7 @@ final class FrozenModuleDeclarations: Sendable {
 		var slotOffsets = [Int32]()
 		slotOffsets.reserveCapacity(records.count + 1)
 		var localIDBySlot = [Int32]()
-		var localIDByChild = [Child: Int32]()
+		var localIDByChild = [RowPair: Int32]()
 		var count: Int32 = 0
 		func newID() -> Int32 {
 			count += 1
@@ -1056,7 +1062,7 @@ final class FrozenModuleDeclarations: Sendable {
 			for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
 				switch propertyToGenerate {
 				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
-					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false).key
 					if let id = localIDByChild[child] {
 						localIDBySlot[recordStart + index] = id
 					} else {
@@ -1071,7 +1077,7 @@ final class FrozenModuleDeclarations: Sendable {
 			for holeArgument in record.holeArguments {
 				switch holeArgument {
 				case let .fill(hole, childID, fillContext):
-					let child = Child(record: childID.index, property: fillContext.propertyID.raw, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true)
+					let child = Child(record: childID.index, property: fillContext.propertyID.raw, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true).key
 					if let id = localIDByChild[child] {
 						localIDBySlot.append(id)
 					} else {
@@ -1099,8 +1105,9 @@ final class FrozenModuleDeclarations: Sendable {
 	private let slotOffsets: [Int32]
 	/// The module ID of each slot's declaration, or -1.
 	private let idBySlot: [Int32]
-	/// For lookup only, never iterated: the module ID of each declaration of a base record built as a property.
-	private let idByChild: [Child: Int32]
+	/// For lookup only, never iterated: the module ID of each declaration of a base record built as a property,
+	/// by `Child.key`.
+	private let idByChild: [RowPair: Int32]
 }
 
 /// How the tests order the module declaration IDs a freeze gives: set by the tests, never by the tool.

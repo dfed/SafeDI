@@ -1997,9 +1997,12 @@ extension DependencyTreeGenerator {
 				init(identity: Identity, enclosingDeclarations: [LabelDeclaration]) {
 					self.identity = identity
 					self.enclosingDeclarations = enclosingDeclarations
+					identityHash = identity.hashValue
 				}
 
 				let identity: Identity
+				/// Made once: a memo hashes the declarations of many labels for each tree it asks for.
+				let identityHash: Int
 				let enclosingDeclarations: [LabelDeclaration]
 			}
 
@@ -2012,11 +2015,11 @@ extension DependencyTreeGenerator {
 			}
 
 			static func == (lhs: LabelDeclaration, rhs: LabelDeclaration) -> Bool {
-				lhs.storage.identity == rhs.storage.identity
+				lhs.storage === rhs.storage || lhs.storage.identity == rhs.storage.identity
 			}
 
 			func hash(into hasher: inout Hasher) {
-				hasher.combine(storage.identity)
+				hasher.combine(storage.identityHash)
 			}
 		}
 

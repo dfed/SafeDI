@@ -311,6 +311,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.orderingPromotedChildren,
 			.placingHolesOnSeveralPaths,
 			.placingRoutesToHolesOnSeveralPaths,
+			.presentingPassedUpPlaces,
 			.presentingPassedUpPlacesByTreeWalk,
 			.promotingMockRoot,
 			.readingFillTrees,
@@ -535,6 +536,38 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(steps == [128, 260, 528, 1_072])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsWhatFillsAroundCallHideOnce_whenHiddenLabelsAndPlacesCallPassesUpGrow() async throws {
+		// `Outer`'s fill of `Inner`'s second place calls `Deep`, which passes up N places. The fill of `Inner`'s first place
+		// declares N labels and builds `Inner` again, so each of `Deep`'s places is told of N labels it cannot read. Reading
+		// them again for each place made it grow with N². Each place also reads what the path to the call declares, which is
+		// the same few properties whatever N is.
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.callInsideFillBesideReenteringFill(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [60, 116, 228, 452])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
+		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
+		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
+		// N screens, so what the paths declare is N² of the steps (2N² + 12N + 18).
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
+			let frame = seamFixtureType(named: "Frame", isSeam: true, declarations: (0..<count).map { "@Instantiated public let screen\($0): Screen\($0)" })
+			var modules = Self.callInsideFillBesideReenteringFill(count: count, placeCount: 1, calledSeam: "Frame")
+			modules.insert(ModuleFixture(name: "Shell", packageName: "Shop", swiftFileContent: (screens + [frame]).map { "import SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]), at: 2)
+			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: modules[3].swiftFileContent.map { "import Shell\n\($0)" }, dependencies: ["Core", "Session", "Shell"])
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
+		}
+		#expect(steps == [98, 242, 722, 2_450])
+	}
+
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsEachSeamOfModulesBelowOnce_whenModulesGrowWithASeamEach(declaresNamesEscaping: Bool) async throws {
@@ -633,6 +666,34 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		let app = localGadgets + [
 			seamFixtureType(named: "Feed", declarations: labels.map { "@Forwarded public let \($0): Refresh" } + ["@Instantiated public let outer: Outer"]),
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A seam `Outer` that calls `Inner` and fills its two places. The fill of the first declares `count` labels and builds
+	/// `Inner` again. The fill of the second calls `Deep`, whose places, `count` of them unless `placeCount` says how many,
+	/// `App` fills. `App`'s root builds `calledSeam`.
+	private static func callInsideFillBesideReenteringFill(count: Int, placeCount: Int? = nil, calledSeam: String = "Outer") -> [ModuleFixture] {
+		let places = 0..<(placeCount ?? count)
+		let core = ["public protocol First {}", "public protocol Second {}"] + places.map { "public protocol Gadget\($0) {}" } + [
+			seamFixtureType(named: "Inner", isSeam: true, declarations: [
+				#"@Instantiated(fulfilledByType: "LocalFirst") public let firstBuilder: ErasedInstantiator<(), any First>"#,
+				"@Instantiated public let second: any Second",
+			]),
+			seamFixtureType(named: "Deep", isSeam: true, declarations: places.map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
+		]
+		let session = [
+			seamFixtureType(named: "Label", declarations: []),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: (0..<count).map { "@Instantiated public let label\($0): Label" } + ["@Instantiated public let innerBuilder: Instantiator<Inner>"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalSecond", fulfilling: "Second", declarations: ["@Instantiated public let deep: Deep"]),
+			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let app = places.map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: []) } + [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let called: \(calledSeam)"]),
 		]
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
