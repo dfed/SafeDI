@@ -1950,7 +1950,7 @@ GROWTH_ROWS = {
     # tool that read every type of the module again for each root, to learn whether one of them holds a plain builder,
     # executed 1.64 G and 4.39 G instructions for RA (2.68). Asked once per module it takes 1.04 G and 2.00 G (1.92); 2.4.6
     # took 1.32 G and 2.56 G. A seam's tree doesn't ask it, so RL takes 2.10 G and 4.00 G (1.91) either way; 2.4.6 took
-    # 2.07 G and 3.98 G. The row fails once each seam reads the whole module.
+    # 2.07 G and 3.98 G.
     "RA-app-roots-beside-each-other": (lambda roots: shape_app_roots(roots), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "RL-library-types-beside-each-other": (lambda seams: shape_i(seams), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
