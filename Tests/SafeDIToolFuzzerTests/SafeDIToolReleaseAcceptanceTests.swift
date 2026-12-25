@@ -262,9 +262,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 				719, 727, 737, 749, 755, 765, 773, 784, 822, 883, 892, 896, 909, 923, 938, 1_022, 1_034, 1_073, 1_078,
 				1_109, 1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279, 1_282, 1_305, 1_322, 1_364,
 			]),
-			openDefects(.crossModuleFilled, readsValueBeforeItIsMadeClass, reason: readsValueBeforeItIsMadeReason, seeds: [
-				15, 85,
-			]),
 			openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
 				22, 30, 37, 61, 77, 111, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009,
 				1_014, 1_044, 1_065, 1_083, 1_103, 1_203, 1_208,
@@ -576,19 +573,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
 	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
 	static let generatorTrapsReason = "this tree’s generator traps on the graph"
-	/// A root’s initializer reads a value inside the function that builds that value, before it is assigned, and the
-	/// probe crashes.
-	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made: it crashes, or doesn’t compile from Swift 6.3 on"
-	/// Swift 6.2 compiles the read and the probe crashes, so no values are compared. Swift 6.3 and later refuse it:
-	/// “closure captures 'x' before it is declared”.
-	static let readsValueBeforeItIsMadeClass: GraphFuzzerReleaseAcceptanceClass = {
-		#if compiler(>=6.3)
-			.currentDoesNotCompile
-		#else
-			.valuesNotCompared
-		#endif
-	}()
-
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
