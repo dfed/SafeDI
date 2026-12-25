@@ -526,28 +526,28 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		}
 	}
 
-	/// `LeftDesk` and `RightDesk` both build `Hub`, which builds twenty library types that build `Room` again, all equally near.
-	/// `LeftDesk` is named with each of them and `RightDesk` with the one that `Hub` declares first, whatever the name of
-	/// another root that builds one of the twenty.
+	/// `LeftDesk` and `RightDesk` both build `Hub`, which builds twenty halls that each build a library type that builds `Room`
+	/// again, all equally near. `LeftDesk` is named with each of these calls and `RightDesk` with that of the hall that `Hub`
+	/// declares first, whatever the name of another root that builds one of the twenty halls.
 	@Test(arguments: [nil, "Aa", "Zz"], [false, true])
 	mutating func generate_throwsDeclarationBoundOnPathToTheCallDeclaredFirst_whenCallsAreEquallyNear(otherRoot: String?, isReversed: Bool) async {
-		let gates = (10..<30).map { "Gate\($0)" }
+		let numbers = 10..<30
 		let modules = [
 			Self.module("Feature", Loop.values + [
 				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration]),
-			] + gates.map { Self.type($0, isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]) }),
+			] + numbers.map { Self.type("Gate\($0)", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]) }),
 			Self.module("App", [
 				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let left: LeftDesk", "@Instantiated public let right: RightDesk"]),
 				Self.type("LeftDesk", ["@Instantiated public let pass: Pass", "@Instantiated public let hub: Hub"]),
 				Self.type("RightDesk", ["@Instantiated public let pass: Pass", "@Instantiated public let hub: Hub"]),
-				Self.type("Hub", gates.map { "@Instantiated public let \($0.lowercased()): \($0)" }, isReversed: isReversed),
+				Self.type("Hub", numbers.map { "@Instantiated public let hall\($0): Hall\($0)" }, isReversed: isReversed),
 				Loop.root,
-			] + (otherRoot.map { [seamFixtureType(named: $0, isRoot: true, isFinalClass: true, declarations: ["@Instantiated let gate: Gate17"], conformances: ", @unchecked Sendable")] } ?? []), importing: ["Feature"]),
+			] + numbers.map { Self.type("Hall\($0)", ["@Instantiated public let gate\($0): Gate\($0)"]) } + (otherRoot.map { [seamFixtureType(named: $0, isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hall: Hall17"], conformances: ", @unchecked Sendable")] } ?? []), importing: ["Feature"]),
 		]
-		func clause(_ desk: String, _ gate: String) -> String {
-			"`\(desk)` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Hub` instantiates `\(gate)` (`\(gate.lowercased())`), which instantiates `Room` again"
+		func clause(_ desk: String, _ number: Int) -> String {
+			"`\(desk)` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Hall\(number)` instantiates `Gate\(number)` (`gate\(number)`), which instantiates `Room` again"
 		}
-		let clauses = gates.map { clause("LeftDesk", $0) }.joined(separator: ", ") + ", and " + clause("RightDesk", isReversed ? "Gate29" : "Gate10")
+		let clauses = numbers.map { clause("LeftDesk", $0) }.joined(separator: ", ") + ", and " + clause("RightDesk", isReversed ? 29 : 10)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveGuest.swift"]):11:5: error: `LiveGuest` receives `pass: Pass`, which \(clauses), but those calls pass the builder on as module `App` fills it, which cannot hand it `LeftDesk`’s and `RightDesk`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Feature` or a module it lists among its SafeDI dependencies.
