@@ -85,6 +85,11 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		case chainOfPublicMocksWithValues
 		/// Public mocks that each build the next and receive a value the public mock at the end leaves to its callers.
 		case chainOfPublicMocksReceivingOmittedValue
+		/// Mocked types that each read one shared label as a type of their own, once required and once only if available.
+		case mocksThatReadOneLabelAsTypesOfTheirOwn
+		/// A loop of types that each call a public mock, which receives as many values only if available that no
+		/// type of the loop declares.
+		case loopThatCallsPublicMockOfUndeclaredValues
 
 		/// The steps that grow by more than twice where the shape doubles, with their work at each size.
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -99,13 +104,17 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .loopThatDeclaresLabelOfManyValues:
 				[.settlingReadsOfMock: [740, 4_930, 35_660], .workingOutMockParameters: [515, 1_230, 3_260]]
 			case .separateLoops:
-				[.workingOutMockParameters: [770, 1_840, 4_880]]
+				[.workingOutMockParameters: [780, 1_860, 4_920]]
 			case .chainOfMocksOverSharedType:
 				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [342, 842, 2_292]]
 			case .chainOfPublicMocksWithValues:
 				[.settlingReadsOfMock: [75, 625, 5_150]]
 			case .chainOfPublicMocksReceivingOmittedValue:
 				[.settlingReadsOfMock: [182, 522, 1_727]]
+			case .mocksThatReadOneLabelAsTypesOfTheirOwn:
+				[:]
+			case .loopThatCallsPublicMockOfUndeclaredValues:
+				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [242, 877, 3_347]]
 			}
 		}
 
@@ -173,6 +182,25 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					}
 					"""]),
 					Self.module("App", numbers.map { Self.type("Link\($0)", .publicMock, [("@Instantiated", "next", "Link\($0 + 1)"), ("@Received(onlyIfAvailable: true)", "filter", "[3 of Int]?")]) } + [Self.type("Link\(size)", .publicMock, [("@Instantiated", "service", "Service")])], importing: ["Kit"]),
+				]
+			case .mocksThatReadOneLabelAsTypesOfTheirOwn:
+				return [Self.module("App", numbers.flatMap { number in
+					[
+						"public struct Value\(number) { public init() {} }",
+						Self.type("Reader\(number)", .plain, [("@Received", "value", "Value\(number)")]),
+						Self.type("Lazy\(number)", .plain, [("@Received(onlyIfAvailable: true)", "value", "LazilyInstantiated<Value\(number)>?")]),
+						Self.type("Home\(number)", .mock, [("@Instantiated", "reader", "Reader\(number)"), ("@Instantiated", "lazy", "Lazy\(number)")]),
+					]
+				})]
+			case .loopThatCallsPublicMockOfUndeclaredValues:
+				let values = numbers.map { ("@Received(onlyIfAvailable: true)", "value\($0)", "Value\($0)?") }
+				return [
+					Self.module("Kit", numbers.map { "public struct Value\($0) { public init() {} }" } + [
+						Self.type("Shelf", .publicMock, values).replacingOccurrences(of: "public init(", with: "init("),
+					]),
+					Self.module("App", numbers.map { number in
+						Self.type("Link\(number)", number == 0 ? .mock : .plain, [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
+					}, importing: ["Kit"]),
 				]
 			}
 		}

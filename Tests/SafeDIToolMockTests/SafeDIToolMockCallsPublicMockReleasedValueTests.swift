@@ -893,6 +893,94 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A call that a type of a loop makes takes the `Sendable` builder a test passes in every round, also where no `@Sendable`
+	/// function started the round, and the plain one first where a test passes both. 2.4.6 read one of the two there, by the
+	/// way the round came: the lamp beneath `entryHallBuilder` ignored the plain one, and the lamp of `entryRoom` the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEitherBuilderToEveryCallInLoop_whenOnlyOneWayAroundIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .loopWithSendableWayCallsPublicMock,
+			order: order,
+			printed: #"""
+			House.mock: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Shade 6
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Shade 12
+			    lampBuilder(): Lamp 13
+			      shade: Shade 14
+			        againRoomBuilder(): Room 15
+			          hallBuilder(): Hall 16
+			          lampBuilder(): Lamp 17
+			            shade: Shade 18
+			House.mock, plain shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=plain
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Shade 12
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=plain
+			House.mock, sendable shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=sendable
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=sendable
+			House.mock, both shades: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=plain
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=plain
+			House.mock, sendable shade and an entry for the lamp: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=sendable
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=sendable
+			"""#,
+		)
+	}
+
 	/// The entry of a called public mock’s own builder also counts there where the called type receives its own builder only if available. 2.4.6 followed only one of the two entries there too, by the order of the properties.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

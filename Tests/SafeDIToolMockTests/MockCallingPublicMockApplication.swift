@@ -1533,6 +1533,72 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A type of a loop that a `Sendable` builder and a plain one go around calls a public mock, whose place takes a plain
+	/// builder and a `Sendable` one apart.
+	static let loopWithSendableWayCallsPublicMock = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Shading { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(againRoomBuilder: Instantiator<Room>) {
+			        self.againRoomBuilder = againRoomBuilder
+			    }
+			    @Instantiated let againRoomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(hallBuilder: SendableInstantiator<Hall>, lampBuilder: Instantiator<Lamp>) {
+			        self.hallBuilder = hallBuilder
+			        self.lampBuilder = lampBuilder
+			    }
+			    @Instantiated let hallBuilder: SendableInstantiator<Hall>
+			    @Instantiated let lampBuilder: Instantiator<Lamp>
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(entryRoom: Room, entryHallBuilder: Instantiator<Hall>) {
+			        self.entryRoom = entryRoom
+			        self.entryHallBuilder = entryHallBuilder
+			    }
+			    @Instantiated let entryRoom: Room
+			    @Instantiated let entryHallBuilder: Instantiator<Hall>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 3)
+		describe("House.mock, plain shade", House.mock(shadingBuilder: { Note(text: "plain") }), rounds: 3)
+		describe("House.mock, sendable shade", House.mock(shadingSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		describe("House.mock, both shades", House.mock(shadingBuilder: { Note(text: "plain") }, shadingSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		describe("House.mock, sendable shade and an entry for the lamp", House.mock(shadingSendableBuilder: { Note(text: "sendable") }, safeDIOverrides: .init(entryHallBuilder: .init(roomBuilder: .init(lampBuilder: { shade in Lamp(shade: shade()) })))), rounds: 3)
+		"""# },
+	)
+
 	/// A module’s mock hands a public mock a sibling’s builder, in a loop that the called mock closes only where a caller
 	/// builds both, since its type receives its own builder only if available.
 	static let siblingBuilderReachesPublicMockThatReceivesItselfIfAvailable = Self(
