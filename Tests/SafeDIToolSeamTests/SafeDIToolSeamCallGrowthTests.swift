@@ -221,7 +221,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
-	/// names all places, so merging its findings reads each place once, not again for every place after it.
+	/// names all places, so merging its findings reads each place a fixed number of
+	/// times, six over all runs of this test's check, and not again for every place after it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
