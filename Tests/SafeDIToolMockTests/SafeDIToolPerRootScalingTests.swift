@@ -382,6 +382,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.walkingTreeForFills: Unit(of: .tree, asserting: .noInteraction),
 		.readingFillTrees: Unit(of: .tree, asserting: .noInteraction),
 		.mergingFillFindings: Unit(of: .tree, asserting: .noInteraction),
+		.printingLostValues: Unit(of: .tree, asserting: .noInteraction),
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
