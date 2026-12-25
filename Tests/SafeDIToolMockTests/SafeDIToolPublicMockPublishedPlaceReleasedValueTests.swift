@@ -845,6 +845,21 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// A later round holds no value of the first round’s: a builder of it that a test keeps lets go of the objects that only
+	/// the first round holds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_releasesObjectOfFirstRound_whenTestKeepsBuilderOfLaterRound(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopBesideValueOfFirstRound,
+			order: order,
+			printed: """
+			first round’s lantern: released
+			later round’s harbor: Dock
+			""",
+		)
+	}
+
 	/// Expects `application`, with each type's properties in `order`, to print `expected`.
 	private mutating func expectPrint(of application: MockLibraryTypesApplication, order: MockLibraryTypesApplication.PropertyOrder, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let modules = application.moduleFixtures(order: order)

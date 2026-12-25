@@ -118,11 +118,11 @@ struct MockTypeBodies: Sendable {
 	}
 
 	/// What the mock at `root`, which writes the functions of `reads`, binds before them: each closure they evaluate that the
-	/// mock makes of a value it takes plainly. The work grows with the functions the mock itself writes.
+	/// mock makes of a value it takes plainly. The work grows with what the functions the mock itself writes bind.
 	func closuresOfValues(readBy reads: RootReads, ofRoot root: Int) -> [ClosureOfValue] {
 		let closuresOfValues = closuresOfValuesByRoot[root]
 		guard !closuresOfValues.isEmpty else { return [] }
-		GenerationWork.record(reads.functions.count, by: .findingClosuresOfValues)
+		GenerationWork.record(reads.functions.reduce(0) { $0 + 1 + module.bodies[$1.body].items.count }, by: .findingClosuresOfValues)
 		var evaluated = Set<Property>()
 		for function in reads.functions {
 			for case let .evaluated(closure, _, _) in module.bodies[function.body].items.lazy.map(\.kind) {
