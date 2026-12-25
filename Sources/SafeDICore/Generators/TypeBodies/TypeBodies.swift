@@ -1960,6 +1960,8 @@ struct TypeBodies: Sendable {
 				steps += called.reads.count + call.answers.count
 				for (row, answer) in call.answers.enumerated() where answer == .nothing && !isReadByType[row] {
 					let value = values[Int(called.rows[row].value)]
+					// What only an override gives finds none here: a type beneath needs the label in another form.
+					guard !value.isGivenOnlyByOverride else { continue }
 					for parameter in positionsByLabel[value.property.label, default: []] {
 						// An item is built only where its own parameter is `nil`.
 						guard bodies[root].forwarded[parameter] != ownParameter,
