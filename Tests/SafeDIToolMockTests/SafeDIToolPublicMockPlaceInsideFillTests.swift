@@ -1001,6 +1001,71 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		#expect(stepsFound == [27, 27, 27])
 	}
 
+	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
+	/// closes on each, and names the shortest way for no more than `SeamPlaceWays.mostSearchedClosedWays` of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWaysInProportionToLoop_whenFillBuildsEveryTypeOfCalledMocksLoopAgain() async throws {
+		var stepsFound = [Int]()
+		for count in [20, 40, 80] {
+			let builders = (0..<count).map { "@Instantiated public let ring\($0)Builder: Instantiator<Ring\($0)>" }
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: [builders[0]]),
+				] + (0..<count).map { index in
+					seamFixtureType(named: "Ring\(index)", isFinalClass: true, declarations: [builders[(index + 1) % count]] + (index + 1 == count ? ["@Instantiated public let keeper: any Keeping"] : []))
+				},
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: builders),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
+		}
+		#expect(stepsFound == [2262, 3762, 6762])
+	}
+
+	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
+	/// through the first `Vault`’s own initializer, which is accepted.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWaysInProportionToMocks_whenEachPassesThePlaceOfTheOneBeforeItUp() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let names = (0..<count).map { "Feature\($0)" }
+			func imports(_ count: Int) -> String {
+				names.prefix(count).map { "import \($0)\n" }.joined()
+			}
+			let features = names.enumerated().map { index, name in
+				ModuleFixture(
+					name: name,
+					packageName: "Package\(index)",
+					swiftFileContent: index == 0
+						? [
+							"public protocol Keeping {}",
+							seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+							Self.publicMockType(named: "Vault0", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+						]
+						: [imports(index) + Self.publicMockType(named: "Vault\(index)", declarations: ["@Instantiated public let vault\(index - 1)Builder: Instantiator<Vault\(index - 1)>"])],
+					dependencies: Array(names.prefix(index)),
+				)
+			}
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [
+					imports(count) + Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vault0Builder: Instantiator<Vault0>"]),
+					imports(count) + Self.mockedRoot(declarations: (0..<count).map { "@Instantiated public let vault\($0): Vault\($0)" }),
+				],
+				dependencies: names,
+			)
+			try await stepsFound.append(placeWaysFound(in: features + [app], throwsError: false))
+		}
+		#expect(stepsFound == [7, 7, 7])
+	}
+
 	/// `Desk`’s hand-written mock takes none of its lamps, and building one shows that the lamp before it is received, so the
 	/// mocks' scopes are built once more for each. `Keeper` closes a cycle through `Vault`’s own initializer, which is accepted.
 	@Test
