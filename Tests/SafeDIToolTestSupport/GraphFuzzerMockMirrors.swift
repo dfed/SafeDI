@@ -2638,9 +2638,9 @@ extension GraphFuzzerMockOverrides {
 	/// `@Sendable`-typed for every mock, so a drawn mock reads the same default through the autoclosure, and a drawn mock's
 	/// `SafeDIOverrides` that holds that configuration keeps its fields in storage that is `Sendable`
 	/// (`ConfigurationStorage`), so the storage is read without its conformance. A function that hands an autoclosure on
-	/// calls it through a local of its own (`readingDefaultsInPlace(in:)`).
+	/// calls it through a local of its own (`readingOverridesInPlace(in:)`).
 	static func comparableWithAnotherRunsMocks(_ contents: String) -> String {
-		var comparable = readingDefaultsInPlace(in: removingConfigurations(from: contents))
+		var comparable = readingOverridesInPlace(in: removingConfigurations(from: contents))
 			.replacingOccurrences(of: #"(safeDIOverrides(\.[A-Za-z0-9_]+)+)\(\)"#, with: "$1", options: .regularExpression)
 			.replacingOccurrences(of: "private final class __safeDI_Storage: Sendable {", with: "private final class __safeDI_Storage {")
 		for local in localsReadingOverrides(in: comparable) {
@@ -2653,19 +2653,17 @@ extension GraphFuzzerMockOverrides {
 	}
 
 	/// `contents` with each local a function binds to a default of the overrides it is handed, to call it more than once
-	/// (`let __safeDI_pollInterval__default = safeDIOverrides.pollInterval`), read where the local was, and without the
-	/// `return` of a function that has one statement left: a `@Sendable`-typed configuration's autoclosure is called where
-	/// it is read.
-	private static func readingDefaultsInPlace(in contents: String) -> String {
-		guard let expression = try? NSRegularExpression(pattern: #"^( *)let (__safeDI_\w+__default) = (safeDIOverrides(?:\.\w+)+)$"#) else { return contents }
+	/// (`let __safeDI_pollInterval__default = safeDIOverrides.pollInterval`), or to an override that the closure of a
+	/// `Sendable` builder reads (`let __safeDI_lazyT6__overrides = safeDIOverrides.lazyT6`), read where the local was, and
+	/// without the `return` of a function that has one statement left: a `@Sendable`-typed configuration's autoclosure is
+	/// called where it is read, and such a configuration is captured whole (base corpus seeds 154, 172 and 496).
+	private static func readingOverridesInPlace(in contents: String) -> String {
+		guard let expression = try? NSRegularExpression(pattern: #"^( *)let (__safeDI_\w+__(?:default|overrides)) = (safeDIOverrides(?:\.\w+)+)$"#) else { return contents }
 		var lines = contents.components(separatedBy: "\n")
-		var index = 0
-		while index < lines.count {
+		// From the last local to the first, so that one a nested function binds under an outer one's name is read first.
+		for index in lines.indices.reversed() {
 			let line = lines[index] as NSString
-			guard let match = expression.firstMatch(in: lines[index], range: NSRange(location: 0, length: line.length)) else {
-				index += 1
-				continue
-			}
+			guard let match = expression.firstMatch(in: lines[index], range: NSRange(location: 0, length: line.length)) else { continue }
 			let indentation = line.substring(with: match.range(at: 1))
 			let name = line.substring(with: match.range(at: 2))
 			let read = line.substring(with: match.range(at: 3))

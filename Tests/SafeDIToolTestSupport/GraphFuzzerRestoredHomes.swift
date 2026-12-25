@@ -72,7 +72,7 @@ enum GraphFuzzerRestoredHomes {
 			index += body.count + 2
 		}
 		let joined = lines.joined(separator: "\n")
-		return zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
+		return handingFunctionsThatTakeNothing(joined)
 	}
 
 	private static func overridesPassedInPlace(in body: [String]) throws -> [String] {
@@ -121,6 +121,11 @@ enum GraphFuzzerRestoredHomes {
 			}
 		}
 		return body
+	}
+
+	/// `text` with each builder whose closure only calls a local function that takes nothing handed that function itself.
+	private static func handingFunctionsThatTakeNothing(_ text: String) -> String {
+		zeroArgumentInstantiator.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "$1($2)")
 	}
 
 	/// The one read of the mock's overrides every call of `name` in `text` hands as its last argument, `safeDIOverrides`;
@@ -584,7 +589,11 @@ enum GraphFuzzerRestoredHomes {
 		func declareLocalFunction(of key: HomeKey, calledWith arguments: String) throws -> String {
 			guard let declaration = declared[key], let parameters = secondGroup(of: homeHeader, in: declaration[0]), let type = declaration[0].components(separatedBy: " -> ").last else { throw ClaimsDoNotFit.unexpected }
 			let field = firstGroup(of: configurationField, in: arguments.prefix { $0 != "\n" }.description) ?? key.type.components(separatedBy: ".").joined()
-			let name = "__safeDI_" + field
+			// A module can give two homes one name, or a home the name of a function the `mock()` declares, each built through a
+			// field of one label (base corpus seed 4077).
+			let fieldName = "__safeDI_" + field
+			let isTaken = nameByHome.values.contains(fieldName) || functions[fieldName].map { !$0[0].hasSuffix(" -> \(type)") } ?? false
+			let name = isTaken ? fieldName + "__" + key.type.components(separatedBy: ".").joined() : fieldName
 			nameByHome[key] = name
 			var own = [String]()
 			for item in try bodyItems(of: try callingLocalFunctions(declaration[1..<(declaration.count - 1)].joined(separator: "\n")).components(separatedBy: "\n")) {
@@ -607,7 +616,8 @@ enum GraphFuzzerRestoredHomes {
 	/// where no caller declares that name again, and the functions declared before the statements, in the order the
 	/// `mock()` first calls them, each named by its place in that order. A shared function takes such a value as a
 	/// parameter, where a local function reads what the `mock()` holds; a local function builds nothing where it is
-	/// declared; and what each function builds, and with what, stays compared.
+	/// declared; and what each function builds, and with what, stays compared. A builder whose closure only calls a function
+	/// that then takes nothing is handed that function, as `passingOverridesInPlace(_:)` writes it (base corpus seed 2413).
 	static func declaringFunctionsAsFirstCalled(_ text: String) -> String {
 		transformingMockBodies(of: text) { body in
 			let items = try bodyItems(of: body)
@@ -632,7 +642,8 @@ enum GraphFuzzerRestoredHomes {
 			visit(handed.statements.joined(separator: "\n"))
 			order += handed.functions.keys.filter { !order.contains($0) }.sorted()
 			let renamed = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, "__safeDI_\($0.offset)") })
-			return renaming((order.flatMap { handed.functions[$0] ?? [] } + handed.statements).joined(separator: "\n"), by: renamed).components(separatedBy: "\n")
+			let written = renaming((order.flatMap { handed.functions[$0] ?? [] } + handed.statements).joined(separator: "\n"), by: renamed)
+			return handingFunctionsThatTakeNothing(written).components(separatedBy: "\n")
 		}
 	}
 
@@ -919,7 +930,7 @@ enum GraphFuzzerRestoredHomes {
 	private static let localFunction = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\(.*\) -> .+ \{$"#)
 	private static let localFunctionParameters = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*)\) -> .+ \{$"#)
 	private static let mockMember = expression(#"^(?:(?:public|package|internal|fileprivate|private|nonisolated|@\w+) )*static func "#)
-	private static let mockName = expression(#"\bstatic func mock\b"#)
+	private static let mockName = expression(#"\bstatic func (?:__safeDI_)?mock\b"#)
 	private static let emptiedHomeBlock = expression(#"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)"#, options: .dotMatchesLineSeparators)
 	private static let emptiedExtension = expression(#"(?:\S+ )*extension \S+ \{\n\}"#)
 }
