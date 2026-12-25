@@ -202,7 +202,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// held to the exact counts.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
-			.readingInnerRoutes: [55, 203, 787],
+			.readingInnerRoutes: [54, 202, 786],
+			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
 			.findingPropertiesFillsBind: [360, 1_080, 3_672],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
 			.bindingTypeBodies: [190, 386, 970],

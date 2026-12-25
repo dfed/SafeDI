@@ -213,13 +213,13 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		            return HomeB(__safeDI_placeOfHomeBuilder: __safeDI_placeOfHomeBuilder_())
 		        }
 		        func __safeDI_placeOfHomeBuilder_() -> HomeB.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
-		            .init(f_placeOfFBuilder: { _ in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_f_placeOfFBuilder(x: x, y: y) }) }, g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder_(y: y) }) })
-		        }
-		        func __safeDI_f_placeOfFBuilder(x: X?, y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
-		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
+		            .init(f_placeOfFBuilder: { _ in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_placeOfF_(x: x, y: y) }) }, g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder_(y: y) }) })
 		        }
 		        func __safeDI_g_placeOfGBuilder_(y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
-		            .init(placeOfF: { _ in __safeDI_f_placeOfFBuilder(x: nil, y: y) })
+		            .init(placeOfF: { _ in __safeDI_placeOfF_(x: nil, y: y) })
+		        }
+		        func __safeDI_placeOfF_(x: X?, y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
+		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
 		        }
 		        func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_87CF80EDDCB3BEA3.self // If this line does not compile, add the SafeDI plugin to the target that declares Outer.

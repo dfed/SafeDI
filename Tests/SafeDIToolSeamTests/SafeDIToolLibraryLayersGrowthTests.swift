@@ -118,9 +118,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [4, 8, 16])
-		// The run asks for the ways of the place twice, however many there are, and makes each but the first, with at most one
-		// declaration for each screen.
-		#expect(work == zip(4...6, listedPlaces).map { screens, places in 2 * screens * (places - 1) })
+		// The run asks for the ways of the place twice, however many there are, and makes each but the first, with one
+		// declaration that a fill can't read: the place itself. Every builder of the loop is made before the place.
+		#expect(work == listedPlaces.map { places in 2 * 2 * (places - 1) })
 	}
 
 	@Test
