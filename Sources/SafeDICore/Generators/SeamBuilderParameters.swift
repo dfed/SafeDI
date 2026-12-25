@@ -463,6 +463,12 @@ extension DependencyTreeGenerator {
 		if !contents.declarationsHiddenByFields.isEmpty {
 			hole.declarationsHiddenByFields = contents.declarationsHiddenByFields
 		}
+		// A loop that builds this seam again calls the seam its own calls lead back to, so what that loop declares is handed to
+		// this place anew on every level too: the first of each label, this tree's own cycles before those around the calls.
+		if !additions.cycleReentryDeclarations.isEmpty {
+			let labelsOfOwnCycles = Set(contents.cycleReentryDeclarations.map(\.property.label))
+			hole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { !labelsOfOwnCycles.contains($0.property.label) }
+		}
 		return hole
 	}
 

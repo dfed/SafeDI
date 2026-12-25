@@ -46,7 +46,7 @@ import Foundation
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A loop that leads through a type that binds a label: SafeDI refuses a fill that reads a value a cycle declares again.
+/// - A loop that leads through a type that binds a label: `GraphFuzzerPlaceBuiltAgainInLoopDraw` draws it.
 /// - A library type between `Home` and `Panel`: `GraphFuzzerValueHandedOnDraw` draws it.
 /// - Ways that multiply over layers: the growth tests hold them, and they tell a label in no further form.
 /// - A lazy value and a `Sendable` holder: which form a library takes follows from every reader, which the hand-written

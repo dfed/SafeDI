@@ -1,0 +1,111 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The draw of a library's place that a loop builds again and that is also reached outside the loop
+/// (`GraphFuzzerPlaceBuiltAgainInLoopDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
+///
+/// It does without the same tests of the template as `SafeDIToolGraphFuzzerValueHandedOnDrawTests`, for the reasons that suite
+/// gives.
+struct SafeDIToolGraphFuzzerPlaceBuiltAgainInLoopDrawTests {
+	@Test
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in UInt64(0)..<Self.floorSeedCount {
+			let first = GraphFuzzerPlaceBuiltAgainInLoopDraw.draw(seed: seed)
+			let second = GraphFuzzerPlaceBuiltAgainInLoopDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerPlaceBuiltAgainInLoopDraw.modules(of: first).map(\.swiftFileContentByFilePath) == GraphFuzzerPlaceBuiltAgainInLoopDraw.modules(of: second).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(GraphFuzzerPlaceBuiltAgainInLoopDraw.probePaths(of: first) == GraphFuzzerPlaceBuiltAgainInLoopDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
+	@Test
+	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBuiltAgainInLoopDraw.draw(seed:))
+		for entrance in GraphFuzzerPlaceBuiltAgainInLoopDraw.Entrance.allCases {
+			for isRefused in [false, true] {
+				for isDrawn in [false, true] {
+					#expect(draws.contains { $0.entrance == entrance && $0.isRefused == isRefused && $0.cardOutsideComesFirst == isDrawn }, "\(entrance), refused \(isRefused), outside first \(isDrawn)")
+					#expect(draws.contains { $0.entrance == entrance && $0.isRefused == isRefused && $0.readIsOnlyIfAvailable == isDrawn }, "\(entrance), refused \(isRefused), only if available \(isDrawn)")
+				}
+				for loopHolder in [GraphFuzzerPlaceBuiltAgainInLoopDraw.Holder.instantiator, .sendableInstantiator] {
+					#expect(draws.contains { $0.entrance == entrance && $0.isRefused == isRefused && $0.loopHolder == loopHolder }, "\(entrance), refused \(isRefused), \(loopHolder)")
+				}
+			}
+		}
+		for isDrawn in [false, true] {
+			#expect(draws.contains { $0.entrance == .besideTheLoop && $0.cardIsSeam == isDrawn }, "library type \(isDrawn)")
+			#expect(draws.contains { $0.pageBuildsCardFirst == isDrawn }, "page builds card first \(isDrawn)")
+			#expect(draws.contains { $0.stepBuildsTag == isDrawn }, "step builds a tag \(isDrawn)")
+			#expect(draws.contains { $0.stepBuildsTag && $0.cardReceivesTag == isDrawn }, "card receives the tag \(isDrawn)")
+			#expect(draws.contains { $0.readerIsInMiddle == isDrawn }, "reader in the middle \(isDrawn)")
+		}
+		for holder in GraphFuzzerPlaceBuiltAgainInLoopDraw.Holder.allCases {
+			#expect(draws.contains { $0.entrance != .cardOpensTheLoop && $0.cardHolder == holder }, "card \(holder)")
+		}
+		for integration in MultiModuleIntegration.allCases {
+			#expect(draws.contains { $0.integration == integration }, "\(integration)")
+		}
+	}
+
+	/// Judges every seed of the floor, in one batch of the comparator: each graph that one builder can serve reads the nearest
+	/// values, and SafeDI refuses every other.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBuiltAgainInLoopDraw.draw(seed:))
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerPlaceBuiltAgainInLoopDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			if draw.isRefused, case .rejected = outcome {
+				continue
+			}
+			#expect(!draw.isRefused && outcome == .passed, "Seed \(draw.seed), which SafeDI has to \(draw.isRefused ? "refuse" : "build"), fails: \(outcome)")
+		}
+		#expect(outcomes.count { $0 == .passed } >= 10)
+	}
+
+	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_readOtherValues_whenEveryProbeExpectsOtherValues() async throws {
+		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBuiltAgainInLoopDraw.draw(seed:)).filter { !$0.isRefused }.prefix(3)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map { draw in
+			GraphFuzzerTemplateOracle.Graph(
+				name: "place built again in a loop seed \(draw.seed)",
+				modules: GraphFuzzerPlaceBuiltAgainInLoopDraw.modules(of: draw),
+				integration: draw.integration,
+				probePaths: GraphFuzzerPlaceBuiltAgainInLoopDraw.probePaths(of: draw).map { GraphFuzzerTemplateDraw.ProbePath(name: $0.name, expression: $0.expression, expected: "another tag") },
+			)
+		})
+		for (draw, outcome) in zip(draws, outcomes) {
+			guard case .readsOtherValues = outcome else {
+				Issue.record("Seed \(draw.seed) is not failed by a probe that expects other values: \(outcome)")
+				continue
+			}
+		}
+	}
+
+	// MARK: Private
+
+	/// How many seeds, from 0, the floor's batch judges.
+	private static let floorSeedCount: UInt64 = 60
+}
