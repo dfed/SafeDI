@@ -43,7 +43,7 @@ import Foundation
 ///
 /// Cells not drawn, each with its reason:
 /// - Forms that differ between the places of one graph: no draw holds them. How deep a fill stands matters to its form’s code,
-///   as known issue 19 of the suite shows, so a graph of one form says nothing about a mixed one.
+///   since a `Sendable` place’s builder is spelled apart, so a graph of one form says nothing about a mixed one.
 /// - A loop in which an inner fill opens an outer one again: a graph of another family, a library's loop.
 /// - Places held lazily: no draw nests them. `GraphFuzzerPlaceBeingBuiltDraw` draws one lazy place, not a fill inside one.
 /// - A place only if available that is not the innermost: no draw holds it.

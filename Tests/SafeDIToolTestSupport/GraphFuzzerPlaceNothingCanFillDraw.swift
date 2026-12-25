@@ -27,8 +27,12 @@
 /// panes fulfill; each pane reads the `Lamp` that `Block`’s tree holds, or nothing. Every type’s name starts with `S<seed>_`,
 /// so that the comparator compiles many seeds’ graphs into one batch.
 ///
-/// What each probe reads: whether each window of the room is built, and whether a place of the `House` itself is, which
-/// SafeDI 2.4.6 asked for.
+/// A `Lamp` that the `House` is forwarded can be handed on to the panes, unless the `Room` is built in a `@Sendable`
+/// function, so such a pane is built and reads that lamp (`Draw.isLampHandedOn`). Every other lamp leaves a pane that reads
+/// it `nil`.
+///
+/// What each probe reads: whether each window of the room is built, and with the forwarded lamp where that is handed on, and
+/// whether a place of the `House` itself is built, which SafeDI 2.4.6 asked for.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Where the lamp comes from: drawn (`MakerOfLamp`).
@@ -77,6 +81,11 @@ enum GraphFuzzerPlaceNothingCanFillDraw {
 		let isReversed: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+
+		/// Whether the builder of a window is handed the lamp a pane reads.
+		var isLampHandedOn: Bool {
+			makerOfLamp == .forwarded && denForm != .sendableInstantiator
+		}
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -178,14 +187,29 @@ enum GraphFuzzerPlaceNothingCanFillDraw {
 		}
 	}
 
-	/// The probes of `draw`’s graph: whether each window of the room is built, and whether the house’s own place is.
+	/// The probes of `draw`’s graph: whether each window of the room is built, the lamp each pane reads where that is handed on,
+	/// and whether the house’s own place is built.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let house = "(\(prefix)Root().street.block.home.instantiate(\(draw.makerOfLamp == .forwarded ? "\(prefix)Lamp()" : "")) as! \(prefix)House)"
-		let room = "(\(house).den\(draw.denForm == .value ? "" : ".instantiate()") as! \(prefix)Room)"
+		func house(forwarding lamp: String) -> String {
+			"(\(prefix)Root().street.block.home.instantiate(\(draw.makerOfLamp == .forwarded ? lamp : "")) as! \(prefix)House)"
+		}
+		func room(forwarding lamp: String) -> String {
+			"(\(house(forwarding: lamp)).den\(draw.denForm == .value ? "" : ".instantiate()") as! \(prefix)Room)"
+		}
 		return draw.paneReadsLamp.enumerated().map { index, readsLamp in
-			GraphFuzzerTemplateDraw.ProbePath(name: "window \(index)", expression: "\(room).window\(index) == nil ? \"no window\" : \"a window\"", expected: readsLamp ? "no window" : "a window")
-		} + (draw.houseHasYard ? [GraphFuzzerTemplateDraw.ProbePath(name: "yard", expression: "\(house).yard == nil ? \"no yard\" : \"a yard\"", expected: "a yard")] : [])
+			GraphFuzzerTemplateDraw.ProbePath(
+				name: "window \(index)",
+				expression: "\(room(forwarding: "\(prefix)Lamp()")).window\(index) == nil ? \"no window\" : \"a window\"",
+				expected: readsLamp && !draw.isLampHandedOn ? "no window" : "a window",
+			)
+		} + draw.paneReadsLamp.enumerated().filter { _, readsLamp in readsLamp && draw.isLampHandedOn }.map { index, _ in
+			GraphFuzzerTemplateDraw.ProbePath(
+				name: "lamp of window \(index)",
+				expression: "{ () -> String in let lamp = \(prefix)Lamp(); return (\(room(forwarding: "lamp")).window\(index) as? \(prefix)Pane\(index))?.lamp === lamp ? \"the forwarded lamp\" : \"another lamp\" }()",
+				expected: "the forwarded lamp",
+			)
+		} + (draw.houseHasYard ? [GraphFuzzerTemplateDraw.ProbePath(name: "yard", expression: "\(house(forwarding: "\(prefix)Lamp()")).yard == nil ? \"no yard\" : \"a yard\"", expected: "a yard")] : [])
 	}
 
 	private struct Member {

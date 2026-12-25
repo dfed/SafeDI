@@ -30,7 +30,7 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
 ///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed.
+///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed whose lamp is not handed on.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -55,6 +55,7 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 				#expect(draws.contains { $0.makerOfLamp == maker && $0.denForm == form }, "\(maker), den \(form)")
 			}
 		}
+		#expect(draws.count(where: \.isLampHandedOn) >= 10)
 		for paneReadsLamp in [[true, true], [true, false], [false, true]] {
 			#expect(draws.count { $0.paneReadsLamp == paneReadsLamp } >= 5, "panes that read the lamp \(paneReadsLamp)")
 		}
