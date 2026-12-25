@@ -201,6 +201,11 @@ extension TypeBodies {
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so it needs no form
 	/// from there and gets none taken away.
 	///
+	/// A type that a `Sendable` builder of the label itself makes gets nothing that the mock makes, takes or offers as an
+	/// override under that label for other types, for itself or a type beneath it, where any of them needs the label in
+	/// another form, as in 2.4.6: SafeDI doesn’t know whether that value is `Sendable`, and a `@Sendable` function that
+	/// captures one that isn’t doesn’t compile.
+	///
 	/// What a type itself needs hides the label from all it builds. What only a type beneath it needs hides it from the type
 	/// alone, not from another type beneath: a row that such a type reads through is one of `rowsReadBeneath`, by body, and
 	/// `rowsHidden` are the rows that get no value from it.
@@ -220,7 +225,8 @@ extension TypeBodies {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
-				for (row, isHiddenByCalledBody, isReceivedByCalledType) in optionalRowsByBody[Int(called.body)] {
+				for optionalRow in optionalRowsByBody[Int(called.body)] {
+					let (row, isHiddenByCalledBody, isReceivedByCalledType) = (optionalRow.row, optionalRow.isHidden, optionalRow.isReceivedByType)
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
 					guard !read.isInFrontOfDeclared else { continue }
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
@@ -248,7 +254,12 @@ extension TypeBodies {
 					case .field, .handed, .nothing, .notBoundYet:
 						false
 					}
-					if isHiddenByType {
+					let isHiddenInSendableFunction = origin?.isNearerThanReadsOfType == false
+						&& bodies[Int(called.body)].isSendable
+						&& body.items[Int(called.spot)].property.label == read.property.label
+						&& !read.property.propertyType.isSendable
+						&& optionalRow.isHiddenByAnyType
+					if isHiddenByType || isHiddenInSendableFunction {
 						answers.append((index, call, row))
 					} else if isHiddenByCalledBody, isHiddenBeneath {
 						answers.append((index, call, row))
@@ -266,11 +277,11 @@ extension TypeBodies {
 
 	/// The rows among `optionalRowsByBody` that get no value where a mock's root gives none for the type itself. The work
 	/// grows with those rows.
-	func rowsHidden(optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> Set<RowOfBody> {
+	func rowsHidden(optionalRowsByBody: [[OptionalRow]]) -> Set<RowOfBody> {
 		GenerationWork.record(optionalRowsByBody.reduce(0) { $0 + $1.count }, by: .answeringReadsFromAbove)
 		return Set(bodies.indices.lazy.flatMap { index in
-			optionalRowsByBody[index].lazy.filter { row, isHidden, _ in
-				isHidden || isCapturedNonSendableWrapper(values[Int(bodies[index].rows[row].value)], readBy: bodies[index])
+			optionalRowsByBody[index].lazy.filter { optionalRow in
+				optionalRow.isHidden || isCapturedNonSendableWrapper(values[Int(bodies[index].rows[optionalRow.row].value)], readBy: bodies[index])
 			}.map { RowOfBody(body: index, row: $0.row) }
 		})
 	}
@@ -334,13 +345,24 @@ extension TypeBodies {
 		}.map { TypeBody.ReadValue(property: $0.asUnwrappedProperty, acceptsOptional: $0.typeDescription.isOptional) }, by: \.property.label)
 	}
 
-	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it: whether the
-	/// body’s type reads the value itself, and it or a type beneath it needs the label in another form. What a type beside a
-	/// reader needs hides nothing from the reader, unless a loop leads from the reader to that type. And each with whether
-	/// the body’s type receives the value itself under its own label, and not only a type beneath it or a rename.
+	/// A row of a body that a caller may leave without a value.
+	struct OptionalRow {
+		/// The row's place among the rows of its body.
+		let row: Int
+		/// Whether what the body needs hides the row: whether the body’s type reads the value itself, and it or a type beneath
+		/// it needs the label in another form. What a type beside a reader needs hides nothing from the reader, unless a loop
+		/// leads from the reader to that type.
+		let isHidden: Bool
+		/// Whether the body’s type or any type beneath it needs the label in another form, whichever type reads the value.
+		let isHiddenByAnyType: Bool
+		/// Whether the body’s type receives the value itself under its own label, and not only a type beneath it or a rename.
+		let isReceivedByType: Bool
+	}
+
+	/// The rows of `body` that a caller may leave without a value.
 	///
 	/// The work grows with the body's rows and what its type reads.
-	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool, isReceivedByType: Bool)] {
+	func optionalRows(of body: TypeBody) -> [OptionalRow] {
 		GenerationWork.record(body.rows.count + body.reads.count, by: .answeringReadsFromAbove)
 		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 		let readByType = Set(body.reads.map(\.value))
@@ -353,7 +375,13 @@ extension TypeBodies {
 		}.map(\.value))
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 			let value = body.rows[row].value
-			return (row: row, isHidden: !body.rows[row].isReadOnlyBeneath && readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed), isReceivedByType: receivedByType.contains(value))
+			let isHiddenByAnyType = Self.isHidden(values[Int(value)], by: needed)
+			return OptionalRow(
+				row: row,
+				isHidden: isHiddenByAnyType && !body.rows[row].isReadOnlyBeneath && readByType.contains(value),
+				isHiddenByAnyType: isHiddenByAnyType,
+				isReceivedByType: receivedByType.contains(value),
+			)
 		}
 	}
 
@@ -368,7 +396,7 @@ extension TypeBodies {
 	/// SafeDI doesn’t know whether the value’s type is `Sendable`.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], enteredAgain: Set<Int>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], enteredAgain: Set<Int>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
 		let body = bodies[index]
 		let dependencies = body.scope.instantiable.dependencies
 		let neededByType = neededFromAbove(by: body)
@@ -379,12 +407,13 @@ extension TypeBodies {
 			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
-			return optionalRows.compactMap { row, isHiddenByCalledBody, _ -> (call: Int, row: Int, above: Int32, isHanded: Bool)? in
+			return optionalRows.compactMap { optionalRow -> (call: Int, row: Int, above: Int32, isHanded: Bool)? in
+				let row = optionalRow.row
 				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
 				guard case let .row(above) = called.answers[row],
 				      !held.isGivenOnlyByOverride,
 				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
-				      isLeftToOverride(called, row: row, isHiddenByCalledBody: isHiddenByCalledBody, by: body) || isHandedInLoop && Self.isHidden(held, by: neededByType)
+				      isLeftToOverride(called, row: row, isHiddenByCalledBody: optionalRow.isHidden, by: body) || isHandedInLoop && Self.isHidden(held, by: neededByType)
 				else { return nil }
 				let isCaptured = !held.property.propertyType.isSendable
 					&& (isBuiltBySendableBuilder || rowsCapturedByBuilders.contains(RowOfBody(body: Int(called.body), row: row)))

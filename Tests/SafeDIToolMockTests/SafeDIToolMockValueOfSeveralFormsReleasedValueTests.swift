@@ -915,7 +915,8 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	}
 
 	/// `Cabinet` builds `Alarm`, which needs the label as another type, so `Cabinet` gets no lamp. `Holder` builds nothing that
-	/// does, and gets the lamp that the mock takes for `Shelf`.
+	/// does, and gets the lamp that the mock takes for `Shelf`. A `Holder` that reads the lazy form reads another value than
+	/// `Cabinet` does, which guards that the lamp `Cabinet` doesn’t get takes nothing from its neighbour.
 	@Test(arguments: [false, true], ["Lamp", "LazilyInstantiated<Lamp>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsOptionalReadValueMockTakes_whenOnlyTypeThatBuildsItsReaderNeedsAnotherTypeOfLabel(reversesProperties: Bool, formOfLamp: String) async throws {
@@ -1014,6 +1015,49 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			print(owner.\(isRenamed ? "mine" : "mark")?.name ?? "nil", owner.reader.mark?.name ?? "nil", owner.pinned.mark.name)
 			""",
 			printed: isRenamed ? "nil nil own" : "own nil own",
+		)
+	}
+
+	/// The label also names a `Sendable` builder of `Owner`, which `Pinned` needs. A `@Sendable` function that captured the
+	/// `Mark`, or a lazy wrapper around it, wouldn’t compile, so the `Reader` of an `Owner` that this builder makes gets none,
+	/// as from published SafeDI 2.4.6. The `Reader` of the first `Owner` gets it, where the mock makes it for `Vault` and
+	/// where only a test that sets the override gives it.
+	@Test(arguments: [false, true], [("Mark", false), ("Mark", true), ("LazilyInstantiated<Mark>", false), ("LazilyInstantiated<Mark>", true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadNothing_whenSendableBuilderOfSameLabelMakesItsOwner(reversesProperties: Bool, form: (ofReader: String, isMadeByMock: Bool)) async throws {
+		let (formOfReader, isMadeByMock) = form
+		let access = formOfReader == "Mark" ? "mark?.name" : "mark?.instance.name"
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", "Owner"),
+					("@Instantiated", "vault", "Vault"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "pinned", "Pinned"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "\(formOfReader)?"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "mark", "SendableInstantiator<Owner>"),
+				]),
+				FixtureType("Vault", properties: [
+					isMadeByMock ? ("@Received", "mark", "LazilyInstantiated<Mark>") : ("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Mark: \(isMadeByMock ? #".init(name: "set")"# : #"Mark(name: "set")"#)))] {
+			    print(screen.owner.reader.\(access) ?? "nil", screen.owner.pinned.mark.instantiate().reader.\(access) ?? "nil")
+			}
+			""",
+			printed: """
+			\(isMadeByMock ? "own" : "nil") nil
+			set nil
+			""",
 		)
 	}
 

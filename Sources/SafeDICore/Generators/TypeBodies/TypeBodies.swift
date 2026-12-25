@@ -1257,8 +1257,8 @@ struct TypeBodies: Sendable {
 		for body in bodies where !body.isRoot {
 			for called in body.calls {
 				GenerationWork.record(1 + optionalRowsByBody[Int(called.body)].count, by: .answeringReadsFromAbove)
-				for (row, isHiddenByCalledBody, _) in optionalRowsByBody[Int(called.body)] where isLeftToOverride(called, row: row, isHiddenByCalledBody: isHiddenByCalledBody, by: body) {
-					rowsLeftOut.append(RowOfBody(body: Int(called.body), row: row))
+				for optionalRow in optionalRowsByBody[Int(called.body)] where isLeftToOverride(called, row: optionalRow.row, isHiddenByCalledBody: optionalRow.isHidden, by: body) {
+					rowsLeftOut.append(RowOfBody(body: Int(called.body), row: optionalRow.row))
 				}
 			}
 		}
