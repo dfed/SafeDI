@@ -1,0 +1,3 @@
+2026-12-25T04:09:49Z taken: waiting for the shared build of b97594ed5eb995d59d293a7984f313e2cbd91bd7
+2026-12-25T04:09:49Z building
+2026-12-25T04:10:47Z ended: the loop or the Mac restarted; no result from this run
